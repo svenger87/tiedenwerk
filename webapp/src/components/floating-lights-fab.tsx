@@ -290,8 +290,10 @@ export function FloatingLightsFab() {
                     </div>
                   )}
 
-                  <FavouritesRow items={favourites} renderTile={renderTile} gridClassName={TILE_GRID} />
+                  {/* h3, as the rooms' headings below: the menu's title is the h2. */}
+                  <FavouritesRow items={favourites} renderTile={renderTile} gridClassName={TILE_GRID} headingLevel={3} />
                   <ScenesRow
+                    headingLevel={3}
                     items={scenes}
                     renderChip={(item) => (
                       <RunChip

@@ -290,6 +290,16 @@ test.describe("the Home screen's device menu", () => {
     expect(row.compareDocumentPosition(tablist) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test("the favourites heading and the rooms' headings are one level, under the menu's title", async () => {
+    await mount();
+    await openMenu();
+    const title = panel().querySelector("h2");
+    expect(title?.textContent, "the menu's title").toContain(fab.sheetTitle);
+    const favourites = panel().querySelector('[data-ha-row="favourites"] h2, [data-ha-row="favourites"] h3');
+    expect(favourites?.tagName, "the favourites heading").toBe("H3");
+    expect(sections().map((s) => s.querySelector("h2, h3")?.tagName)).toEqual(["H3", "H3", "H3"]);
+  });
+
   test("no favourites, no favourites row", async () => {
     catalogue = FULL_CATALOGUE.map((r) => ({ ...r, favourite: false, favourite_position: null }));
     await mount();

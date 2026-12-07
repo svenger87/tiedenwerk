@@ -193,9 +193,9 @@ test("the device menu: a grid of the room screen's tiles, on a phone and on the 
 
 
   const sizes = [
-    { width: 390, height: 844, minColumns: 1 },
-    { width: 1080, height: 1920, minColumns: 4 },
-    { width: 1920, height: 1080, minColumns: 6 },
+    { width: 390, height: 844, columns: 1 },
+    { width: 1080, height: 1920, columns: 5 },
+    { width: 1920, height: 1080, columns: 6 },
   ];
   /*
     Loaded once, and resized from there: the app re-navigates to the same URL
@@ -211,7 +211,7 @@ test("the device menu: a grid of the room screen's tiles, on a phone and on the 
   await page.waitForEvent("framenavigated", { timeout: 8_000 }).catch(() => undefined);
   await page.waitForTimeout(1_000);
 
-  for (const { width, height, minColumns } of sizes) {
+  for (const { width, height, columns: expectedColumns } of sizes) {
     await page.setViewportSize({ width, height });
     await openMenu(page);
     await pickTab(page, "All");
@@ -231,7 +231,10 @@ test("the device menu: a grid of the room screen's tiles, on a phone and on the 
     await expect(sheet(page).locator('[data-ha-row="favourites"] [data-tile]')).toHaveCount(3);
     await expect(sheet(page).locator('[data-ha-row="favourites"] [data-tile]').last()).toContainText("Not reachable");
     await expect(content(page).locator("[data-menu-room] h3")).toHaveText(["Menu kitchen", "Menu living room", "Menu hall", "No room"]);
-    expect(await columns(content(page).locator('[data-menu-room="menu-r1"]'))).toBeGreaterThanOrEqual(minColumns);
+    // 1080 wide is five tiles across (the portrait wall panel); 1920 is at least six.
+    const across = await columns(content(page).locator('[data-menu-room="menu-r1"]'));
+    if (width === 1920) expect(across).toBeGreaterThanOrEqual(expectedColumns);
+    else expect(across).toBe(expectedColumns);
     expect(await smallTargets(page)).toEqual([]);
     expect(await overflow(page)).toEqual([]);
     await shoot(page, `${tag}-all`);
