@@ -593,7 +593,27 @@ export default function HausautomationPage() {
                 })}
 
                 {grouped.unroomed.length > 0 && (
-                  <RoomGroup room={null} unroomedLabel={t("unroomed")}>
+                  <RoomGroup
+                    room={null}
+                    unroomedLabel={t("unroomed")}
+                    /*
+                      The same line and "All off" a room has, as the Home
+                      menu's No room section: a catalogue carried over from old
+                      dashboard cards (migration 010) has every lamp here.
+                    */
+                    status={
+                      !awaitingFirstPoll ? (
+                        <RoomStatus
+                          entities={shownEntities(grouped.unroomed)}
+                          intlLocale={intlLocale}
+                          roomName={t("unroomed")}
+                          runMany={runMany}
+                          allOffSwitches={allOffSwitches}
+                          disabled={!isConnected || statesError}
+                        />
+                      ) : undefined
+                    }
+                  >
                     {grouped.unroomed.map(renderTile)}
                   </RoomGroup>
                 )}
