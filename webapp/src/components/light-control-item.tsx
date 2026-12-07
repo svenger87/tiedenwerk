@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Lightbulb, Loader2, Sun, Snowflake, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { getColorTempColor } from "@/lib/ha-color";
@@ -17,6 +18,7 @@ interface LightControlItemProps {
 export function LightControlItem({ card, entity }: LightControlItemProps) {
   const tState = useTranslations("homeAutomation.entityState");
   const tLight = useTranslations("homeAutomation.light");
+  const tHA = useTranslations("homeAutomation");
   const { turnOn, turnOff, setBrightness, setColorTemp, isPending } = useLightControl();
   const [localBrightness, setLocalBrightness] = useState<number | null>(null);
   const [localColorTemp, setLocalColorTemp] = useState<number | null>(null);
@@ -61,13 +63,23 @@ export function LightControlItem({ card, entity }: LightControlItemProps) {
   const isGroupedLight = Array.isArray(entity.attributes.entity_id);
   const groupedEntityCount = isGroupedLight ? (entity.attributes.entity_id as string[]).length : 0;
 
+  /*
+    Every control here waits on Home Assistant, and a refusal says so with the
+    room screen's own words. The switch never flips ahead of the answer (it
+    reads the entity), and a slider goes back to what the light reports
+    rather than staying where the finger left it.
+  */
+  const send = async (call: () => Promise<void>) => {
+    try {
+      await call();
+    } catch {
+      toast.error(tHA("controlFailed"));
+    }
+  };
+
   const handleToggle = async () => {
     if (isUnavailable) return;
-    if (isOn) {
-      await turnOff(entity.entity_id);
-    } else {
-      await turnOn(entity.entity_id);
-    }
+    await send(() => (isOn ? turnOff(entity.entity_id) : turnOn(entity.entity_id)));
   };
 
   const handleBrightnessChange = (value: number[]) => {
@@ -77,7 +89,7 @@ export function LightControlItem({ card, entity }: LightControlItemProps) {
   const handleBrightnessCommit = async (value: number[]) => {
     const percent = value[0];
     const haValue = Math.round((percent / 100) * 255);
-    await setBrightness(entity.entity_id, haValue);
+    await send(() => setBrightness(entity.entity_id, haValue));
     setLocalBrightness(null);
   };
 
@@ -86,7 +98,7 @@ export function LightControlItem({ card, entity }: LightControlItemProps) {
   };
 
   const handleColorTempCommit = async (value: number[]) => {
-    await setColorTemp(entity.entity_id, value[0]);
+    await send(() => setColorTemp(entity.entity_id, value[0]));
     setLocalColorTemp(null);
   };
 

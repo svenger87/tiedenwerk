@@ -388,6 +388,15 @@ export interface HAServiceCall {
   service_data?: Record<string, unknown>;
 }
 
+/**
+ * One service call for several entities at once ("All off"). The services
+ * route accepts a list (`isEntityIdList`), and Home Assistant runs it as one
+ * call, so one unreachable bulb cannot stop the rest.
+ */
+export interface HAServiceCallMany extends Omit<HAServiceCall, "entity_id"> {
+  entity_id: string[];
+}
+
 // HA config info from /api/config
 export interface HAConfig {
   location_name: string;

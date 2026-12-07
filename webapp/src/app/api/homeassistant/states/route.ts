@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMergedSetting } from "@/lib/integration-secrets";
 import type { HomeAssistantSettings, HAEntityState, HAEntity } from "@/types/home-assistant";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { HA_TOKEN_REJECTED } from "@/lib/ha-connection";
 
 // GET: Fetch all entities or filter by domain
 // Proxies the household's own Home Assistant with the token stored for that
@@ -56,6 +57,16 @@ export async function GET(request: NextRequest) {
     if (!response.ok) {
       const errorText = await response.text();
       console.error("Home Assistant API error:", response.status, errorText);
+      // Home Assistant refused the saved token (revoked, or the user it
+      // belonged to was removed). Not passed through as a 401: this route's
+      // own 401 means "nothing configured", and the room screen read the
+      // pass-through that way — every tile "Not reachable", no word why.
+      if (response.status === 401) {
+        return NextResponse.json(
+          { error: "Home Assistant refused the saved token", code: HA_TOKEN_REJECTED },
+          { status: 502 }
+        );
+      }
       return NextResponse.json(
         { error: "Failed to fetch entities from Home Assistant" },
         { status: response.status }

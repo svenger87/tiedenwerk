@@ -57,6 +57,7 @@ import {
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { dangerousAction } from "@/lib/ha-dangerous-actions";
+import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
   the detail sheet's sliders and steppers need the same three exits the tiles
@@ -221,7 +222,7 @@ export default function HausautomationPage() {
    * to tell somebody they have not connected Home Assistant when the honest
    * answer is that we could not find out.
    */
-  const isConnected = !!settings?.url && !!settings?.access_token;
+  const isConnected = isHaConnected(settings);
   // Scripts and scenes on the tiles want a second tap unless the household switched that off.
   const runTapTwice = settings?.tile_run_tap_twice !== false;
 
@@ -262,9 +263,27 @@ export default function HausautomationPage() {
   const {
     data: entities = [],
     isFetching: fetchingStates,
+    isPending: statesPending,
     isError: statesError,
+    error: statesErrorValue,
     refetch: refetchStates,
   } = useHomeAssistantEntityStates(entityIds, isConnected, POLL_MS);
+
+  /*
+    Nothing heard yet is not "no reading". Until the first poll answers,
+    `entities` is the [] default, and every tile would say "Not reachable"
+    about devices that are fine. The settings come first (the poll cannot
+    start without them), so their loading counts as well.
+  */
+  const awaitingFirstPoll = loadingSettings || (isConnected && statesPending);
+
+  /*
+    Home Assistant answered and refused the saved token: a revoked token, or
+    the user it belonged to removed. Not "unreachable", which asks the
+    household to wait or check the network; this one only goes away by
+    reconnecting in Settings.
+  */
+  const tokenRejected = isConnected && statesError && isHaTokenRejected(statesErrorValue);
 
   const stateByEntity = useMemo(
     () => new Map(entities.map((e) => [e.entity_id, e])),
@@ -591,6 +610,7 @@ export default function HausautomationPage() {
           : undefined
       }
       controlsDisabled={!isConnected || statesError}
+      loading={awaitingFirstPoll}
       /*
         Every control states the service it calls, exactly as the sheet's
         controls do, because that descriptor is what the §6 lookup reads. The
@@ -791,7 +811,30 @@ export default function HausautomationPage() {
           the one above: "you have not set this up" and "the thing you set up
           is down" ask the household for different things.
         */}
-        {isConnected && statesError && (
+        {/*
+          Home Assistant refused the token. Its own banner, because the next
+          step is its own: the settings page, which already knows how to ask
+          for a new one (its reconnect state).
+        */}
+        {tokenRejected && (
+          <div
+            role="alert"
+            className="flex flex-col gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 md:flex-row md:items-center"
+          >
+            <div className="flex min-w-0 items-center gap-3 md:flex-1">
+              <AlertTriangle className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-base font-semibold">{t("tokenRejectedTitle")}</p>
+                <p className="text-sm text-muted-foreground">{t("tokenRejectedBody")}</p>
+              </div>
+            </div>
+            <Button variant="outline" className="min-h-11 md:min-h-9 md:shrink-0" asChild>
+              <Link href="/settings/homeassistant">{t("tokenRejectedAction")}</Link>
+            </Button>
+          </div>
+        )}
+
+        {isConnected && statesError && !tokenRejected && (
           <div
             role="alert"
             className="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 md:flex-row md:items-center"
@@ -1012,6 +1055,7 @@ function DeviceTile({
   state,
   label,
   controlsDisabled,
+  loading,
   onToggle,
   onLock,
   onUnlock,
@@ -1027,6 +1071,8 @@ function DeviceTile({
   state: string | undefined;
   label: string | undefined;
   controlsDisabled: boolean;
+  /** Home Assistant has not answered yet: no reading, but not "Not reachable" either. */
+  loading: boolean;
   onToggle: (entityId: string, current: string | undefined) => void;
   onLock: (entityId: string) => void;
   onUnlock: (entityId: string) => void;
@@ -1105,13 +1151,17 @@ function DeviceTile({
             a bike, a lawnmower. It gets a picture and a name and no invented
             state, rather than being filtered out or called "unavailable". */}
         {entityId && (
-          <p
-            className={`truncate text-xs ${
-              state === undefined ? "text-muted-foreground/70 italic" : "text-muted-foreground"
-            }`}
-          >
-            {label}
-          </p>
+          loading ? (
+            <Skeleton className="mt-1 h-3 w-16 rounded" />
+          ) : (
+            <p
+              className={`truncate text-xs ${
+                state === undefined ? "text-muted-foreground/70 italic" : "text-muted-foreground"
+              }`}
+            >
+              {label}
+            </p>
+          )
         )}
       </div>
       {onDetail && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
@@ -1119,7 +1169,7 @@ function DeviceTile({
   );
 
   return (
-    <Card className="flex flex-col gap-3 p-3">
+    <Card className="flex flex-col gap-3 p-3" aria-busy={(loading && !!entityId) || undefined}>
       {/*
         The name, the picture and the reading open the detail sheet; the
         controls below stay on the tile.

@@ -9,6 +9,7 @@ import type {
   DashboardCard,
   Dashboard,
   HAServiceCall,
+  HAServiceCallMany,
   EnergyConfig,
   TeslaConfig,
   EntityHistory,
@@ -17,6 +18,7 @@ import type {
 } from "@/types/home-assistant";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { requestErrorFrom } from "@/lib/user-error";
+import { HaTokenRejectedError, isHaTokenRejected, statesFailure } from "@/lib/ha-connection";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -331,7 +333,13 @@ export function useHomeAssistantEntityStates(
 
         const response = await fetch(`/api/homeassistant/states?${params}`);
         if (!response.ok) {
-          if (response.status === 401) return [];
+          const failure = statesFailure(response.status, await response.json().catch(() => null));
+          if (failure === "not_configured") return [];
+          // Home Assistant answered and refused the saved token. Not "no
+          // readings" (that is what the 401 → [] above used to make of it,
+          // and the whole house read "Not reachable" with no word why), and
+          // not "unreachable" either: the fix is to reconnect in Settings.
+          if (failure === "token_rejected") throw new HaTokenRejectedError();
           throw new Error("Failed to fetch entity states");
         }
         const data = await response.json();
@@ -356,7 +364,13 @@ export function useHomeAssistantEntityStates(
     // An explicit rate (RFC-003 §2.3) wins; otherwise keep the existing
     // default so every caller that doesn't pass one behaves exactly as
     // before this parameter existed.
-    refetchInterval: refetchIntervalMs ?? (isConnected ? 30000 : false), // 30 seconds - reduced for performance
+    //
+    // A refused token stops the polling: asking again with the same token
+    // gets the same answer, and Home Assistant counts every refusal towards
+    // banning the address that keeps sending it. Retry or reconnecting starts
+    // it again.
+    refetchInterval: (query) =>
+      isHaTokenRejected(query.state.error) ? false : (refetchIntervalMs ?? (isConnected ? 30000 : false)), // 30 seconds - reduced for performance
   });
 }
 
@@ -923,7 +937,7 @@ export function useCallService() {
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async (serviceCall: HAServiceCall) => {
+    mutationFn: async (serviceCall: HAServiceCall | HAServiceCallMany) => {
       if (!family?.id) throw new Error("No family");
 
       const response = await fetch("/api/homeassistant/services", {
@@ -1016,6 +1030,12 @@ export function useLightControl() {
     await callService({ domain: "light", service: "turn_off", entity_id: entityId });
   };
 
+  /** Several lights off in one call: all of them or a refusal, never half. */
+  const turnOffMany = async (entityIds: string[]) => {
+    if (entityIds.length === 0) return;
+    await callService({ domain: "light", service: "turn_off", entity_id: entityIds });
+  };
+
   const setBrightness = async (entityId: string, brightness: number) => {
     await callService({
       domain: "light",
@@ -1034,7 +1054,7 @@ export function useLightControl() {
     });
   };
 
-  return { turnOn, turnOff, setBrightness, setColorTemp, isPending };
+  return { turnOn, turnOff, turnOffMany, setBrightness, setColorTemp, isPending };
 }
 
 // Convenience hook for cover control
