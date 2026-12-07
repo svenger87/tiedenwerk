@@ -17,6 +17,8 @@ import {
   Blinds,
   Bot,
   Circle,
+  Cloud,
+  CloudRain,
   Clapperboard,
   DoorClosed,
   DoorOpen,
@@ -31,10 +33,14 @@ import {
   Play,
   Power,
   PlugZap,
+  Ruler,
   ShieldAlert,
   Speaker,
   Thermometer,
+  Timer,
   ToggleLeft,
+  Waves,
+  Weight,
   Wind,
   Zap,
   type LucideIcon,
@@ -127,7 +133,35 @@ const DEVICE_CLASS_ICON: Record<string, LucideIcon> = {
   battery: Battery,
   power: Zap,
   energy: PlugZap,
+  aqi: Wind,
+  pm25: Cloud,
+  pm10: Cloud,
+  volatile_organic_compounds: Cloud,
+  distance: Ruler,
+  duration: Timer,
+  precipitation: CloudRain,
+  speed: Gauge,
+  wind_speed: Wind,
+  volume: Waves,
+  weight: Weight,
 };
+
+/**
+ * The key under `homeAutomation.sensorDeviceClass` for a sensor's device
+ * class, or null when there is no word for it (callers then fall back to the
+ * generic "Sensor").
+ */
+const SENSOR_CLASS_KEYS: ReadonlySet<string> = new Set([
+  "battery", "carbon_dioxide", "carbon_monoxide", "current", "energy", "humidity",
+  "illuminance", "power", "pressure", "signal_strength", "temperature", "voltage",
+  "gas", "moisture", "timestamp",
+  "aqi", "distance", "duration", "precipitation", "speed", "water", "wind_speed",
+  "volume", "weight", "pm25", "pm10", "volatile_organic_compounds",
+]);
+
+export function sensorClassKey(deviceClass: string | undefined): string | null {
+  return deviceClass && SENSOR_CLASS_KEYS.has(deviceClass) ? deviceClass : null;
+}
 
 /** The domain's icon, with the device class winning where it says more. */
 export function iconFor(entity: EntityLike): LucideIcon {

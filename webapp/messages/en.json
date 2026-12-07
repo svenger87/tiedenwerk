@@ -4530,7 +4530,19 @@
       "voltage": "Voltage",
       "gas": "Gas",
       "moisture": "Moisture",
-      "timestamp": "Timestamp"
+      "timestamp": "Timestamp",
+      "aqi": "Air quality",
+      "distance": "Distance",
+      "duration": "Duration",
+      "precipitation": "Precipitation",
+      "speed": "Speed",
+      "water": "Water",
+      "wind_speed": "Wind speed",
+      "volume": "Volume",
+      "weight": "Weight",
+      "pm25": "PM2.5",
+      "pm10": "PM10",
+      "volatile_organic_compounds": "VOC"
     },
     "lockState": {
       "locked": "Locked",
@@ -5079,7 +5091,17 @@
       "problemOn": "Problem!",
       "problemOff": "OK",
       "tamperOn": "Tampering!",
-      "tamperOff": "OK"
+      "tamperOff": "OK",
+      "connectivityOn": "Connected",
+      "connectivityOff": "Disconnected",
+      "runningOn": "Running",
+      "runningOff": "Not running",
+      "movingOn": "Moving",
+      "movingOff": "Stopped",
+      "updateOn": "Update available",
+      "updateOff": "Up to date",
+      "chargingOn": "Charging",
+      "chargingOff": "Not charging"
     },
     "editor": {
       "editTitle": "Edit dashboard",

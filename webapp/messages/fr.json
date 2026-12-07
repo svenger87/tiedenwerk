@@ -4530,7 +4530,19 @@
       "voltage": "Tension",
       "gas": "Gaz",
       "moisture": "Humidité",
-      "timestamp": "Horodatage"
+      "timestamp": "Horodatage",
+      "aqi": "Qualité de l'air",
+      "distance": "Distance",
+      "duration": "Durée",
+      "precipitation": "Précipitations",
+      "speed": "Vitesse",
+      "water": "Eau",
+      "wind_speed": "Vitesse du vent",
+      "volume": "Volume",
+      "weight": "Poids",
+      "pm25": "PM2,5",
+      "pm10": "PM10",
+      "volatile_organic_compounds": "COV"
     },
     "lockState": {
       "locked": "Verrouillé",
@@ -5079,7 +5091,17 @@
       "problemOn": "Problème !",
       "problemOff": "OK",
       "tamperOn": "Effraction !",
-      "tamperOff": "OK"
+      "tamperOff": "OK",
+      "connectivityOn": "Connecté",
+      "connectivityOff": "Déconnecté",
+      "runningOn": "En marche",
+      "runningOff": "À l'arrêt",
+      "movingOn": "En mouvement",
+      "movingOff": "Immobile",
+      "updateOn": "Mise à jour disponible",
+      "updateOff": "À jour",
+      "chargingOn": "En charge",
+      "chargingOff": "Pas en charge"
     },
     "editor": {
       "editTitle": "Modifier le tableau de bord",

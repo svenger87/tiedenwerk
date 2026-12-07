@@ -256,7 +256,7 @@ export function classifyEntityHistory(
  * RFC-008 R5 and §4.3. `on`/`off` is HA's own vocabulary, not the
  * household's: a door sensor is Open or Closed, a smoke detector is "Smoke!"
  * or "No smoke", and a `battery` sensor reading "On" is telling somebody their
- * battery is *low* in the least helpful way available. The 17 device classes
+ * battery is *low* in the least helpful way available. The 23 device classes
  * below are the ones `homeAutomation.binarySensorState` has words for; a class
  * outside the list falls back to plain `on`/`off`, which is still correct —
  * just not specific.
@@ -285,6 +285,7 @@ export function binarySensorStateKey(
     case "door":
     case "garage_door":
     case "window":
+    case "opening":
       return isOn ? "doorOpen" : "doorClosed";
     case "motion":
       return isOn ? "motionOn" : "motionOff";
@@ -322,6 +323,16 @@ export function binarySensorStateKey(
       return isOn ? "problemOn" : "problemOff";
     case "tamper":
       return isOn ? "tamperOn" : "tamperOff";
+    case "connectivity":
+      return isOn ? "connectivityOn" : "connectivityOff";
+    case "running":
+      return isOn ? "runningOn" : "runningOff";
+    case "moving":
+      return isOn ? "movingOn" : "movingOff";
+    case "update":
+      return isOn ? "updateOn" : "updateOff";
+    case "battery_charging":
+      return isOn ? "chargingOn" : "chargingOff";
     default:
       return isOn ? "on" : "off";
   }

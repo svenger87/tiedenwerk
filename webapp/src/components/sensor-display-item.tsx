@@ -1,5 +1,6 @@
 "use client";
 
+import { sensorClassKey } from "@/lib/ha/domains";
 import {
   Thermometer,
   Droplets,
@@ -107,6 +108,7 @@ function formatSensorValue(state: string, unit: string | undefined, intlLocale: 
 
 export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps) {
   const tState = useTranslations("homeAutomation.entityState");
+  const tClass = useTranslations("homeAutomation.sensorDeviceClass");
   const intlLocale = useIntlLocale();
   const isUnavailable = entity.state === "unavailable" || entity.state === "unknown";
   const label = roomEntity.display_name || entity.name;
@@ -140,7 +142,7 @@ export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps
         <div className="flex-1 min-w-0">
           <p className="font-medium text-sm truncate">{label}</p>
           <p className="text-xs text-muted-foreground truncate">
-            {isUnavailable ? tState("unavailable") : (deviceClass ? deviceClass.replace("_", " ") : tState("sensorFallback"))}
+            {isUnavailable ? tState("unavailable") : (sensorClassKey(deviceClass) ? tClass(sensorClassKey(deviceClass) as string) : tState("sensorFallback"))}
           </p>
         </div>
 

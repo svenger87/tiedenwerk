@@ -1,7 +1,11 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { binarySensorStateKey } from "../src/lib/ha-entity-display";
 import {
   domainOf,
   iconFor,
+  sensorClassKey,
   isDangerous,
   mainValue,
   stateWord,
@@ -159,4 +163,57 @@ test("domainOf and isDangerous", () => {
   expect(domainOf("light.kitchen")).toBe("light");
   expect(isDangerous(e("lock.x", "locked"), "unlock")).toBe(true);
   expect(isDangerous(e("light.x", "on"), "turn_off")).toBe(false);
+});
+
+test.describe("device-class words", () => {
+  test("binary sensors that were plain On/Off now have words", () => {
+    expect(binarySensorStateKey("opening", "on")).toBe("doorOpen");
+    expect(binarySensorStateKey("opening", "off")).toBe("doorClosed");
+    expect(binarySensorStateKey("connectivity", "off")).toBe("connectivityOff");
+    expect(binarySensorStateKey("connectivity", "on")).toBe("connectivityOn");
+    expect(binarySensorStateKey("running", "on")).toBe("runningOn");
+    expect(binarySensorStateKey("moving", "off")).toBe("movingOff");
+    expect(binarySensorStateKey("update", "on")).toBe("updateOn");
+    expect(binarySensorStateKey("battery_charging", "on")).toBe("chargingOn");
+    expect(binarySensorStateKey("battery_charging", "off")).toBe("chargingOff");
+  });
+
+  const SENSOR_CLASSES = [
+    "battery", "carbon_dioxide", "carbon_monoxide", "current", "energy", "humidity",
+    "illuminance", "power", "pressure", "signal_strength", "temperature", "voltage",
+    "gas", "moisture", "timestamp",
+    "aqi", "distance", "duration", "precipitation", "speed", "water", "wind_speed",
+    "volume", "weight", "pm25", "pm10", "volatile_organic_compounds",
+  ];
+
+  test("every sensor class resolves to a non-empty word in all four locales", () => {
+    for (const locale of ["en", "de", "fr", "zh"]) {
+      const ha = JSON.parse(
+        readFileSync(join(__dirname, "..", "messages", `${locale}.json`), "utf8"),
+      ).homeAutomation;
+      for (const dc of SENSOR_CLASSES) {
+        const key = sensorClassKey(dc);
+        expect(key, dc).not.toBeNull();
+        expect(ha.sensorDeviceClass[key as string], `${locale}.${dc}`).toBeTruthy();
+      }
+      for (const dc of ["opening", "connectivity", "running", "moving", "update", "battery_charging"]) {
+        for (const st of ["on", "off"]) {
+          expect(ha.binarySensorState[binarySensorStateKey(dc, st)], `${locale}.${dc}.${st}`).toBeTruthy();
+        }
+      }
+    }
+  });
+
+  test("unknown classes have no key", () => {
+    expect(sensorClassKey("no_such_class")).toBeNull();
+  });
+
+  test("new sensor classes get icons", () => {
+    expect(iconFor(e("sensor.x", "3", { device_class: "wind_speed" }))).not.toBe(
+      iconFor(e("sensor.y", "3")),
+    );
+    expect(iconFor(e("sensor.x", "3", { device_class: "aqi" }))).not.toBe(
+      iconFor(e("sensor.y", "3")),
+    );
+  });
 });
