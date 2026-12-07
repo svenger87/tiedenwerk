@@ -313,62 +313,72 @@ export interface RegistryEntry {
 export type EntityDevices = ReadonlyMap<string, RegistryEntry>;
 
 /**
- * The config keys whose entity is the car's own, so its Home Assistant device
- * is the car: the body (lock, climate, doors, windows, trunk, frunk), the
- * tyres, the odometer and the range. Temperatures and the location are never
- * read for the device (the house's sensors, a phone, a person).
+ * The config keys whose entity is part of the car's body: lock, climate,
+ * doors, windows, trunk, frunk and the tyres. Their Home Assistant device is
+ * the car (unless a charger's integration made it, `NOT_A_CAR_PLATFORMS`).
+ * Temperatures and the location are never read for the device (the house's
+ * sensors, a phone, a person).
  */
 const CAR_DEVICE_KEYS = [
   "locked", "climate_state", "doors", "windows", "trunk", "frunk",
   "tire_pressure_fl", "tire_pressure_fr", "tire_pressure_rl", "tire_pressure_rr",
-  "odometer", "battery_range",
 ] as const satisfies readonly (keyof VehicleConfig)[];
 
 /**
- * Battery, charging and state keys. Their entity is the car's on one car and a
- * wallbox's, evcc's, a Shelly's, a home battery's or the inverter's on the
- * next, so their device counts as the car's only when the integration that
- * made the entity is the car's: the platform of one of the car's own entities
- * (`CAR_DEVICE_KEYS`), or — for a car configured with none of those — a known
- * car integration (`CAR_INTEGRATION_PLATFORMS`). The entity itself is guarded
- * either way (`vehicleControlEntityIds`).
+ * The odometer, the range, the battery and the charging keys. Their entity is
+ * the car's on one car and a wallbox's, evcc's (which reports the connected
+ * car's range and odometer too), a Shelly's, a home battery's or a Powerwall's
+ * on the next. So they never add a device to a car that already has one from
+ * its body (`CAR_DEVICE_KEYS`); for a car with none, they bring in their
+ * device when a known car integration made it (`CAR_INTEGRATION_PLATFORMS`).
+ * The entity itself is guarded either way (`vehicleControlEntityIds`).
  */
 const CHARGE_DEVICE_KEYS = [
+  "odometer", "battery_range",
   "battery_level", "charging_state", "plugged_in", "charge_limit", "time_to_full_charge",
   "charge_energy_added", "charger_power", "charging_rate", "state",
 ] as const satisfies readonly (keyof VehicleConfig)[];
 
-/**
- * Home Assistant integrations (registry `platform`) that model cars. Not a
- * wallbox, evcc, a Shelly, a home battery or an inverter: `tesla_wall_connector`
- * is deliberately absent.
- */
+/** Home Assistant integrations (registry `platform`) that model cars. */
 export const CAR_INTEGRATION_PLATFORMS: ReadonlySet<string> = new Set([
-  "tesla_fleet", "teslemetry", "tesla_custom",
+  "tesla_fleet", "teslemetry", "tesla_custom", "tessie",
   "kia_uvo", "hyundai_kia_connect",
   "bmw_connected_drive", "mbapi2020",
   "volkswagencarnet", "volkswagen_we_connect_id", "myskoda", "skodaconnect", "audiconnect",
   "renault", "polestar_api", "ford", "fordpass", "toyota", "nissan_leaf", "mazda", "subaru",
   "volvo", "volvooncall", "smart", "mg_saic", "byd",
+  "porscheconnect", "rivian", "stellantis_vehicles", "jlrincontrol",
 ]);
 
-/** The Home Assistant devices that are this car (`CAR_DEVICE_KEYS`, then `CHARGE_DEVICE_KEYS` by platform). */
+/**
+ * Chargers, energy managers and home batteries: whatever key of a car names
+ * one of their entities, their device is never the car's.
+ */
+export const NOT_A_CAR_PLATFORMS: ReadonlySet<string> = new Set([
+  "evcc_intg", "tesla_wall_connector", "wallbox", "zendure_ha", "ocpp", "goecharger",
+  "easee", "openwb", "keba", "shelly", "powerwall",
+]);
+
+/**
+ * The Home Assistant devices that are this car: those of its body
+ * (`CAR_DEVICE_KEYS`); for a car without any, those of its other keys
+ * (`CHARGE_DEVICE_KEYS`) that a car integration made.
+ */
 export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<string> {
   const normalised = normaliseVehicleConfig(config);
   const out = new Set<string>();
-  const entryOf = (value: unknown) => (typeof value === "string" ? devices.get(canonical(value)) : undefined);
-  const carPlatforms = new Set<string>();
+  const entryOf = (value: unknown) => {
+    const entry = typeof value === "string" ? devices.get(canonical(value)) : undefined;
+    return entry && !(entry.platform && NOT_A_CAR_PLATFORMS.has(entry.platform)) ? entry : undefined;
+  };
   for (const key of CAR_DEVICE_KEYS) {
     const entry = entryOf(normalised[key]);
-    if (!entry) continue;
-    out.add(entry.device);
-    if (entry.platform) carPlatforms.add(entry.platform);
+    if (entry) out.add(entry.device);
   }
-  const isCars = (platform: string) =>
-    carPlatforms.size > 0 ? carPlatforms.has(platform) : CAR_INTEGRATION_PLATFORMS.has(platform);
+  if (out.size > 0) return out;
   for (const key of CHARGE_DEVICE_KEYS) {
     const entry = entryOf(normalised[key]);
-    if (entry?.platform && isCars(entry.platform)) out.add(entry.device);
+    if (entry?.platform && CAR_INTEGRATION_PLATFORMS.has(entry.platform)) out.add(entry.device);
   }
   return out;
 }
