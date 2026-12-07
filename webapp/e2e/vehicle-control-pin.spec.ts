@@ -1,0 +1,137 @@
+import { test, expect } from "@playwright/test";
+import { NextRequest } from "next/server";
+import { PATCH as vehiclePatch } from "../src/app/api/vehicles/[id]/route";
+import { POST as vehiclesPost } from "../src/app/api/vehicles/route";
+import { SESSION_ROW, STUB_DB_ORIGIN, STUB_FAMILY, routeDbAnswer, rows, stubCookie, installRouteDbStub } from "./helpers/route-db-stub";
+
+/**
+ * Switching a car's control from the screens on (or off) is a parent's
+ * setting: it decides whether any screen of the family can unlock the car. So
+ * it needs the settings PIN, as /api/settings does — not merely a session.
+ * Every other change to a car (its name, its entities) stays as it was.
+ *
+ * The routes run in process against a stand-in database: one signed-in
+ * screen, a PIN set for the family, and the `vehicles` rows below, whose
+ * writes are recorded.
+ */
+
+installRouteDbStub();
+
+const CAR_ID = "c1a0de00-5e55-4000-8000-0000000ca001";
+const realFetch = globalThis.fetch;
+
+type Row = { id: string; family_id: string; nickname: string; config: Record<string, unknown>; position: number };
+let vehicles: Row[] = [];
+let writes: Array<{ method: string; body: Record<string, unknown> }> = [];
+
+const eq = (url: URL, column: string) => url.searchParams.get(column)?.replace(/^eq\./, "");
+
+test.beforeEach(() => {
+  vehicles = [
+    { id: CAR_ID, family_id: STUB_FAMILY, nickname: "Model Y", config: { locked: "lock.model_y_lock" }, position: 0 },
+  ];
+  writes = [];
+  rows.integration_secrets.push({ family_id: STUB_FAMILY, key: "settings_pin", value: { pin: "1234" } });
+  SESSION_ROW.settings_unlocked_until = null;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.origin === STUB_DB_ORIGIN && url.pathname.endsWith("/vehicles")) {
+      const method = (init?.method ?? "GET").toUpperCase();
+      const matching = vehicles.filter(
+        (v) => (!eq(url, "id") || v.id === eq(url, "id")) && (!eq(url, "family_id") || v.family_id === eq(url, "family_id")),
+      );
+      let answer: unknown[] = matching;
+      if (method === "PATCH" || method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const one = Array.isArray(body) ? body[0] : body;
+        writes.push({ method, body: one });
+        if (method === "PATCH") for (const v of matching) Object.assign(v, one);
+        else vehicles.push({ id: "new", ...one });
+        answer = method === "PATCH" ? matching : [vehicles[vehicles.length - 1]];
+      }
+      const single = (init?.headers as Record<string, string> | undefined)?.Accept?.includes("vnd.pgrst.object");
+      return new Response(JSON.stringify(single ? answer[0] ?? null : answer), {
+        status: method === "POST" ? 201 : 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return routeDbAnswer(input, init) ?? new Response("{}", { status: 404 });
+  }) as typeof fetch;
+});
+
+test.afterEach(() => {
+  globalThis.fetch = realFetch;
+  SESSION_ROW.settings_unlocked_until = null;
+});
+
+const unlock = () => {
+  SESSION_ROW.settings_unlocked_until = new Date(Date.now() + 10 * 60_000).toISOString();
+};
+
+function patch(body: Record<string, unknown>): Promise<Response> {
+  return vehiclePatch(
+    new NextRequest(`http://localhost/api/vehicles/${CAR_ID}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: stubCookie },
+      body: JSON.stringify({ family_id: STUB_FAMILY, ...body }),
+    }),
+    { params: Promise.resolve({ id: CAR_ID }) },
+  );
+}
+
+function create(body: Record<string, unknown>): Promise<Response> {
+  return vehiclesPost(
+    new NextRequest("http://localhost/api/vehicles", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: stubCookie },
+      body: JSON.stringify({ family_id: STUB_FAMILY, vendor: "tesla", nickname: "New", ...body }),
+    }),
+  );
+}
+
+test("turning control on without the PIN is refused, and nothing is stored", async () => {
+  const res = await patch({ config: { locked: "lock.model_y_lock", allow_control: true } });
+  expect(res.status).toBe(403);
+  expect(await res.json()).toEqual({ error: "pin_required" });
+  expect(writes).toEqual([]);
+  expect(vehicles[0].config.allow_control).toBeUndefined();
+});
+
+test("turning control off again needs the PIN too", async () => {
+  vehicles[0].config = { locked: "lock.model_y_lock", allow_control: true };
+  const res = await patch({ config: { locked: "lock.model_y_lock", allow_control: false } });
+  expect(res.status).toBe(403);
+  expect(writes).toEqual([]);
+});
+
+test("with settings unlocked, it is saved", async () => {
+  unlock();
+  const res = await patch({ config: { locked: "lock.model_y_lock", allow_control: true } });
+  expect(res.status).toBe(200);
+  expect(writes).toHaveLength(1);
+  expect(vehicles[0].config.allow_control).toBe(true);
+});
+
+test("a nickname or another entity changes without the PIN", async () => {
+  expect((await patch({ nickname: "Blitz" })).status).toBe(200);
+  expect(vehicles[0].nickname).toBe("Blitz");
+  expect((await patch({ config: { locked: "lock.model_y_lock", battery_level: "sensor.b" } })).status).toBe(200);
+  expect(vehicles[0].config.battery_level).toBe("sensor.b");
+  expect(writes).toHaveLength(2);
+});
+
+test("a config saved with control left as it is passes without the PIN", async () => {
+  vehicles[0].config = { locked: "lock.model_y_lock", allow_control: true };
+  const res = await patch({ config: { locked: "lock.other", allow_control: true } });
+  expect(res.status).toBe(200);
+});
+
+test("a new car cannot be created with control on without the PIN", async () => {
+  const res = await create({ config: { locked: "lock.x", allow_control: true } });
+  expect(res.status).toBe(403);
+  expect(writes).toEqual([]);
+  expect((await create({ config: { locked: "lock.x" } })).status).toBe(201);
+  unlock();
+  expect((await create({ config: { locked: "lock.y", allow_control: true } })).status).toBe(201);
+  expect(writes).toHaveLength(2);
+});

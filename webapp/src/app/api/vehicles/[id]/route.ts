@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
+import { normaliseVehicleConfig } from "@/plugins/vehicles/config";
 import type { VehicleUpdate } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +81,30 @@ export async function PATCH(
     // Same 404 for "not yours" as for "doesn't exist", so ids can't be
     // enumerated by watching the status code.
     return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
+  // Whether the family's screens may unlock the car, run its climate or
+  // start charging (`allow_control`) is a parent's setting: changing it
+  // needs the settings PIN, as /api/settings does. Absent counts as off, so
+  // a config that leaves it out turns it off — that needs the PIN as well.
+  // Every other config change goes through as before.
+  if (update.config !== undefined) {
+    const { data: stored, error: readError } = await db
+      .from("vehicles")
+      .select("config")
+      .eq("id", id)
+      .eq("family_id", familyId)
+      .maybeSingle();
+    if (readError) {
+      await logApiError("vehicles/[id] PATCH", readError);
+      return apiError("could not save the vehicle", "internal_error");
+    }
+    const was = normaliseVehicleConfig(stored?.config).allow_control === true;
+    const now = normaliseVehicleConfig(update.config).allow_control === true;
+    if (was !== now) {
+      const locked = await requireSettingsUnlock(auth.session);
+      if (locked) return locked;
+    }
   }
 
   const { data, error } = await db

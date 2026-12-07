@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/db/server";
 import type { VehicleInsert } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
+import { normaliseVehicleConfig } from "@/plugins/vehicles/config";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +59,13 @@ export async function POST(request: NextRequest) {
   }
   if (body.vendor !== "tesla" && body.vendor !== "generic-ev") {
     return NextResponse.json({ error: "unknown vendor" }, { status: 400 });
+  }
+
+  // A car created with control from the screens on is that setting switched
+  // on: it needs the settings PIN, as changing it does (vehicles/[id]).
+  if (normaliseVehicleConfig(body.config).allow_control === true) {
+    const locked = await requireSettingsUnlock(auth.session);
+    if (locked) return locked;
   }
 
   const db = createAdminClient();
