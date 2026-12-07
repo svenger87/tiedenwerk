@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useCallService } from "@/hooks";
 import { dangerousAction, type DangerousAction } from "@/lib/ha-dangerous-actions";
+import { expectedStateOf } from "@/lib/ha/domains";
 import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";
 
 /**
@@ -196,21 +197,81 @@ export function useRunAction() {
   return ctx;
 }
 
-/** {@link useDangerousActionRunner} as a provider, for a subtree about one entity. */
-export function DangerousActionGate({
-  entity,
-  displayName,
-  children,
-}: {
+/**
+ * The runner of the surface the sheet was opened from — `useEntityAction`'s
+ * `run`, which holds the tile's optimistic guess, asks the §6 question in the
+ * surface's one dialog and raises the one failure toast.
+ */
+export type SurfaceRun = (
+  entityId: string,
+  expected: string | null,
+  call: HAServiceCall,
+  displayName: string,
+  via?: () => Promise<void>,
+) => Promise<boolean>;
+
+interface GateProps {
   entity: HAEntity;
   displayName?: string;
+  /**
+   * The surface's runner. Given, every control goes through it, so the tile
+   * behind the sheet shows the same guess, an Unlock asks in the surface's
+   * dialog, and a refusal is the surface's one toast. Without one (a caller
+   * with no tiles behind it) the gate keeps its own runner and dialog.
+   */
+  run?: SurfaceRun;
   children: ReactNode;
-}) {
+}
+
+/** {@link useDangerousActionRunner} as a provider, for a subtree about one entity. */
+export function DangerousActionGate({ run, ...props }: GateProps) {
+  return run ? <SharedGate run={run} {...props} /> : <OwnGate {...props} />;
+}
+
+function OwnGate({ entity, displayName, children }: Omit<GateProps, "run">) {
   const { run, isPending, dialog } = useDangerousActionRunner({ entity, displayName });
   return (
     <RunActionContext.Provider value={{ run, isPending }}>
       {children}
       {dialog}
+    </RunActionContext.Provider>
+  );
+}
+
+/**
+ * The sheet's controls over the surface's runner.
+ *
+ * Every control states its descriptor; the guess the tile should show is read
+ * off it (`expectedStateOf`), so a lamp turned off in the sheet is off on its
+ * tile at once and goes back if Home Assistant refuses. Each control here
+ * addresses the one entity the sheet is about. `isPending` counts the calls
+ * this sheet has in flight, a question still on screen included.
+ */
+function SharedGate({ entity, displayName, run: surfaceRun, children }: GateProps & { run: SurfaceRun }) {
+  const [inFlight, setInFlight] = useState(0);
+  const name = displayName || entity.name || entity.entity_id;
+  const run = useCallback<RunAction>(
+    async (call, via, callName) => {
+      const single = call as HAServiceCall;
+      const entityId = typeof single.entity_id === "string" ? single.entity_id : entity.entity_id;
+      setInFlight((n) => n + 1);
+      try {
+        return await surfaceRun(
+          entityId,
+          expectedStateOf(single),
+          single,
+          callName || name,
+          via && (async () => void (await via())),
+        );
+      } finally {
+        setInFlight((n) => n - 1);
+      }
+    },
+    [entity.entity_id, name, surfaceRun],
+  );
+  return (
+    <RunActionContext.Provider value={{ run, isPending: inFlight > 0 }}>
+      {children}
     </RunActionContext.Provider>
   );
 }

@@ -356,6 +356,8 @@ export function FloatingLightsFab() {
           displayName={detailFor.name}
           imageUrl={detailFor.image_url ?? undefined}
           roomName={rooms.find((r) => r.id === detailFor.room_id)?.name}
+          // This surface's runner: the tile behind the sheet shares its guess, question and toast.
+          action={ha.action}
         />
       )}
     </>

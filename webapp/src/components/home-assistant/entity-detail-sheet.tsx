@@ -21,6 +21,7 @@ import { useEntityHistory } from "@/hooks";
 import { MiniChart } from "./mini-chart";
 import { mmss } from "@/components/widgets/timer-widget";
 import { EntityActions } from "./entity-actions";
+import type { SurfaceRun } from "./dangerous-action-gate";
 import {
   classifyAttributeValue,
   classifyEntityHistory,
@@ -34,7 +35,7 @@ import {
   personNameFromEntityId,
   timerSecondsLeft,
 } from "@/lib/ha-entity-display";
-import { iconFor, stateWord } from "@/lib/ha/domains";
+import { TONE_TOKEN, iconFor, stateWord, toneFor, toneTint } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -141,6 +142,17 @@ interface EntityDetailModalProps {
    * subtitle names the kind of device instead.
    */
   roomName?: string;
+  /**
+   * The runner of the surface the sheet was opened from — `useHaRooms().action`
+   * (`useEntityAction`), the very one its tiles use. Every control in the sheet
+   * goes through `run`, so the tile behind it shows the same guess at once, an
+   * Unlock asks in the surface's one dialog and a refusal is its one toast;
+   * the sheet reads `displayState`, so it shows that guess as well.
+   */
+  action: {
+    run: SurfaceRun;
+    displayState(entityId: string): string | undefined;
+  };
 }
 
 // Get color for entity
@@ -345,8 +357,9 @@ export function EntityDetailSheet({
   onOpenChange,
   displayName,
   imageUrl,
-  entity,
+  entity: polled,
   roomName,
+  action,
 }: EntityDetailModalProps) {
   const t = useTranslations("homeAutomation.entityDetail");
   const tAttr = useTranslations("homeAutomation.entityDetail.attributes");
@@ -399,6 +412,14 @@ export function EntityDetailSheet({
     return String(value);
   };
 
+  /*
+    The entity as the surface shows it: the runner's guess while a call is on
+    its way, otherwise the poll. `undefined` from `displayState` is "no
+    reading", which the poll's own state already says.
+  */
+  const guess = action.displayState(polled.entity_id);
+  const entity = guess !== undefined && guess !== polled.state ? { ...polled, state: guess } : polled;
+
   const domain = entity.entity_id.split(".")[0];
   const label = displayName || entity.name;
   /*
@@ -410,9 +431,11 @@ export function EntityDetailSheet({
   const deviceClass = entity.attributes.device_class;
   const unit = entity.attributes.unit_of_measurement;
   const color = getEntityColor(entity.entity_id, entity.state, deviceClass);
-  // The tile's own glyph (lib/ha/domains.ts): with the panel docked beside the
-  // tile, a thermostat must not be a thermometer on one and a pulse on the other.
+  // The tile's own glyph and tone (lib/ha/domains.ts): with the panel docked
+  // beside the tile, a thermostat must not be a thermometer on one and a pulse
+  // on the other, nor a lamp lit amber in the sheet and grey on its tile.
   const HeaderIcon = iconFor(entity);
+  const tone = toneFor(entity);
 
   /*
     RFC-008 §5.1 — read the state by the shape of the value, not by the domain
@@ -778,8 +801,9 @@ export function EntityDetailSheet({
             ) : (
               <div
                 data-sheet-icon
+                data-tone={tone}
                 className="p-3 rounded-xl"
-                style={{ backgroundColor: `${color}20`, color }}
+                style={{ backgroundColor: toneTint(tone), color: TONE_TOKEN[tone] }}
               >
                 {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
                 <HeaderIcon className="size-5" strokeWidth={1.75} aria-hidden="true" />
@@ -831,7 +855,7 @@ export function EntityDetailSheet({
               at all (no separator, no heading) for a read-only domain, or for
               a device whose every feature gate came back false.
             */}
-            <EntityActions entity={entity} displayName={label} />
+            <EntityActions entity={entity} displayName={label} run={action.run} />
 
             {relatedPage && (
               <Button asChild variant="outline" className="justify-between">

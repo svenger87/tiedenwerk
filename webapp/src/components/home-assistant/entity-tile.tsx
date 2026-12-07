@@ -42,6 +42,7 @@ import {
   stateWord,
   tileControl,
   toneFor,
+  toneTint,
   type EntityLike,
   type Tone,
 } from "@/lib/ha/domains";
@@ -121,15 +122,13 @@ const FRAME = {
   compact: { pad: "p-3", gap: "gap-2.5", circle: "size-8", icon: "size-4", name: "text-sm", line: "text-xs" },
 } as const;
 
-/** A tone colour at low alpha: the circle behind the icon. */
-const tint = (tone: Tone) => `color-mix(in srgb, ${TONE_TOKEN[tone]} 14%, transparent)`;
 
 function IconCircle({ icon: Icon, tone, size }: { icon: LucideIcon; tone: Tone; size: TileSize }) {
   return (
     <span
       data-tile-icon
       className={`flex ${FRAME[size].circle} shrink-0 items-center justify-center rounded-full`}
-      style={{ backgroundColor: tint(tone), color: TONE_TOKEN[tone] }}
+      style={{ backgroundColor: toneTint(tone), color: TONE_TOKEN[tone] }}
     >
       <Icon className={FRAME[size].icon} strokeWidth={1.75} aria-hidden="true" />
     </span>
