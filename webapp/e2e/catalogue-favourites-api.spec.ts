@@ -313,9 +313,11 @@ test.describe("the routes", () => {
     statement that takes the family's row locks in id order, so the second
     waits for the first and then writes its whole order: both answer 200 and
     the list ends up exactly one of the two, never a mix of both and never two
-    rows on one place. Without the ordered lock the two UPDATEs lock rows in
-    their own array order and deadlock (40P01, a 500). Several rounds, because
-    one pair of requests may simply not overlap.
+    rows on one place. This pins that contract (both 200, one whole order, no
+    gaps) and would catch a rewrite into per-row updates. It cannot see a
+    dropped lock: without it the UPDATEs can deadlock (40P01), but PostgREST
+    retries that and still answers 200 with a whole order. Several rounds,
+    because one pair of requests may simply not overlap.
   */
   test("two screens reorder one room at once: both 200, and the room is one of the two orders", async () => {
     test.setTimeout(60_000);
