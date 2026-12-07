@@ -1,0 +1,274 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { NextRequest } from "next/server";
+import { GET as familyStatesGet } from "../src/app/api/homeassistant/family-states/route";
+import { invalidateSnapshot } from "../src/lib/ha/snapshot";
+import { invalidateUsedEntities, usedEntityIds, type UsedEntityRows } from "../src/lib/ha/used-entities";
+import { STUB_DB_ORIGIN, STUB_FAMILY, installRouteDbStub, routeDbAnswer, rows, stubCookie } from "./helpers/route-db-stub";
+
+/**
+ * `GET /api/homeassistant/family-states`: what every screen polls. It answers
+ * the family's own entities only — the ones its catalogue, cars, energy
+ * settings and media players name — out of the shared snapshot, and never a
+ * position: a person or a device tracker comes back with its state and name
+ * and nothing else.
+ *
+ * `usedEntityIds` is called with an injected query; the route runs in
+ * process against the stand-in database of helpers/route-db-stub.ts and a
+ * stand-in Home Assistant.
+ */
+
+const SRC = join(__dirname, "..", "src");
+const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8");
+
+const NO_ROWS: UsedEntityRows = { catalogue: [], vehicles: [], mediaPlayers: [] };
+
+let familySeq = 0;
+/** A fresh family per test, so no test is answered from another's cache. */
+function family(): string {
+  familySeq += 1;
+  return `00000000-0000-0000-0006-${String(familySeq).padStart(12, "0")}`;
+}
+
+test.describe("usedEntityIds", () => {
+  test("is the union of every source, and nothing the sources do not name", async () => {
+    const fam = family();
+    const query = async (): Promise<UsedEntityRows> => ({
+      catalogue: [
+        { family_id: fam, kind: "ha_entity", entity_id: "light.kitchen" },
+        { family_id: fam, kind: "builtin", entity_id: null },
+        // Re-checked in code: another family's row and a malformed id are dropped.
+        { family_id: "someone-else", kind: "ha_entity", entity_id: "lock.their_door" },
+        { family_id: fam, kind: "ha_entity", entity_id: "../api/config" },
+      ],
+      vehicles: [
+        { config: { battery_level: "sensor.car_battery", location: "device_tracker.car", cost_per_kwh: 0.3, currency: "EUR" } },
+        // The generic driver's legacy range key.
+        { config: { range: "sensor.old_car_range" } },
+        { config: null },
+      ],
+      mediaPlayers: [{ config: { entity_id: "media_player.living_room" } }, { config: {} }],
+    });
+    const settings = {
+      url: "http://ha.local",
+      access_token: "t",
+      dashboards: [{ id: "d", name: "d", type: "custom", cards: [{ id: "c", entity_id: "light.hall", card_type: "light", position: 0, size: "small" }], position: 0, created_at: "" }],
+      energy_config: {
+        solar_power: "sensor.solar_power",
+        battery_soc: "sensor.battery_soc",
+        currency: "EUR",
+        power_chart_entities: [{ entity_id: "sensor.heat_pump_power", label: "Heat pump", color: "#f00" }],
+      },
+      tesla_config: { battery_level: "sensor.tesla_battery" },
+    };
+    const ids = await usedEntityIds(fam, { query, settings });
+    expect([...ids].sort()).toEqual([
+      "device_tracker.car",
+      "light.hall",
+      "light.kitchen",
+      "media_player.living_room",
+      "sensor.battery_soc",
+      "sensor.car_battery",
+      "sensor.heat_pump_power",
+      "sensor.old_car_range",
+      "sensor.solar_power",
+      "sensor.tesla_battery",
+    ]);
+  });
+
+  test("is kept for 5 s per family, and dropped by invalidateUsedEntities", async () => {
+    const fam = family();
+    let calls = 0;
+    let t = 1_000_000;
+    const query = async (): Promise<UsedEntityRows> => {
+      calls += 1;
+      return { ...NO_ROWS, catalogue: [{ family_id: fam, kind: "ha_entity", entity_id: `light.n${calls}` }] };
+    };
+    const deps = { query, settings: null, now: () => t };
+    expect([...(await usedEntityIds(fam, deps))]).toEqual(["light.n1"]);
+    t += 4_000;
+    expect([...(await usedEntityIds(fam, deps))]).toEqual(["light.n1"]);
+    expect(calls).toBe(1);
+    t += 1_500;
+    expect([...(await usedEntityIds(fam, deps))]).toEqual(["light.n2"]);
+    invalidateUsedEntities(fam);
+    expect([...(await usedEntityIds(fam, deps))]).toEqual(["light.n3"]);
+    expect(calls).toBe(3);
+  });
+
+  test("callers arriving together share one query", async () => {
+    const fam = family();
+    let calls = 0;
+    const query = async (): Promise<UsedEntityRows> => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return NO_ROWS;
+    };
+    await Promise.all([usedEntityIds(fam, { query, settings: null }), usedEntityIds(fam, { query, settings: null })]);
+    expect(calls).toBe(1);
+  });
+
+  test("a failed query is not cached", async () => {
+    const fam = family();
+    let calls = 0;
+    const query = async (): Promise<UsedEntityRows> => {
+      calls += 1;
+      if (calls === 1) throw new Error("db down");
+      return NO_ROWS;
+    };
+    await expect(usedEntityIds(fam, { query, settings: null })).rejects.toThrow();
+    await expect(usedEntityIds(fam, { query, settings: null })).resolves.toEqual(new Set());
+    expect(calls).toBe(2);
+  });
+});
+
+test.describe("the route", () => {
+  installRouteDbStub();
+
+  const HA = "http://ha.family-states.invalid";
+  const realFetch = globalThis.fetch;
+  let upstream: string[] = [];
+  let haAnswer: () => Response;
+  let catalogueRows: unknown[] = [];
+
+  const STATES = [
+    { entity_id: "light.kitchen", state: "on", attributes: { friendly_name: "Kitchen", brightness: 200 }, last_changed: "2026-12-07T08:00:00Z" },
+    { entity_id: "light.cellar", state: "off", attributes: { friendly_name: "Cellar" }, last_changed: "2026-12-07T08:00:00Z" },
+    { entity_id: "sensor.outside", state: "4.5", attributes: { unit_of_measurement: "°C" }, last_changed: "2026-12-07T08:00:00Z" },
+    {
+      entity_id: "device_tracker.car",
+      state: "home",
+      attributes: { friendly_name: "Car", latitude: 53.55, longitude: 9.99, gps_accuracy: 5, source_type: "gps" },
+      last_changed: "2026-12-07T07:00:00Z",
+    },
+    {
+      entity_id: "person.anna",
+      state: "not_home",
+      attributes: { friendly_name: "Anna", latitude: 53.5, longitude: 10.0, entity_picture: "/x.png" },
+      last_changed: "2026-12-07T07:30:00Z",
+    },
+  ];
+
+  test.beforeEach(() => {
+    upstream = [];
+    haAnswer = () => Response.json(STATES);
+    catalogueRows = [];
+    invalidateSnapshot(STUB_FAMILY);
+    invalidateUsedEntities(STUB_FAMILY);
+    rows.settings.push({ family_id: STUB_FAMILY, key: "home_assistant", value: { url: HA, access_token: "long-lived-token" } });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const href = String(input instanceof Request ? input.url : input);
+      const url = new URL(href);
+      if (url.origin === STUB_DB_ORIGIN && url.pathname.endsWith("/catalogue_items")) {
+        return Response.json(catalogueRows);
+      }
+      const db = routeDbAnswer(input, init);
+      if (db) return db;
+      upstream.push(href);
+      return haAnswer();
+    }) as typeof fetch;
+  });
+
+  test.afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  const get = (familyId: string = STUB_FAMILY) =>
+    familyStatesGet(
+      new NextRequest(`http://localhost/api/homeassistant/family-states?family_id=${familyId}`, { headers: { cookie: stubCookie } }),
+    );
+
+  const used = (...ids: string[]) => {
+    catalogueRows = ids.map((entity_id) => ({ family_id: STUB_FAMILY, kind: "ha_entity", entity_id }));
+  };
+
+  test("answers exactly the family's used entities out of the snapshot", async () => {
+    used("light.kitchen", "sensor.outside");
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { entities: Array<{ entity_id: string; attributes: Record<string, unknown> }>; fetchedAt: string };
+    expect(body.entities.map((e) => e.entity_id).sort()).toEqual(["light.kitchen", "sensor.outside"]);
+    expect(body.entities.find((e) => e.entity_id === "light.kitchen")?.attributes).toEqual({ friendly_name: "Kitchen", brightness: 200 });
+    expect(Number.isNaN(Date.parse(body.fetchedAt))).toBe(false);
+    expect(upstream).toEqual([`${HA}/api/states`]);
+  });
+
+  test("a used device tracker or person carries its name and nothing that places it", async () => {
+    used("device_tracker.car", "person.anna");
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { entities: Array<Record<string, unknown>> };
+    const car = body.entities.find((e) => e.entity_id === "device_tracker.car");
+    expect(car).toMatchObject({ entity_id: "device_tracker.car", state: "home", last_changed: "2026-12-07T07:00:00Z" });
+    expect(car?.attributes).toEqual({ friendly_name: "Car" });
+    const anna = body.entities.find((e) => e.entity_id === "person.anna");
+    expect(anna?.attributes).toEqual({ friendly_name: "Anna" });
+    const text = JSON.stringify(body);
+    expect(text).not.toContain("latitude");
+    expect(text).not.toContain("longitude");
+    expect(text).not.toContain("gps_accuracy");
+  });
+
+  test("a refused token is 502 ha_token_rejected", async () => {
+    used("light.kitchen");
+    haAnswer = () => new Response("unauthorized", { status: 401 });
+    const res = await get();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ code: "ha_token_rejected" });
+  });
+
+  test("another family's id is 401 and nothing is asked", async () => {
+    used("light.kitchen");
+    const res = await get("c1a0de00-5e55-4000-8000-0000000fb002");
+    expect(res.status).toBe(401);
+    expect(upstream).toEqual([]);
+  });
+
+  test("without a session it is 401 and nothing is asked", async () => {
+    const res = await familyStatesGet(new NextRequest(`http://localhost/api/homeassistant/family-states?family_id=${STUB_FAMILY}`));
+    expect(res.status).toBe(401);
+    expect(upstream).toEqual([]);
+  });
+
+  test("Home Assistant not configured is the states route's 401", async () => {
+    rows.settings = [];
+    const res = await get();
+    expect(res.status).toBe(401);
+    expect(upstream).toEqual([]);
+  });
+});
+
+test.describe("the used set is dropped when a source is written", () => {
+  // Every route that adds, changes or removes an entity id in a source: a
+  // catalogue row (added or removed; a PATCH cannot change its entity), a
+  // car, a media player, or the Home Assistant setting (energy, the legacy
+  // Tesla config and dashboards live there). Not import-rooms (it sets
+  // room_id only) and not /api/import (it restores into a new family, for
+  // which nothing is cached).
+  const WRITERS: string[][] = [
+    ["app", "api", "catalogue", "route.ts"],
+    ["app", "api", "catalogue", "[id]", "route.ts"],
+    ["app", "api", "vehicles", "route.ts"],
+    ["app", "api", "vehicles", "[id]", "route.ts"],
+    ["app", "api", "media-players", "route.ts"],
+    ["app", "api", "media-players", "[id]", "route.ts"],
+    ["app", "api", "settings", "route.ts"],
+  ];
+  for (const parts of WRITERS) {
+    test(parts.slice(2).join("/"), () => {
+      expect(read(...parts)).toMatch(/invalidateUsedEntities\(/);
+    });
+  }
+
+  test("settings: both the save and the removal of the Home Assistant setting", () => {
+    expect(read("app", "api", "settings", "route.ts").match(/SETTINGS_KEYS\.homeAssistant\) invalidateUsedEntities\(family_id\)/g)?.length).toBe(2);
+  });
+
+  test("the route passes the settings it loaded to both readers", () => {
+    const route = read("app", "api", "homeassistant", "family-states", "route.ts");
+    expect(route.match(/getMergedSetting\b/g)?.length).toBe(2); // the import and the one call
+    expect(route).toMatch(/getSnapshot\(familyId, \{\s*settings:/);
+    expect(route).toMatch(/usedEntityIds\(familyId, \{\s*settings:/);
+  });
+});

@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import type { CatalogueItemInsert } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -168,5 +169,6 @@ export async function POST(request: NextRequest) {
     return apiError("could not add the catalogue item", "internal_error");
   }
 
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ item }, { status: 201 });
 }

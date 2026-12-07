@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import type { MediaPlayerInsert, MediaPlayerUpdate } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export async function PATCH(
     await logApiError("media-players/[id] PATCH", error);
     return apiError("could not save the media player", "internal_error");
   }
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ player: data });
 }
 
@@ -84,5 +86,6 @@ export async function DELETE(
     await logApiError("media-players/[id] DELETE", error);
     return apiError("could not delete the media player", "internal_error");
   }
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ ok: true });
 }

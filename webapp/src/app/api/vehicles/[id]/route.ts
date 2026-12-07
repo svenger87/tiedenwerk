@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import type { VehicleUpdate } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -92,6 +93,7 @@ export async function PATCH(
     await logApiError("vehicles/[id] PATCH", error);
     return apiError("could not save the vehicle", "internal_error");
   }
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ vehicle: data });
 }
 
@@ -125,5 +127,6 @@ export async function DELETE(
     await logApiError("vehicles/[id] DELETE", error);
     return apiError("could not delete the vehicle", "internal_error");
   }
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ ok: true });
 }

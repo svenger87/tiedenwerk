@@ -20,6 +20,7 @@ import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
 import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } from "@/lib/timer-presets";
 
@@ -277,6 +278,9 @@ export async function PUT(request: NextRequest) {
   // A snapshot of Home Assistant's states taken with the old address or token
   // is of no further use (lib/ha/snapshot.ts).
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
+  // The screens' used set (lib/ha/used-entities.ts) reads energy_config,
+  // tesla_config and the legacy dashboards out of this setting.
+  if (key === SETTINGS_KEYS.homeAssistant) invalidateUsedEntities(family_id);
 
   if (SECRET_FIELDS[key]) {
     const secrets = await getStoredSecrets(family_id, key);
@@ -341,6 +345,9 @@ export async function DELETE(request: NextRequest) {
   }
 
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
+  // The screens' used set (lib/ha/used-entities.ts) reads energy_config,
+  // tesla_config and the legacy dashboards out of this setting.
+  if (key === SETTINGS_KEYS.homeAssistant) invalidateUsedEntities(family_id);
 
   return NextResponse.json({ success: true });
 }
