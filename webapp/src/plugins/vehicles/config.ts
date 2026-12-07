@@ -101,8 +101,8 @@ export function vehicleControls(config: VehicleConfig): VehicleControl[] {
  * on a device is here, except:
  * - `light`: a light never waits on the cars (no car integration exposes
  *   one; a call to a light never reads the cars);
- * - `media_player`, `fan`, `vacuum`: no car integration we know acts on the
- *   car through one, and every volume or vacuum tap would read the cars;
+ * - `fan`, `vacuum`: no car integration we know acts on the car through one,
+ *   and every fan or vacuum tap would read the cars;
  * - `scene`, `script`, `automation`: the household's own definitions, an
  *   accepted gap (owner, 2026-12-07), never on a device;
  * - `counter`, `timer`, `input_datetime`: helpers, never on a device;
@@ -110,6 +110,9 @@ export function vehicleControls(config: VehicleConfig): VehicleControl[] {
  */
 const COMMANDABLE_DOMAINS: ReadonlySet<string> = new Set([
   "lock", "climate", "switch", "input_boolean", "cover", "number", "button", "select",
+  // Tesla Fleet and Teslemetry put the car's media player on the car: its
+  // volume while driving is a command to the car.
+  "media_player",
   "input_number", "input_select", "input_button",
   "update", "text", "input_text", "siren", "valve", "water_heater", "humidifier",
   "lawn_mower", "remote", "alarm_control_panel",

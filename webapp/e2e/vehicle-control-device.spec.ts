@@ -101,6 +101,8 @@ const CAR_DEVICE_CALLS: Array<[string, string]> = [
   ["select", "select.model_y_seat_heater_left"],
   ["switch", "switch.model_y_defrost"],
   ["update", "update.model_y_software"],
+  // The car's own media player: volume while driving is a command to the car.
+  ["media_player", "media_player.model_y_media"],
 ];
 
 function vehiclesLoader(rows: GuardVehicleRow[]) {
@@ -306,14 +308,12 @@ test.describe("only the car's own entities make a device the car's", () => {
     });
   });
 
-  test("a speaker's volume never reads the cars or the registry", async () => {
+  test("a speaker that is not the car's takes its volume with the car's control off", async () => {
     const cars = vehiclesLoader([{ nickname: "Model Y", config: CAR }]);
-    const devices = devicesLoader(new Error("must not be asked"));
+    const devices = devicesLoader(registryMap());
     expect(
       await checkVehicleCommand(FAMILY, "media_player", { entity_id: "media_player.kitchen", volume_level: 0.3 }, cars.load, devices.load),
     ).toEqual({ ok: true });
-    expect(cars.asked).toEqual([]);
-    expect(devices.asked).toEqual([]);
   });
 
   test("a generic car reading its range and odometer from evcc: evcc's mode select goes with control off", async () => {
