@@ -157,9 +157,13 @@ export function useEntityAction(states: ReadonlyMap<string, HAEntity>): EntityAc
     ): Promise<boolean> => {
       const polled = states.get(entityId);
       const seen = { state: polled?.state, changedAt: polled?.last_changed };
-      const asksFirst = dangerousAction(call) !== undefined;
+      // The polled attributes decide an `onlyFor` row (a gas valve asks, a
+      // water valve does not), here and in the gate alike; an entity the poll
+      // does not carry has none, and then the row asks.
+      const attributes = polled?.attributes;
+      const asksFirst = dangerousAction(call, attributes) !== undefined;
       if (expected !== null && !asksFirst) expectState(entityId, expected, seen);
-      const fired = await runGuarded(call, via, displayName);
+      const fired = await runGuarded(call, via, displayName, attributes);
       if (!fired) forget(entityId);
       else if (expected !== null && asksFirst) expectState(entityId, expected, seen);
       // Whether it went out: the run button's tick waits for this.

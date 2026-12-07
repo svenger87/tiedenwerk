@@ -853,7 +853,7 @@ test.describe("a call Home Assistant refused", () => {
       case, so a guess kept would be a state nobody agreed to — and the toast
       belongs to the runner, so the page must no longer raise a second one.
     */
-    expect(actionHookSource).toMatch(/const fired = await runGuarded\(call, via, displayName\);\s*\n\s*if \(!fired\) forget\(entityId\);/);
+    expect(actionHookSource).toMatch(/const fired = await runGuarded\(call, via, displayName, attributes\);\s*\n\s*if \(!fired\) forget\(entityId\);/);
     expect(pageSource, "the page raises its own duplicate failure toast")
       .not.toContain('toast.error(t("controlFailed"))');
     expect(actionHookSource, "the tile hook raises its own duplicate failure toast")
@@ -1065,7 +1065,7 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     expect(gateSource.match(/useCallService\(\)/g) ?? []).toHaveLength(1);
     // With the entity's attributes since the gas valve: its row applies to
     // `device_class: gas` only.
-    expect(gateSource).toContain("dangerousAction(call, attributes)");
+    expect(gateSource).toContain("dangerousAction(call, callAttributes ?? mountAttributes)");
   });
 
   test("the room screen's tiles go through the same gate, not round it", () => {

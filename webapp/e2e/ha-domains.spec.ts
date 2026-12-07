@@ -221,6 +221,21 @@ test.describe("tileControl", () => {
     expect(tileControl(e("select.x", "a", { options: [] }))).toBe("none");
     expect(tileControl(e("select.x", "a"))).toBe("none");
   });
+  test("every controllable long-tail domain has its own icon, not the generic circle", () => {
+    const circle = iconFor(e("unknown_domain.x", "on"));
+    for (const id of [
+      "button.x", "input_button.x", "number.x", "input_number.x", "select.x", "input_select.x",
+      "valve.x", "siren.x", "humidifier.x",
+    ]) {
+      expect(iconFor(e(id, "on")), id).not.toBe(circle);
+    }
+    expect(iconFor(e("valve.x", "closed", { device_class: "gas" }))).not.toBe(
+      iconFor(e("valve.y", "closed", { device_class: "water" })),
+    );
+  });
+  test("a valve whose features are not known yet keeps its buttons (disabled by the tile)", () => {
+    expect(tileControl(e("valve.x", "unavailable", {}))).toBe("valve");
+  });
   test("a valve gets Open/Close only by its feature bits", () => {
     expect(tileControl(e("valve.x", "closed", { supported_features: 3 }))).toBe("valve");
     expect(tileControl(e("valve.x", "closed", { supported_features: 4 }))).toBe("none");

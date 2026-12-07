@@ -53,6 +53,12 @@ export type RunAction = (
   call: HAServiceCall,
   via?: () => Promise<unknown>,
   displayName?: string,
+  /**
+   * The entity's attributes, for a caller that named none at mount — the room
+   * screen's tiles. An `onlyFor` row (the gas valve) reads them, so a tile
+   * and the sheet ask about exactly the same valves.
+   */
+  attributes?: Record<string, unknown>,
 ) => Promise<boolean>;
 
 /**
@@ -116,12 +122,13 @@ export function useDangerousActionRunner(defaults?: {
   const fallbackName = defaults?.displayName || defaults?.entity?.name || "";
   // A row like the gas valve's asks only for some entities of its domain; the
   // sheet names its entity at mount, so its attributes decide. The tiles name
-  // none, and an `onlyFor` row then asks regardless — see the table.
-  const attributes = defaults?.entity?.attributes;
+  // none at mount and hand the polled attributes over with each call; a caller
+  // with neither gets an `onlyFor` row asking regardless — see the table.
+  const mountAttributes = defaults?.entity?.attributes;
 
   const run = useCallback<RunAction>(
-    (call, via, displayName) => {
-      const action = dangerousAction(call, attributes);
+    (call, via, displayName, callAttributes) => {
+      const action = dangerousAction(call, callAttributes ?? mountAttributes);
       const name = displayName || fallbackName || call.entity_id || "";
       if (!action) return fire(call, via);
       return new Promise<boolean>((settle) => {
@@ -129,7 +136,7 @@ export function useDangerousActionRunner(defaults?: {
         setPending({ action, name });
       });
     },
-    [fire, fallbackName, attributes],
+    [fire, fallbackName, mountAttributes],
   );
 
   /** Take the pending question, so only one of the two handlers can answer it. */

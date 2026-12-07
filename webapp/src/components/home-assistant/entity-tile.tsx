@@ -7,12 +7,12 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  CircleDot,
   ImageIcon,
   Loader2,
   Lock,
   LockOpen,
   Minus,
+  MousePointerClick,
   Pause,
   Play,
   Plus,
@@ -27,7 +27,13 @@ import { usePendingNumber } from "@/components/home-assistant/entity-actions";
 import { formatNumber } from "@/i18n/format-number";
 import { NO_READING, type EntityAction } from "@/hooks/use-entity-action";
 import { isRestingUnknown, isSecretText, restingUnknownCopyKey } from "@/lib/ha-entity-display";
-import { COVER_FEATURE, VALVE_FEATURE, optionList, supportsFeature } from "@/lib/ha-features";
+import {
+  COVER_FEATURE,
+  MEDIA_PLAYER_FEATURE,
+  VALVE_FEATURE,
+  optionList,
+  supportsFeature,
+} from "@/lib/ha-features";
 import {
   TONE_TOKEN,
   domainOf,
@@ -441,25 +447,23 @@ export function EntityTile({
       </Button>
     );
   } else if (control === "press") {
-    // Written out rather than through `iconButton`: its handler touches the
-    // run timer, and only a JSX handler is plainly not read during render.
+    // Labelled like a scene's Activate: a bare icon does not say what a tap does.
     inline = (
       <Button
         variant="outline"
-        size="icon"
-        className={`${live} min-h-11 min-w-11 shrink-0`}
-        aria-label={t("tile.press")}
-        aria-busy={runPhase === "sending"}
+        className={`${live} min-h-11`}
         disabled={!canDrive || runPhase === "sending"}
+        aria-busy={runPhase === "sending"}
         onClick={() => void runNow("press")}
       >
         {runPhase === "sending" ? (
-          <Loader2 className={`${glyph} animate-spin`} aria-hidden="true" />
+          <Loader2 className={`${iconCls} animate-spin`} aria-hidden="true" />
         ) : runPhase === "done" ? (
-          <Check className={glyph} aria-hidden="true" />
+          <Check className={iconCls} aria-hidden="true" />
         ) : (
-          <CircleDot className={glyph} aria-hidden="true" />
+          <MousePointerClick className={iconCls} aria-hidden="true" />
         )}
+        {t("tile.press")}
       </Button>
     );
   } else if (control === "lock") {
@@ -499,38 +503,50 @@ export function EntityTile({
     }
     below = buttons;
   } else if (control === "valve") {
-    // A gas valve's Open asks first: `valve.open_valve` is a §6 row.
+    // A gas valve's Open asks first (`valve.open_valve` is a §6 row for gas
+    // only). No feature list yet: Open and Close, held disabled, as on a cover.
+    const unknownFeatures = attrs?.supported_features === undefined;
+    const can = (bit: number) => unknownFeatures || supportsFeature(attrs, bit);
     const buttons: ReactNode[] = [];
-    if (supportsFeature(attrs, VALVE_FEATURE.OPEN)) {
+    if (can(VALVE_FEATURE.OPEN)) {
       buttons.push(actionButton(t("open"), <ArrowUp className={iconCls} aria-hidden="true" />, () => void send("open", "open_valve"), true));
     }
-    if (supportsFeature(attrs, VALVE_FEATURE.CLOSE)) {
+    if (can(VALVE_FEATURE.CLOSE)) {
       buttons.push(actionButton(t("close"), <ArrowDown className={iconCls} aria-hidden="true" />, () => void send("closed", "close_valve"), true));
     }
     below = buttons;
   } else if (control === "media") {
-    // Its state, not a guess about what the button did: Pause while it plays.
+    /*
+      Pause while it plays and can pause; Play while it is paused or idle and
+      can play; nothing otherwise. Offering the other half of a bit the player
+      lacks would send a call it ignores, and the guess would sit on the tile
+      until the settle took it away.
+    */
     const playing = displayState === "playing";
-    inline = iconButton(
-      playing ? t("tile.pause") : t("tile.play"),
-      playing ? <Pause className={glyph} aria-hidden="true" /> : <Play className={glyph} aria-hidden="true" />,
-      () =>
-        void send(
-          playing ? "paused" : displayState === "paused" ? "playing" : null,
-          "media_play_pause",
-        ),
-    );
+    const canPause = supportsFeature(attrs, MEDIA_PLAYER_FEATURE.PAUSE);
+    const canPlay = supportsFeature(attrs, MEDIA_PLAYER_FEATURE.PLAY);
+    if (playing && canPause) {
+      inline = iconButton(t("tile.pause"), <Pause className={glyph} aria-hidden="true" />, () =>
+        void send("paused", "media_play_pause"),
+      );
+    } else if ((displayState === "paused" || displayState === "idle") && canPlay) {
+      inline = iconButton(t("tile.play"), <Play className={glyph} aria-hidden="true" />, () =>
+        void send("playing", "media_play_pause"),
+      );
+    } else if (!canDrive && (canPause || canPlay)) {
+      // No reading: the control it would have, disabled, rather than none.
+      inline = iconButton(t("tile.play"), <Play className={glyph} aria-hidden="true" />, () => {});
+    }
   } else if (control === "climate") {
     const fahrenheit = isFahrenheit(attrs);
-    const step = finiteNumber(attrs?.target_temp_step) ?? (fahrenheit ? 1 : 0.5);
+    const rawStep = finiteNumber(attrs?.target_temp_step);
+    const step = rawStep && rawStep > 0 ? rawStep : fahrenheit ? 1 : 0.5;
     const min = finiteNumber(attrs?.min_temp) ?? (fahrenheit ? 45 : 7);
     const max = finiteNumber(attrs?.max_temp) ?? (fahrenheit ? 95 : 35);
     below = stepper(
       t("tile.cooler"),
       t("tile.warmer"),
-      target === undefined
-        ? "–"
-        : `${target.toLocaleString(intlLocale, { maximumFractionDigits: decimalsOf(step) })}°`,
+      target === undefined ? "—" : `${formatNumber(target, intlLocale, 0, decimalsOf(step))}°`,
       target !== undefined && target > min,
       target !== undefined && target < max,
       (direction) => {
@@ -555,8 +571,9 @@ export function EntityTile({
     below = stepper(
       t("tile.decrease"),
       t("tile.increase"),
-      current === undefined ? "–" : `${formatNumber(current, intlLocale, decimalsOf(step))}${unit}`,
-      current === undefined || current > min,
+      current === undefined ? "—" : `${formatNumber(current, intlLocale, decimalsOf(step))}${unit}`,
+      // No value yet: stepping down from the minimum would go nowhere.
+      current !== undefined && current > min,
       current === undefined || current < max,
       (direction) => {
         // A number that has never been set (RFC-008 R1) steps from its minimum.
@@ -579,7 +596,7 @@ export function EntityTile({
           {/* A state outside the list (or none yet) is shown as it is, not as the first option. */}
           {!options.includes(current) && (
             <option value={current} disabled>
-              {current || "–"}
+              {current || "—"}
             </option>
           )}
           {options.map((option) => (

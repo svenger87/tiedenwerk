@@ -222,4 +222,53 @@ test.describe("useEntityAction", () => {
     expect(shown("light.a")).toBe("none");
     expect(shown("lock.door")).toBe("none");
   });
+
+  /*
+    §6 asks about a gas valve, never a water one. The tiles name no entity at
+    mount, so the runner reads the polled attributes for each call; before,
+    it had none and every valve asked.
+  */
+  const valve = (id: string, deviceClass: string): HAEntity => ({
+    ...entity(id, "closed"),
+    attributes: { friendly_name: id, device_class: deviceClass, supported_features: 3 },
+  });
+  const openValve = (id: string) => ({ domain: "valve", service: "open_valve", entity_id: id });
+
+  test("a water valve opens on one tap: no question, one call, the guess at once", async () => {
+    await mount(statesOf(valve("valve.garden", "water")));
+    let fired: Promise<boolean> | undefined;
+    await act(async () => {
+      fired = action.run("valve.garden", "open", openValve("valve.garden"), "Garden");
+    });
+    expect(await fired).toBe(true);
+    expect(dom.document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject(openValve("valve.garden"));
+  });
+
+  test("a gas valve asks first, and a cancel sends nothing", async () => {
+    await mount(statesOf(valve("valve.boiler", "gas")));
+    let fired: Promise<boolean> | undefined;
+    await act(async () => {
+      fired = action.run("valve.boiler", "open", openValve("valve.boiler"), "Boiler");
+    });
+    await until(() => dialogButton(en.common.cancel) !== undefined);
+    expect(dialogButton(en.common.cancel), "the confirmation is up").toBeDefined();
+    await act(async () => dialogButton(en.common.cancel)!.click());
+    expect(await fired).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  test("a valve the poll does not carry asks: not knowing is the safe side", async () => {
+    await mount(statesOf());
+    let fired: Promise<boolean> | undefined;
+    await act(async () => {
+      fired = action.run("valve.unknown", "open", openValve("valve.unknown"), "Valve");
+    });
+    await until(() => dialogButton(en.common.cancel) !== undefined);
+    expect(dialogButton(en.common.cancel)).toBeDefined();
+    await act(async () => dialogButton(en.common.cancel)!.click());
+    expect(await fired).toBe(false);
+    expect(calls).toEqual([]);
+  });
 });

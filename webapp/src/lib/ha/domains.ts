@@ -17,6 +17,7 @@ import {
   Blinds,
   Bot,
   Circle,
+  CircleGauge,
   Cloud,
   CloudRain,
   Clapperboard,
@@ -29,12 +30,16 @@ import {
   Gauge,
   Lightbulb,
   Lock,
+  List,
   LockOpen,
+  MousePointerClick,
   Play,
   Power,
   PlugZap,
   Ruler,
   ShieldAlert,
+  Siren,
+  SlidersHorizontal,
   Speaker,
   Thermometer,
   Timer,
@@ -126,6 +131,15 @@ const DOMAIN_ICON: Record<string, LucideIcon> = {
   script: Play,
   automation: Play,
   alarm_control_panel: ShieldAlert,
+  button: MousePointerClick,
+  input_button: MousePointerClick,
+  number: SlidersHorizontal,
+  input_number: SlidersHorizontal,
+  select: List,
+  input_select: List,
+  siren: Siren,
+  humidifier: Droplet,
+  valve: CircleGauge,
 };
 
 const DEVICE_CLASS_ICON: Record<string, LucideIcon> = {
@@ -199,6 +213,9 @@ export function iconFor(entity: EntityLike): LucideIcon {
     if (byClass) return byClass;
   }
   if (domain === "lock" && entity.state === "unlocked") return LockOpen;
+  // A valve says what it carries: water, gas, or (no class) the generic dial.
+  if (domain === "valve" && dc === "water") return Droplets;
+  if (domain === "valve" && dc === "gas") return Flame;
   return DOMAIN_ICON[domain] ?? (domain === "sensor" ? Gauge : Circle);
 }
 
@@ -383,6 +400,8 @@ export function tileControl(entity: EntityLike): TileControl {
     case "input_select":
       return optionList(attrs?.options).length > 0 ? "select" : "none";
     case "valve":
+      // As a cover: no feature list yet keeps Open and Close, held disabled.
+      if (attrs?.supported_features === undefined) return "valve";
       return supportsFeature(attrs, VALVE_FEATURE.OPEN) || supportsFeature(attrs, VALVE_FEATURE.CLOSE)
         ? "valve"
         : "none";

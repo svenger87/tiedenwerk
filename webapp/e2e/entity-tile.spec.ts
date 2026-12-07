@@ -328,9 +328,62 @@ test.describe("EntityTile", () => {
     expect(controls().every((el) => el.hasAttribute("disabled"))).toBe(true);
   });
 
+  test("a playing player that cannot pause offers nothing; a paused one that cannot play offers nothing", async () => {
+    await mount(
+      entity("media_player.radio", "playing", { supported_features: MEDIA_PLAYER_FEATURE.PLAY }),
+      "media_player.radio",
+    );
+    expect(controls()).toHaveLength(0);
+    await mount(
+      entity("media_player.radio", "paused", { supported_features: MEDIA_PLAYER_FEATURE.PAUSE }),
+      "media_player.radio",
+    );
+    expect(controls()).toHaveLength(0);
+  });
+
+  test("an idle player that can play offers Play", async () => {
+    await mount(
+      entity("media_player.radio", "idle", { supported_features: MEDIA_PLAYER_FEATURE.PLAY }),
+      "media_player.radio",
+    );
+    expect(labelled(tl.play)).toBeDefined();
+  });
+
+  test("a thermostat with a step of 0 falls back to half a degree", async () => {
+    await mount(entity("climate.den", "heat", { temperature: 20, target_temp_step: 0 }), "climate.den");
+    await click(labelled(tl.warmer)!);
+    expect(calls[0].service_data).toEqual({ temperature: 20.5 });
+  });
+
+  test("the thermostat's target is written the board's way", async () => {
+    await mount(entity("climate.den", "heat", { temperature: 20.5 }), "climate.den");
+    expect(tile().textContent).toContain("20.5°");
+  });
+
+  test("a number with no value yet: Decrease is disabled and the value is an em dash", async () => {
+    await mount(entity("number.boost", "unknown", { mode: "box", min: 0, max: 10, step: 2 }), "number.boost", {
+      displayState: undefined,
+    });
+    const tiles2 = tile().querySelector("[data-tile-controls]")!;
+    expect(tiles2.textContent).toContain("—");
+    expect(tiles2.textContent).not.toContain("–");
+    expect(labelled(tl.decrease)!.disabled).toBe(true);
+  });
+
+  test("a valve whose features are not known yet shows Open and Close, disabled", async () => {
+    await mount(entity("valve.garden", "unavailable"), "valve.garden");
+    expect(controls().map((el) => el.textContent?.trim())).toEqual([en.homeAutomation.open, en.homeAutomation.close]);
+    expect(controls().every((el) => el.hasAttribute("disabled"))).toBe(true);
+  });
+
+  test("a button carries a labelled Press, like a scene's Activate", async () => {
+    await mount(entity("button.doorbell", "unknown"), "button.doorbell");
+    expect(button(tl.press)).toBeDefined();
+  });
+
   test("a button press goes through the runner as button.press", async () => {
     await mount(entity("input_button.bell", "unknown"), "input_button.bell");
-    await click(labelled(tl.press)!);
+    await click(button(tl.press)!);
     expect(calls).toEqual([{ domain: "input_button", service: "press", entity_id: "input_button.bell" }]);
   });
 
@@ -523,21 +576,20 @@ test.describe("EntityTile with the real runner", () => {
     useFamilyStore.setState({ family: null });
   });
 
-  test("a button asks first, and Cancel sends nothing", async () => {
+  const host = async (subject: HAEntity) => {
     const { EntityTile } = require("../src/components/home-assistant/entity-tile") as Tiles;
     const { useEntityAction } = require("../src/hooks/use-entity-action") as typeof import("../src/hooks/use-entity-action");
-    const bell = entity("button.garage", "unknown");
-    const states = new Map([[bell.entity_id, bell]]);
+    const states = new Map([[subject.entity_id, subject]]);
     function Host() {
       const action = useEntityAction(states);
       return createElement(
         Fragment,
         null,
         createElement(EntityTile, {
-          entityId: bell.entity_id,
-          entity: bell,
-          displayState: action.displayState(bell.entity_id),
-          name: "Garage",
+          entityId: subject.entity_id,
+          entity: subject,
+          displayState: action.displayState(subject.entity_id),
+          name: "Subject",
           size: "regular",
           loading: false,
           onOpen: () => {},
@@ -557,15 +609,45 @@ test.describe("EntityTile with the real runner", () => {
         ),
       ),
     );
+  };
+  const tileButton = (text: string) =>
+    Array.from(dom.document.querySelectorAll<HTMLButtonElement>("[data-tile] button")).find(
+      (b) => b.textContent?.trim() === text,
+    );
+  const dialogButton = (text: string) =>
+    Array.from(dom.document.querySelectorAll('[role="alertdialog"] button')).find(
+      (b) => b.textContent?.trim() === text,
+    ) as HTMLButtonElement | undefined;
+  const waitFor = async (ready: () => boolean) => {
+    for (let waited = 0; !ready() && waited < 2_000; waited += 25) await dom.wait(25);
+  };
+
+  test("a water valve opens from the tile without a question", async () => {
+    await host(entity("valve.garden", "closed", { device_class: "water", supported_features: 3 }));
+    await act(async () => tileButton(en.homeAutomation.open)!.click());
+    await waitFor(() => posted.length > 0);
+    expect(dom.document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ domain: "valve", service: "open_valve", entity_id: "valve.garden" });
+  });
+
+  test("a gas valve asks from the tile, and Cancel sends nothing", async () => {
+    await host(entity("valve.boiler", "closed", { device_class: "gas", supported_features: 3 }));
+    await act(async () => tileButton(en.homeAutomation.open)!.click());
+    await waitFor(() => dialogButton(en.common.cancel) !== undefined);
+    expect(dialogButton(en.common.cancel), "the confirmation is up").toBeDefined();
+    await act(async () => dialogButton(en.common.cancel)!.click());
+    await dom.wait(50);
+    expect(posted).toEqual([]);
+  });
+
+  test("a button asks first, and Cancel sends nothing", async () => {
+    await host(entity("button.garage", "unknown"));
     const press = Array.from(dom.document.querySelectorAll<HTMLButtonElement>("[data-tile] button")).find(
-      (b) => b.getAttribute("aria-label") === en.homeAutomation.tile.press,
+      (b) => b.textContent?.trim() === en.homeAutomation.tile.press,
     )!;
     expect(press, "the tile has a Press control").toBeDefined();
     await act(async () => press.click());
-    const dialogButton = (text: string) =>
-      Array.from(dom.document.querySelectorAll('[role="alertdialog"] button')).find(
-        (b) => b.textContent?.trim() === text,
-      ) as HTMLButtonElement | undefined;
     for (let waited = 0; !dialogButton(en.common.cancel) && waited < 2_000; waited += 25) await dom.wait(25);
     expect(dialogButton(en.common.cancel), "the confirmation is up").toBeDefined();
     expect(posted).toEqual([]);

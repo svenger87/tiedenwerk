@@ -566,12 +566,18 @@ test.describe("confirmations for the long tail — RFC-008 §6", () => {
     expect(dangerousAction({ domain: "valve", service: "open_valve" })).toBeDefined();
   });
 
-  test("the sheet's gate hands the entity's attributes to the lookup", () => {
+  test("the gate hands the entity's attributes to the lookup: the sheet's at mount, a tile's per call", () => {
     const gate = codeOnly(
       readFileSync(join(root, "src/components/home-assistant/dangerous-action-gate.tsx"), "utf8"),
     );
-    expect(gate).toContain("const attributes = defaults?.entity?.attributes;");
-    expect(gate).toContain("dangerousAction(call, attributes)");
+    expect(gate).toContain("const mountAttributes = defaults?.entity?.attributes;");
+    expect(gate).toContain("dangerousAction(call, callAttributes ?? mountAttributes)");
+    // The tiles' runner reads the polled attributes and passes them on, so a
+    // water valve's Open does not ask on the tile either (watched for real in
+    // use-entity-action.spec and entity-tile.spec).
+    const hook = codeOnly(readFileSync(join(root, "src/hooks/use-entity-action.ts"), "utf8"));
+    expect(hook).toContain("dangerousAction(call, attributes)");
+    expect(hook).toContain("runGuarded(call, via, displayName, attributes)");
   });
 
   test("every row registered ahead of its control is now stated by one", () => {
