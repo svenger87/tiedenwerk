@@ -6,6 +6,8 @@
  * becoming a way to read arbitrary Home Assistant entities.
  */
 
+import { readEntity } from "@/lib/ha/reading";
+
 export interface SolarConfig {
   solar_power?: string | null;
   solar_energy_today?: string | null;
@@ -78,12 +80,18 @@ export interface EnergyReading {
 
 /** A state as a reading; `unavailable`, `unknown` or anything non-numeric is value null. */
 export function toEnergyReading(state: EnergyState): EnergyReading {
-  const raw = state.state.trim();
-  const value = raw === "" ? NaN : Number(raw);
-  const unit = state.attributes.unit_of_measurement;
+  const r = readEntity({
+    state: state.state,
+    attributes: {
+      unit_of_measurement:
+        typeof state.attributes.unit_of_measurement === "string"
+          ? state.attributes.unit_of_measurement
+          : undefined,
+    },
+  });
   return {
-    value: Number.isFinite(value) ? value : null,
-    unit: typeof unit === "string" ? unit : null,
+    value: r.kind === "number" ? (r.value as number) : null,
+    unit: r.unit,
     observed_at: state.last_updated ?? null,
   };
 }
