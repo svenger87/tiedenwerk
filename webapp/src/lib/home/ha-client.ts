@@ -25,7 +25,7 @@ import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
 // A cycle, deliberately: the snapshot takes its connection rule and request
 // from this module, and `getHaStates` reads the snapshot. Neither touches the
 // other while the modules load.
-import { getSnapshot } from "@/lib/ha/snapshot";
+import { getSnapshot, invalidateSnapshot } from "@/lib/ha/snapshot";
 
 export interface HaState {
   entity_id: string;
@@ -217,6 +217,10 @@ export async function getHaStates(familyId: string, entityIds: readonly string[]
  * Throws `HomeUnavailable` before any request when Home Assistant is not
  * connected. A network failure or timeout is `{ ok: false, status: 0 }`: the
  * action may or may not have happened, which the caller has to say.
+ *
+ * A call Home Assistant accepted drops the family's snapshot, so the next
+ * read (the assistant checking what it just did) asks again rather than
+ * answering the state from before the action.
  */
 export async function callHaService(
   familyId: string,
@@ -239,6 +243,7 @@ export async function callHaService(
     });
     // The answer (the changed states) is not needed and not passed on.
     await response.body?.cancel().catch(() => undefined);
+    if (response.ok) invalidateSnapshot(familyId);
     return { ok: response.ok, status: response.status };
   } catch {
     return { ok: false, status: 0 };

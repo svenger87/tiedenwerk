@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getHaStates } from "../src/lib/home/ha-client";
+import { callHaService, getHaStates } from "../src/lib/home/ha-client";
 import { fetchHome } from "../src/lib/attention/external-signals";
 import { getSnapshot } from "../src/lib/ha/snapshot";
 import { HomeUpstreamError } from "../src/lib/home/errors";
@@ -151,6 +151,60 @@ test.describe("a change empties the family's snapshot", () => {
     expect(ok).toContain("invalidateSnapshot(family_id)");
     // After the failure branch has returned, not before it.
     expect(ok.indexOf("invalidateSnapshot(family_id)")).toBeGreaterThan(ok.indexOf("return NextResponse.json"));
+  });
+
+  test("a service call from the assistant or an approved request: the next read asks again", async () => {
+    // getHaStates → callHaService → getHaStates, all within 5 s: without the
+    // drop, the second read would answer the state from before the action.
+    const fam = family();
+    const asked: string[] = [];
+    let lightState = "off";
+    const io = {
+      loadSettings: async () => SETTINGS,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        asked.push(`${init?.method ?? "GET"} ${url.pathname}`);
+        if (url.pathname.startsWith("/api/services/")) {
+          lightState = "on";
+          return Response.json([]);
+        }
+        return Response.json([{ entity_id: "light.kitchen", state: lightState, attributes: {} }]);
+      }) as typeof fetch,
+    };
+    expect((await getHaStates(fam, ["light.kitchen"], io)).get("light.kitchen")?.state).toBe("off");
+    expect(await callHaService(fam, "light", "turn_on", "light.kitchen", {}, io)).toEqual({ ok: true, status: 200 });
+    expect((await getHaStates(fam, ["light.kitchen"], io)).get("light.kitchen")?.state).toBe("on");
+    expect(asked.filter((a) => a === "GET /api/states")).toHaveLength(2);
+  });
+
+  test("a service call Home Assistant refused leaves the snapshot alone", async () => {
+    const fam = family();
+    let statesAsked = 0;
+    const io = {
+      loadSettings: async () => SETTINGS,
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        if (url.pathname.startsWith("/api/services/")) return new Response("bad", { status: 400 });
+        statesAsked += 1;
+        return Response.json(STATES);
+      }) as typeof fetch,
+    };
+    await getHaStates(fam, ["light.kitchen"], io);
+    expect((await callHaService(fam, "light", "turn_on", "light.kitchen", {}, io)).ok).toBe(false);
+    await getHaStates(fam, ["light.kitchen"], io);
+    expect(statesAsked).toBe(1);
+  });
+
+  test("the screens' service route also drops it when Home Assistant took too long to confirm", () => {
+    const route = read("app", "api", "homeassistant", "services", "route.ts");
+    const timedOut = route.slice(route.indexOf('err.name === "TimeoutError"'));
+    const reply = timedOut.indexOf("timedOut: true");
+    expect(reply).toBeGreaterThan(-1);
+    expect(timedOut.slice(0, reply)).toContain("invalidateSnapshot(sentFor)");
+    // Set only once the call is on its way, to the session's own family.
+    const sent = route.indexOf("sentFor = family_id;");
+    expect(sent).toBeGreaterThan(route.indexOf("familyMatchesSession(auth.session, family_id)"));
+    expect(route.indexOf("const response = await fetch(", sent)).toBeGreaterThan(sent);
   });
 
   test("the Home Assistant settings saved or removed", () => {
