@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   ArrowDown,
@@ -191,9 +191,6 @@ function TileFrame({
     </div>
   );
 }
-
-/** Keeps a control's taps to itself, so the tile under it never opens. */
-const own = (e: MouseEvent) => e.stopPropagation();
 
 export interface EntityTileProps {
   entityId: string;
@@ -664,7 +661,7 @@ export function EntityTile({
           )}
         </div>
         {inline && (
-          <div data-tile-controls className="pointer-events-none ml-auto shrink-0" onClick={own}>
+          <div data-tile-controls className="pointer-events-none ml-auto shrink-0">
             {inline}
           </div>
         )}
@@ -680,7 +677,6 @@ export function EntityTile({
             the 13 px and the narrower padding to fit; "O." helped nobody.
           */
           className={`pointer-events-none relative flex items-center gap-2 [container-type:inline-size] [@container(max-width:16rem)]:[&_[data-action-icon]]:hidden [@container(max-width:16rem)]:[&>[data-grow]]:px-1 [@container(max-width:16rem)]:[&>[data-grow]]:text-[0.8125rem] ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
-          onClick={own}
         >
           {below}
         </div>
