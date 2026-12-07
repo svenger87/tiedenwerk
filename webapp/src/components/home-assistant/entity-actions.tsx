@@ -181,7 +181,7 @@ function OptionRow({
  *
  * Being one poll behind is a different thing from being confidently wrong.
  */
-function usePendingNumber<T extends number | undefined>(source: T) {
+export function usePendingNumber<T extends number | undefined>(source: T) {
   const [pending, setPendingState] = useState<number | null>(null);
   const [seen, setSeen] = useState<T>(source);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);

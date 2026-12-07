@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import {
@@ -8,34 +8,20 @@ import {
   Settings,
   RefreshCw,
   WifiOff,
-  ImageIcon,
   Boxes,
-  ChevronRight,
   AlertTriangle,
-  Lock,
-  LockOpen,
-  ArrowUp,
-  ArrowDown,
-  Play,
-  Loader2,
-  Check,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { HaDashboardFrame } from "@/components/home-assistant/ha-dashboard-frame";
 import { DEVICES_TAB, TAB_STORAGE_KEY, devicesTabLabel, embedBaseUrl, embeddedDashboards, pickTab } from "@/lib/ha-embed";
 import {
   useHomeAssistantStatus,
   useHomeAssistantEntityStates,
-  useToggleEntity,
-  useLockControl,
-  useCoverControl,
   useKeyboardShortcuts,
   useSwipeNavigation,
 } from "@/hooks";
@@ -49,62 +35,21 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
-import { useDangerousActionRunner } from "@/components/home-assistant/dangerous-action-gate";
-import { isRestingUnknown, isSecretText, restingUnknownCopyKey } from "@/lib/ha-entity-display";
-import { stateWord } from "@/lib/ha/domains";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBrowserValue } from "@/hooks/use-browser-value";
-import { dangerousAction } from "@/lib/ha-dangerous-actions";
+import { useEntityAction } from "@/hooks/use-entity-action";
+import { EntityTile, PlainTile } from "@/components/home-assistant/entity-tile";
+import { RoomStatus } from "@/components/home-assistant/room-status";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
   the detail sheet's sliders and steppers need the same three exits the tiles
   have, and two copies of the number would drift.
 */
-import { OPTIMISTIC_SETTLE_MS, POLL_MS } from "@/lib/home-assistant-optimism";
+import { POLL_MS } from "@/lib/home-assistant-optimism";
 import type { CatalogueItem, Room } from "@/types/database";
-import type { CameraConfig, HAEntity, HAServiceCall } from "@/types/home-assistant";
+import type { CameraConfig, HAEntity } from "@/types/home-assistant";
 
-/** Domains whose tile is a plain on/off switch. */
-const TOGGLE_DOMAINS = new Set(["light", "switch", "input_boolean", "fan"]);
-
-/**
- * Domains whose tile runs them with one tap: a script or a scene has one
- * thing to do, so opening the detail sheet to find its Activate button was a
- * second step for nothing, and the sheet covers the page (a camera in the same
- * room included) while it is open. Neither is in `DANGEROUS_ACTIONS`, so the
- * tap fires at once, as the sheet's own button does.
- */
-const RUN_DOMAINS = new Set(["script", "scene"]);
-
-/** How long the run button shows its tick after Home Assistant took the call. */
-const RUN_DONE_MS = 2_000;
-/** How long a script or scene tile stays armed after its first tap, waiting for the second. */
-const RUN_ARM_MS = 3_000;
-
-/**
- * Domains with too many meaningful actions for one tap to be unambiguous, so
- * the tile carries no inline control at all and the detail sheet is the whole
- * interaction: there is no honest guess between play and pause, heat and cool,
- * or start and dock.
- *
- * **This is not the set of tappable tiles.** It used to be — before RFC-008
- * these three were the only rows a household could open — and reading it that
- * way now is the trap this comment exists for. Every catalogue row with an
- * `entity_id` opens {@link EntityDetailSheet}; a `sensor` has no inline control
- * either and is deliberately not listed here, because for a sensor that is not
- * a decision anybody took, it is just a domain with nothing to drive.
- */
-const SHEET_ONLY_DOMAINS = new Set(["media_player", "climate", "vacuum"]);
-
-/**
- * Which control, if any, this tile carries beside its name.
- *
- * `null` means the sheet is the whole interaction. {@link SHEET_ONLY_DOMAINS}
- * is consulted first so that the three rich domains stay control-free even if
- * one of them is later added to a control set above — their tiles are quiet by
- * decision, not by omission.
- */
 /** The tab this display was last on (lib/ha-embed.ts); none without storage. */
 function readStoredTab(): string | null {
   try {
@@ -113,45 +58,6 @@ function readStoredTab(): string | null {
     // No storage (a private window, blocked site data): the devices tab it is.
     return null;
   }
-}
-
-function inlineControlFor(domain: string | null): "toggle" | "lock" | "cover" | "run" | null {
-  if (domain === null || SHEET_ONLY_DOMAINS.has(domain)) return null;
-  if (TOGGLE_DOMAINS.has(domain)) return "toggle";
-  if (domain === "lock" || domain === "cover") return domain;
-  if (RUN_DOMAINS.has(domain)) return "run";
-  return null;
-}
-
-/** States that mean "Home Assistant has no reading for this right now". */
-const NO_READING = new Set(["unavailable", "unknown", ""]);
-
-/**
- * Is there a reading we can act against?
- *
- * `undefined` (the entity is not in the poll at all) and every member of
- * `NO_READING` mean the same thing: Home Assistant is not telling us what
- * this device is doing. A control offered in that state is a trap. The
- * service call still returns 200 — Home Assistant accepts a call for an
- * entity it cannot reach — so nothing throws, nothing reverts, and the
- * optimistic guess sits on the tile for its full timeout. A wall panel that
- * says "Locked" for twenty seconds about a door whose lock has a dead
- * battery, then silently flips back, is exactly the lie the brief calls
- * worse than a slow update.
- *
- * One function, three call sites — the toggle, the lock pair and the cover
- * pair. It is a helper rather than a repeated predicate because the repeated
- * predicate is how the lock and cover tiles came to be missing half of it
- * while the toggle three lines above them had it.
- *
- * RFC-008 R1: the domains whose resting state is legitimately `unknown` are
- * exempt, and the list of them is shared with the detail sheet's own gate
- * rather than written out twice — see {@link isRestingUnknown}. `unavailable`
- * is exempt from nothing.
- */
-function hasReading(domain: string | null, state: string | undefined): boolean {
-  if (domain !== null && isRestingUnknown(domain, state)) return true;
-  return state !== undefined && !NO_READING.has(state);
 }
 
 /** A catalogue row narrowed to one that actually has an entity behind it. */
@@ -170,9 +76,6 @@ export default function HausautomationPage() {
   useSwipeNavigation();
   const router = useRouter();
   const t = useTranslations("homeAutomation");
-  const tState = useTranslations("homeAutomation.entityState");
-  const tDetail = useTranslations("homeAutomation.entityDetail");
-  const intlLocale = useIntlLocale();
 
   const {
     data: settings,
@@ -275,212 +178,32 @@ export default function HausautomationPage() {
     [entities]
   );
 
-  // ── Optimism ────────────────────────────────────────────────────────────
   /**
-   * A tile flips the moment it is tapped, then reconciles.
-   *
-   * Three exits, the same three the detail sheet's `usePendingNumber` has: the
-   * source moves, the call fails, or `OPTIMISTIC_SETTLE_MS` passes without
-   * either. Fewer than three is a way of being confidently wrong for as long as
-   * the panel is on.
-   *
-   * `seen` is what the poll said when the guess was made, and it is what makes
-   * the first exit correct. "Clear when the poll agrees with the guess" is not
-   * the same rule and is subtly weaker: tap Unlock on a tile, then Lock from
-   * that entity's own detail sheet. Home Assistant unlocks and re-locks inside
-   * one poll interval, so the next reading is `locked` — equal to neither the
-   * guess nor, under an equality rule, anything that clears it. The tile then
-   * says "Unlocked" for the full timeout about a door that is shut.
-   *
-   * Which is why `seen` carries `last_changed` and not only the state. Home
-   * Assistant moves that timestamp on every state change, so a device that went
-   * away and came back is distinguishable from one that never moved — and "the
-   * device never moved" is precisely the case the settle exists for. Comparing
-   * states alone cannot tell those two apart.
+   * Every tile's taps: the optimistic flip and its three exits, the §6
+   * confirmation and the failure toast — `hooks/use-entity-action.ts`.
+   * `confirmDialog` is that confirmation, rendered once for the page.
    */
-  const [optimistic, setOptimistic] = useState<
-    Record<string, { expected: string; seen: { state?: string; changedAt?: string } }>
-  >({});
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const { run, runMany, displayState, dialog: confirmDialog } = useEntityAction(stateByEntity);
+  const intlLocale = useIntlLocale();
 
-  const forget = useCallback((entityId: string) => {
-    const timer = timers.current[entityId];
-    if (timer) {
-      clearTimeout(timer);
-      delete timers.current[entityId];
+  /**
+   * A room's entities as its tiles show them — the guess in front of the
+   * poll — for the heading's summary. Each entity once, however many rows
+   * name it; an entity the poll does not carry has nothing to summarise.
+   */
+  const shownEntities = (items: CatalogueItem[]): HAEntity[] => {
+    const out: HAEntity[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (!hasEntity(item) || seen.has(item.entity_id)) continue;
+      seen.add(item.entity_id);
+      const polled = stateByEntity.get(item.entity_id);
+      if (!polled) continue;
+      const shown = displayState(item.entity_id);
+      out.push(shown === undefined || shown === polled.state ? polled : { ...polled, state: shown });
     }
-    setOptimistic((prev) => {
-      if (!(entityId in prev)) return prev;
-      const next = { ...prev };
-      delete next[entityId];
-      return next;
-    });
-  }, []);
-
-  const expectState = useCallback(
-    (entityId: string, expected: string, seen: { state?: string; changedAt?: string }) => {
-      setOptimistic((prev) => ({ ...prev, [entityId]: { expected, seen } }));
-      if (timers.current[entityId]) clearTimeout(timers.current[entityId]);
-      timers.current[entityId] = setTimeout(() => forget(entityId), OPTIMISTIC_SETTLE_MS);
-    },
-    [forget]
-  );
-
-  // Reconcile against the poll: an entity whose reading has moved at all — to
-  // what we asked for, to something else, or away and back again — no longer
-  // needs a guess in front of it.
-  useEffect(() => {
-    const settled = entities
-      .filter((e) => {
-        const guess = optimistic[e.entity_id];
-        if (guess === undefined) return false;
-        return e.state !== guess.seen.state || e.last_changed !== guess.seen.changedAt;
-      })
-      .map((e) => e.entity_id);
-    if (settled.length === 0) return;
-    settled.forEach(forget);
-  }, [entities, optimistic, forget]);
-
-  // Nothing should keep firing after the page is gone.
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      Object.values(pending).forEach(clearTimeout);
-    };
-  }, []);
-
-  const { toggle } = useToggleEntity();
-  const { lock } = useLockControl();
-  const { open: openCover, close: closeCover } = useCoverControl();
-
-
-  /**
-   * The §6 confirmation, on the tiles as well as in the sheet.
-   *
-   * One runner for the whole page rather than one per tile: the dialog is a
-   * modal and only one question can be on screen anyway. Before this, the
-   * sheet's Unlock asked and the tile's Unlock — the same service, half an inch
-   * to the left — did not, so the confirmation only guarded the longer route.
-   * `run` below goes through it, which is why no control on this page calls a
-   * hook directly any more.
-   */
-  const { run: runGuarded, dialog: confirmDialog } = useDangerousActionRunner();
-
-  /**
-   * Drive one control.
-   *
-   * `expected` is the state the tile should show while we wait for the poll
-   * to agree — or `null` for an action whose result is not a state we can
-   * name in advance.
-   *
-   * `call` is the service descriptor, not a thunk: it is what the §6 lookup
-   * reads, and stating it is the only way to call anything. `via` is the
-   * convenience hook where one exists — except for a service §6 names, which
-   * sends the descriptor itself so that the call confirmed and the call sent
-   * are one object.
-   *
-   * A refusal *and* a dismissal both come back `false`, and both drop the
-   * guess: nothing was sent in the second case, so keeping it would be showing
-   * a state nobody agreed to. The failure toast belongs to the runner, so there
-   * is not a second one here.
-   *
-   * **A question on screen is not a decision.** For an action §6 confirms, the
-   * guess waits for the answer. Flipping the tile the moment the button is
-   * pressed would put "Unlocked" under a dialog still asking whether to unlock
-   * — the panel answering on the household's behalf, and reading wrong for as
-   * long as they think about it. Everything else keeps the immediate flip,
-   * because there is nothing to wait for.
-   *
-   * `seen` is still read *before* the call, not after: it is the reading the
-   * guess is being measured against, and by the time a confirmed call returns
-   * the poll may already have moved.
-   */
-  const run = useCallback(
-    async (
-      entityId: string,
-      expected: string | null,
-      call: HAServiceCall,
-      displayName: string,
-      via?: () => Promise<void>
-    ): Promise<boolean> => {
-      const polled = stateByEntity.get(entityId);
-      const seen = { state: polled?.state, changedAt: polled?.last_changed };
-      const asksFirst = dangerousAction(call) !== undefined;
-      if (expected !== null && !asksFirst) expectState(entityId, expected, seen);
-      const fired = await runGuarded(call, via, displayName);
-      if (!fired) forget(entityId);
-      else if (expected !== null && asksFirst) expectState(entityId, expected, seen);
-      // Whether it went out: the run button's tick waits for this.
-      return fired;
-    },
-    [expectState, forget, runGuarded, stateByEntity]
-  );
-
-  /**
-   * The state a tile shows: the guess if we are holding one, otherwise the
-   * poll, otherwise nothing at all. `undefined` means "we do not know", which
-   * is what the page renders as "Not reachable" — never as "off".
-   */
-  const displayState = useCallback(
-    (entityId: string): string | undefined => {
-      const guess = optimistic[entityId];
-      if (guess !== undefined) return guess.expected;
-      const entity = stateByEntity.get(entityId);
-      if (!entity || NO_READING.has(entity.state)) return undefined;
-      return entity.state;
-    },
-    [optimistic, stateByEntity]
-  );
-
-  /** Human wording for a raw Home Assistant state, per domain. */
-  const labelFor = useCallback(
-    (entityId: string, state: string | undefined, entity: HAEntity | undefined): string => {
-      const domain = domainOf(entityId);
-      if (state === undefined) {
-        /*
-          RFC-008 R1, on the tile as well as in the sheet. `displayState` has
-          already folded `unknown` into "no reading", which for a scene after a
-          Home Assistant restart — every scene in the house — is not "we cannot
-          reach it" but "nobody has run it yet". Saying "Not reachable" here
-          while the sheet one tap away says "Not activated yet" is the same
-          entity described two ways on one screen.
-
-          `entity === undefined` means the poll does not carry it at all, which
-          really is out of reach; `isRestingUnknown` also refuses `unavailable`.
-        */
-        if (entity && isRestingUnknown(domain, entity.state)) {
-          return tDetail(restingUnknownCopyKey(domain));
-        }
-        return t("unavailable");
-      }
-      // RFC-008 §4.2: a password-mode text is never printed, on the tile as
-      // in the sheet — the value is in the poll, so every surface must stop it.
-      if (isSecretText(domain, entity?.attributes)) return tDetail("hiddenValue");
-      /*
-        The words for this entity's state come from the domain table, the same
-        one the detail sheet reads — a mower is "In its station" on both, a
-        door "Open" or "Closed", never `docked` or `on` on one of them. `state`
-        is passed in rather than read off the entity because it may be the
-        guess a tap has just made.
-      */
-      const word = stateWord({ entity_id: entityId, state, attributes: entity?.attributes });
-      if (word) {
-        // "18:42" today, with the date otherwise — the sheet's own rule.
-        const clock = word.time?.toLocaleTimeString(intlLocale, { hour: "numeric", minute: "2-digit" });
-        const time = !word.time
-          ? ""
-          : word.time.toDateString() === new Date().toDateString()
-            ? clock!
-            : `${word.time.toLocaleDateString(intlLocale)} ${clock}`;
-        return t(word.key, { time, count: word.count ?? 0 });
-      }
-      if (state === "on") return tState("on");
-      if (state === "off") return tState("off");
-      const unit = entity?.attributes?.unit_of_measurement;
-      return unit ? `${state} ${unit}` : state;
-    },
-    [t, tDetail, tState, intlLocale]
-  );
+    return out;
+  };
 
   /**
    * Grouped by `room_id`, never by the legacy free-text `room` column.
@@ -567,94 +290,37 @@ export default function HausautomationPage() {
         last_changed: "",
       };
     }
-    const guess = optimistic[detailFor.entity_id];
-    return guess === undefined ? polled : { ...polled, state: guess.expected };
-  }, [detailFor, stateByEntity, optimistic]);
+    // The guess wins over the poll, as on the tile; with no guess the poll
+    // stands as it is, `unavailable` and all — the sheet gates on that itself.
+    const shown = displayState(detailFor.entity_id);
+    return shown === undefined || shown === polled.state ? polled : { ...polled, state: shown };
+  }, [detailFor, stateByEntity, displayState]);
 
-  const renderTile = (item: CatalogueItem) => (
-    <DeviceTile
-      key={item.id}
-      item={item}
-      state={item.entity_id ? displayState(item.entity_id) : undefined}
-      label={
-        item.entity_id
-          ? labelFor(
-              item.entity_id,
-              displayState(item.entity_id),
-              stateByEntity.get(item.entity_id)
-            )
-          : undefined
-      }
-      controlsDisabled={!isConnected || statesError}
-      loading={awaitingFirstPoll}
-      /*
-        Every control states the service it calls, exactly as the sheet's
-        controls do, because that descriptor is what the §6 lookup reads. The
-        convenience hook comes second where one exists — except for `unlock`,
-        which §6 names: that one sends the descriptor itself, so the call that
-        was confirmed and the call that goes out are one object.
-      */
-      onToggle={(entityId, current) =>
-        void run(
-          entityId,
-          current === "on" ? "off" : "on",
-          {
-            domain: domainOf(entityId),
-            service: current === "on" ? "turn_off" : "turn_on",
-            entity_id: entityId,
-          },
-          item.name,
-          () => toggle(entityId, current ?? "off")
-        )
-      }
-      onLock={(entityId) =>
-        void run(
-          entityId,
-          "locked",
-          { domain: "lock", service: "lock", entity_id: entityId },
-          item.name,
-          () => lock(entityId)
-        )
-      }
-      onUnlock={(entityId) =>
-        void run(
-          entityId,
-          "unlocked",
-          { domain: "lock", service: "unlock", entity_id: entityId },
-          item.name
-        )
-      }
-      onOpen={(entityId) =>
-        void run(
-          entityId,
-          "open",
-          { domain: "cover", service: "open_cover", entity_id: entityId },
-          item.name,
-          () => openCover(entityId)
-        )
-      }
-      onClose={(entityId) =>
-        void run(
-          entityId,
-          "closed",
-          { domain: "cover", service: "close_cover", entity_id: entityId },
-          item.name,
-          () => closeCover(entityId)
-        )
-      }
-      onRun={(entityId) =>
-        run(
-          entityId,
-          null,
-          { domain: domainOf(entityId), service: "turn_on", entity_id: entityId },
-          item.name
-        )
-      }
-      runTapTwice={runTapTwice}
-      onDetail={hasEntity(item) ? () => setDetailFor(item) : undefined}
-      t={t}
-    />
-  );
+  /*
+    One tile for every row (components/home-assistant/entity-tile.tsx): what it
+    says comes from the domain table, every tap goes through `run` above. A row
+    with no entity behind it is a bike or a lawnmower: a picture and a name,
+    nothing to open and nothing to press.
+  */
+  const renderTile = (item: CatalogueItem) =>
+    hasEntity(item) ? (
+      <EntityTile
+        key={item.id}
+        entityId={item.entity_id}
+        entity={stateByEntity.get(item.entity_id)}
+        displayState={displayState(item.entity_id)}
+        name={item.name}
+        imageUrl={item.image_url}
+        size="regular"
+        loading={awaitingFirstPoll}
+        disabled={!isConnected || statesError}
+        runTapTwice={runTapTwice}
+        onOpen={() => setDetailFor(item)}
+        run={run}
+      />
+    ) : (
+      <PlainTile key={item.id} name={item.name} imageUrl={item.image_url} size="regular" />
+    );
 
   const header = (
     <PageHeader
@@ -715,7 +381,7 @@ export default function HausautomationPage() {
         className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset"
       >
         <div className="page-gradient" />
-        <div className="relative z-10 max-w-6xl mx-auto flex flex-col gap-6">
+        <div className="relative z-10 max-w-6xl xl:max-w-none mx-auto flex flex-col gap-6">
           {header}
           {tabs}
           <HaDashboardFrame dashboard={activeDashboard} baseUrl={embedBaseUrl(settings)} />
@@ -730,7 +396,7 @@ export default function HausautomationPage() {
       className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset"
     >
       <div className="page-gradient" />
-      <div className="relative z-10 max-w-6xl mx-auto flex flex-col gap-6">
+      <div className="relative z-10 max-w-6xl xl:max-w-none mx-auto flex flex-col gap-6">
         {header}
         {tabs}
 
@@ -837,11 +503,11 @@ export default function HausautomationPage() {
           /* Still finding out what is in the house. Not "there is nothing in
              the house" — those are different sentences and this page must
              not say the second one while the first is true. */
-          <div className="flex flex-col gap-6" aria-busy="true">
+          <div className={ROOM_GRID} aria-busy="true">
             {[0, 1].map((group) => (
               <div key={group} className="flex flex-col gap-3">
                 <Skeleton className="h-5 w-32 rounded-md" />
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {[0, 1, 2, 3].map((i) => (
                     <Skeleton key={i} className="h-28 w-full rounded-2xl" />
                   ))}
@@ -901,12 +567,12 @@ export default function HausautomationPage() {
                 </Button>
               </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start gap-4">
               {catalogue.map(renderTile)}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-8">
+          <div className={ROOM_GRID}>
             {rooms.map((room) => {
               const items = grouped.byRoom.get(room.id) ?? [];
               const roomCameras = camerasByRoom.get(room.id) ?? [];
@@ -916,12 +582,26 @@ export default function HausautomationPage() {
                 <RoomGroup
                   key={room.id}
                   room={room}
+                  status={
+                    items.length > 0 && !awaitingFirstPoll ? (
+                      <RoomStatus
+                        entities={shownEntities(items)}
+                        intlLocale={intlLocale}
+                        roomName={room.name}
+                        runMany={runMany}
+                        disabled={!isConnected || statesError}
+                      />
+                    ) : undefined
+                  }
                   feed={
                     roomCameras.length > 0 ? (
-                      // One feed at full width on a wall panel is taller than
-                      // the screen and pushes the controls under the fold;
-                      // capped so the room's buttons stay in view beside it.
-                      <div className={roomCameras.length === 1 ? "w-full max-w-3xl" : "w-full"}>
+                      /*
+                        Inside the room's card, so never wider than the card.
+                        Below `lg` the room is the page's width and two feeds
+                        sit side by side; from `lg` the card is a column of a
+                        few hundred pixels and they stack.
+                      */
+                      <div className="w-full lg:[&>.grid]:grid-cols-1">
                         <CameraGrid cameras={roomCameras} columns={roomCameras.length === 1 ? 1 : 2} />
                       </div>
                     ) : undefined
@@ -963,7 +643,7 @@ export default function HausautomationPage() {
       */}
       {/*
         The §6 question, for whichever tile control raised it. One dialog for
-        the whole page — see `useDangerousActionRunner` above.
+        the whole page — see `useEntityAction` above.
       */}
       {confirmDialog}
 
@@ -976,21 +656,35 @@ export default function HausautomationPage() {
           entity={detailEntity}
           displayName={detailFor.name}
           imageUrl={detailFor.image_url ?? undefined}
+          roomName={rooms.find((r) => r.id === detailFor.room_id)?.name}
         />
       )}
     </main>
   );
 }
 
+/**
+ * The rooms, as cards. One column below `lg`; from `lg` as many columns of at
+ * least 26rem as fit — two on the kitchen's 1080×1920 portrait panel, three or
+ * four on a 1920×1080 landscape one (the page drops its `max-w-6xl` from `xl`).
+ * `items-start`: a room with two devices is not stretched to its neighbour's
+ * height, and its heading stays at the top of its column.
+ */
+const ROOM_GRID =
+  "flex flex-col gap-8 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] lg:items-start lg:gap-x-6 lg:gap-y-8";
+
 /** A room heading plus its tiles. `room` null is the "No room" group. */
 function RoomGroup({
   room,
   unroomedLabel,
   feed,
+  status,
   children,
 }: {
   room: Room | null;
   unroomedLabel?: string;
+  /** What is on and open in the room, and "All off" — `RoomStatus`. */
+  status?: React.ReactNode;
   /** Camera feeds for this room, shown first: the glanceable thing leads. */
   feed?: React.ReactNode;
   children: React.ReactNode;
@@ -1002,253 +696,42 @@ function RoomGroup({
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col gap-3"
     >
-      <div className="flex items-center gap-2.5">
-        <span
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10"
-          style={
-            room?.color
-              ? { backgroundColor: `${room.color}20`, color: room.color }
-              : undefined
-          }
-        >
-          {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
-          <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        <h2 className="font-display text-lg font-medium">{room ? room.name : unroomedLabel}</h2>
+      {/*
+        Name, chips, "All off" on one line where they fit. Where they do not
+        (a phone), RoomStatus puts "All off" beside the name and the chips on a
+        line of their own underneath.
+      */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10"
+            style={
+              room?.color
+                ? { backgroundColor: `${room.color}20`, color: room.color }
+                : undefined
+            }
+          >
+            {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
+            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <h2 className="font-display text-lg font-medium">{room ? room.name : unroomedLabel}</h2>
+        </div>
+        {status}
       </div>
       {feed}
       {children != null && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        /*
+          As many tiles across as the card has room for at 14rem each: one on
+          a phone and in a 1920×1080 panel's four room columns, two in the
+          portrait panel's two, three or more where a room is the page's
+          width. Fixed `sm:grid-cols-2` gave four-column cards 215 px tiles,
+          and their names came out as "F." and "C.". `items-start`: a
+          sensor's tile is as tall as a sensor, not as the thermostat beside it.
+        */
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-start gap-4">
           {children}
         </div>
       )}
     </motion.section>
-  );
-}
-
-function DeviceTile({
-  item,
-  state,
-  label,
-  controlsDisabled,
-  loading,
-  onToggle,
-  onLock,
-  onUnlock,
-  onOpen,
-  onClose,
-  onRun,
-  runTapTwice,
-  onDetail,
-  t,
-}: {
-  item: CatalogueItem;
-  /** The state to render, already optimism-aware. `undefined` = not known. */
-  state: string | undefined;
-  label: string | undefined;
-  controlsDisabled: boolean;
-  /** Home Assistant has not answered yet: no reading, but not "Not reachable" either. */
-  loading: boolean;
-  onToggle: (entityId: string, current: string | undefined) => void;
-  onLock: (entityId: string) => void;
-  onUnlock: (entityId: string) => void;
-  onOpen: (entityId: string) => void;
-  onClose: (entityId: string) => void;
-  /** Runs a script or a scene; resolves to whether the call went out. */
-  onRun: (entityId: string) => Promise<boolean>;
-  /** The run button arms on a first tap and runs on a second (the household's setting). */
-  runTapTwice: boolean;
-  /** Absent for a catalogue row with no entity behind it — there is nothing to open. */
-  onDetail?: () => void;
-  t: ReturnType<typeof useTranslations>;
-}) {
-  const entityId = item.entity_id;
-  const domain = entityId ? domainOf(entityId) : null;
-  const inlineControl = inlineControlFor(domain);
-  /**
-   * Every control on this tile is gated on the same thing: Home Assistant is
-   * reachable *and* is currently reporting a state for this device. The
-   * second half is not optional — see `hasReading`.
-   */
-  const canDrive = !controlsDisabled && hasReading(domain, state);
-  /*
-    The run button answers on the button itself, at once: a spinner while the
-    call is on its way, a tick for a moment once Home Assistant has it, and back
-    to ready. A refused call goes back to ready (the runner's toast says why).
-    Unless the household turned it off, a first tap only arms it ("Tap again")
-    for RUN_ARM_MS, so a stray tap on a wall display can't open a gate.
-  */
-  const [runPhase, setRunPhase] = useState<"idle" | "armed" | "sending" | "done">("idle");
-  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-  }, []);
-  const runNow = async (id: string) => {
-    if (runPhase === "sending") return;
-    setRunPhase("sending");
-    const fired = await onRun(id);
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-    if (!fired) {
-      setRunPhase("idle");
-      return;
-    }
-    setRunPhase("done");
-    doneTimer.current = setTimeout(() => setRunPhase("idle"), RUN_DONE_MS);
-  };
-  const tapRun = (id: string) => {
-    if (runPhase === "sending") return;
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-    if (runTapTwice && runPhase !== "armed") {
-      setRunPhase("armed");
-      doneTimer.current = setTimeout(() => setRunPhase("idle"), RUN_ARM_MS);
-      return;
-    }
-    void runNow(id);
-  };
-
-  const picture = (
-    <div className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-muted">
-      {item.image_url ? (
-        <img src={item.image_url} alt="" className="size-full object-cover" />
-      ) : (
-        <div className="flex size-full items-center justify-center">
-          <ImageIcon className="size-5 text-muted-foreground/50" aria-hidden="true" />
-        </div>
-      )}
-    </div>
-  );
-
-  const body = (
-    <div className="flex items-center gap-3">
-      {picture}
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{item.name}</p>
-        {/* No entity behind this row means it is not a smart device at all —
-            a bike, a lawnmower. It gets a picture and a name and no invented
-            state, rather than being filtered out or called "unavailable". */}
-        {entityId && (
-          loading ? (
-            <Skeleton className="mt-1 h-3 w-16 rounded" />
-          ) : (
-            <p
-              className={`truncate text-xs ${
-                state === undefined ? "text-muted-foreground/70 italic" : "text-muted-foreground"
-              }`}
-            >
-              {label}
-            </p>
-          )
-        )}
-      </div>
-      {onDetail && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-    </div>
-  );
-
-  return (
-    <Card className="flex flex-col gap-3 p-3" aria-busy={(loading && !!entityId) || undefined}>
-      {/*
-        The name, the picture and the reading open the detail sheet; the
-        controls below stay on the tile.
-
-        A button rather than a click handler on the Card, and the controls as
-        its *siblings* rather than inside it: a `<button>` inside a `<button>`
-        is invalid HTML and the inner one stops working in some engines, which
-        is how "the light switch does nothing on the wall panel" gets reported.
-        A row with no entity behind it is not a smart device at all and gets no
-        button — it keeps its picture and its name and opens nothing.
-      */}
-      {onDetail ? (
-        <button
-          type="button"
-          onClick={onDetail}
-          className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={item.name}
-        >
-          {body}
-        </button>
-      ) : (
-        body
-      )}
-
-      {entityId && inlineControl === "toggle" && (
-        <div className="flex items-center justify-end">
-          <Switch
-            checked={state === "on"}
-            disabled={!canDrive}
-            onCheckedChange={() => onToggle(entityId, state)}
-            aria-label={item.name}
-          />
-        </div>
-      )}
-
-      {entityId && inlineControl === "lock" && (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            disabled={!canDrive}
-            onClick={() => onLock(entityId)}
-          >
-            <Lock className="mr-1.5 size-3.5" aria-hidden="true" />
-            {t("lock")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            disabled={!canDrive}
-            onClick={() => onUnlock(entityId)}
-          >
-            <LockOpen className="mr-1.5 size-3.5" aria-hidden="true" />
-            {t("unlock")}
-          </Button>
-        </div>
-      )}
-
-      {entityId && inlineControl === "cover" && (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            disabled={!canDrive}
-            onClick={() => onOpen(entityId)}
-          >
-            <ArrowUp className="mr-1.5 size-3.5" aria-hidden="true" />
-            {t("open")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            disabled={!canDrive}
-            onClick={() => onClose(entityId)}
-          >
-            <ArrowDown className="mr-1.5 size-3.5" aria-hidden="true" />
-            {t("close")}
-          </Button>
-        </div>
-      )}
-      {entityId && inlineControl === "run" && (
-        <Button
-          variant={runPhase === "armed" ? "default" : "outline"}
-          size="sm"
-          className="w-full"
-          disabled={!canDrive || runPhase === "sending"}
-          aria-busy={runPhase === "sending"}
-          onClick={() => tapRun(entityId)}
-        >
-          {runPhase === "sending" ? (
-            <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
-          ) : runPhase === "done" ? (
-            <Check className="mr-1.5 size-3.5" aria-hidden="true" />
-          ) : (
-            <Play className="mr-1.5 size-3.5" aria-hidden="true" />
-          )}
-          {runPhase === "armed" ? t("tapAgain") : t("entityDetail.activateButton")}
-        </Button>
-      )}
-    </Card>
   );
 }

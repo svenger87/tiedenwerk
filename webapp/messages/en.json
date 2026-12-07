@@ -4916,7 +4916,8 @@
       "openInTodos": "Open the to-dos",
       "openInCameras": "Open the cameras",
       "stepDownAria": "Lower {label}",
-      "stepUpAria": "Raise {label}"
+      "stepUpAria": "Raise {label}",
+      "entityIdLabel": "Entity ID"
     },
     "entityBrowser": {
       "searchPlaceholder": "Search devices…",
@@ -5165,6 +5166,20 @@
       "recording": "Recording",
       "streaming": "Streaming",
       "idle": "Idle"
+    },
+    "tile": {
+      "play": "Play",
+      "pause": "Pause",
+      "press": "Press",
+      "choose": "Choose",
+      "roomTemperature": "Room {value}"
+    },
+    "room": {
+      "lightsOn": "{count, plural, one {# light on} other {# lights on}}",
+      "open": "{count, plural, one {# open} other {# open}}",
+      "motion": "Motion",
+      "allOff": "All off",
+      "allOffLabel": "All off — {room}"
     }
   },
   "catalogue": {

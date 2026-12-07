@@ -465,18 +465,19 @@ test.describe("the state a household reads", () => {
     expect(isSecretText("text", { mode: "text" })).toBe(false);
     expect(isSecretText("sensor", secret)).toBe(false);
     expect(longTailStateWord("input_text", "hunter2", secret)).toEqual({ key: "entityDetail.hiddenValue" });
-    // Both surfaces ask: the tile prints `state` too.
-    const page = codeOnly(readFileSync(join(root, "src/app/home-automation/page.tsx"), "utf8"));
-    expect(page).toContain('if (isSecretText(domain, entity?.attributes)) return tDetail("hiddenValue")');
+    // Both surfaces ask: the room screen's tile prints `state` too.
+    const tile = codeOnly(readFileSync(join(root, "src/components/home-assistant/entity-tile.tsx"), "utf8"));
+    expect(tile).toContain('if (isSecretText(domain, entity?.attributes)) return { text: tDetail("hiddenValue")');
     expect(component("TextActions")).toContain("if (isSecretText(domain, attrs)) return null;");
   });
 
   test("the sheet asks the long-tail table for any domain it has no case for", () => {
     // Through the domain table, which falls back to the long-tail table.
     expect(sheetSource).toContain("stateWord({");
-    const page = codeOnly(readFileSync(join(root, "src/app/home-automation/page.tsx"), "utf8"));
-    expect(page).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
-    expect(page).toContain("t(word.key");
+    // The room screen's tile, likewise (components/home-assistant/entity-tile.tsx).
+    const tile = codeOnly(readFileSync(join(root, "src/components/home-assistant/entity-tile.tsx"), "utf8"));
+    expect(tile).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(tile).toContain("t(word.key");
   });
 });
 
@@ -565,12 +566,18 @@ test.describe("confirmations for the long tail — RFC-008 §6", () => {
     expect(dangerousAction({ domain: "valve", service: "open_valve" })).toBeDefined();
   });
 
-  test("the sheet's gate hands the entity's attributes to the lookup", () => {
+  test("the gate hands the entity's attributes to the lookup: the sheet's at mount, a tile's per call", () => {
     const gate = codeOnly(
       readFileSync(join(root, "src/components/home-assistant/dangerous-action-gate.tsx"), "utf8"),
     );
-    expect(gate).toContain("const attributes = defaults?.entity?.attributes;");
-    expect(gate).toContain("dangerousAction(call, attributes)");
+    expect(gate).toContain("const mountAttributes = defaults?.entity?.attributes;");
+    expect(gate).toContain("dangerousAction(call, callAttributes ?? mountAttributes)");
+    // The tiles' runner reads the polled attributes and passes them on, so a
+    // water valve's Open does not ask on the tile either (watched for real in
+    // use-entity-action.spec and entity-tile.spec).
+    const hook = codeOnly(readFileSync(join(root, "src/hooks/use-entity-action.ts"), "utf8"));
+    expect(hook).toContain("dangerousAction(call, attributes)");
+    expect(hook).toContain("runGuarded(call, via, displayName, attributes)");
   });
 
   test("every row registered ahead of its control is now stated by one", () => {

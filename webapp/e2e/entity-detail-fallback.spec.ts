@@ -247,6 +247,15 @@ const pageSource = codeOnly(
   readFileSync(join(__dirname, "../src/app/home-automation/page.tsx"), "utf8"),
 );
 
+// The room screen's tile machinery, moved out of page.tsx for the shared tile.
+const tileSource = codeOnly(
+  readFileSync(join(__dirname, "../src/components/home-assistant/entity-tile.tsx"), "utf8"),
+);
+
+const actionHookSource = codeOnly(
+  readFileSync(join(__dirname, "../src/hooks/use-entity-action.ts"), "utf8"),
+);
+
 const sheetSource = codeOnly(
   readFileSync(
     join(__dirname, "../src/components/home-assistant/entity-detail-sheet.tsx"),
@@ -615,8 +624,8 @@ test.describe("a binary sensor says what it is reporting", () => {
     expect(tile).toContain("binarySensorStateKey(deviceClass, entity.state)");
     // The sheet and the room screen's tile reach it through `stateWord`.
     expect(sheet).toContain("stateWord({");
-    expect(pageSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
-    expect(pageSource).toContain("t(word.key");
+    expect(tileSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(tileSource).toContain("t(word.key");
     for (const source of [sheet, tile]) {
       // …and neither keeps a private copy of the switch.
       expect(source).not.toContain('"doorOpen"');
@@ -763,7 +772,7 @@ test.describe("a scene nobody has activated — RFC-008 R1", () => {
 
     // And the three gates read the shared one.
     for (const path of [
-      "src/app/home-automation/page.tsx",
+      "src/components/home-assistant/entity-tile.tsx",
       "src/components/home-assistant/entity-actions.tsx",
       "src/components/home-assistant/entity-detail-sheet.tsx",
     ]) {
@@ -800,7 +809,7 @@ test.describe("a scene nobody has activated — RFC-008 R1", () => {
       expect(restingUnknownCopyKey(domain), domain).toBe("noValueYet");
     }
     // Both surfaces ask for it rather than writing a key of their own.
-    expect(pageSource).toContain("restingUnknownCopyKey(domain)");
+    expect(tileSource).toContain("restingUnknownCopyKey(domain)");
     expect(sheetSource).toContain("restingUnknownCopyKey(domain)");
   });
 
@@ -844,8 +853,10 @@ test.describe("a call Home Assistant refused", () => {
       case, so a guess kept would be a state nobody agreed to — and the toast
       belongs to the runner, so the page must no longer raise a second one.
     */
-    expect(pageSource).toMatch(/const fired = await runGuarded\(call, via, displayName\);\s*\n\s*if \(!fired\) forget\(entityId\);/);
+    expect(actionHookSource).toMatch(/const fired = await runGuarded\(call, via, displayName, attributes\);\s*\n\s*if \(!fired\) forget\(entityId\);/);
     expect(pageSource, "the page raises its own duplicate failure toast")
+      .not.toContain('toast.error(t("controlFailed"))');
+    expect(actionHookSource, "the tile hook raises its own duplicate failure toast")
       .not.toContain('toast.error(t("controlFailed"))');
     expect(gateSource).toContain('toast.error(t("controlFailed"))');
   });
@@ -915,7 +926,7 @@ test.describe("the optimistic settle — one rule, two surfaces", () => {
 
   test("both surfaces import it rather than defining their own", () => {
     for (const path of [
-      "../src/app/home-automation/page.tsx",
+      "../src/hooks/use-entity-action.ts",
       "../src/components/home-assistant/entity-actions.tsx",
     ]) {
       const source = readFileSync(join(__dirname, path), "utf8");
@@ -1049,10 +1060,12 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     */
     expect(actionsSource.match(/useCallService/g) ?? [], "entity-actions").toHaveLength(0);
     expect(pageSource.match(/useCallService/g) ?? [], "page.tsx").toHaveLength(0);
+    expect(tileSource.match(/useCallService/g) ?? [], "entity-tile").toHaveLength(0);
+    expect(actionHookSource.match(/useCallService/g) ?? [], "use-entity-action").toHaveLength(0);
     expect(gateSource.match(/useCallService\(\)/g) ?? []).toHaveLength(1);
     // With the entity's attributes since the gas valve: its row applies to
     // `device_class: gas` only.
-    expect(gateSource).toContain("dangerousAction(call, attributes)");
+    expect(gateSource).toContain("dangerousAction(call, callAttributes ?? mountAttributes)");
   });
 
   test("the room screen's tiles go through the same gate, not round it", () => {
@@ -1068,14 +1081,29 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
       round, so this pins the shape: one runner for the page, no convenience
       hook for a §6 row, and no bare thunk anywhere.
     */
-    expect(pageSource).toContain("useDangerousActionRunner()");
+    expect(actionHookSource).toContain("useDangerousActionRunner()");
+    expect(pageSource).toContain("useEntityAction(stateByEntity)");
     expect(pageSource).toContain("{confirmDialog}");
     // `run` states the service. The §6 row sends the descriptor itself; the
     // harmless ones may still delegate to their hook.
-    expect(pageSource).toMatch(/service: "unlock", entity_id: entityId \},\s*\n\s*item\.name\s*\n\s*\)/);
-    expect(pageSource, "unlock still delegates to a hook").not.toContain("unlock(entityId)");
-    for (const service of ["lock", "unlock", "open_cover", "close_cover"]) {
-      expect(pageSource, service).toContain(`service: "${service}"`);
+    expect(pageSource).toContain("run={run}");
+    // The tile sends every descriptor itself, with no convenience hook for any
+    // of them, so the call confirmed and the call sent are one object.
+    expect(tileSource).toContain(
+      "run(entityId, expected, { domain, service, entity_id: entityId, ...(data && { service_data: data }) }, name);",
+    );
+    expect(tileSource, "unlock still delegates to a hook").not.toContain("unlock(entityId)");
+    expect(tileSource).not.toMatch(/use(Toggle|Lock|Cover)(Entity|Control)/);
+    // The sends themselves, guess and service together. A bare `"unlock")` was
+    // matched by the button's own label, `t("unlock")`, and so pinned nothing.
+    for (const send of [
+      'send("locked", "lock")',
+      'send("unlocked", "unlock")',
+      'send("open", "open_cover")',
+      'send("closed", "close_cover")',
+      'send(null, "stop_cover")',
+    ]) {
+      expect(tileSource, send).toContain(send);
     }
   });
 
@@ -1230,6 +1258,19 @@ test.describe("the lookup, and the one call it makes", () => {
     ).toBeUndefined();
     expect(
       dangerousAction({ domain: "homeassistant", service: "turn_off", entity_id: "siren.garden" }),
+    ).toBeUndefined();
+  });
+
+  test("a list asks if any one entity in it would — a room's All off", () => {
+    expect(
+      dangerousAction({
+        domain: "homeassistant",
+        service: "turn_on",
+        entity_id: ["light.hall", "siren.garden"],
+      }),
+    ).toBe(DANGEROUS_ACTIONS["siren.turn_on"]);
+    expect(
+      dangerousAction({ domain: "light", service: "turn_off", entity_id: ["light.a", "light.b"] }),
     ).toBeUndefined();
   });
 

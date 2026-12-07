@@ -4916,7 +4916,8 @@
       "openInTodos": "打开待办",
       "openInCameras": "打开摄像头",
       "stepDownAria": "降低{label}",
-      "stepUpAria": "提高{label}"
+      "stepUpAria": "提高{label}",
+      "entityIdLabel": "实体 ID"
     },
     "entityBrowser": {
       "searchPlaceholder": "搜索设备…",
@@ -5165,6 +5166,20 @@
       "recording": "录制中",
       "streaming": "直播中",
       "idle": "空闲"
+    },
+    "tile": {
+      "play": "播放",
+      "pause": "暂停",
+      "press": "按下",
+      "choose": "选择",
+      "roomTemperature": "室温 {value}"
+    },
+    "room": {
+      "lightsOn": "{count, plural, other {# 盏灯亮着}}",
+      "open": "{count, plural, other {# 处开着}}",
+      "motion": "有人活动",
+      "allOff": "全部关闭",
+      "allOffLabel": "全部关闭 — {room}"
     }
   },
   "catalogue": {

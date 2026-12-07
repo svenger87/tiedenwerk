@@ -17,6 +17,7 @@ import {
   Blinds,
   Bot,
   Circle,
+  CircleGauge,
   Cloud,
   CloudRain,
   Clapperboard,
@@ -29,12 +30,16 @@ import {
   Gauge,
   Lightbulb,
   Lock,
+  List,
   LockOpen,
+  MousePointerClick,
   Play,
   Power,
   PlugZap,
   Ruler,
   ShieldAlert,
+  Siren,
+  SlidersHorizontal,
   Speaker,
   Thermometer,
   Timer,
@@ -50,9 +55,17 @@ import {
   binarySensorStateKey,
   isRestingUnknown,
   longTailStateWord,
+  numberControlKind,
   type StateWord,
 } from "@/lib/ha-entity-display";
-import { COVER_FEATURE, supportsFeature } from "@/lib/ha-features";
+import {
+  CLIMATE_FEATURE,
+  COVER_FEATURE,
+  MEDIA_PLAYER_FEATURE,
+  VALVE_FEATURE,
+  optionList,
+  supportsFeature,
+} from "@/lib/ha-features";
 import { dangerousAction } from "@/lib/ha-dangerous-actions";
 import { formatEntityReading, readEntity } from "@/lib/ha/reading";
 
@@ -79,6 +92,7 @@ export type TileControl =
   | "press"
   | "number"
   | "select"
+  | "valve"
   | "none";
 
 export interface EntityLike {
@@ -117,6 +131,15 @@ const DOMAIN_ICON: Record<string, LucideIcon> = {
   script: Play,
   automation: Play,
   alarm_control_panel: ShieldAlert,
+  button: MousePointerClick,
+  input_button: MousePointerClick,
+  number: SlidersHorizontal,
+  input_number: SlidersHorizontal,
+  select: List,
+  input_select: List,
+  siren: Siren,
+  humidifier: Droplet,
+  valve: CircleGauge,
 };
 
 const DEVICE_CLASS_ICON: Record<string, LucideIcon> = {
@@ -190,6 +213,9 @@ export function iconFor(entity: EntityLike): LucideIcon {
     if (byClass) return byClass;
   }
   if (domain === "lock" && entity.state === "unlocked") return LockOpen;
+  // A valve says what it carries: water, gas, or (no class) the generic dial.
+  if (domain === "valve" && dc === "water") return Droplets;
+  if (domain === "valve" && dc === "gas") return Flame;
   return DOMAIN_ICON[domain] ?? (domain === "sensor" ? Gauge : Circle);
 }
 
@@ -315,11 +341,24 @@ export function mainValue(entity: EntityLike, locale: string): string | null {
   }
 }
 
-const TOGGLE_DOMAINS = ["light", "switch", "fan", "input_boolean", "automation", "humidifier"];
+/*
+  Not `automation`: on a wall panel a stray tap would switch an automation off
+  and nothing on the tile would say why the hall light stopped coming on. Its
+  switch is in the sheet, one deliberate tap further. `siren` is here because
+  sounding one goes through the §6 confirmation like any other call.
+*/
+const TOGGLE_DOMAINS = ["light", "switch", "fan", "input_boolean", "humidifier", "siren"];
 
-/** What a tile for this entity can do, honouring the entity's own feature bits. */
+/**
+ * What a tile for this entity can do, honouring the entity's own feature bits.
+ *
+ * The rule throughout: the tile offers the one everyday action, and only what
+ * the entity says it supports; anything subtler (a range thermostat, a
+ * slider, a player's source list) stays in the sheet.
+ */
 export function tileControl(entity: EntityLike): TileControl {
   const domain = domainOf(entity.entity_id);
+  const attrs = entity.attributes;
   if (TOGGLE_DOMAINS.includes(domain)) return "toggle";
   switch (domain) {
     case "scene":
@@ -328,23 +367,44 @@ export function tileControl(entity: EntityLike): TileControl {
     case "lock":
       return "lock";
     case "cover":
-      return supportsFeature(entity.attributes, COVER_FEATURE.OPEN) ||
-        supportsFeature(entity.attributes, COVER_FEATURE.CLOSE)
+      /*
+        No `supported_features` at all is not "supports nothing": it is a
+        tile still loading, or an unavailable cover whose attributes Home
+        Assistant stripped. Open and Close stay on it, disabled, as they always
+        were, rather than the tile changing shape when the reading arrives.
+      */
+      if (attrs?.supported_features === undefined) return "cover";
+      return supportsFeature(attrs, COVER_FEATURE.OPEN) || supportsFeature(attrs, COVER_FEATURE.CLOSE)
         ? "cover"
         : "none";
     case "climate":
-      return "climate";
+      // One target only: a heat_cool thermostat has two, and ± cannot say which.
+      if (finite(attrs?.target_temp_high) !== undefined) return "none";
+      return finite(attrs?.temperature) !== undefined ||
+        supportsFeature(attrs, CLIMATE_FEATURE.TARGET_TEMPERATURE)
+        ? "climate"
+        : "none";
     case "media_player":
-      return "media";
+      return supportsFeature(attrs, MEDIA_PLAYER_FEATURE.PAUSE) ||
+        supportsFeature(attrs, MEDIA_PLAYER_FEATURE.PLAY)
+        ? "media"
+        : "none";
     case "button":
     case "input_button":
       return "press";
     case "number":
     case "input_number":
-      return "number";
+      // A slider wants the sheet's width; only the stepper kind fits on a tile.
+      return numberControlKind(attrs ?? {}) === "stepper" ? "number" : "none";
     case "select":
     case "input_select":
-      return "select";
+      return optionList(attrs?.options).length > 0 ? "select" : "none";
+    case "valve":
+      // As a cover: no feature list yet keeps Open and Close, held disabled.
+      if (attrs?.supported_features === undefined) return "valve";
+      return supportsFeature(attrs, VALVE_FEATURE.OPEN) || supportsFeature(attrs, VALVE_FEATURE.CLOSE)
+        ? "valve"
+        : "none";
     default:
       return "none";
   }

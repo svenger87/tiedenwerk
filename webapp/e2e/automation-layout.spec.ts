@@ -426,8 +426,8 @@ test.describe("the automation page, control by control", () => {
     /*
       The state line and the control on one tile, checked against each other.
 
-      `hasReading` (page.tsx) is the rule: `unavailable`, `unknown`, empty and
-      "not in the poll at all" all mean Home Assistant is not telling us what
+      `hasReading` (components/home-assistant/entity-tile.tsx) is the rule:
+      `unavailable`, `unknown`, empty and "not in the poll at all" all mean Home Assistant is not telling us what
       this device is doing, and a control offered in that state is a trap. The
       service call still returns 200 — Home Assistant accepts a call for an
       entity it cannot reach — so nothing throws, nothing reverts, and the
@@ -465,19 +465,26 @@ test.describe("the automation page, control by control", () => {
     const coverEntity = `cover.probe_unknown_${suffix}`;
     const seeded: Seeded = { rooms: [], items: [] };
 
+    /*
+      The cover declares open and close (supported_features 1|2): a tile offers
+      only the buttons a cover's feature bits allow, so one declaring nothing
+      would have no buttons to be disabled and the claim below would be empty.
+    */
     const stubbed = new Map(
-      [
-        [lightEntity, "off"],
-        [lockEntity, "unavailable"],
-        [coverEntity, "unknown"],
-      ].map(([entityId, state]) => [
+      (
+        [
+          [lightEntity, "off", {}],
+          [lockEntity, "unavailable", {}],
+          [coverEntity, "unknown", { supported_features: 3 }],
+        ] as const
+      ).map(([entityId, state, attributes]) => [
         entityId,
         {
           entity_id: entityId,
           domain: entityId.split(".")[0],
           name: entityId,
           state,
-          attributes: {},
+          attributes,
           last_changed: new Date().toISOString(),
         },
       ])
@@ -803,6 +810,9 @@ function tileAnywhere(page: Page, deviceName: string): Locator {
   );
 }
 
+/** A lit lamp's state line: "On", with its brightness after it when it reports one. */
+const LAMP_ON = /^On( · \d+%)?$/;
+
 /** Open one tile's detail sheet and return the dialog. */
 async function openSheet(page: Page, group: Locator, deviceName: string): Promise<Locator> {
   await tileIn(group, deviceName).getByRole("button", { name: deviceName, exact: true }).click();
@@ -948,7 +958,7 @@ test.describe("the detail sheet a tile opens", () => {
 
       // The stub is in use — the seeded Home Assistant URL does not resolve,
       // so "On" is a word this page can only say from this payload.
-      await expect(tileIn(room, lampName).getByText("On", { exact: true })).toBeVisible({
+      await expect(tileIn(room, lampName).getByText(LAMP_ON)).toBeVisible({
         timeout: 20_000,
       });
       expect(house.stateRequests(), "the states poll was never intercepted").toBeGreaterThan(0);
@@ -1030,7 +1040,7 @@ test.describe("the detail sheet a tile opens", () => {
 
     try {
       const room = groupNamed(page, house.roomName);
-      await expect(tileIn(room, lampName).getByText("On", { exact: true })).toBeVisible({
+      await expect(tileIn(room, lampName).getByText(LAMP_ON)).toBeVisible({
         timeout: 20_000,
       });
       const sheet = await openSheet(page, room, lampName);
@@ -1095,7 +1105,7 @@ test.describe("the detail sheet a tile opens", () => {
 
     try {
       const room = groupNamed(page, house.roomName);
-      await expect(tileIn(room, lampName).getByText("On", { exact: true })).toBeVisible({
+      await expect(tileIn(room, lampName).getByText(LAMP_ON)).toBeVisible({
         timeout: 20_000,
       });
       const sheet = await openSheet(page, room, lampName);
@@ -1150,7 +1160,7 @@ test.describe("the detail sheet a tile opens", () => {
 
     try {
       const room = groupNamed(page, house.roomName);
-      await expect(tileIn(room, lampName).getByText("On", { exact: true })).toBeVisible({
+      await expect(tileIn(room, lampName).getByText(LAMP_ON)).toBeVisible({
         timeout: 20_000,
       });
       const sheet = await openSheet(page, room, lampName);

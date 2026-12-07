@@ -4916,7 +4916,8 @@
       "openInTodos": "Aufgaben öffnen",
       "openInCameras": "Kameras öffnen",
       "stepDownAria": "{label} verringern",
-      "stepUpAria": "{label} erhöhen"
+      "stepUpAria": "{label} erhöhen",
+      "entityIdLabel": "Entitäts-ID"
     },
     "entityBrowser": {
       "searchPlaceholder": "Geräte suchen…",
@@ -5165,6 +5166,20 @@
       "recording": "Nimmt auf",
       "streaming": "Überträgt",
       "idle": "Bereit"
+    },
+    "tile": {
+      "play": "Abspielen",
+      "pause": "Pause",
+      "press": "Drücken",
+      "choose": "Auswählen",
+      "roomTemperature": "Raum {value}"
+    },
+    "room": {
+      "lightsOn": "{count, plural, one {# Licht an} other {# Lichter an}}",
+      "open": "{count, plural, one {# offen} other {# offen}}",
+      "motion": "Bewegung",
+      "allOff": "Alle aus",
+      "allOffLabel": "Alle aus — {room}"
     }
   },
   "catalogue": {

@@ -14,7 +14,8 @@ import { ALARM_STATE_KEYS, binarySensorStateKey } from "../src/lib/ha-entity-dis
 
 const SRC = join(__dirname, "..", "src");
 const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8");
-const page = read("app", "home-automation", "page.tsx");
+// The room screen's tile (it moved out of app/home-automation/page.tsx).
+const tile = read("components", "home-assistant", "entity-tile.tsx");
 const sheet = read("components", "home-assistant", "entity-detail-sheet.tsx");
 const chart = read("components", "home-assistant", "mini-chart.tsx");
 const messages = (locale: string) =>
@@ -22,7 +23,7 @@ const messages = (locale: string) =>
 
 test("a door tile reads Open or Closed from its device class, as the sheet does", () => {
   // Tile and sheet both ask the domain table, which maps the device class.
-  expect(page).toContain("stateWord(");
+  expect(tile).toContain("stateWord(");
   expect(sheet).toContain("stateWord({");
   expect(binarySensorStateKey("door", "off")).toBe("doorClosed");
   expect(binarySensorStateKey("door", "on")).toBe("doorOpen");
@@ -32,13 +33,13 @@ test("a door tile reads Open or Closed from its device class, as the sheet does"
 });
 
 test("an alarm panel's tile and sheet share one list of states, each with words in every language", () => {
-  expect(page).toContain("stateWord(");
+  expect(tile).toContain("stateWord(");
   expect(sheet).toContain("stateWord({");
   // One list, in the library, not a copy in each file.
   expect(sheet).not.toMatch(/const ALARM_STATE_KEYS/);
-  expect(page).not.toMatch(/const ALARM_STATE_KEYS/);
-  expect(page).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
-  expect(page).toContain("t(word.key");
+  expect(tile).not.toMatch(/const ALARM_STATE_KEYS/);
+  expect(tile).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+  expect(tile).toContain("t(word.key");
   for (const locale of ["en", "de", "fr", "zh"]) {
     const alarm = messages(locale).alarmState;
     for (const key of ALARM_STATE_KEYS) expect(alarm?.[key], `${locale}.alarmState.${key}`).toBeTruthy();
