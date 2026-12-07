@@ -51,7 +51,9 @@ import {
   useUpdateCatalogueItem,
   useDeleteCatalogueItem,
   useImportCatalogueRooms,
+  useReorderCatalogue,
   CatalogueDuplicateError,
+  type CatalogueList,
 } from "@/hooks/use-catalogue";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRooms } from "@/hooks/use-rooms-table";
@@ -64,6 +66,8 @@ import { useFamilyStore } from "@/stores/family-store";
 import type { CatalogueItem } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { SortableList } from "@/components/catalogue/sortable-list";
+import { cn } from "@/lib/utils";
 
 /**
  * Names a device the same way `migrations/010_catalogue_items.sql` names one:
@@ -448,6 +452,17 @@ export default function CataloguePage() {
     }
   }
 
+  // Dragged into a new order: the hook moves the cache at once and puts it
+  // back if the server refuses; the promise lets the list hold the dropped
+  // order until then. Each call names one whole list — a room's devices, the
+  // room-less ones, or every favourite — as the reorder route requires.
+  const reorder = useReorderCatalogue();
+  function handleReorder(list: CatalogueList, ids: string[]) {
+    return reorder.mutateAsync({ list, ids }).catch(() => {
+      toast.error(t("reorder.failed"));
+    });
+  }
+
   // Edit dialog
   const [editing, setEditing] = useState<CatalogueItem | null>(null);
   const [editName, setEditName] = useState("");
@@ -543,6 +558,58 @@ export default function CataloguePage() {
     return { byRoom, unroomed };
   }, [catalogue, rooms]);
 
+  /** Every favourite, in the family's chosen order (a missing place last). */
+  const favourites = useMemo(
+    () =>
+      catalogue
+        .filter((item) => item.favourite)
+        .sort(
+          (a, b) =>
+            (a.favourite_position ?? Number.MAX_SAFE_INTEGER) - (b.favourite_position ?? Number.MAX_SAFE_INTEGER) ||
+            a.name.localeCompare(b.name),
+        ),
+    [catalogue],
+  );
+  const roomNameById = useMemo(() => new Map(rooms.map((r) => [r.id, r.name])), [rooms]);
+
+  /** One row, with or without a grip; the same everywhere it is listed. */
+  const deviceRow = (item: CatalogueItem, roomLabel: ReactNode, handle?: ReactNode) => (
+    <DeviceRow
+      key={item.id}
+      item={item}
+      handle={handle}
+      roomLabel={roomLabel}
+      state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
+      t={t}
+      tCommon={tCommon}
+      favouritePending={favouritePending.has(item.id)}
+      onToggleFavourite={() => void handleToggleFavourite(item)}
+      onEdit={() => openEdit(item)}
+      onDelete={() => handleDelete(item.id)}
+    />
+  );
+
+  /** A room's devices (or the room-less ones), in their own draggable order. */
+  const roomList = (label: string, items: CatalogueItem[]) => (
+    <SortableList
+      label={label}
+      items={items}
+      itemName={(item) => item.name}
+      onReorder={(ids) => handleReorder("devices", ids)}
+      renderItem={(item, handle) => deviceRow(item, label, handle)}
+    />
+  );
+
+  /** The room a favourite lives in, said the same way its room's list says it. */
+  const favouriteRoomLabel = (item: CatalogueItem): ReactNode =>
+    roomsLoading ? (
+      <Skeleton className="h-3 w-20" />
+    ) : roomsError ? (
+      t("roomsUnavailable")
+    ) : (
+      (item.room_id && roomNameById.get(item.room_id)) || t("roomNone")
+    );
+
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
       <div className="relative z-10 max-w-2xl mx-auto flex flex-col gap-6">
@@ -598,79 +665,61 @@ export default function CataloguePage() {
                 : undefined
             }
           />
-        ) : roomsUnknown ? (
-          // The catalogue is known and non-empty, but which room each item
-          // belongs to is not (still loading, or the rooms query failed) —
-          // grouping now would file every roomed device under "No room"
-          // until it is, the same wrong-while-loading (or wrong-while-
-          // errored) state as the picker claiming there are no rooms.
-          // Devices still render (nothing about them is unknown), just flat
-          // and without committing to a heading; each row's own room text
-          // says exactly what's true — "still finding out" while loading,
-          // "couldn't find out" on error — rather than guessing "No room".
-          <div className="flex flex-col gap-2">
-            {catalogue.map((item) => (
-              <DeviceRow
-                key={item.id}
-                item={item}
-                roomLabel={roomsLoading ? <Skeleton className="h-3 w-20" /> : t("roomsUnavailable")}
-                state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
-                t={t}
-                tCommon={tCommon}
-                favouritePending={favouritePending.has(item.id)}
-                onToggleFavourite={() => void handleToggleFavourite(item)}
-                onEdit={() => openEdit(item)}
-                onDelete={() => handleDelete(item.id)}
-              />
-            ))}
-          </div>
         ) : (
           <div className="flex flex-col gap-6">
-            {rooms.map((room) => {
-              const items = grouped.byRoom.get(room.id) ?? [];
-              if (items.length === 0) return null;
-              return (
-                <div key={room.id} className="flex flex-col gap-2">
-                  <h2 className="px-1 text-sm font-medium text-muted-foreground">{room.name}</h2>
-                  <div className="flex flex-col gap-2">
-                    {items.map((item) => (
-                      <DeviceRow
-                        key={item.id}
-                        item={item}
-                        roomLabel={room.name}
-                        state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
-                        t={t}
-                        tCommon={tCommon}
-                        favouritePending={favouritePending.has(item.id)}
-                        onToggleFavourite={() => void handleToggleFavourite(item)}
-                        onEdit={() => openEdit(item)}
-                        onDelete={() => handleDelete(item.id)}
-                      />
-                    ))}
-                  </div>
+            {favourites.length > 0 && (
+              <section aria-labelledby="catalogue-favourites" className="flex flex-col gap-2">
+                <div className="flex flex-col gap-0.5 px-1">
+                  <h2 id="catalogue-favourites" className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+                    <Star className="size-3.5 fill-current text-amber-500" aria-hidden="true" />
+                    {t("favouritesTitle")}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{t("favouritesHint")}</p>
                 </div>
-              );
-            })}
-            {grouped.unroomed.length > 0 && (
+                <SortableList
+                  label={t("favouritesTitle")}
+                  items={favourites}
+                  itemName={(item) => item.name}
+                  onReorder={(ids) => handleReorder("favourites", ids)}
+                  renderItem={(item, handle) => deviceRow(item, favouriteRoomLabel(item), handle)}
+                />
+              </section>
+            )}
+            {roomsUnknown ? (
+              // The catalogue is known and non-empty, but which room each item
+              // belongs to is not (still loading, or the rooms query failed) —
+              // grouping now would file every roomed device under "No room"
+              // until it is, the same wrong-while-loading (or wrong-while-
+              // errored) state as the picker claiming there are no rooms.
+              // Devices still render (nothing about them is unknown), just flat
+              // and without committing to a heading; each row's own room text
+              // says exactly what's true — "still finding out" while loading,
+              // "couldn't find out" on error — rather than guessing "No room".
               <div className="flex flex-col gap-2">
-                <h2 className="px-1 text-sm font-medium text-muted-foreground">{t("roomNone")}</h2>
-                <div className="flex flex-col gap-2">
-                  {grouped.unroomed.map((item) => (
-                    <DeviceRow
-                      key={item.id}
-                      item={item}
-                      roomLabel={t("roomNone")}
-                      state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
-                      t={t}
-                      tCommon={tCommon}
-                      favouritePending={favouritePending.has(item.id)}
-                      onToggleFavourite={() => void handleToggleFavourite(item)}
-                      onEdit={() => openEdit(item)}
-                      onDelete={() => handleDelete(item.id)}
-                    />
-                  ))}
-                </div>
+                {/* No grips here: which list a device belongs to is not known yet. */}
+                {catalogue.map((item) =>
+                  deviceRow(item, roomsLoading ? <Skeleton className="h-3 w-20" /> : t("roomsUnavailable")),
+                )}
               </div>
+            ) : (
+              <>
+                {rooms.map((room) => {
+                  const items = grouped.byRoom.get(room.id) ?? [];
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={room.id} className="flex flex-col gap-2">
+                      <h2 className="px-1 text-sm font-medium text-muted-foreground">{room.name}</h2>
+                      {roomList(room.name, items)}
+                    </div>
+                  );
+                })}
+                {grouped.unroomed.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <h2 className="px-1 text-sm font-medium text-muted-foreground">{t("roomNone")}</h2>
+                    {roomList(t("roomNone"), grouped.unroomed)}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -881,6 +930,7 @@ export default function CataloguePage() {
 
 function DeviceRow({
   item,
+  handle,
   roomLabel,
   state,
   t,
@@ -891,6 +941,8 @@ function DeviceRow({
   onDelete,
 }: {
   item: CatalogueItem;
+  /** The drag grip, first in the row, where a list can be put in order. */
+  handle?: ReactNode;
   /**
    * The heading of the group this row is rendered under — resolved from
    * `room_id` by the caller, never from the legacy `room` text. Passed in
@@ -911,8 +963,18 @@ function DeviceRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-background/50 p-3">
-      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+    <div
+      className={cn(
+        "flex items-center gap-3 rounded-lg border border-border bg-background/50 p-3",
+        handle && "gap-1.5 py-2 pl-1 pr-2 sm:gap-3 sm:p-3 sm:pl-1.5",
+      )}
+    >
+      {handle}
+      {/* On a phone a grip and three buttons leave the name too little room;
+          the picture is the one thing in the row that can go. */}
+      <div
+        className={cn("relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted", handle && "hidden sm:block")}
+      >
         {item.image_url ? (
           <img src={item.image_url} alt="" className="size-full object-cover" />
         ) : (

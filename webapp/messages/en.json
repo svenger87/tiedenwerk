@@ -5215,7 +5215,19 @@
     "allOffLabel": "Include in All off",
     "allOffHint": "Switches stay on when the room goes All off unless you switch this on, because a plug might be running a freezer or the router.",
     "addSelected": "{count, plural, =0 {Add devices} one {Add # device} other {Add # devices}}",
-    "addSomeFailed": "{count, plural, one {# could not be added} other {# could not be added}}"
+    "addSomeFailed": "{count, plural, one {# could not be added} other {# could not be added}}",
+    "favouritesTitle": "Favourites",
+    "favouritesHint": "Drag a grip to put them in the order you want.",
+    "reorder": {
+      "move": "Move {name}",
+      "roleDescription": "movable",
+      "instructions": "Press Space or Enter to pick it up. Use the arrow keys to move it, Space or Enter to put it down, Escape to cancel.",
+      "pickedUp": "Picked up {name}. Place {position} of {count}.",
+      "over": "{name} is now at place {position} of {count}.",
+      "dropped": "{name} put down at place {position} of {count}.",
+      "cancelled": "Moving {name} cancelled.",
+      "failed": "Could not save the new order"
+    }
   },
   "dashboard": {
     "ariaClock": "Clock and family members",

@@ -5215,7 +5215,19 @@
     "allOffLabel": "Bei „Alle aus“ mit ausschalten",
     "allOffHint": "Schalter bleiben bei „Alle aus“ an, solange du das hier nicht einschaltest – an einer Steckdose kann ja die Gefriertruhe oder der Router hängen.",
     "addSelected": "{count, plural, =0 {Geräte hinzufügen} one {# Gerät hinzufügen} other {# Geräte hinzufügen}}",
-    "addSomeFailed": "{count, plural, one {# konnte nicht hinzugefügt werden} other {# konnten nicht hinzugefügt werden}}"
+    "addSomeFailed": "{count, plural, one {# konnte nicht hinzugefügt werden} other {# konnten nicht hinzugefügt werden}}",
+    "favouritesTitle": "Favoriten",
+    "favouritesHint": "Zum Sortieren am Griff ziehen.",
+    "reorder": {
+      "move": "{name} verschieben",
+      "roleDescription": "verschiebbar",
+      "instructions": "Leertaste oder Eingabe zum Aufnehmen. Mit den Pfeiltasten verschieben, mit Leertaste oder Eingabe ablegen, mit Escape abbrechen.",
+      "pickedUp": "{name} aufgenommen. Platz {position} von {count}.",
+      "over": "{name} ist jetzt auf Platz {position} von {count}.",
+      "dropped": "{name} auf Platz {position} von {count} abgelegt.",
+      "cancelled": "Verschieben von {name} abgebrochen.",
+      "failed": "Die neue Reihenfolge konnte nicht gespeichert werden"
+    }
   },
   "dashboard": {
     "ariaClock": "Uhr und Familienmitglieder",
