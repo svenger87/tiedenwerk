@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { toEnergyReading } from "../src/lib/integration-energy";
 import {
   readEntity,
   toBaseUnit,
@@ -80,4 +81,16 @@ test("digitsFor", () => {
   expect(digitsFor("energy", "kWh")).toBe(2);
   expect(digitsFor("monetary", "EUR")).toBe(2);
   expect(digitsFor(null, null)).toBe(1);
+});
+
+test("formatEntityReading with no device class: whole numbers whole, others one decimal", () => {
+  expect(formatEntityReading(readEntity({ state: "3" }), { locale: "en" })).toBe("3");
+  expect(formatEntityReading(readEntity({ state: "3.25" }), { locale: "en" })).toBe("3.3");
+});
+
+test("toEnergyReading passes the unit attribute through untouched", () => {
+  const r = toEnergyReading({ state: "5", attributes: { unit_of_measurement: "" } });
+  expect(r.unit).toBe("");
+  expect(r.value).toBe(5);
+  expect(toEnergyReading({ state: "5", attributes: {} }).unit).toBeNull();
 });

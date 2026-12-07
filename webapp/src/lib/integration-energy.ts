@@ -80,18 +80,12 @@ export interface EnergyReading {
 
 /** A state as a reading; `unavailable`, `unknown` or anything non-numeric is value null. */
 export function toEnergyReading(state: EnergyState): EnergyReading {
-  const r = readEntity({
-    state: state.state,
-    attributes: {
-      unit_of_measurement:
-        typeof state.attributes.unit_of_measurement === "string"
-          ? state.attributes.unit_of_measurement
-          : undefined,
-    },
-  });
+  const r = readEntity({ state: state.state });
+  const unit = state.attributes.unit_of_measurement;
   return {
     value: r.kind === "number" ? (r.value as number) : null,
-    unit: r.unit,
+    // The raw attribute, untrimmed and "" included: the assistant API output is pinned.
+    unit: typeof unit === "string" ? unit : null,
     observed_at: state.last_updated ?? null,
   };
 }
