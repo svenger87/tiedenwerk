@@ -50,12 +50,43 @@ export interface ScreensaverSettings {
   // the app — no network needed; which one serves is triviaLanguage).
   showTrivia?: boolean;
   // The trivia questions' language (Settings -> Screensaver, beside
-  // the trivia switch): "auto" or the code of a bank the app ships —
+  // the block picker): "auto" or the code of a bank the app ships —
   // the registry and the rule that reads this are lib/trivia/banks.ts.
   // Absent means auto: the bank follows the board's language, and a
   // language with no bank gets the English questions. The screensaver
   // card and the Trivia game both honour it.
   triviaLanguage?: string;
+  // Which blocks stand under the news (Settings -> Screensaver):
+  // the blocks the family ticked, read strictly by
+  // parseSaverBlocksSelection below — none ticked is no block at
+  // all; both ticked deals their turns out between them
+  // (screensaverSlotBlock below).
+  saverBlocks?: string[];
+  // The block as the setting stored it before the checkboxes —
+  // "trivia", "quotes", "alternate" (the two in turn) or
+  // "none" — and still written beside saverBlocks (the block for
+  // one tick, "alternate" for both, "none" for none), so a
+  // build from before the checkboxes shows what the family picked.
+  // The reader falls back to it when no saverBlocks array is
+  // stored, and behind it to the pre-picker trivia switch, so a
+  // blob from before the picker changes nothing until a family
+  // touches it. showTrivia is written alongside for those oldest
+  // builds too.
+  saverBlock?: string;
+  // The famous quotes' languages (Settings -> Screensaver, beside
+  // the block picker): the bank codes the family ticked, read
+  // strictly by parseQuotesLanguagesSelection in lib/quotes/banks.ts.
+  // No ticks — absent or empty — is Automatic: the quotes follow the
+  // board's language; several ticks deal the quotes out across those
+  // banks in turn. Every language the app speaks has a quotes bank.
+  quotesLanguages?: string[];
+  // The quotes language as the setting stored it before the
+  // multiselect — "auto", "mix" or one bank's code — and still
+  // written beside quotesLanguages (the code for one tick, "mix" for
+  // several, "auto" for none), so a build from before the multiselect
+  // shows roughly what the family picked. The reader falls back to
+  // it when no quotesLanguages array is stored.
+  quotesLanguage?: string;
   // The line of facts under a screensaver photo — the day it was
   // taken, the place, its caption — for the sources that know them.
   // On unless switched off; the Unsplash credit that shares the line
@@ -90,6 +121,55 @@ export const SCREENSAVER_LIST_COUNTS = [1, 2, 3, 4, 5] as const;
  */
 export function screensaverListCount(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5 ? value : fallback;
+}
+
+/** The blocks the screensaver's top-left column can show under the news. */
+export type ScreensaverBlockId = "trivia" | "quotes";
+
+/** Every block there is to tick, in the order the saver deals them. */
+export const SCREENSAVER_BLOCK_IDS: readonly ScreensaverBlockId[] = ["trivia", "quotes"];
+
+/**
+ * The blocks a family ticked, read strictly. A stored saverBlocks
+ * array wins as it stands — the valid block ids in it, each once,
+ * in deal order; an empty array is a family's real "none of them".
+ * With no array stored, the single choice from before the
+ * checkboxes reads back as its ticks: "trivia" or "quotes" as
+ * that block alone, "alternate" — and "both", the spelling its
+ * first builds stored — as the two together, "none" as none of
+ * them. Behind that, a blob from before the picker has only the
+ * trivia switch — on reads as the trivia ticked, off or absent as
+ * none — which is the behaviour those families already have, so
+ * nothing changes for them until they pick again.
+ */
+export function parseSaverBlocksSelection(settings: ScreensaverSettings): ScreensaverBlockId[] {
+  if (Array.isArray(settings.saverBlocks)) {
+    return SCREENSAVER_BLOCK_IDS.filter((id) => settings.saverBlocks!.includes(id));
+  }
+  if (settings.saverBlock === "alternate" || settings.saverBlock === "both") {
+    return [...SCREENSAVER_BLOCK_IDS];
+  }
+  if (settings.saverBlock === "trivia") return ["trivia"];
+  if (settings.saverBlock === "quotes") return ["quotes"];
+  if (settings.saverBlock === "none") return [];
+  return settings.showTrivia === true ? ["trivia"] : [];
+}
+
+/**
+ * The block one slot of the saver's rotation shows. No block ticked
+ * is no block on any slot; one ticked block is itself on every slot;
+ * both ticked deal the slots out in turn — trivia on the even
+ * slots, quotes on the odd ones. The slot count is the pinned
+ * note's (components/screensaver.tsx): a note turn lands on its
+ * slot like any other, the render stands the note in the dealt
+ * block's place, and the deal moves on to the next slot.
+ */
+export function screensaverSlotBlock(
+  blocks: readonly ScreensaverBlockId[],
+  slot: number,
+): "trivia" | "quotes" | "none" {
+  if (blocks.length === 0) return "none";
+  return blocks[slot % blocks.length];
 }
 
 /** Panel opacity bounds and default, as percentages (Settings -> Screensaver). */

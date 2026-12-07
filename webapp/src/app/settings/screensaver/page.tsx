@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import {
   Select,
@@ -22,6 +23,7 @@ import { useFamilyStore } from "@/stores/family-store";
 import { usePresence } from "@/hooks/use-presence";
 import { PageHeader } from "@/components/page-header";
 import {
+  SCREENSAVER_BLOCK_IDS,
   SCREENSAVER_LIST_COUNTS,
   screensaverListCount,
   SCREENSAVER_OVERLAY_OPACITY_MAX,
@@ -29,9 +31,11 @@ import {
   SCREENSAVER_OVERLAY_OPACITY_STEP,
   SCREENSAVER_PANEL_COLORS,
   SCREENSAVER_PANEL_RGB,
+  parseSaverBlocksSelection,
   screensaverOverlayOpacity,
   screensaverPanelColor,
   screensaverPanelTextColor,
+  type ScreensaverBlockId,
   type ScreensaverPanelColor,
   type ScreensaverPanelTextColor,
 } from "@/types/screensaver";
@@ -40,6 +44,11 @@ import Link from "next/link";
 import { useCreatureBedtime } from "@/hooks/use-creature-mood";
 import { formatClock } from "@/lib/creature-mood";
 import { TRIVIA_BANK_LANGUAGES, parseTriviaLanguageSetting } from "@/lib/trivia/banks";
+import {
+  QUOTES_BANK_LANGUAGES,
+  parseQuotesLanguagesSelection,
+  type QuotesBankLanguage,
+} from "@/lib/quotes/banks";
 import { localeEntry } from "@/i18n/locales";
 import { ScreensaverLayoutNote } from "@/components/layouts/screensaver-layout-note";
 import { SCREENSAVER_PREVIEW_EVENT } from "@/lib/screensaver-gate";
@@ -148,6 +157,54 @@ export default function ScreensaverSettingsPage() {
     });
   };
 
+  // The blocks under the news are ticked — trivia, quotes, the two
+  // together, or none of them — stored as saverBlocks in deal order
+  // and read back by parseSaverBlocksSelection
+  // (types/screensaver.ts). The single choice the setting was
+  // before the checkboxes is written beside the ticks — the block
+  // for one tick, "alternate" for both, "none" for none — and
+  // showTrivia beside that, so a build from before the checkboxes
+  // shows what the family picked here, and one from before the
+  // picker shows the trivia half of it.
+  const saverBlocksPicked = parseSaverBlocksSelection(settings);
+  const handleBlockToggle = (id: ScreensaverBlockId) => {
+    const next = saverBlocksPicked.includes(id)
+      ? saverBlocksPicked.filter((other) => other !== id)
+      : SCREENSAVER_BLOCK_IDS.filter((block) => block === id || saverBlocksPicked.includes(block));
+    updateSettings.mutate({
+      key: "screensaver",
+      value: {
+        ...settings,
+        saverBlocks: next,
+        saverBlock: next.length === 2 ? "alternate" : next.length === 1 ? next[0] : "none",
+        showTrivia: next.includes("trivia"),
+      },
+    });
+  };
+
+  // The famous quotes' languages: one checkbox per bank, none
+  // ticked meaning Automatic. The ticked codes are stored in
+  // registry order as quotesLanguages, and the single choice the
+  // setting was before the multiselect is written beside them — the
+  // code for one tick, "mix" for several, "auto" for none — so a
+  // build from before the multiselect shows roughly what the family
+  // picked here. lib/quotes/banks.ts reads the selection back
+  // strictly, and the choices come from that registry too.
+  const quotesLanguagesPicked = parseQuotesLanguagesSelection(settings);
+  const handleQuotesLanguageToggle = (code: QuotesBankLanguage) => {
+    const next = quotesLanguagesPicked.includes(code)
+      ? quotesLanguagesPicked.filter((other) => other !== code)
+      : QUOTES_BANK_LANGUAGES.filter((bank) => bank === code || quotesLanguagesPicked.includes(bank));
+    updateSettings.mutate({
+      key: "screensaver",
+      value: {
+        ...settings,
+        quotesLanguages: next,
+        quotesLanguage: next.length === 1 ? next[0] : next.length > 1 ? "mix" : "auto",
+      },
+    });
+  };
+
   const handlePanelColorChange = (value: ScreensaverPanelColor) => {
     updateSettings.mutate({
       key: "screensaver",
@@ -215,12 +272,26 @@ export default function ScreensaverSettingsPage() {
             </div>
             <Switch id="screensaver-lessons" checked={settings.showLessons ?? false} onCheckedChange={(value) => updateDisplayOption("showLessons", value)} disabled={updateSettings.isPending} />
           </div>
-          <div id="trivia" data-setting="trivia" className="flex items-center justify-between gap-4">
+          <div id="block" data-setting="block" className="flex flex-col gap-2">
             <div>
-              <Label htmlFor="screensaver-trivia">{t("showTriviaLabel")}</Label>
-              <p className="text-xs text-muted-foreground">{t("showTriviaDescription")}</p>
+              <Label>{t("blockLabel")}</Label>
+              <p className="text-xs text-muted-foreground">{t("blockDescription")}</p>
             </div>
-            <Switch id="screensaver-trivia" checked={settings.showTrivia ?? false} onCheckedChange={(value) => updateDisplayOption("showTrivia", value)} disabled={updateSettings.isPending} />
+            <div className="flex flex-wrap gap-x-5 gap-y-2" data-testid="screensaver-blocks">
+              {SCREENSAVER_BLOCK_IDS.map((id) => (
+                <div key={id} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`screensaver-block-${id}`}
+                    data-testid={`screensaver-block-${id}`}
+                    checked={saverBlocksPicked.includes(id)}
+                    onCheckedChange={() => handleBlockToggle(id)}
+                    disabled={updateSettings.isPending}
+                  />
+                  <Label htmlFor={`screensaver-block-${id}`}>{t(id === "trivia" ? "blockTrivia" : "blockQuotes")}</Label>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("blockHint")}</p>
           </div>
           <div id="trivia-language" data-setting="trivia-language" className="flex items-center justify-between gap-4">
             <div>
@@ -242,6 +313,27 @@ export default function ScreensaverSettingsPage() {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div id="quotes-language" data-setting="quotes-language" className="flex flex-col gap-2">
+            <div>
+              <Label>{t("quotesLanguageLabel")}</Label>
+              <p className="text-xs text-muted-foreground">{t("quotesLanguageDescription")}</p>
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-2" data-testid="screensaver-quotes-languages">
+              {QUOTES_BANK_LANGUAGES.map((code) => (
+                <div key={code} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`screensaver-quotes-language-${code}`}
+                    data-testid={`screensaver-quotes-language-${code}`}
+                    checked={quotesLanguagesPicked.includes(code)}
+                    onCheckedChange={() => handleQuotesLanguageToggle(code)}
+                    disabled={updateSettings.isPending}
+                  />
+                  <Label htmlFor={`screensaver-quotes-language-${code}`}>{localeEntry(code)?.native ?? code}</Label>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("quotesLanguageHint")}</p>
           </div>
           <div id="weather-effects" data-setting="weather-effects" className="flex items-center justify-between gap-4">
             <div>

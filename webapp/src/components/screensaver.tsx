@@ -19,9 +19,11 @@ import {
   SCREENSAVER_PANEL_AMBER_RGB,
   SCREENSAVER_PANEL_RGB,
   SCREENSAVER_PANEL_TEXT_RGB,
+  parseSaverBlocksSelection,
   screensaverOverlayOpacity,
   screensaverPanelColor,
   screensaverPanelTextColor,
+  screensaverSlotBlock,
 } from "@/types/screensaver";
 import { NewsArticleSheet } from "@/components/news-article-sheet";
 import { Cake, Calendar, Newspaper, X, ExternalLink, BookOpen, Clock, Pin } from "lucide-react";
@@ -31,6 +33,7 @@ import { WeatherEffects } from "@/components/weather-effects";
 import { ScreensaverWeather } from "@/components/screensaver-weather";
 import { ScreensaverLessons } from "@/components/screensaver-lessons";
 import { ScreensaverTrivia } from "@/components/screensaver-trivia";
+import { ScreensaverQuotes } from "@/components/screensaver-quotes";
 import { CreaturesOnIdle } from "@/components/creatures-on-home";
 import { useFitToWidth, useMediaQuery } from "@/hooks/use-fit-to-width";
 import { useSetting } from "@/hooks/use-queries";
@@ -197,19 +200,28 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
   const pinnedNoteSticky = pinnedNote ? noteStyle(dress) === "sticky" : false;
   const pinnedNotePaper = pinnedNote ? notePaperColor(dress) : NOTE_PAPER_COLOR;
   const hasPinnedNote = pinnedNote !== null;
+  // The blocks under the news (Settings -> Screensaver; the read
+  // rule, including the fallbacks to the single choice and the
+  // pre-picker trivia switch behind it, is parseSaverBlocksSelection
+  // in types/screensaver.ts). The slot count below is also the
+  // deal's metronome: a family that ticked both blocks gets them
+  // dealt out over the same slots the note counts on, so the count
+  // runs for the deal even with no note pinned.
+  const blocks = parseSaverBlocksSelection(screensaverSettings);
+  const blocksKey = blocks.join("+");
   const [noteSlot, setNoteSlot] = useState(0);
-  // The count starts over with the note, the night and the pace.
-  const slotKey = `${hasPinnedNote}:${nightNow}:${photoRotationInterval}`;
+  // The count starts over with the note, the night, the pace and the pick.
+  const slotKey = `${hasPinnedNote}:${nightNow}:${photoRotationInterval}:${blocksKey}`;
   const [slotsFor, setSlotsFor] = useState(slotKey);
   if (slotKey !== slotsFor) {
     setSlotsFor(slotKey);
     setNoteSlot(0);
   }
   useEffect(() => {
-    if (!hasPinnedNote || nightNow) return;
+    if ((!hasPinnedNote && blocks.length < 2) || nightNow) return;
     const timer = setInterval(() => setNoteSlot((n) => n + 1), Math.max(5, photoRotationInterval) * 1000);
     return () => clearInterval(timer);
-  }, [hasPinnedNote, nightNow, photoRotationInterval]);
+  }, [hasPinnedNote, blocks.length, nightNow, photoRotationInterval]);
   const noteTurn = hasPinnedNote && isNoteTurn(noteSlot);
   // The screen's own shape, which decides whether a photo is cropped or
   // letterboxed. Tiedenwerk runs on portrait wall panels as well as landscape
@@ -228,13 +240,19 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
   }, []);
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   // A designed layout's news widget opens the same modal as the built-in news column.
-  const designedActions = useMemo(() => ({ onSelectNews: setSelectedNews }), []);
+  const designedActions = useMemo(() => ({ onSelectNews: setSelectedNews }), [setSelectedNews]);
   const [readerOpen, setReaderOpen] = useState(false);
   const [modalLastInteraction, setModalLastInteraction] = useState<number>(0);
 
   const showForecast = screensaverSettings.showForecast ?? false;
   const showLessons = screensaverSettings.showLessons ?? false;
-  const showTrivia = screensaverSettings.showTrivia ?? false;
+  // The block this slot shows: the ticked block itself, or — with
+  // both ticked — the slot's deal (screensaverSlotBlock in
+  // types/screensaver.ts). On its turns the note takes the dealt
+  // block's place, as it takes a single block's.
+  const slotBlock = screensaverSlotBlock(blocks, noteSlot);
+  const showTrivia = slotBlock === "trivia";
+  const showQuotes = slotBlock === "quotes";
   // The photo-information line under the photo — a sentence ("Photo
   // taken on 2025/03/14 in Paris, France") and the photo's own caption
   // after it: on unless the family switched it off. The Unsplash credit
@@ -419,7 +437,7 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [news, screensaverSettings.showNews, soon, largeDetails, selectedNews, showTrivia, noteTurn]);
+  }, [news, screensaverSettings.showNews, soon, largeDetails, selectedNews, showTrivia, showQuotes, noteTurn]);
 
   /*
     How far up the events, birthdays and lessons may reach (#282). The block
@@ -604,12 +622,13 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
 
         {showBuiltIn && (
           <>
-        {/* Top left column: the news list, with the trivia underneath it
-            when both are on; either one also stands here alone. On its
-            turns the pinned note stands here in the trivia's place, so
-            the column also renders for the note alone. (Always rendered
-            for data-no-wake.) */}
-        {(hasNews || showTrivia || noteTurn) && (
+        {/* Top left column: the news list, with the block the family
+            picked (trivia or quotes) underneath it when both are on;
+            the block also stands here alone. On its turns the pinned
+            note stands here in the block's place, so the column also
+            renders for the note alone. (Always rendered for
+            data-no-wake.) */}
+        {(hasNews || showTrivia || showQuotes || noteTurn) && (
           <div
             className="absolute top-12 left-12 w-[min(25rem,55vw)] screensaver-slide-down"
             style={{ animationDelay: "0.8s", backgroundColor: "rgba(0,0,0,0.001)", ...newsStyle, ...burnInStyle }}
@@ -636,6 +655,11 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             {showTrivia && !noteTurn && (
               <div ref={triviaBlockRef} className={hasNews ? "mt-5" : ""}>
                 <ScreensaverTrivia large={largeDetails} />
+              </div>
+            )}
+            {showQuotes && !noteTurn && (
+              <div ref={triviaBlockRef} className={hasNews ? "mt-5" : ""}>
+                <ScreensaverQuotes large={largeDetails} />
               </div>
             )}
             {noteTurn && pinnedNote && (
