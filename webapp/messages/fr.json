@@ -4447,13 +4447,7 @@
     "entityState": {
       "on": "Allumé",
       "off": "Éteint",
-      "unavailable": "Indisponible",
-      "sensorFallback": "Capteur"
-    },
-    "light": {
-      "brightness": "Luminosité",
-      "colorTemp": "Température de couleur",
-      "toggleAria": "Basculer {name}"
+      "unavailable": "Indisponible"
     },
     "fab": {
       "loading": "Chargement…",

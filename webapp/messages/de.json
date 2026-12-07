@@ -4447,13 +4447,7 @@
     "entityState": {
       "on": "Ein",
       "off": "Aus",
-      "unavailable": "Nicht verfügbar",
-      "sensorFallback": "Sensor"
-    },
-    "light": {
-      "brightness": "Helligkeit",
-      "colorTemp": "Farbtemperatur",
-      "toggleAria": "{name} schalten"
+      "unavailable": "Nicht verfügbar"
     },
     "fab": {
       "loading": "Laden…",

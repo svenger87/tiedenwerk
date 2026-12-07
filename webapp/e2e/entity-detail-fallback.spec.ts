@@ -623,15 +623,14 @@ test.describe("a binary sensor says what it is reporting", () => {
         "utf8",
       ),
     );
-    const tile = codeOnly(
-      readFileSync(join(__dirname, "../src/components/binary-sensor-display-item.tsx"), "utf8"),
-    );
-    expect(tile).toContain("binarySensorStateKey(deviceClass, entity.state)");
-    // The sheet and the room screen's tile reach it through `stateWord`.
+    // The one caller of the mapping is the domain table's `stateWord`…
+    const domains = codeOnly(readFileSync(join(__dirname, "../src/lib/ha/domains.ts"), "utf8"));
+    expect(domains).toContain("binarySensorStateKey(deviceClassOf(entity), entity.state)");
+    // …and the sheet and the room screen's tile reach it through that.
     expect(sheet).toContain("stateWord({");
     expect(tileSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
     expect(tileSource).toContain("t(word.key");
-    for (const source of [sheet, tile]) {
+    for (const source of [sheet, tileSource]) {
       // …and neither keeps a private copy of the switch.
       expect(source).not.toContain('"doorOpen"');
     }

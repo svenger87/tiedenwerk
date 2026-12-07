@@ -4447,13 +4447,7 @@
     "entityState": {
       "on": "开",
       "off": "关",
-      "unavailable": "不可用",
-      "sensorFallback": "传感器"
-    },
-    "light": {
-      "brightness": "亮度",
-      "colorTemp": "色温",
-      "toggleAria": "切换 {name}"
+      "unavailable": "不可用"
     },
     "fab": {
       "loading": "加载中…",
