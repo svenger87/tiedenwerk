@@ -464,10 +464,13 @@ export type Database = {
       }
       catalogue_items: {
         Row: {
+          all_off: boolean
           builtin_key: string | null
           created_at: string
           entity_id: string | null
           family_id: string
+          favourite: boolean
+          favourite_position: number | null
           id: string
           image_url: string | null
           kind: "ha_entity" | "builtin"
@@ -478,10 +481,13 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          all_off?: boolean
           builtin_key?: string | null
           created_at?: string
           entity_id?: string | null
           family_id: string
+          favourite?: boolean
+          favourite_position?: number | null
           id?: string
           image_url?: string | null
           kind: "ha_entity" | "builtin"
@@ -492,10 +498,13 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          all_off?: boolean
           builtin_key?: string | null
           created_at?: string
           entity_id?: string | null
           family_id?: string
+          favourite?: boolean
+          favourite_position?: number | null
           id?: string
           image_url?: string | null
           kind?: "ha_entity" | "builtin"
@@ -3737,6 +3746,14 @@ export type Database = {
           p_created_at: string
         }
         Returns: Json
+      }
+      catalogue_reorder: {
+        Args: {
+          p_family_id: string
+          p_list: string
+          p_ids: string[]
+        }
+        Returns: number
       }
       close_todo_days: {
         Args: {

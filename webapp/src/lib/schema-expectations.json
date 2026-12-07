@@ -106,10 +106,13 @@
     "started_at"
   ],
   "catalogue_items": [
+    "all_off",
     "builtin_key",
     "created_at",
     "entity_id",
     "family_id",
+    "favourite",
+    "favourite_position",
     "id",
     "image_url",
     "kind",

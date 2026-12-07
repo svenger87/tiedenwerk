@@ -5130,6 +5130,9 @@
     "dashboardMixedContent": "Tiedenwerk is open on https://, but Home Assistant's address starts with http://, so the browser won't show it here. Set an https:// address for the browser in the settings.",
     "dashboardSettingsLink": "Open the settings",
     "tapAgain": "Tap again",
+    "tapAgainNamed": "Tap again: {name}",
+    "favourites": "Favourites",
+    "scenes": "Scenes",
     "dashboardPageSubtitle": "From Home Assistant",
     "dashboardPageMissing": "This dashboard isn't in Tiedenwerk any more. It may have been removed under Settings → Home Assistant.",
     "dashboardPageOpenAutomation": "Open Home automation",
@@ -5179,7 +5182,7 @@
       "open": "{count, plural, one {# open} other {# open}}",
       "motion": "Motion",
       "allOff": "All off",
-      "allOffLabel": "All off — {room}"
+      "allOffLabel": "All off: turns off {what, select, lights {{lights, plural, one {# light} other {# lights}}} switches {{switches, plural, one {# switch} other {# switches}}} other {{lights, plural, one {# light} other {# lights}} and {switches, plural, one {# switch} other {# switches}}}} in {room}"
     }
   },
   "catalogue": {
@@ -5210,7 +5213,24 @@
     "roomPicker": "Room",
     "noRoomsYet": "You have not set up any rooms yet.",
     "noRoomsLink": "Set up rooms",
-    "roomsUnavailable": "Rooms couldn't be loaded right now."
+    "roomsUnavailable": "Rooms couldn't be loaded right now.",
+    "favourite": "Favourite: {name}",
+    "allOffLabel": "Include in All off",
+    "allOffHint": "Switches stay on when the room goes All off unless you switch this on, because a plug might be running a freezer or the router.",
+    "addSelected": "{count, plural, =0 {Add devices} one {Add # device} other {Add # devices}}",
+    "addSomeFailed": "{count, plural, one {# could not be added} other {# could not be added}}",
+    "favouritesTitle": "Favourites",
+    "favouritesHint": "Drag a grip to put them in the order you want.",
+    "reorder": {
+      "move": "Move {name} in {list}",
+      "roleDescription": "movable",
+      "instructions": "Press Space or Enter to pick it up. Use the arrow keys to move it, Space or Enter to put it down, Escape to cancel.",
+      "pickedUp": "Picked up {name}. Place {position} of {count}.",
+      "over": "{name} is now at place {position} of {count}.",
+      "dropped": "{name} put down at place {position} of {count}.",
+      "cancelled": "Moving {name} cancelled.",
+      "failed": "Could not save the new order"
+    }
   },
   "dashboard": {
     "ariaClock": "Clock and family members",

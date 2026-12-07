@@ -40,6 +40,7 @@ const GLOBALS = [
   "MutationObserver",
   "NodeFilter",
   "HTMLButtonElement",
+  "DocumentFragment",
   "FocusEvent",
   "PointerEvent",
   "Element",
@@ -88,6 +89,8 @@ export async function domRender(): Promise<DomRender> {
     MutationObserver: win.MutationObserver,
     NodeFilter: win.NodeFilter,
     HTMLButtonElement: win.HTMLButtonElement,
+    // Radix's select renders its closed content into one.
+    DocumentFragment: win.DocumentFragment,
     FocusEvent: win.FocusEvent,
     // jsdom has no PointerEvent; a MouseEvent carries what Radix reads of one.
     PointerEvent: (win as unknown as { PointerEvent?: unknown }).PointerEvent ?? win.MouseEvent,

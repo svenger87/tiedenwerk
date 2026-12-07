@@ -5130,6 +5130,9 @@
     "dashboardMixedContent": "Tiedenwerk 通过 https:// 打开，但 Home Assistant 的地址以 http:// 开头，因此浏览器不会在此处显示它。在设置中为浏览器设置一个 https:// 地址。",
     "dashboardSettingsLink": "打开设置",
     "tapAgain": "再点一次",
+    "tapAgainNamed": "再点一次：{name}",
+    "favourites": "收藏",
+    "scenes": "场景",
     "dashboardPageSubtitle": "来自 Home Assistant",
     "dashboardPageMissing": "此仪表盘已不在 Tiedenwerk 中。它可能已在 设置 → Home Assistant 中被移除。",
     "dashboardPageOpenAutomation": "打开家居自动化",
@@ -5179,7 +5182,7 @@
       "open": "{count, plural, other {# 处开着}}",
       "motion": "有人活动",
       "allOff": "全部关闭",
-      "allOffLabel": "全部关闭 — {room}"
+      "allOffLabel": "全部关闭：关闭{room}的{what, select, lights {{lights, plural, other {# 盏灯}}} switches {{switches, plural, other {# 个开关}}} other {{lights, plural, other {# 盏灯}}和{switches, plural, other {# 个开关}}}}"
     }
   },
   "catalogue": {
@@ -5210,7 +5213,24 @@
     "roomPicker": "房间",
     "noRoomsYet": "你尚未设置任何房间。",
     "noRoomsLink": "设置房间",
-    "roomsUnavailable": "房间目前无法加载。"
+    "roomsUnavailable": "房间目前无法加载。",
+    "favourite": "收藏：{name}",
+    "allOffLabel": "包含在“全部关闭”中",
+    "allOffHint": "除非在这里打开，否则“全部关闭”不会关掉开关，因为插座上可能接着冰柜或路由器。",
+    "addSelected": "{count, plural, =0 {添加设备} other {添加 # 台设备}}",
+    "addSomeFailed": "{count, plural, other {# 台设备未能添加}}",
+    "favouritesTitle": "收藏",
+    "favouritesHint": "拖动手柄即可调整顺序。",
+    "reorder": {
+      "move": "在{list}中移动{name}",
+      "roleDescription": "可移动",
+      "instructions": "按空格键或回车键拿起，用方向键移动，再按空格键或回车键放下，按 Esc 取消。",
+      "pickedUp": "已拿起{name}。第 {position} 位，共 {count} 位。",
+      "over": "{name}现在在第 {position} 位，共 {count} 位。",
+      "dropped": "{name}已放在第 {position} 位，共 {count} 位。",
+      "cancelled": "已取消移动{name}。",
+      "failed": "无法保存新的顺序"
+    }
   },
   "dashboard": {
     "ariaClock": "时钟和家庭成员",

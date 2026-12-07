@@ -29,3 +29,8 @@
 # because it reads every family's rows (binned ones too); the service role's
 # only (file-sweep-db.spec.ts checks the grant).
 > ^procacl\|public\.stored_file_references\(\)\|service_role\|EXECUTE\|f\|t$
+
+# 124_catalogue_favourites.sql (#855): the family's reorder of a device or
+# favourites list in one statement. SECURITY INVOKER; the service role's only
+# (catalogue-favourites-api.spec.ts checks the grant).
+> ^procacl\|public\.catalogue_reorder\(p_family_id uuid, p_list text, p_ids uuid\[\]\)\|service_role\|EXECUTE\|f\|f$

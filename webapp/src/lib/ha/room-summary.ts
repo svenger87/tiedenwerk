@@ -21,6 +21,12 @@ export interface RoomSummary {
   openCount: number;
   /** Any motion, occupancy or presence sensor on. */
   motion: boolean;
+  /**
+   * `switch.*` entities that are on *and* that the family ticked into "All
+   * off" in Settings. Never a switch by default: they are often the plug of
+   * a freezer or a router.
+   */
+  switchesOn: string[];
 }
 
 const OPENING_CLASSES = new Set(["door", "window", "garage_door", "opening"]);
@@ -30,8 +36,17 @@ const MOTION_CLASSES = new Set(["motion", "occupancy", "presence"]);
 
 const domainOf = (entityId: string) => entityId.split(".")[0];
 
-export function roomSummary(entities: readonly HAEntity[], locale: string): RoomSummary {
+/**
+ * `allOffSwitches`: the switch entity ids the family ticked into "All off"
+ * (catalogue `all_off`); an id in it that is not a switch is ignored.
+ */
+export function roomSummary(
+  entities: readonly HAEntity[],
+  locale: string,
+  allOffSwitches: ReadonlySet<string> = new Set(),
+): RoomSummary {
   const lightsOn: string[] = [];
+  const switchesOn: string[] = [];
   let temperature: string | null = null;
   let openCount = 0;
   let motion = false;
@@ -40,9 +55,12 @@ export function roomSummary(entities: readonly HAEntity[], locale: string): Room
     const domain = domainOf(entity.entity_id);
     const deviceClass = entity.attributes?.device_class;
     // `unavailable` and `unknown` are neither on nor open: the exact match
-    // on "on"/"open" is what keeps an unreachable lamp out of "All off".
+    // on "on"/"open" is what keeps an unreachable lamp (or a ticked switch
+    // that cannot be reached) out of "All off".
     if (domain === "light" && entity.state === "on") {
       lightsOn.push(entity.entity_id);
+    } else if (domain === "switch" && entity.state === "on") {
+      if (allOffSwitches.has(entity.entity_id)) switchesOn.push(entity.entity_id);
     } else if (domain === "sensor" && deviceClass === "temperature" && temperature === null) {
       const reading = readEntity(entity);
       if (reading.kind === "number") temperature = formatEntityReading(reading, { locale });
@@ -54,5 +72,5 @@ export function roomSummary(entities: readonly HAEntity[], locale: string): Room
     }
   }
 
-  return { lightsOn, temperature, openCount, motion };
+  return { lightsOn, temperature, openCount, motion, switchesOn };
 }

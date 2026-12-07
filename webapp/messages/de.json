@@ -5130,6 +5130,9 @@
     "dashboardMixedContent": "Tiedenwerk ist über https:// geöffnet, die Adresse von Home Assistant beginnt aber mit http://, deshalb zeigt der Browser es hier nicht an. Hinterlege in den Einstellungen eine https://-Adresse für den Browser.",
     "dashboardSettingsLink": "Einstellungen öffnen",
     "tapAgain": "Nochmal tippen",
+    "tapAgainNamed": "Nochmal tippen: {name}",
+    "favourites": "Favoriten",
+    "scenes": "Szenen",
     "dashboardPageSubtitle": "Aus Home Assistant",
     "dashboardPageMissing": "Dieses Dashboard ist nicht mehr in Tiedenwerk. Vielleicht wurde es unter Einstellungen → Home Assistant entfernt.",
     "dashboardPageOpenAutomation": "Hausautomation öffnen",
@@ -5179,7 +5182,7 @@
       "open": "{count, plural, one {# offen} other {# offen}}",
       "motion": "Bewegung",
       "allOff": "Alle aus",
-      "allOffLabel": "Alle aus — {room}"
+      "allOffLabel": "Alle aus: schaltet {what, select, lights {{lights, plural, one {# Licht} other {# Lichter}}} switches {{switches, plural, one {# Schalter} other {# Schalter}}} other {{lights, plural, one {# Licht} other {# Lichter}} und {switches, plural, one {# Schalter} other {# Schalter}}}} aus – {room}"
     }
   },
   "catalogue": {
@@ -5210,7 +5213,24 @@
     "roomPicker": "Raum",
     "noRoomsYet": "Du hast noch keine Räume angelegt.",
     "noRoomsLink": "Räume anlegen",
-    "roomsUnavailable": "Räume konnten gerade nicht geladen werden."
+    "roomsUnavailable": "Räume konnten gerade nicht geladen werden.",
+    "favourite": "Favorit: {name}",
+    "allOffLabel": "Bei „Alle aus“ mit ausschalten",
+    "allOffHint": "Schalter bleiben bei „Alle aus“ an, solange du das hier nicht einschaltest – an einer Steckdose kann ja die Gefriertruhe oder der Router hängen.",
+    "addSelected": "{count, plural, =0 {Geräte hinzufügen} one {# Gerät hinzufügen} other {# Geräte hinzufügen}}",
+    "addSomeFailed": "{count, plural, one {# konnte nicht hinzugefügt werden} other {# konnten nicht hinzugefügt werden}}",
+    "favouritesTitle": "Favoriten",
+    "favouritesHint": "Zum Sortieren am Griff ziehen.",
+    "reorder": {
+      "move": "{name} in {list} verschieben",
+      "roleDescription": "verschiebbar",
+      "instructions": "Leertaste oder Eingabe zum Aufnehmen. Mit den Pfeiltasten verschieben, mit Leertaste oder Eingabe ablegen, mit Escape abbrechen.",
+      "pickedUp": "{name} aufgenommen. Platz {position} von {count}.",
+      "over": "{name} ist jetzt auf Platz {position} von {count}.",
+      "dropped": "{name} auf Platz {position} von {count} abgelegt.",
+      "cancelled": "Verschieben von {name} abgebrochen.",
+      "failed": "Die neue Reihenfolge konnte nicht gespeichert werden"
+    }
   },
   "dashboard": {
     "ariaClock": "Uhr und Familienmitglieder",

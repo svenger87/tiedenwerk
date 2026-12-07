@@ -5130,6 +5130,9 @@
     "dashboardMixedContent": "Tiedenwerk est ouvert en https://, mais l'adresse de Home Assistant commence par http://, donc le navigateur ne l'affiche pas ici. Indiquez une adresse https:// pour le navigateur dans les réglages.",
     "dashboardSettingsLink": "Ouvrir les réglages",
     "tapAgain": "Touchez encore",
+    "tapAgainNamed": "Touchez encore : {name}",
+    "favourites": "Favoris",
+    "scenes": "Scènes",
     "dashboardPageSubtitle": "Depuis Home Assistant",
     "dashboardPageMissing": "Ce tableau de bord n'est plus dans Tiedenwerk. Il a peut-être été retiré dans Paramètres → Home Assistant.",
     "dashboardPageOpenAutomation": "Ouvrir Domotique",
@@ -5179,7 +5182,7 @@
       "open": "{count, plural, one {# ouvert} other {# ouverts}}",
       "motion": "Mouvement",
       "allOff": "Tout éteindre",
-      "allOffLabel": "Tout éteindre — {room}"
+      "allOffLabel": "Tout éteindre : éteint {what, select, lights {{lights, plural, one {# lumière} other {# lumières}}} switches {{switches, plural, one {# interrupteur} other {# interrupteurs}}} other {{lights, plural, one {# lumière} other {# lumières}} et {switches, plural, one {# interrupteur} other {# interrupteurs}}}} dans {room}"
     }
   },
   "catalogue": {
@@ -5210,7 +5213,24 @@
     "roomPicker": "Pièce",
     "noRoomsYet": "Vous n'avez pas encore créé de pièces.",
     "noRoomsLink": "Créer des pièces",
-    "roomsUnavailable": "Impossible de charger les pièces pour le moment."
+    "roomsUnavailable": "Impossible de charger les pièces pour le moment.",
+    "favourite": "Favori : {name}",
+    "allOffLabel": "Inclure dans « Tout éteindre »",
+    "allOffHint": "Les prises restent allumées avec « Tout éteindre » tant que vous n'activez pas cette option : un congélateur ou la box internet y est peut-être branché.",
+    "addSelected": "{count, plural, =0 {Ajouter des appareils} one {Ajouter # appareil} other {Ajouter # appareils}}",
+    "addSomeFailed": "{count, plural, one {# n'a pas pu être ajouté} other {# n'ont pas pu être ajoutés}}",
+    "favouritesTitle": "Favoris",
+    "favouritesHint": "Faites glisser la poignée pour les ranger dans l’ordre voulu.",
+    "reorder": {
+      "move": "Déplacer {name} dans {list}",
+      "roleDescription": "déplaçable",
+      "instructions": "Appuyez sur Espace ou Entrée pour le prendre. Déplacez-le avec les flèches, posez-le avec Espace ou Entrée, Échap pour annuler.",
+      "pickedUp": "{name} pris. Place {position} sur {count}.",
+      "over": "{name} est maintenant à la place {position} sur {count}.",
+      "dropped": "{name} posé à la place {position} sur {count}.",
+      "cancelled": "Déplacement de {name} annulé.",
+      "failed": "Impossible d’enregistrer le nouvel ordre"
+    }
   },
   "dashboard": {
     "ariaClock": "Horloge et membres de la famille",

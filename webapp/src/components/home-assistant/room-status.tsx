@@ -31,28 +31,44 @@ function Chip({ icon: Icon, tone, children }: { icon: LucideIcon; tone: Tone; ch
  * are "active", like the tile of the thing that is on or open; the
  * temperature is a reading, not a state, and stays "idle".
  *
- * "All off" is one service call for the lamps that are on, through
- * `runMany`, which flips every one of their tiles at once and drops all of
- * the guesses again if Home Assistant refuses.
+ * "All off" is one service call for the lamps that are on, plus one for the
+ * switches the family ticked into it that are on (`allOffSwitches`), each
+ * through `runMany`, which flips every one of their tiles at once and drops
+ * that call's guesses again if Home Assistant refuses.
  */
 export function RoomStatus({
   entities,
   intlLocale,
   roomName,
   runMany,
+  allOffSwitches,
   disabled,
 }: {
   entities: readonly HAEntity[];
   intlLocale: string;
   roomName: string;
   runMany: EntityAction["runMany"];
+  /** The switches ticked into "All off" in Settings; switches are never in it otherwise. */
+  allOffSwitches?: ReadonlySet<string>;
   /** Home Assistant cannot be driven right now; the facts stay, the button does not. */
   disabled?: boolean;
 }) {
   const t = useTranslations("homeAutomation.room");
-  const { lightsOn, temperature, openCount, motion } = roomSummary(entities, intlLocale);
-  const showAllOff = lightsOn.length > 0 && !disabled;
-  if (lightsOn.length === 0 && temperature === null && openCount === 0 && !motion) return null;
+  const { lightsOn, temperature, openCount, motion, switchesOn } = roomSummary(entities, intlLocale, allOffSwitches);
+  const anythingOn = lightsOn.length + switchesOn.length > 0;
+  const showAllOff = anythingOn && !disabled;
+  if (!anythingOn && temperature === null && openCount === 0 && !motion) return null;
+
+  // One call per domain, both at once: a refused one puts back only its own
+  // tiles, and two refusals share one toast (the runner's fixed toast id).
+  const allOff = () => {
+    if (lightsOn.length > 0) {
+      void runMany(lightsOn, "off", { domain: "light", service: "turn_off", entity_id: lightsOn }, roomName);
+    }
+    if (switchesOn.length > 0) {
+      void runMany(switchesOn, "off", { domain: "switch", service: "turn_off", entity_id: switchesOn }, roomName);
+    }
+  };
 
   /*
     `contents`: the chips and the button are items of the heading row itself,
@@ -89,15 +105,13 @@ export function RoomStatus({
         <Button
           variant="outline"
           className="ml-auto min-h-11 shrink-0"
-          aria-label={t("allOffLabel", { room: roomName })}
-          onClick={() =>
-            void runMany(
-              lightsOn,
-              "off",
-              { domain: "light", service: "turn_off", entity_id: lightsOn },
-              roomName
-            )
-          }
+          aria-label={t("allOffLabel", {
+            what: switchesOn.length === 0 ? "lights" : lightsOn.length === 0 ? "switches" : "both",
+            lights: lightsOn.length,
+            switches: switchesOn.length,
+            room: roomName,
+          })}
+          onClick={allOff}
         >
           {t("allOff")}
         </Button>

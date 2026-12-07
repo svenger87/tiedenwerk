@@ -54,6 +54,7 @@ test.describe("roomSummary", () => {
       temperature: "21,5°C",
       openCount: 1,
       motion: true,
+      switchesOn: [],
     });
   });
 
@@ -69,6 +70,7 @@ test.describe("roomSummary", () => {
       temperature: null,
       openCount: 0,
       motion: false,
+      switchesOn: [],
     });
   });
 
@@ -106,6 +108,24 @@ test.describe("roomSummary", () => {
     }
   });
 
+  test("a switch is in All off only when the family ticked it, and only while it is on", () => {
+    // Switches are often plugs on a freezer or a router (spec §6.5): never by default.
+    const room = [
+      entity("switch.kettle", "on"),
+      entity("switch.freezer", "on"),
+      entity("switch.fan", "off"),
+      entity("switch.heater", "unavailable"),
+      entity("light.lamp", "on"),
+    ];
+    const ticked = new Set(["switch.kettle", "switch.fan", "switch.heater"]);
+    expect(roomSummary(room, "en", ticked).switchesOn).toEqual(["switch.kettle"]);
+    expect(roomSummary(room, "en", ticked).lightsOn).toEqual(["light.lamp"]);
+    // Nothing ticked: no switch at all, however many are on.
+    expect(roomSummary(room, "en").switchesOn).toEqual([]);
+    // A tick on something that is not a switch does not put it in.
+    expect(roomSummary([entity("input_boolean.x", "on")], "en", new Set(["input_boolean.x"])).switchesOn).toEqual([]);
+  });
+
   test("presence and occupancy count as motion", () => {
     expect(roomSummary([entity("binary_sensor.p", "on", { device_class: "presence" })], "en").motion).toBe(true);
     expect(roomSummary([entity("binary_sensor.o", "on", { device_class: "occupancy" })], "en").motion).toBe(true);
@@ -116,9 +136,15 @@ test.describe("Room heading", () => {
   let dom: DomRender;
   let client: QueryClient;
   let calls: Array<Record<string, unknown>>;
+  /** What each service call asked for, without the family the runner stamps on it. */
+  const sent = () => calls.map(({ family_id: _family, ...call }) => call);
   let serviceStatus: number;
+  /** Domains whose calls Home Assistant refuses, on top of `serviceStatus`. */
+  let refused: Set<string>;
   let failures: string[];
-  let Harness: (props: { states: HAEntity[] }) => ReactNode;
+  /** Each failure toast's sonner id; toasts sharing one replace each other, so they are one on screen. */
+  let failureIds: unknown[];
+  let Harness: (props: { states: HAEntity[]; ticked?: ReadonlySet<string> }) => ReactNode;
   const realFetch = globalThis.fetch;
   const realError = toast.error;
   const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = {
@@ -130,10 +156,13 @@ test.describe("Room heading", () => {
   test.beforeEach(async () => {
     calls = [];
     serviceStatus = 200;
+    refused = new Set();
     failures = [];
+    failureIds = [];
     useFamilyStore.setState({ family: { id: "fam-room-heading", name: "Test" } as Family });
-    (toast as { error: unknown }).error = (message: unknown) => {
+    (toast as { error: unknown }).error = (message: unknown, options?: { id?: unknown }) => {
       failures.push(String(message));
+      failureIds.push(options?.id);
       return 0;
     };
     globalThis.fetch = (async (input: string, init?: RequestInit) => {
@@ -141,10 +170,11 @@ test.describe("Room heading", () => {
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
       if (url.startsWith("/api/homeassistant/services")) {
-        calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return serviceStatus === 200
+        const call = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        calls.push(call);
+        return serviceStatus === 200 && !refused.has(String(call.domain))
           ? json({ success: true })
-          : json({ error: `Service call failed: ${serviceStatus}` }, serviceStatus);
+          : json({ error: "Service call failed" }, serviceStatus === 200 ? 500 : serviceStatus);
       }
       return json({ error: "not stubbed" }, 404);
     }) as typeof fetch;
@@ -158,7 +188,7 @@ test.describe("Room heading", () => {
     const { EntityTile } = require("../src/components/home-assistant/entity-tile") as typeof import("../src/components/home-assistant/entity-tile");
     // The page's wiring: the hook over the poll, the heading reading what the
     // tiles show (guesses included), the tiles beside it.
-    Harness = function Harness({ states }) {
+    Harness = function Harness({ states, ticked }) {
       const action = useEntityAction(new Map(states.map((e) => [e.entity_id, e])));
       const shown = states.map((e) => {
         const s = action.displayState(e.entity_id);
@@ -172,6 +202,7 @@ test.describe("Room heading", () => {
           intlLocale: "en",
           roomName: "Kitchen",
           runMany: action.runMany,
+          allOffSwitches: ticked,
         }),
         ...states.map((e) =>
           createElement(EntityTile, {
@@ -201,7 +232,7 @@ test.describe("Room heading", () => {
     useFamilyStore.setState({ family: null });
   });
 
-  const mount = (states: HAEntity[]) =>
+  const mount = (states: HAEntity[], ticked?: ReadonlySet<string>) =>
     dom.render(
       createElement(
         QueryClientProvider,
@@ -209,7 +240,7 @@ test.describe("Room heading", () => {
         createElement(
           NextIntlClientProvider,
           intlProps as ComponentProps<typeof NextIntlClientProvider>,
-          createElement(Harness, { states }),
+          createElement(Harness, { states, ticked }),
         ),
       ),
     );
@@ -234,15 +265,27 @@ test.describe("Room heading", () => {
     expect(allOffButton(), "All off with lamps on").toBeDefined();
   });
 
-  test("All off is named by its own words, then the room (WCAG 2.5.3), in every language", async () => {
+  test("All off says what it turns off: its own words first (WCAG 2.5.3), then the lights, the switches and the room", async () => {
+    const label = () => allOffButton()!.getAttribute("aria-label")!;
     await mount(kitchen);
-    const button = allOffButton()!;
-    expect(button.getAttribute("aria-label")).toBe(r.allOffLabel.replace("{room}", "Kitchen"));
-    expect(button.getAttribute("aria-label")!.startsWith(button.textContent!.trim())).toBe(true);
+    expect(allOffButton()!.textContent!.trim()).toBe(r.allOff);
+    expect(label()).toBe("All off: turns off 2 lights in Kitchen");
+    await mount(
+      [entity("light.ceiling", "on"), entity("switch.kettle", "on"), entity("switch.fan", "on")],
+      new Set(["switch.kettle", "switch.fan"]),
+    );
+    expect(label()).toBe("All off: turns off 1 light and 2 switches in Kitchen");
+    await mount([entity("switch.kettle", "on")], new Set(["switch.kettle"]));
+    expect(label()).toBe("All off: turns off 1 switch in Kitchen");
+  });
+
+  test("the All off label exists in every language, starts with the button's words and names the room", () => {
     for (const [locale, messages] of Object.entries(LOCALES)) {
       const room = messages.homeAutomation.room;
       expect(room.allOffLabel.startsWith(room.allOff), locale).toBe(true);
-      expect(room.allOffLabel, locale).toContain("{room}");
+      for (const arg of ["{room}", "lights, plural", "switches, plural", "what, select"]) {
+        expect(room.allOffLabel, `${locale}: ${arg}`).toContain(arg);
+      }
     }
   });
 
@@ -278,5 +321,67 @@ test.describe("Room heading", () => {
     expect(toneOf("light.ceiling")).toBe("active");
     expect(toneOf("light.counter")).toBe("active");
     expect(failures).toEqual([en.homeAutomation.controlFailed]);
+  });
+
+  test("a room with only a ticked switch on shows All off, and it sends exactly one switch.turn_off with that switch", async () => {
+    await mount([entity("switch.kettle", "on"), entity("light.hood", "off")], new Set(["switch.kettle"]));
+    expect(allOffButton(), "All off for the ticked switch").toBeDefined();
+    await act(async () => allOffButton()!.click());
+    await dom.wait(20);
+    expect(sent()).toEqual([{ domain: "switch", service: "turn_off", entity_id: ["switch.kettle"] }]);
+    expect(toneOf("switch.kettle")).toBe("idle");
+    expect(allOffButton(), "nothing left to turn off").toBeUndefined();
+  });
+
+  test("an unticked switch is never sent, and a ticked one that is off or unreachable is not either", async () => {
+    await mount(
+      [
+        entity("light.ceiling", "on"),
+        entity("switch.kettle", "on"),
+        entity("switch.freezer", "on"),
+        entity("switch.fan", "off"),
+        entity("switch.heater", "unavailable"),
+      ],
+      new Set(["switch.kettle", "switch.fan", "switch.heater"]),
+    );
+    await act(async () => allOffButton()!.click());
+    await dom.wait(20);
+    expect(calls).toHaveLength(2);
+    expect(sent()).toContainEqual({ domain: "light", service: "turn_off", entity_id: ["light.ceiling"] });
+    expect(sent()).toContainEqual({ domain: "switch", service: "turn_off", entity_id: ["switch.kettle"] });
+    expect(JSON.stringify(calls)).not.toContain("switch.freezer");
+    // The freezer's plug stays on.
+    expect(toneOf("switch.freezer")).toBe("active");
+  });
+
+  test("lamps and a ticked switch, only the switch refused: only the switch tile goes back", async () => {
+    refused = new Set(["switch"]);
+    await mount([entity("light.ceiling", "on"), entity("light.counter", "on"), entity("switch.kettle", "on")], new Set(["switch.kettle"]));
+    await act(async () => allOffButton()!.click());
+    await dom.wait(20);
+    expect(calls).toHaveLength(2);
+    expect(toneOf("light.ceiling")).toBe("idle");
+    expect(toneOf("light.counter")).toBe("idle");
+    expect(toneOf("switch.kettle")).toBe("active");
+    expect(failures).toEqual([en.homeAutomation.controlFailed]);
+  });
+
+  test("both calls refused: every tile goes back, and the household sees one toast, not two", async () => {
+    serviceStatus = 500;
+    await mount([entity("light.ceiling", "on"), entity("switch.kettle", "on")], new Set(["switch.kettle"]));
+    await act(async () => allOffButton()!.click());
+    await dom.wait(20);
+    expect(calls).toHaveLength(2);
+    expect(toneOf("light.ceiling")).toBe("active");
+    expect(toneOf("switch.kettle")).toBe("active");
+    expect(failures).toHaveLength(2);
+    // Sonner shows one toast per id: both carry the same one, so the second replaces the first.
+    expect(failureIds.every((id) => typeof id === "string" && id.length > 0), String(failureIds)).toBe(true);
+    expect(new Set(failureIds).size).toBe(1);
+  });
+
+  test("an unticked switch on its own gives no All off", async () => {
+    await mount([entity("switch.freezer", "on")]);
+    expect(allOffButton()).toBeUndefined();
   });
 });

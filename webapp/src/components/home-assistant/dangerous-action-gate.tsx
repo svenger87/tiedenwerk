@@ -62,6 +62,9 @@ export type RunAction = (
   attributes?: Record<string, unknown>,
 ) => Promise<boolean>;
 
+/** The failure toast's sonner id; a second refusal replaces the first instead of stacking under it. */
+export const CONTROL_FAILED_TOAST_ID = "ha-control-failed";
+
 /**
  * The runner every control goes through, and the dialog it may have to raise.
  *
@@ -113,7 +116,9 @@ export function useDangerousActionRunner(defaults?: {
         await (via ? via() : callService(call));
         return true;
       } catch {
-        toast.error(t("controlFailed"));
+        // One id for every refusal: a room's All off sends the lights and the
+        // switches as two calls, and two refusals are one toast, not a stack.
+        toast.error(t("controlFailed"), { id: CONTROL_FAILED_TOAST_ID });
         return false;
       }
     },

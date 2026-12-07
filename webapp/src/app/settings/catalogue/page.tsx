@@ -18,6 +18,7 @@ import {
   ImageIcon,
   WifiOff,
   Download,
+  Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -49,8 +51,11 @@ import {
   useUpdateCatalogueItem,
   useDeleteCatalogueItem,
   useImportCatalogueRooms,
+  useReorderCatalogue,
   CatalogueDuplicateError,
+  type CatalogueList,
 } from "@/hooks/use-catalogue";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRooms } from "@/hooks/use-rooms-table";
 import {
   useHomeAssistantEntities,
@@ -61,6 +66,9 @@ import { useFamilyStore } from "@/stores/family-store";
 import type { CatalogueItem } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { SortableList } from "@/components/catalogue/sortable-list";
+import { favouritesOf } from "@/lib/ha/room-rows";
+import { cn } from "@/lib/utils";
 
 /**
  * Names a device the same way `migrations/010_catalogue_items.sql` names one:
@@ -276,6 +284,7 @@ export default function CataloguePage() {
   const t = useTranslations("catalogue");
   const tCommon = useTranslations("common");
   const { family } = useFamilyStore();
+  const queryClient = useQueryClient();
 
   const { data: catalogue, isLoading } = useCatalogue();
   const { data: rooms, isLoading: roomsLoading, isError: roomsError } = useRooms();
@@ -327,36 +336,132 @@ export default function CataloguePage() {
     }
   }
 
-  // Add-device picker
+  // Add-device picker: tick any number, choose one room for all of them,
+  // add them in one go.
   const [addOpen, setAddOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [addRoomId, setAddRoomId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const catalogueEntityIds = useMemo(
     () => new Set(entityIds),
     [entityIds],
   );
+  const availableEntities = useMemo(
+    () => haEntities.filter((e) => !catalogueEntityIds.has(e.entity_id)),
+    [haEntities, catalogueEntityIds],
+  );
   const filteredEntities = useMemo(() => {
-    const available = haEntities.filter((e) => !catalogueEntityIds.has(e.entity_id));
     const q = filter.trim().toLowerCase();
-    if (!q) return available;
-    return available.filter(
+    if (!q) return availableEntities;
+    return availableEntities.filter(
       (e) => deriveCatalogueName(e).toLowerCase().includes(q) || e.entity_id.toLowerCase().includes(q),
     );
-  }, [haEntities, catalogueEntityIds, filter]);
+  }, [availableEntities, filter]);
+  // Counted from what can still be added, so a ticked entity that has since
+  // landed in the catalogue (another screen, or a duplicate) is not counted.
+  // A ticked one the filter hides still is: it is still going to be added.
+  const tickedEntities = useMemo(
+    () => availableEntities.filter((e) => ticked.has(e.entity_id)),
+    [availableEntities, ticked],
+  );
 
-  async function handleAdd(entity: HAEntity) {
-    try {
-      await addItem.mutateAsync({
-        kind: "ha_entity",
-        entity_id: entity.entity_id,
-        name: deriveCatalogueName(entity),
-      });
-    } catch (err) {
-      if (err instanceof CatalogueDuplicateError) {
-        toast.error(t("duplicate"));
-      } else {
-        toast.error(t("saveFailed"));
+  function resetAdd() {
+    setAddOpen(false);
+    setFilter("");
+    setTicked(new Set());
+    setAddRoomId(null);
+  }
+
+  // Not while adding: the loop below writes the ticks back when it ends, and
+  // a dialog closed under it would reopen with them.
+  function onAddOpenChange(open: boolean) {
+    if (open) setAddOpen(true);
+    else if (!adding) resetAdd();
+  }
+
+  function toggleTicked(entityId: string, on: boolean) {
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(entityId);
+      else next.delete(entityId);
+      return next;
+    });
+  }
+
+  async function handleAddSelected() {
+    if (tickedEntities.length === 0 || adding) return;
+    // The chosen room only counts against a known room list, the same rule as
+    // the edit dialog's: while rooms are unknown nothing is sent, and a device
+    // lands under "No room" because nobody picked one, not because of a guess.
+    const roomId =
+      !roomsUnknown && addRoomId !== null && rooms.some((r) => r.id === addRoomId) ? addRoomId : null;
+    setAdding(true);
+    const failed = new Set<string>();
+    let duplicates = 0;
+    // One at a time: the API takes one row per request, and in order means the
+    // devices land in the room in the order they were listed.
+    for (const entity of tickedEntities) {
+      try {
+        await addItem.mutateAsync({
+          kind: "ha_entity",
+          entity_id: entity.entity_id,
+          name: deriveCatalogueName(entity),
+          ...(roomId ? { room_id: roomId } : {}),
+        });
+      } catch (err) {
+        // Already on the list (another screen got there first): that one is
+        // done, not failed. Only a real failure stays ticked for a retry.
+        if (err instanceof CatalogueDuplicateError) duplicates += 1;
+        else failed.add(entity.entity_id);
       }
     }
+    setAdding(false);
+    // The hook refreshes the list only after a success; a duplicate means the
+    // list we hold is behind the server, so ask again either way.
+    if (duplicates > 0 || failed.size > 0) {
+      void queryClient.invalidateQueries({ queryKey: ["catalogue", family?.id] });
+    }
+    if (duplicates > 0) toast.info(t("duplicate"));
+    if (failed.size === 0) {
+      resetAdd();
+      return;
+    }
+    // What failed stays ticked and the dialog stays open, so trying again is
+    // one press; what went in has left the list on its own.
+    setTicked(failed);
+    toast.error(t("addSomeFailed", { count: failed.size }));
+  }
+
+  const favouriteItem = useUpdateCatalogueItem();
+  // Rows whose star is waiting for its answer: a second tap meanwhile would
+  // send the same value again (the row has not changed yet), not undo it.
+  const [favouritePending, setFavouritePending] = useState<ReadonlySet<string>>(() => new Set());
+  async function handleToggleFavourite(item: CatalogueItem) {
+    if (favouritePending.has(item.id)) return;
+    setFavouritePending((prev) => new Set(prev).add(item.id));
+    try {
+      await favouriteItem.mutateAsync({ id: item.id, favourite: !item.favourite });
+    } catch {
+      toast.error(t("saveFailed"));
+    } finally {
+      setFavouritePending((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
+  // Dragged into a new order: the hook moves the cache at once and puts it
+  // back if the server refuses; the promise lets the list hold the dropped
+  // order until then. Each call names one whole list — a room's devices, the
+  // room-less ones, or every favourite — as the reorder route requires.
+  const reorder = useReorderCatalogue();
+  function handleReorder(list: CatalogueList, ids: string[]) {
+    return reorder.mutateAsync({ list, ids }).catch(() => {
+      toast.error(t("reorder.failed"));
+    });
   }
 
   // Edit dialog
@@ -364,12 +469,17 @@ export default function CataloguePage() {
   const [editName, setEditName] = useState("");
   const [editRoomId, setEditRoomId] = useState<string | null>(null);
   const [editImage, setEditImage] = useState<string | null>(null);
+  const [editAllOff, setEditAllOff] = useState(false);
+  // Lights are always in a room's "All off"; a switch is only when ticked,
+  // and the API refuses the tick on anything else.
+  const editingIsSwitch = editing?.kind === "ha_entity" && !!editing.entity_id?.startsWith("switch.");
 
   function openEdit(item: CatalogueItem) {
     setEditing(item);
     setEditName(item.name);
     setEditRoomId(item.room_id);
     setEditImage(item.image_url);
+    setEditAllOff(item.all_off);
   }
 
   // A `room_id` the currently loaded rooms no longer contain — the FK is
@@ -408,6 +518,7 @@ export default function CataloguePage() {
         // same way `null` would (see route.ts's trim-then-null fallback).
         // The hook's own type is `string`, not `string | null`.
         image_url: editImage ?? "",
+        ...(editingIsSwitch ? { all_off: editAllOff } : {}),
       });
       setEditing(null);
     } catch {
@@ -447,6 +558,49 @@ export default function CataloguePage() {
     }
     return { byRoom, unroomed };
   }, [catalogue, rooms]);
+
+  /** Every favourite, in the family's chosen order (a missing place last) — the room screen's own rule. */
+  const favourites = useMemo(() => favouritesOf(catalogue), [catalogue]);
+  const roomNameById = useMemo(() => new Map(rooms.map((r) => [r.id, r.name])), [rooms]);
+
+  /** One row, with or without a grip; the same everywhere it is listed. */
+  const deviceRow = (item: CatalogueItem, roomLabel: ReactNode, handle?: ReactNode) => (
+    <DeviceRow
+      key={item.id}
+      item={item}
+      handle={handle}
+      roomLabel={roomLabel}
+      state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
+      t={t}
+      tCommon={tCommon}
+      favouritePending={favouritePending.has(item.id)}
+      onToggleFavourite={() => void handleToggleFavourite(item)}
+      onEdit={() => openEdit(item)}
+      onDelete={() => handleDelete(item.id)}
+    />
+  );
+
+  /** A room's devices (or the room-less ones), in their own draggable order. */
+  const roomList = (label: string, items: CatalogueItem[]) => (
+    <SortableList
+      label={label}
+      items={items}
+      itemName={(item) => item.name}
+      onReorder={(ids) => handleReorder("devices", ids)}
+      // The heading above names the room; the row does not say it again.
+      renderItem={(item, handle) => deviceRow(item, null, handle)}
+    />
+  );
+
+  /** The room a favourite lives in, said the same way its room's list says it. */
+  const favouriteRoomLabel = (item: CatalogueItem): ReactNode =>
+    roomsLoading ? (
+      <Skeleton className="h-3 w-20" />
+    ) : roomsError ? (
+      t("roomsUnavailable")
+    ) : (
+      (item.room_id && roomNameById.get(item.room_id)) || t("roomNone")
+    );
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -503,80 +657,68 @@ export default function CataloguePage() {
                 : undefined
             }
           />
-        ) : roomsUnknown ? (
-          // The catalogue is known and non-empty, but which room each item
-          // belongs to is not (still loading, or the rooms query failed) —
-          // grouping now would file every roomed device under "No room"
-          // until it is, the same wrong-while-loading (or wrong-while-
-          // errored) state as the picker claiming there are no rooms.
-          // Devices still render (nothing about them is unknown), just flat
-          // and without committing to a heading; each row's own room text
-          // says exactly what's true — "still finding out" while loading,
-          // "couldn't find out" on error — rather than guessing "No room".
-          <div className="flex flex-col gap-2">
-            {catalogue.map((item) => (
-              <DeviceRow
-                key={item.id}
-                item={item}
-                roomLabel={roomsLoading ? <Skeleton className="h-3 w-20" /> : t("roomsUnavailable")}
-                state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
-                t={t}
-                tCommon={tCommon}
-                onEdit={() => openEdit(item)}
-                onDelete={() => handleDelete(item.id)}
-              />
-            ))}
-          </div>
         ) : (
           <div className="flex flex-col gap-6">
-            {rooms.map((room) => {
-              const items = grouped.byRoom.get(room.id) ?? [];
-              if (items.length === 0) return null;
-              return (
-                <div key={room.id} className="flex flex-col gap-2">
-                  <h2 className="px-1 text-sm font-medium text-muted-foreground">{room.name}</h2>
-                  <div className="flex flex-col gap-2">
-                    {items.map((item) => (
-                      <DeviceRow
-                        key={item.id}
-                        item={item}
-                        roomLabel={room.name}
-                        state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
-                        t={t}
-                        tCommon={tCommon}
-                        onEdit={() => openEdit(item)}
-                        onDelete={() => handleDelete(item.id)}
-                      />
-                    ))}
-                  </div>
+            {favourites.length > 0 && (
+              <section aria-labelledby="catalogue-favourites" className="flex flex-col gap-2">
+                <div className="flex flex-col gap-0.5 px-1">
+                  <h2 id="catalogue-favourites" className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+                    <Star className="size-3.5 fill-current text-amber-500" aria-hidden="true" />
+                    {t("favouritesTitle")}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{t("favouritesHint")}</p>
                 </div>
-              );
-            })}
-            {grouped.unroomed.length > 0 && (
+                <SortableList
+                  label={t("favouritesTitle")}
+                  items={favourites}
+                  itemName={(item) => item.name}
+                  onReorder={(ids) => handleReorder("favourites", ids)}
+                  renderItem={(item, handle) => deviceRow(item, favouriteRoomLabel(item), handle)}
+                />
+              </section>
+            )}
+            {roomsUnknown ? (
+              // The catalogue is known and non-empty, but which room each item
+              // belongs to is not (still loading, or the rooms query failed) —
+              // grouping now would file every roomed device under "No room"
+              // until it is, the same wrong-while-loading (or wrong-while-
+              // errored) state as the picker claiming there are no rooms.
+              // Devices still render (nothing about them is unknown), just flat
+              // and without committing to a heading; each row's own room text
+              // says exactly what's true — "still finding out" while loading,
+              // "couldn't find out" on error — rather than guessing "No room".
               <div className="flex flex-col gap-2">
-                <h2 className="px-1 text-sm font-medium text-muted-foreground">{t("roomNone")}</h2>
-                <div className="flex flex-col gap-2">
-                  {grouped.unroomed.map((item) => (
-                    <DeviceRow
-                      key={item.id}
-                      item={item}
-                      roomLabel={t("roomNone")}
-                      state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
-                      t={t}
-                      tCommon={tCommon}
-                      onEdit={() => openEdit(item)}
-                      onDelete={() => handleDelete(item.id)}
-                    />
-                  ))}
-                </div>
+                {/* No grips here: which list a device belongs to is not known yet. */}
+                {catalogue.map((item) =>
+                  deviceRow(item, roomsLoading ? <Skeleton className="h-3 w-20" /> : t("roomsUnavailable")),
+                )}
               </div>
+            ) : (
+              <>
+                {rooms.map((room) => {
+                  const items = grouped.byRoom.get(room.id) ?? [];
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={room.id} className="flex flex-col gap-2">
+                      <h2 className="px-1 text-sm font-medium text-muted-foreground">{room.name}</h2>
+                      {roomList(room.name, items)}
+                    </div>
+                  );
+                })}
+                {grouped.unroomed.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <h2 className="px-1 text-sm font-medium text-muted-foreground">{t("roomNone")}</h2>
+                    {roomList(t("roomNone"), grouped.unroomed)}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
       </div>
 
       {/* Add device */}
-      <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setFilter(""); }}>
+      <Dialog open={addOpen} onOpenChange={onAddOpenChange}>
         <DialogContent className="flex max-h-[80vh] flex-col">
           <DialogHeader>
             <DialogTitle>{t("addDevice")}</DialogTitle>
@@ -592,20 +734,80 @@ export default function CataloguePage() {
                 placeholder={t("search")}
                 autoFocus
               />
-              <div className="flex flex-1 flex-col gap-1 overflow-y-auto">
-                {filteredEntities.map((entity) => (
-                  <button
-                    key={entity.entity_id}
-                    type="button"
-                    disabled={addItem.isPending}
-                    onClick={() => void handleAdd(entity)}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 disabled:opacity-50"
-                  >
-                    <span className="truncate">{deriveCatalogueName(entity)}</span>
-                    <span className="shrink-0 truncate text-xs text-muted-foreground">{entity.entity_id}</span>
-                  </button>
-                ))}
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+                {filteredEntities.map((entity) => {
+                  const name = deriveCatalogueName(entity);
+                  const isTicked = ticked.has(entity.entity_id);
+                  return (
+                    // The whole row is the checkbox's label: a large target
+                    // on a wall screen, and the device's name is its name.
+                    <label
+                      key={entity.entity_id}
+                      className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 ${
+                        isTicked ? "border-primary bg-primary/[0.06]" : "border-border/60"
+                      } ${adding ? "pointer-events-none opacity-50" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-5 shrink-0 accent-[hsl(var(--primary))]"
+                        checked={isTicked}
+                        disabled={adding}
+                        onChange={(e) => toggleTicked(entity.entity_id, e.target.checked)}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <span className="shrink-0 truncate text-xs text-muted-foreground">{entity.entity_id}</span>
+                    </label>
+                  );
+                })}
               </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="catalogue-add-room">{t("roomPicker")}</Label>
+                {roomsLoading ? (
+                  // Same as the edit dialog: not "No room" before it's known.
+                  <Skeleton className="h-9 w-full rounded-md" />
+                ) : roomsError ? (
+                  // Nothing is sent for the room then: the devices are added
+                  // without one, which is true — nobody chose one.
+                  <p className="text-sm text-muted-foreground">{t("roomsUnavailable")}</p>
+                ) : rooms.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("noRoomsYet")}{" "}
+                    <Link href="/settings/homeassistant/rooms" className="underline underline-offset-2">
+                      {t("noRoomsLink")}
+                    </Link>
+                  </p>
+                ) : (
+                  <Select
+                    value={addRoomId ?? "none"}
+                    onValueChange={(value) => setAddRoomId(value === "none" ? null : value)}
+                    disabled={adding}
+                  >
+                    <SelectTrigger id="catalogue-add-room">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("roomNone")}</SelectItem>
+                      {rooms.map((room) => (
+                        <SelectItem key={room.id} value={room.id}>
+                          {room.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" disabled={adding} onClick={resetAdd}>
+                  {tCommon("cancel")}
+                </Button>
+                <Button
+                  disabled={tickedEntities.length === 0 || adding || roomsLoading}
+                  onClick={() => void handleAddSelected()}
+                >
+                  {adding && <Loader2 className="mr-2 size-4 animate-spin" />}
+                  {t("addSelected", { count: tickedEntities.length })}
+                </Button>
+              </DialogFooter>
             </>
           )}
         </DialogContent>
@@ -669,6 +871,23 @@ export default function CataloguePage() {
                 </Select>
               )}
             </div>
+            {editingIsSwitch && (
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="catalogue-all-off">{t("allOffLabel")}</Label>
+                  <p id="catalogue-all-off-hint" className="text-xs text-muted-foreground">
+                    {t("allOffHint")}
+                  </p>
+                </div>
+                <Switch
+                  id="catalogue-all-off"
+                  checked={editAllOff}
+                  onCheckedChange={setEditAllOff}
+                  aria-label={t("allOffLabel")}
+                  aria-describedby="catalogue-all-off-hint"
+                />
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label>{t("image")}</Label>
               <DeviceImagePicker
@@ -703,14 +922,19 @@ export default function CataloguePage() {
 
 function DeviceRow({
   item,
+  handle,
   roomLabel,
   state,
   t,
   tCommon,
+  favouritePending,
+  onToggleFavourite,
   onEdit,
   onDelete,
 }: {
   item: CatalogueItem;
+  /** The drag grip, first in the row, where a list can be put in order. */
+  handle?: ReactNode;
   /**
    * The heading of the group this row is rendered under — resolved from
    * `room_id` by the caller, never from the legacy `room` text. Passed in
@@ -718,18 +942,31 @@ function DeviceRow({
    * page that decides a device's room. A skeleton, not text, while the
    * caller doesn't know the answer yet (rooms still loading) — showing
    * "No room" before that is known is the same lie as the picker's, just
-   * one row lower.
+   * one row lower. `null` under a room's own heading, which already says it.
    */
   roomLabel: ReactNode;
   state: HAEntity | undefined;
   t: ReturnType<typeof useTranslations>;
   tCommon: ReturnType<typeof useTranslations>;
+  /** The star's answer is still on its way; the star waits for it. */
+  favouritePending: boolean;
+  onToggleFavourite: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-background/50 p-3">
-      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+    <div
+      className={cn(
+        "flex items-center gap-3 rounded-lg border border-border bg-background/50 p-3",
+        handle && "gap-1.5 py-2 pl-1 pr-2 sm:gap-3 sm:p-3 sm:pl-1.5",
+      )}
+    >
+      {handle}
+      {/* On a phone a grip and three buttons leave the name too little room;
+          the picture is the one thing in the row that can go. */}
+      <div
+        className={cn("relative size-12 shrink-0 overflow-hidden rounded-lg bg-muted", handle && "hidden sm:block")}
+      >
         {item.image_url ? (
           <img src={item.image_url} alt="" className="size-full object-cover" />
         ) : (
@@ -743,13 +980,42 @@ function DeviceRow({
         {/* A `<div>`, not `<p>`: `roomLabel` is a skeleton (a `<div>`) while
             rooms are still loading, and a block element can't nest inside
             a paragraph without an invalid-HTML console error. */}
-        <div className="truncate text-xs text-muted-foreground">{roomLabel}</div>
+        {/* Wraps rather than cuts: under Favourites a room's name is read
+            whole, and the badge drops to a line below it on a phone. */}
+        {(roomLabel != null || item.kind === "ha_entity") && (
+          <div
+            data-room-line
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground",
+              roomLabel == null && "sm:hidden",
+            )}
+          >
+            {roomLabel != null && <div className="min-w-0 break-words">{roomLabel}</div>}
+            {/* On a phone the state rides under the name: three 44 px buttons
+                beside a badge would leave the name a few letters wide. */}
+            {item.kind === "ha_entity" && (
+              <Badge variant={state ? "secondary" : "neutral"} className="shrink-0 sm:hidden">
+                {state ? state.state : t("unavailable")}
+              </Badge>
+            )}
+          </div>
+        )}
       </div>
       {item.kind === "ha_entity" && (
-        <Badge variant={state ? "secondary" : "neutral"} className="shrink-0">
+        <Badge variant={state ? "secondary" : "neutral"} className="hidden shrink-0 sm:inline-flex">
           {state ? state.state : t("unavailable")}
         </Badge>
       )}
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onToggleFavourite}
+        disabled={favouritePending}
+        aria-pressed={item.favourite}
+        aria-label={t("favourite", { name: item.name })}
+      >
+        <Star className={item.favourite ? "size-4 fill-current text-amber-500" : "size-4"} />
+      </Button>
       <Button variant="ghost" size="icon" onClick={onEdit} aria-label={`${tCommon("edit")} ${item.name}`}>
         <Pencil className="size-4" />
       </Button>
