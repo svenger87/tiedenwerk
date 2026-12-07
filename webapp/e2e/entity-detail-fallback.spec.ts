@@ -1261,6 +1261,19 @@ test.describe("the lookup, and the one call it makes", () => {
     ).toBeUndefined();
   });
 
+  test("a list asks if any one entity in it would — a room's All off", () => {
+    expect(
+      dangerousAction({
+        domain: "homeassistant",
+        service: "turn_on",
+        entity_id: ["light.hall", "siren.garden"],
+      }),
+    ).toBe(DANGEROUS_ACTIONS["siren.turn_on"]);
+    expect(
+      dangerousAction({ domain: "light", service: "turn_off", entity_id: ["light.a", "light.b"] }),
+    ).toBeUndefined();
+  });
+
   test("a literal descriptor still wins, and a missing entity id is not a crash", () => {
     expect(dangerousAction({ domain: "lock", service: "unlock", entity_id: "lock.front" })).toBe(
       DANGEROUS_ACTIONS["lock.unlock"],

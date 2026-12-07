@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useDangerousActionRunner } from "@/components/home-assistant/dangerous-action-gate";
 import { dangerousAction } from "@/lib/ha-dangerous-actions";
 import { OPTIMISTIC_SETTLE_MS } from "@/lib/home-assistant-optimism";
-import type { HAEntity, HAServiceCall } from "@/types/home-assistant";
+import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";
 
 /** States that mean "Home Assistant has no reading for this right now". */
 export const NO_READING = new Set(["unavailable", "unknown", ""]);
@@ -16,6 +16,16 @@ export interface EntityAction {
     call: HAServiceCall,
     displayName: string,
     via?: () => Promise<void>
+  ): Promise<boolean>;
+  /**
+   * One call for several entities ("All off"): every id gets the same guess,
+   * one failure toast, and every guess goes if the call does not.
+   */
+  runMany(
+    entityIds: readonly string[],
+    expected: string,
+    call: HAServiceCallMany,
+    displayName: string
   ): Promise<boolean>;
   displayState(entityId: string): string | undefined;
   /** The §6 confirmation; the caller renders it once, anywhere — it is a modal. */
@@ -173,6 +183,41 @@ export function useEntityAction(states: ReadonlyMap<string, HAEntity>): EntityAc
   );
 
   /**
+   * `run` for one service call over several entities — a room's "All off".
+   *
+   * One call rather than one per lamp: Home Assistant runs a list as one
+   * call, so one unreachable bulb cannot stop the rest, and a refusal is one
+   * toast rather than a stack of them. The guesses are taken together and
+   * dropped together.
+   *
+   * It goes through the same runner as `run`: the §6 table reads the list
+   * (it asks if any one entity in it would), and a refusal raises the toast.
+   */
+  const runMany = useCallback(
+    async (
+      entityIds: readonly string[],
+      expected: string,
+      call: HAServiceCallMany,
+      displayName: string
+    ): Promise<boolean> => {
+      const asksFirst = dangerousAction(call) !== undefined;
+      // Read before the call, as in `run`: what each guess is measured against.
+      const seen = entityIds.map((id) => {
+        const polled = states.get(id);
+        return { id, state: polled?.state, changedAt: polled?.last_changed };
+      });
+      const guess = () =>
+        seen.forEach(({ id, ...was }) => expectState(id, expected, was));
+      if (!asksFirst) guess();
+      const fired = await runGuarded(call, undefined, displayName);
+      if (!fired) entityIds.forEach(forget);
+      else if (asksFirst) guess();
+      return fired;
+    },
+    [expectState, forget, runGuarded, states]
+  );
+
+  /**
    * The state a tile shows: the guess if we are holding one, otherwise the
    * poll, otherwise nothing at all. `undefined` means "we do not know", which
    * is what the page renders as "Not reachable" — never as "off".
@@ -188,5 +233,5 @@ export function useEntityAction(states: ReadonlyMap<string, HAEntity>): EntityAc
     [optimistic, states]
   );
 
-  return { run, displayState, dialog };
+  return { run, runMany, displayState, dialog };
 }

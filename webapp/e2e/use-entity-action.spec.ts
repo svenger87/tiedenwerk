@@ -101,6 +101,7 @@ test.describe("useEntityAction", () => {
         Fragment,
         null,
         createElement("pre", { "data-probe": "light.a" }, action.displayState("light.a") ?? "none"),
+        createElement("pre", { "data-probe": "light.b" }, action.displayState("light.b") ?? "none"),
         createElement("pre", { "data-probe": "lock.door" }, action.displayState("lock.door") ?? "none"),
         action.dialog,
       );
@@ -270,5 +271,39 @@ test.describe("useEntityAction", () => {
     await act(async () => dialogButton(en.common.cancel)!.click());
     expect(await fired).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  /*
+    "All off": one service call for several lights, a guess for each. One
+    call, so Home Assistant runs it as one and one unreachable bulb cannot
+    stop the rest; one toast when it fails, and every guess dropped with it.
+  */
+  const allOff = { domain: "light", service: "turn_off", entity_id: ["light.a", "light.b"] };
+
+  test("runMany sends one call for every id and shows each expected state at once", async () => {
+    await mount(statesOf(entity("light.a", "on"), entity("light.b", "on")));
+    let fired: Promise<boolean> | undefined;
+    await act(async () => {
+      fired = action.runMany(["light.a", "light.b"], "off", allOff, "Kitchen");
+    });
+    expect(shown("light.a")).toBe("off");
+    expect(shown("light.b")).toBe("off");
+    expect(await fired).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject(allOff);
+  });
+
+  test("runMany refused: every guess goes and the toast says so once", async () => {
+    serviceStatus = 500;
+    await mount(statesOf(entity("light.a", "on"), entity("light.b", "on")));
+    let fired: boolean | undefined;
+    await act(async () => {
+      fired = await action.runMany(["light.a", "light.b"], "off", allOff, "Kitchen");
+    });
+    expect(fired).toBe(false);
+    expect(shown("light.a")).toBe("on");
+    expect(shown("light.b")).toBe("on");
+    expect(calls).toHaveLength(1);
+    expect(failures).toEqual([failedWords]);
   });
 });

@@ -38,6 +38,8 @@ import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-she
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { useEntityAction } from "@/hooks/use-entity-action";
 import { EntityTile, PlainTile } from "@/components/home-assistant/entity-tile";
+import { RoomStatus } from "@/components/home-assistant/room-status";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
@@ -181,7 +183,27 @@ export default function HausautomationPage() {
    * confirmation and the failure toast — `hooks/use-entity-action.ts`.
    * `confirmDialog` is that confirmation, rendered once for the page.
    */
-  const { run, displayState, dialog: confirmDialog } = useEntityAction(stateByEntity);
+  const { run, runMany, displayState, dialog: confirmDialog } = useEntityAction(stateByEntity);
+  const intlLocale = useIntlLocale();
+
+  /**
+   * A room's entities as its tiles show them — the guess in front of the
+   * poll — for the heading's summary. Each entity once, however many rows
+   * name it; an entity the poll does not carry has nothing to summarise.
+   */
+  const shownEntities = (items: CatalogueItem[]): HAEntity[] => {
+    const out: HAEntity[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (!hasEntity(item) || seen.has(item.entity_id)) continue;
+      seen.add(item.entity_id);
+      const polled = stateByEntity.get(item.entity_id);
+      if (!polled) continue;
+      const shown = displayState(item.entity_id);
+      out.push(shown === undefined || shown === polled.state ? polled : { ...polled, state: shown });
+    }
+    return out;
+  };
 
   /**
    * Grouped by `room_id`, never by the legacy free-text `room` column.
@@ -560,6 +582,17 @@ export default function HausautomationPage() {
                 <RoomGroup
                   key={room.id}
                   room={room}
+                  status={
+                    items.length > 0 && !awaitingFirstPoll ? (
+                      <RoomStatus
+                        entities={shownEntities(items)}
+                        intlLocale={intlLocale}
+                        roomName={room.name}
+                        runMany={runMany}
+                        disabled={!isConnected || statesError}
+                      />
+                    ) : undefined
+                  }
                   feed={
                     roomCameras.length > 0 ? (
                       // One feed at full width on a wall panel is taller than
@@ -631,10 +664,13 @@ function RoomGroup({
   room,
   unroomedLabel,
   feed,
+  status,
   children,
 }: {
   room: Room | null;
   unroomedLabel?: string;
+  /** What is on and open in the room, and "All off" — `RoomStatus`. */
+  status?: React.ReactNode;
   /** Camera feeds for this room, shown first: the glanceable thing leads. */
   feed?: React.ReactNode;
   children: React.ReactNode;
@@ -646,19 +682,22 @@ function RoomGroup({
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col gap-3"
     >
-      <div className="flex items-center gap-2.5">
-        <span
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10"
-          style={
-            room?.color
-              ? { backgroundColor: `${room.color}20`, color: room.color }
-              : undefined
-          }
-        >
-          {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
-          <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        <h2 className="font-display text-lg font-medium">{room ? room.name : unroomedLabel}</h2>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2.5">
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10"
+            style={
+              room?.color
+                ? { backgroundColor: `${room.color}20`, color: room.color }
+                : undefined
+            }
+          >
+            {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
+            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <h2 className="font-display text-lg font-medium">{room ? room.name : unroomedLabel}</h2>
+        </div>
+        {status}
       </div>
       {feed}
       {children != null && (

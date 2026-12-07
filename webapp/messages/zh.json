@@ -5175,6 +5175,13 @@
       "increase": "增加",
       "decrease": "减少",
       "choose": "选择"
+    },
+    "room": {
+      "lightsOn": "{count, plural, other {# 盏灯亮着}}",
+      "open": "{count, plural, other {# 处开着}}",
+      "motion": "有人活动",
+      "allOff": "全部关闭",
+      "allOffLabel": "关闭{room}的所有灯"
     }
   },
   "catalogue": {

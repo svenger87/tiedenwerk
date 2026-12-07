@@ -5175,6 +5175,13 @@
       "increase": "Augmenter",
       "decrease": "Diminuer",
       "choose": "Choisir"
+    },
+    "room": {
+      "lightsOn": "{count, plural, one {# lumière allumée} other {# lumières allumées}}",
+      "open": "{count, plural, one {# ouvert} other {# ouverts}}",
+      "motion": "Mouvement",
+      "allOff": "Tout éteindre",
+      "allOffLabel": "Éteindre toutes les lumières de {room}"
     }
   },
   "catalogue": {

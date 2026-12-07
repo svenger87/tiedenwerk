@@ -146,12 +146,14 @@ export const DANGEROUS_ACTIONS: Readonly<Record<string, DangerousAction>> = {
  * descriptor in the sheet either already names the entity's domain, in which
  * case the second lookup repeats the first, or names the generic pair, in which
  * case the second lookup is the only one that can be right.
+ *
+ * A list of entities (a room's "All off") asks if any one of them would.
  */
 export function dangerousAction(
   call: {
     domain: string;
     service: string;
-    entity_id?: string;
+    entity_id?: string | readonly string[];
   },
   attributes?: Record<string, unknown>,
 ): DangerousAction | undefined {
@@ -164,7 +166,12 @@ export function dangerousAction(
   const declared = DANGEROUS_ACTIONS[`${call.domain}.${call.service}`];
   if (declared) return applies(declared);
 
-  const target = call.entity_id?.split(".")[0];
-  if (!target || target === call.domain) return undefined;
-  return applies(DANGEROUS_ACTIONS[`${target}.${call.service}`]);
+  const ids = typeof call.entity_id === "string" ? [call.entity_id] : (call.entity_id ?? []);
+  for (const id of ids) {
+    const target = id.split(".")[0];
+    if (!target || target === call.domain) continue;
+    const row = applies(DANGEROUS_ACTIONS[`${target}.${call.service}`]);
+    if (row) return row;
+  }
+  return undefined;
 }

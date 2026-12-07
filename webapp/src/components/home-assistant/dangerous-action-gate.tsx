@@ -34,7 +34,7 @@ import { toast } from "sonner";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useCallService } from "@/hooks";
 import { dangerousAction, type DangerousAction } from "@/lib/ha-dangerous-actions";
-import type { HAEntity, HAServiceCall } from "@/types/home-assistant";
+import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";
 
 /**
  * What a control is about to do: the service call itself, and — for the
@@ -50,7 +50,8 @@ import type { HAEntity, HAServiceCall } from "@/types/home-assistant";
  * existence.
  */
 export type RunAction = (
-  call: HAServiceCall,
+  /** One entity, or a list sent as one call (a room's "All off"). */
+  call: HAServiceCall | HAServiceCallMany,
   via?: () => Promise<unknown>,
   displayName?: string,
   /**
@@ -98,7 +99,7 @@ export function useDangerousActionRunner(defaults?: {
   */
   const asked = useRef<{
     action: DangerousAction;
-    call: HAServiceCall;
+    call: HAServiceCall | HAServiceCallMany;
     via?: () => Promise<unknown>;
     name: string;
     settle: (fired: boolean) => void;
@@ -107,7 +108,7 @@ export function useDangerousActionRunner(defaults?: {
 
   /** Run it for real, say so when Home Assistant refuses, report which it was. */
   const fire = useCallback(
-    async (call: HAServiceCall, via?: () => Promise<unknown>): Promise<boolean> => {
+    async (call: HAServiceCall | HAServiceCallMany, via?: () => Promise<unknown>): Promise<boolean> => {
       try {
         await (via ? via() : callService(call));
         return true;
@@ -129,7 +130,8 @@ export function useDangerousActionRunner(defaults?: {
   const run = useCallback<RunAction>(
     (call, via, displayName, callAttributes) => {
       const action = dangerousAction(call, callAttributes ?? mountAttributes);
-      const name = displayName || fallbackName || call.entity_id || "";
+      const name =
+        displayName || fallbackName || (typeof call.entity_id === "string" ? call.entity_id : "");
       if (!action) return fire(call, via);
       return new Promise<boolean>((settle) => {
         asked.current = { action, call, via, name, settle };
