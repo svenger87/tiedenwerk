@@ -171,4 +171,29 @@ test.describe("Home Assistant snapshot", () => {
     ).rejects.toBeInstanceOf(HomeUnavailable);
     expect(r.calls()).toBe(0);
   });
+
+  test("settings that cannot be read are HomeUnavailable, not a request", async () => {
+    const r = rig();
+    const io = { ...r.io, settings: async () => { throw new Error("secrets unreadable"); } };
+    await expect(getSnapshot(family(), io)).rejects.toBeInstanceOf(HomeUnavailable);
+    expect(r.calls()).toBe(0);
+  });
+
+  test("the request is ha-client's: /api/states under the base, token in a header, no redirects", async () => {
+    let seen: { url: string; init?: RequestInit } | undefined;
+    const io = {
+      now: () => 1_000,
+      settings: async () => ({ url: "http://ha.local:8123/proxy/", token: "secret-token" }),
+      fetch: (async (url: URL | RequestInfo, init?: RequestInit) => {
+        seen = { url: String(url), init };
+        return new Response(JSON.stringify(STATES), { status: 200 });
+      }) as typeof fetch,
+    };
+    await getSnapshot(family(), io);
+    expect(seen?.url).toBe("http://ha.local:8123/proxy/api/states");
+    expect(seen?.init?.redirect).toBe("error");
+    expect(seen?.init?.cache).toBe("no-store");
+    expect(seen?.init?.signal).toBeInstanceOf(AbortSignal);
+    expect((seen?.init?.headers as Record<string, string>).Authorization).toBe("Bearer secret-token");
+  });
 });

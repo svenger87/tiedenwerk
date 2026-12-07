@@ -22,11 +22,18 @@
  */
 
 import { createHash } from "node:crypto";
-import { getMergedSetting } from "@/lib/integration-secrets";
-import { homeAssistantBase } from "@/lib/integration-energy";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
-import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
-import { HA_STATES_MAX_BYTES, HA_TIMEOUT_MS, haStatesUrl, readJsonAtMost, toState, type HaState } from "@/lib/home/ha-client";
+import { HomeUpstreamError } from "@/lib/home/errors";
+import {
+  HA_STATES_MAX_BYTES,
+  haConnection,
+  haFetch,
+  haStatesUrl,
+  readJsonAtMost,
+  toState,
+  type HaIo,
+  type HaState,
+} from "@/lib/home/ha-client";
 
 export interface Snapshot {
   states: HaState[];
@@ -50,11 +57,16 @@ interface Entry {
 const g = globalThis as { __tiedenwerkHaSnapshots?: Map<string, Entry> };
 const cache: Map<string, Entry> = (g.__tiedenwerkHaSnapshots ??= new Map());
 
-/** The family's Home Assistant address and token, as `ha-client` reads them. */
-async function loadSettings(familyId: string): Promise<{ url: string; token: string } | null> {
-  const settings = await getMergedSetting<HomeAssistantSettings>(familyId, "home_assistant");
-  if (!settings || typeof settings.url !== "string" || typeof settings.access_token !== "string") return null;
-  return { url: settings.url, token: settings.access_token };
+/** `io.settings` in the shape `haConnection` reads; without it, ha-client's own loader. */
+function connectionIo(io: SnapshotIo): HaIo {
+  const settings = io.settings;
+  if (!settings) return {};
+  return {
+    loadSettings: async (): Promise<HomeAssistantSettings | null> => {
+      const s = await settings();
+      return s ? { url: s.url, access_token: s.token, dashboards: [] } : null;
+    },
+  };
 }
 
 function cacheKey(familyId: string, url: string, token: string): string {
@@ -70,17 +82,7 @@ export function invalidateSnapshot(familyId: string): void {
 }
 
 async function fetchSnapshot(base: URL, token: string, doFetch: typeof fetch, fetchedAt: number): Promise<Snapshot> {
-  let response: Response;
-  try {
-    response = await doFetch(haStatesUrl(base), {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(HA_TIMEOUT_MS),
-      cache: "no-store",
-      redirect: "error",
-    });
-  } catch {
-    throw new HomeUpstreamError("Home Assistant could not be reached");
-  }
+  const response = await haFetch(haStatesUrl(base), token, doFetch);
   if (response.status === 401 || response.status === 403) {
     await response.body?.cancel().catch(() => undefined);
     return { states: [], fetchedAt, tokenRejected: true };
@@ -115,18 +117,11 @@ async function fetchSnapshot(base: URL, token: string, doFetch: typeof fetch, fe
  */
 export async function getSnapshot(familyId: string, io: SnapshotIo = {}): Promise<Snapshot> {
   const now = io.now ?? Date.now;
-  let settings: { url: string; token: string } | null;
-  try {
-    settings = await (io.settings ?? (() => loadSettings(familyId)))();
-  } catch {
-    // Settings or secrets unreadable: refused, never "assumed connected".
-    throw new HomeUnavailable("The Home Assistant settings could not be read");
-  }
-  if (!settings || typeof settings.token !== "string" || settings.token === "") throw new HomeUnavailable();
-  const base = typeof settings.url === "string" ? homeAssistantBase(settings.url) : null;
-  if (!base) throw new HomeUnavailable("The Home Assistant address is not usable");
+  // The same "is Home Assistant connected" rule as every other reader:
+  // HomeUnavailable when it is not, before any request.
+  const { base, token } = await haConnection(familyId, connectionIo(io));
 
-  const key = cacheKey(familyId, settings.url, settings.token);
+  const key = cacheKey(familyId, base.href, token);
   let entry = cache.get(key);
   if (!entry) {
     // A new connection for this family: the old one's snapshots are of no further use.
@@ -140,7 +135,7 @@ export async function getSnapshot(familyId: string, io: SnapshotIo = {}): Promis
   const current = entry;
   const inflight = (async () => {
     try {
-      const snapshot = await fetchSnapshot(base, settings.token, io.fetch ?? fetch, now());
+      const snapshot = await fetchSnapshot(base, token, io.fetch ?? fetch, now());
       // Written to this entry only: if it was invalidated meanwhile, the
       // result goes nowhere and the next caller asks again.
       current.snapshot = snapshot;

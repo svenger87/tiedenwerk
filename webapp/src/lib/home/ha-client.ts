@@ -126,9 +126,17 @@ export function toState(item: unknown): HaState | null {
 
 async function haGet(familyId: string, url: (base: URL) => URL, io: HaIo): Promise<Response> {
   const { base, token } = await haConnection(familyId, io);
-  const doFetch = io.fetch ?? fetch;
+  return haFetch(url(base), token, io.fetch ?? fetch);
+}
+
+/**
+ * One GET to Home Assistant with the hardening every read needs: token in a
+ * header only, `redirect: "error"`, the 10 s timeout, no caching. A network
+ * failure or timeout is `HomeUpstreamError`; the status is the caller's to read.
+ */
+export async function haFetch(url: URL, token: string, doFetch: typeof fetch = fetch): Promise<Response> {
   try {
-    return await doFetch(url(base), {
+    return await doFetch(url, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(HA_TIMEOUT_MS),
       cache: "no-store",
