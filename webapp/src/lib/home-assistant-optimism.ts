@@ -8,15 +8,15 @@
  * surfaces drift apart. One definition, two importers.
  */
 
+import { HA_STATES_POLL_MS } from "@/lib/ha-connection";
+
 /**
- * How often the entity states are re-read while an automation surface is open.
- *
- * Matches the `autoRefreshNote` copy in the footer, which has said "every 15
- * seconds" since long before the RFC-007 rewrite. It is also what bounds the
- * optimistic settle below: a control must never be able to sit on a guessed
- * state for longer than it takes the truth to arrive.
+ * How often the entity states are re-read while an automation surface is open:
+ * the family's shared poll. The `autoRefreshNote` footer prints this number.
+ * It is also what bounds the optimistic settle below: a control must never be
+ * able to sit on a guessed state for longer than it takes the truth to arrive.
  */
-export const POLL_MS = 15_000;
+export const POLL_MS = HA_STATES_POLL_MS;
 
 /**
  * How long a control may show a state we asked for but have not seen

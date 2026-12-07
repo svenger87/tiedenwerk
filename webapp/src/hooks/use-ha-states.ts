@@ -2,7 +2,13 @@ import { useMemo } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import type { HAEntity } from "@/types/home-assistant";
-import { HaTokenRejectedError, isHaConnected, isHaTokenRejected, statesFailure } from "@/lib/ha-connection";
+import {
+  HA_STATES_POLL_MS,
+  HaTokenRejectedError,
+  isHaConnected,
+  isHaTokenRejected,
+  statesFailure,
+} from "@/lib/ha-connection";
 import { useHomeAssistantStatus } from "./use-home-assistant";
 
 /**
@@ -18,9 +24,12 @@ import { useHomeAssistantStatus } from "./use-home-assistant";
  *
  * TanStack Query runs a refetch timer per observer, but resets every
  * observer's timer whenever the query changes (a fetch starting or landing),
- * so however many screens read it, it is asked once per interval.
+ * so however many screens read it, it is asked once per tick, and the tick is
+ * the fastest interval among the observers on screen: the media player's
+ * device on screen asks every 3 s while it is shown, everything else reads
+ * along at HA_STATES_POLL_MS (lib/ha-connection.ts).
  */
-export const HA_STATES_POLL_MS = 10_000;
+export { HA_STATES_POLL_MS };
 
 /** The family's answer, as it sits in the cache. */
 interface HaSnapshot {
@@ -60,7 +69,11 @@ async function fetchHaStates(familyId: string): Promise<HaSnapshot> {
  * options but its own `select`, so all of them read one cache entry and one
  * request serves them all.
  */
-function useHaStatesQuery<T>(select: (snapshot: HaSnapshot) => T, enabled = true): UseQueryResult<T> {
+function useHaStatesQuery<T>(
+  select: (snapshot: HaSnapshot) => T,
+  enabled = true,
+  intervalMs: number = HA_STATES_POLL_MS,
+): UseQueryResult<T> {
   const { family } = useFamilyStore();
   const familyId = family?.id;
   const { data: settings } = useHomeAssistantStatus();
@@ -78,7 +91,10 @@ function useHaStatesQuery<T>(select: (snapshot: HaSnapshot) => T, enabled = true
     // banning the address that keeps sending it. A retry, reconnecting
     // (which invalidates this query) or the window regaining focus starts it
     // again.
-    refetchInterval: (query) => (isHaTokenRejected(query.state.error) ? false : HA_STATES_POLL_MS),
+    //
+    // `intervalMs` is this observer's own rate; the shared query is asked at
+    // the fastest rate among its mounted observers, still once per tick.
+    refetchInterval: (query) => (isHaTokenRejected(query.state.error) ? false : intervalMs),
     refetchIntervalInBackground: false,
   });
 }
@@ -99,9 +115,14 @@ export function useHaStates(): UseQueryResult<HaStates> {
 /**
  * The entities named by `ids`, in that order; an id the family's answer does
  * not hold is left out. `enabled: false` asks nothing (what is already cached
- * is still read).
+ * is still read). `intervalMs` asks for a faster poll while this reader is
+ * mounted (see HA_STATES_POLL_MS).
  */
-export function useEntitiesQuery(ids: readonly string[], enabled = true): UseQueryResult<HAEntity[]> {
+export function useEntitiesQuery(
+  ids: readonly string[],
+  enabled = true,
+  intervalMs: number = HA_STATES_POLL_MS,
+): UseQueryResult<HAEntity[]> {
   // Keyed on the ids' content, not the array: callers build a new array on
   // every render, and a new `select` would run again each time.
   const key = ids.join("\n");
@@ -116,7 +137,7 @@ export function useEntitiesQuery(ids: readonly string[], enabled = true): UseQue
       return out;
     };
   }, [key]);
-  return useHaStatesQuery(select, enabled);
+  return useHaStatesQuery(select, enabled, intervalMs);
 }
 
 export function useEntities(ids: readonly string[]): {

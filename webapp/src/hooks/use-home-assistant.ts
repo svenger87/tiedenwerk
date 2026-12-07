@@ -319,11 +319,11 @@ export function useHomeAssistantEntities(domain?: string, isConnected?: boolean)
 export function useHomeAssistantEntityStates(
   entityIds: string[],
   isConnected?: boolean,
-  // Ignored: every reader shares one poll at HA_STATES_POLL_MS (10 s), so a
-  // caller can no longer ask for its own rate. Kept so callers still compile.
-  _refetchIntervalMs?: number,
+  // This reader's own rate (default HA_STATES_POLL_MS). The shared query is
+  // asked at the fastest rate among the readers on screen, once per tick.
+  refetchIntervalMs?: number,
 ) {
-  return useEntitiesQuery(entityIds, entityIds.length > 0 && isConnected !== false);
+  return useEntitiesQuery(entityIds, entityIds.length > 0 && isConnected !== false, refetchIntervalMs);
 }
 
 // ============================================================================

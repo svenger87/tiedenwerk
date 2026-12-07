@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
 import { useFamilyStore } from "../src/stores/family-store";
 import { HA_TOKEN_REJECTED, isHaTokenRejected } from "../src/lib/ha-connection";
 import { domRender, type DomRender } from "./helpers/dom-render";
@@ -85,6 +85,9 @@ test.describe("useHaStates: one poll per family", () => {
       return json({ error: "not stubbed" }, 404);
     }) as typeof fetch;
     dom = await domRender();
+    // TanStack decided "server" when it loaded, before jsdom put a window up,
+    // and on a server it runs no refetch timers at all. Here there is one.
+    environmentManager.setIsServer(() => false);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   });
 
@@ -92,6 +95,7 @@ test.describe("useHaStates: one poll per family", () => {
     await dom.render(null);
     dom.close();
     client.clear();
+    environmentManager.setIsServer(() => typeof window === "undefined" || "Deno" in globalThis);
     globalThis.fetch = realFetch;
     useFamilyStore.setState({ family: null });
   });
@@ -185,6 +189,45 @@ test.describe("useHaStates: one poll per family", () => {
     expect(familyStates).toBe(0);
   });
 
+  /** Waits for the first answer, then counts the requests made over `ms`. */
+  async function requestsOver(ms: number) {
+    await until(() => familyStates > 0);
+    await dom.wait(50);
+    const before = familyStates;
+    await dom.wait(ms);
+    return familyStates - before;
+  }
+
+  test("a faster reader sets the pace for everyone, one request per tick", async () => {
+    const { useEntities } = hooks();
+    const { useHomeAssistantEntityStates } = require("../src/hooks/use-home-assistant") as OldHook;
+    await mount(
+      // The default reader, at HA_STATES_POLL_MS (10 s)…
+      () => ids(useEntities(["light.a"]).entities),
+      // …and one that asks for 200 ms, as the media player asks for 3 s.
+      () => ids(useHomeAssistantEntityStates(["light.b"], undefined, 200).data ?? []),
+    );
+    // 1.1 s at 200 ms: about five ticks, all on the one shared query.
+    const made = await requestsOver(1_100);
+    expect(made).toBeGreaterThanOrEqual(4);
+    expect(made).toBeLessThanOrEqual(6);
+    expect(seen()["0"]).toEqual(["light.a"]);
+    expect(seen()["1"]).toEqual(["light.b"]);
+    expect(oldStates).toBe(0);
+  });
+
+  test("two fast readers still make one request per tick, not one each", async () => {
+    const { useHomeAssistantEntityStates } = require("../src/hooks/use-home-assistant") as OldHook;
+    await mount(
+      () => ids(useHomeAssistantEntityStates(["light.a"], undefined, 200).data ?? []),
+      () => ids(useHomeAssistantEntityStates(["sensor.c"], undefined, 200).data ?? []),
+    );
+    const made = await requestsOver(1_100);
+    // One timer each would make about ten.
+    expect(made).toBeGreaterThanOrEqual(4);
+    expect(made).toBeLessThanOrEqual(6);
+  });
+
   test("a refused token says so, stops the polling, and a retry starts it again", async () => {
     answer = refused;
     const { useEntities, useEntity, HA_STATES_POLL_MS } = hooks();
@@ -198,9 +241,10 @@ test.describe("useHaStates: one poll per family", () => {
         return { ids: ids(r.entities), isError: r.isError, tokenRejected: r.tokenRejected };
       },
       () => useEntity("light.a").tokenRejected,
-      // The room screen's banner reads the old hook's error.
+      // The room screen's banner reads the old hook's error. This reader asks
+      // for a fast poll: the pause holds for it too.
       () => {
-        const r = useHomeAssistantEntityStates(["light.a"], true);
+        const r = useHomeAssistantEntityStates(["light.a"], true, 100);
         return { isError: r.isError, rejected: isHaTokenRejected(r.error) };
       },
     );
@@ -208,6 +252,9 @@ test.describe("useHaStates: one poll per family", () => {
     expect(seen()["0"]).toEqual({ ids: [], isError: true, tokenRejected: true });
     expect(seen()["1"]).toBe(true);
     expect(seen()["2"]).toEqual({ isError: true, rejected: true });
+    expect(familyStates).toBe(1);
+    // Six of the fast reader's ticks later, still not asked again.
+    await dom.wait(600);
     expect(familyStates).toBe(1);
 
     // Every observer of the one query stops polling while the token is refused.
@@ -229,7 +276,7 @@ test.describe("useHaStates: one poll per family", () => {
     expect(seen()["0"]).toEqual({ ids: ["light.a"], isError: false, tokenRejected: false });
     expect(seen()["1"]).toBe(false);
     expect(familyStates).toBe(2);
-    expect(intervals().every((i) => i === HA_STATES_POLL_MS)).toBe(true);
+    expect(intervals().sort()).toEqual([100, HA_STATES_POLL_MS, HA_STATES_POLL_MS].sort());
   });
 });
 
@@ -258,5 +305,21 @@ test.describe("useHaStates: what is left of the per-screen polls", () => {
     expect(states).toContain('queryKey: ["ha-states", familyId]');
     expect(states).toContain("refetchIntervalInBackground: false");
     expect(states).toContain("fetch(`/api/homeassistant/family-states?");
+  });
+});
+
+test.describe("the room screen's footer says the real interval", () => {
+  test("the number comes from the shared poll, in every language", () => {
+    const { POLL_MS } = require("../src/lib/home-assistant-optimism") as typeof import("../src/lib/home-assistant-optimism");
+    const { HA_STATES_POLL_MS } = require("../src/lib/ha-connection") as typeof import("../src/lib/ha-connection");
+    expect(POLL_MS).toBe(HA_STATES_POLL_MS);
+    expect(read("lib", "home-assistant-optimism.ts")).toContain("export const POLL_MS = HA_STATES_POLL_MS;");
+    expect(read("app", "home-automation", "page.tsx")).toContain('{t("autoRefreshNote", { seconds: POLL_MS / 1000 })}');
+    for (const locale of ["en", "de", "fr", "zh"]) {
+      const note = JSON.parse(readFileSync(join(__dirname, "..", "messages", `${locale}.json`), "utf8")).homeAutomation
+        .autoRefreshNote as string;
+      expect(note, locale).toContain("{seconds}");
+      expect(note, locale).not.toMatch(/\d/);
+    }
   });
 });

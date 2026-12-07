@@ -942,7 +942,7 @@ export default function HausautomationPage() {
 
         {catalogue.length > 0 && isConnected && !statesError && (
           <div className="text-center text-xs text-muted-foreground pt-2">
-            {t("autoRefreshNote")}
+            {t("autoRefreshNote", { seconds: POLL_MS / 1000 })}
           </div>
         )}
       </div>

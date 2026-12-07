@@ -4428,7 +4428,7 @@
     "unlock": "Déverrouiller",
     "open": "Ouvrir",
     "close": "Fermer",
-    "autoRefreshNote": "Actualisation automatique toutes les 15 secondes",
+    "autoRefreshNote": "Actualisation automatique toutes les {seconds} secondes",
     "toastCreateFailed": "Échec de la création du tableau de bord",
     "toastUpdateFailed": "Échec de la mise à jour du tableau de bord",
     "toastDeleteFailed": "Échec de la suppression du tableau de bord",

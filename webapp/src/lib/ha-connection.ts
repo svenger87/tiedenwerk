@@ -6,6 +6,13 @@
  * a token as connected, opened, and then could do nothing.
  */
 
+/**
+ * How often the screens re-read the family's entity states by default: the
+ * shared poll (hooks/use-ha-states.ts), the room screen's footer and the
+ * optimistic settle (lib/home-assistant-optimism.ts) all take it from here.
+ */
+export const HA_STATES_POLL_MS = 10_000;
+
 /** Set up enough to be asked anything: an address and a token. */
 export function isHaConnected(
   settings: { url?: string | null; access_token?: string | null } | null | undefined,
