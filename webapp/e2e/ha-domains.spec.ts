@@ -67,6 +67,14 @@ test.describe("stateWord pins today's words", () => {
     );
   });
 
+  test("a password-mode text is never worded, and has no value to hide when unknown", () => {
+    const pin = { mode: "password" };
+    expect(stateWord(e("input_text.pin", "hunter2", pin))?.key).toBe("entityDetail.hiddenValue");
+    // As before the table: longTailStateWord returns null for no-reading states
+    // ahead of its secret check, so the sheet fell back to the shape reading.
+    expect(stateWord(e("input_text.pin", "unknown", pin))).toBeNull();
+  });
+
   test("the long tail comes from the same table the sheet reads", () => {
     expect(stateWord(e("lawn_mower.m", "docked"))?.key).toBe("lawnMowerActivity.docked");
   });
