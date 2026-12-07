@@ -5213,7 +5213,7 @@
     "roomsUnavailable": "Rooms couldn't be loaded right now.",
     "favourite": "Favourite: {name}",
     "allOffLabel": "Include in All off",
-    "allOffHint": "Switches stay on when the room goes All off unless you tick them here, because a plug might be running a freezer or the router.",
+    "allOffHint": "Switches stay on when the room goes All off unless you switch this on, because a plug might be running a freezer or the router.",
     "addSelected": "{count, plural, =0 {Add devices} one {Add # device} other {Add # devices}}",
     "addSomeFailed": "{count, plural, one {# could not be added} other {# could not be added}}"
   },

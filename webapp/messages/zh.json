@@ -5213,7 +5213,7 @@
     "roomsUnavailable": "房间目前无法加载。",
     "favourite": "收藏：{name}",
     "allOffLabel": "包含在“全部关闭”中",
-    "allOffHint": "除非在这里勾选，否则“全部关闭”不会关掉开关，因为插座上可能接着冰柜或路由器。",
+    "allOffHint": "除非在这里打开，否则“全部关闭”不会关掉开关，因为插座上可能接着冰柜或路由器。",
     "addSelected": "{count, plural, =0 {添加设备} other {添加 # 台设备}}",
     "addSomeFailed": "{count, plural, other {# 台设备未能添加}}"
   },

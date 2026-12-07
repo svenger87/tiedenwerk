@@ -5213,7 +5213,7 @@
     "roomsUnavailable": "Impossible de charger les pièces pour le moment.",
     "favourite": "Favori : {name}",
     "allOffLabel": "Inclure dans « Tout éteindre »",
-    "allOffHint": "Les prises restent allumées avec « Tout éteindre » tant que vous ne les cochez pas ici : un congélateur ou la box internet y est peut-être branché.",
+    "allOffHint": "Les prises restent allumées avec « Tout éteindre » tant que vous n'activez pas cette option : un congélateur ou la box internet y est peut-être branché.",
     "addSelected": "{count, plural, =0 {Ajouter des appareils} one {Ajouter # appareil} other {Ajouter # appareils}}",
     "addSomeFailed": "{count, plural, one {# n'a pas pu être ajouté} other {# n'ont pas pu être ajoutés}}"
   },

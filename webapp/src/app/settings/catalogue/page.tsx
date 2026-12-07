@@ -51,7 +51,9 @@ import {
   useUpdateCatalogueItem,
   useDeleteCatalogueItem,
   useImportCatalogueRooms,
+  CatalogueDuplicateError,
 } from "@/hooks/use-catalogue";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRooms } from "@/hooks/use-rooms-table";
 import {
   useHomeAssistantEntities,
@@ -277,6 +279,7 @@ export default function CataloguePage() {
   const t = useTranslations("catalogue");
   const tCommon = useTranslations("common");
   const { family } = useFamilyStore();
+  const queryClient = useQueryClient();
 
   const { data: catalogue, isLoading } = useCatalogue();
   const { data: rooms, isLoading: roomsLoading, isError: roomsError } = useRooms();
@@ -358,13 +361,18 @@ export default function CataloguePage() {
     [availableEntities, ticked],
   );
 
-  function closeAdd(open: boolean) {
-    setAddOpen(open);
-    if (!open) {
-      setFilter("");
-      setTicked(new Set());
-      setAddRoomId(null);
-    }
+  function resetAdd() {
+    setAddOpen(false);
+    setFilter("");
+    setTicked(new Set());
+    setAddRoomId(null);
+  }
+
+  // Not while adding: the loop below writes the ticks back when it ends, and
+  // a dialog closed under it would reopen with them.
+  function onAddOpenChange(open: boolean) {
+    if (open) setAddOpen(true);
+    else if (!adding) resetAdd();
   }
 
   function toggleTicked(entityId: string, on: boolean) {
@@ -385,6 +393,7 @@ export default function CataloguePage() {
       !roomsUnknown && addRoomId !== null && rooms.some((r) => r.id === addRoomId) ? addRoomId : null;
     setAdding(true);
     const failed = new Set<string>();
+    let duplicates = 0;
     // One at a time: the API takes one row per request, and in order means the
     // devices land in the room in the order they were listed.
     for (const entity of tickedEntities) {
@@ -395,13 +404,22 @@ export default function CataloguePage() {
           name: deriveCatalogueName(entity),
           ...(roomId ? { room_id: roomId } : {}),
         });
-      } catch {
-        failed.add(entity.entity_id);
+      } catch (err) {
+        // Already on the list (another screen got there first): that one is
+        // done, not failed. Only a real failure stays ticked for a retry.
+        if (err instanceof CatalogueDuplicateError) duplicates += 1;
+        else failed.add(entity.entity_id);
       }
     }
     setAdding(false);
+    // The hook refreshes the list only after a success; a duplicate means the
+    // list we hold is behind the server, so ask again either way.
+    if (duplicates > 0 || failed.size > 0) {
+      void queryClient.invalidateQueries({ queryKey: ["catalogue", family?.id] });
+    }
+    if (duplicates > 0) toast.info(t("duplicate"));
     if (failed.size === 0) {
-      closeAdd(false);
+      resetAdd();
       return;
     }
     // What failed stays ticked and the dialog stays open, so trying again is
@@ -411,11 +429,22 @@ export default function CataloguePage() {
   }
 
   const favouriteItem = useUpdateCatalogueItem();
+  // Rows whose star is waiting for its answer: a second tap meanwhile would
+  // send the same value again (the row has not changed yet), not undo it.
+  const [favouritePending, setFavouritePending] = useState<ReadonlySet<string>>(() => new Set());
   async function handleToggleFavourite(item: CatalogueItem) {
+    if (favouritePending.has(item.id)) return;
+    setFavouritePending((prev) => new Set(prev).add(item.id));
     try {
       await favouriteItem.mutateAsync({ id: item.id, favourite: !item.favourite });
     } catch {
       toast.error(t("saveFailed"));
+    } finally {
+      setFavouritePending((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     }
   }
 
@@ -588,6 +617,7 @@ export default function CataloguePage() {
                 state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
                 t={t}
                 tCommon={tCommon}
+                favouritePending={favouritePending.has(item.id)}
                 onToggleFavourite={() => void handleToggleFavourite(item)}
                 onEdit={() => openEdit(item)}
                 onDelete={() => handleDelete(item.id)}
@@ -611,8 +641,9 @@ export default function CataloguePage() {
                         state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
                         t={t}
                         tCommon={tCommon}
+                        favouritePending={favouritePending.has(item.id)}
                         onToggleFavourite={() => void handleToggleFavourite(item)}
-                onEdit={() => openEdit(item)}
+                        onEdit={() => openEdit(item)}
                         onDelete={() => handleDelete(item.id)}
                       />
                     ))}
@@ -632,8 +663,9 @@ export default function CataloguePage() {
                       state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
                       t={t}
                       tCommon={tCommon}
+                      favouritePending={favouritePending.has(item.id)}
                       onToggleFavourite={() => void handleToggleFavourite(item)}
-                onEdit={() => openEdit(item)}
+                      onEdit={() => openEdit(item)}
                       onDelete={() => handleDelete(item.id)}
                     />
                   ))}
@@ -645,7 +677,7 @@ export default function CataloguePage() {
       </div>
 
       {/* Add device */}
-      <Dialog open={addOpen} onOpenChange={closeAdd}>
+      <Dialog open={addOpen} onOpenChange={onAddOpenChange}>
         <DialogContent className="flex max-h-[80vh] flex-col">
           <DialogHeader>
             <DialogTitle>{t("addDevice")}</DialogTitle>
@@ -724,7 +756,7 @@ export default function CataloguePage() {
                 )}
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => closeAdd(false)}>
+                <Button variant="outline" disabled={adding} onClick={resetAdd}>
                   {tCommon("cancel")}
                 </Button>
                 <Button
@@ -853,6 +885,7 @@ function DeviceRow({
   state,
   t,
   tCommon,
+  favouritePending,
   onToggleFavourite,
   onEdit,
   onDelete,
@@ -871,6 +904,8 @@ function DeviceRow({
   state: HAEntity | undefined;
   t: ReturnType<typeof useTranslations>;
   tCommon: ReturnType<typeof useTranslations>;
+  /** The star's answer is still on its way; the star waits for it. */
+  favouritePending: boolean;
   onToggleFavourite: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -911,6 +946,7 @@ function DeviceRow({
         variant="ghost"
         size="icon"
         onClick={onToggleFavourite}
+        disabled={favouritePending}
         aria-pressed={item.favourite}
         aria-label={t("favourite", { name: item.name })}
       >
