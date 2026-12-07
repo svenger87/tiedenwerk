@@ -22,10 +22,11 @@
  *     blank.
  *   - `tesla_config`, the legacy single-car config the screensaver's Tesla
  *     line still reads (hooks/use-screensaver-data.ts).
- *   - `dashboards[].cards[]` and the older `dashboard_cards`, the legacy
- *     dashboards. The Home menu (components/floating-lights-fab.tsx) no
- *     longer offers their light cards — it reads the catalogue alone — so
- *     these are kept only until nothing else is shown to read them.
+ *
+ * Not the legacy dashboards (`dashboards[].cards[]`, the older
+ * `dashboard_cards`): migration 010 made every card a catalogue row, and no
+ * screen reads a card's state any more — the Home menu
+ * (components/floating-lights-fab.tsx) reads the catalogue alone.
  *
  * The designed Home's boxes and the designed screensaver's widgets
  * (`layouts.home` / `layouts.screensaver`, lib/layouts/types.ts) name no
@@ -152,12 +153,6 @@ export function collectUsedEntityIds(familyId: string, rows: UsedEntityRows, set
       }
     }
     carIds(ids, settings.tesla_config);
-    const cards: unknown[] = [];
-    if (Array.isArray(settings.dashboards)) {
-      for (const d of settings.dashboards) if (isObject(d) && Array.isArray(d.cards)) cards.push(...d.cards);
-    }
-    if (Array.isArray(settings.dashboard_cards)) cards.push(...settings.dashboard_cards);
-    for (const card of cards) if (isObject(card)) add(ids, card.entity_id);
   }
 
   return ids;

@@ -53,7 +53,10 @@ test.describe("usedEntityIds", () => {
     const settings = {
       url: "http://ha.local",
       access_token: "t",
+      // The legacy dashboards: migration 010 made every card a catalogue row,
+      // which is where the screens read it, so the cards themselves add nothing.
       dashboards: [{ id: "d", name: "d", type: "custom", cards: [{ id: "c", entity_id: "light.hall", card_type: "light", position: 0, size: "small" }], position: 0, created_at: "" }],
+      dashboard_cards: [{ id: "o", entity_id: "switch.old_card", card_type: "switch", position: 0, size: "small" }],
       energy_config: {
         solar_power: "sensor.solar_power",
         battery_soc: "sensor.battery_soc",
@@ -65,7 +68,6 @@ test.describe("usedEntityIds", () => {
     const ids = await usedEntityIds(fam, { query, settings });
     expect([...ids].sort()).toEqual([
       "device_tracker.car",
-      "light.hall",
       "light.kitchen",
       "media_player.living_room",
       "sensor.battery_soc",
