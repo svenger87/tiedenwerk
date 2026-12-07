@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
 import { useFamilyStore } from "../src/stores/family-store";
 import { HA_TOKEN_REJECTED, isHaTokenRejected } from "../src/lib/ha-connection";
@@ -45,6 +45,7 @@ test.describe("useHaStates: one poll per family", () => {
   let familyStates: number;
   let oldStates: number;
   let answer: () => Response;
+  let catalogueWrites: number;
   let settings: { url: string; access_token?: string };
   const realFetch = globalThis.fetch;
   const json = (body: unknown, status = 200) =>
@@ -67,12 +68,17 @@ test.describe("useHaStates: one poll per family", () => {
   test.beforeEach(async () => {
     familyStates = 0;
     oldStates = 0;
+    catalogueWrites = 0;
     answer = ok;
     settings = { url: "http://ha.local:8123", access_token: "••••" };
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
     globalThis.fetch = (async (input: string) => {
       const url = String(input);
       if (url.startsWith("/api/settings")) return json({ value: settings });
+      if (url === "/api/catalogue") {
+        catalogueWrites++;
+        return json({ item: { id: "c-new", kind: "ha_entity", entity_id: "light.new", name: "New" } });
+      }
       if (url.startsWith("/api/homeassistant/family-states")) {
         familyStates++;
         expect(new URL(url, "http://x").searchParams.get("family_id")).toBe(FAMILY);
@@ -187,6 +193,38 @@ test.describe("useHaStates: one poll per family", () => {
     await dom.wait(200);
     expect(seen()["0"]).toEqual({ entity: "none", isLoading: false });
     expect(familyStates).toBe(0);
+  });
+
+  test("a device added to the catalogue is asked for at once, not at the next tick", async () => {
+    const { useEntities } = hooks();
+    const { useAddCatalogueItem } = require("../src/hooks/use-catalogue") as typeof import("../src/hooks/use-catalogue");
+    let wanted = ["light.a"];
+    let add: ReturnType<typeof useAddCatalogueItem> | null = null;
+    const probes = [
+      () => ids(useEntities(wanted).entities),
+      () => {
+        add = useAddCatalogueItem();
+        return null;
+      },
+    ];
+    await mount(...probes);
+    await until(() => seen()["0"]?.length === 1);
+    expect(familyStates).toBe(1);
+
+    // Home Assistant has had the lamp all along; the family starts using it.
+    answer = () =>
+      json({ entities: [...STATES, entity("light.new")], fetchedAt: "2026-12-07T10:00:06.000Z" });
+    await act(async () => {
+      await add!.mutateAsync({ kind: "ha_entity", entity_id: "light.new", name: "New" });
+    });
+    expect(catalogueWrites).toBe(1);
+    wanted = ["light.a", "light.new"];
+    await mount(...probes);
+    // Well inside the 10 s poll and the 10 s staleTime: only the write's
+    // invalidation can have asked again.
+    await until(() => seen()["0"]?.length === 2);
+    expect(seen()["0"]).toEqual(["light.a", "light.new"]);
+    expect(familyStates).toBe(2);
   });
 
   /** Waits for the first answer, then counts the requests made over `ms`. */
@@ -321,5 +359,17 @@ test.describe("the room screen's footer says the real interval", () => {
       expect(note, locale).toContain("{seconds}");
       expect(note, locale).not.toMatch(/\d/);
     }
+  });
+});
+
+test.describe("every write that changes the used entities asks the poll again", () => {
+  test("catalogue, cars, media players, the Home Assistant setting, and the change feed", () => {
+    const count = (file: string) => (read("hooks", file).match(/invalidateHaStates\(qc, family\?\.id\)/g) ?? []).length;
+    expect(count("use-catalogue.ts"), "add and update").toBe(2);
+    expect(count("use-vehicles.ts"), "save and delete").toBe(2);
+    expect(count("use-media-players.ts"), "save and delete").toBe(2);
+    const realtime = read("hooks", "use-realtime.ts");
+    expect(realtime.match(/queryKey: \["ha-states", family\.id\]/g) ?? []).toHaveLength(4);
+    expect(realtime).toContain("if (key === null || key === SETTINGS_KEYS.homeAssistant) {");
   });
 });

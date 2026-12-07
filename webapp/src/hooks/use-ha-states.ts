@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import type { HAEntity } from "@/types/home-assistant";
 import {
@@ -97,6 +97,18 @@ function useHaStatesQuery<T>(
     refetchInterval: (query) => (isHaTokenRejected(query.state.error) ? false : intervalMs),
     refetchIntervalInBackground: false,
   });
+}
+
+/**
+ * Asks the family's poll again now, for a write that changes which entities
+ * the family uses (a catalogue device, a car, a media player, the Home
+ * Assistant setting's energy, Tesla and dashboard lists). The query is keyed
+ * on the family only, so a screen that starts asking for a new id would
+ * otherwise read the old answer, without it, until the next tick: a device
+ * just added would read "Not reachable" for up to a poll.
+ */
+export function invalidateHaStates(qc: QueryClient, familyId: string | undefined): Promise<void> {
+  return qc.invalidateQueries({ queryKey: ["ha-states", familyId] });
 }
 
 const whole = (snapshot: HaSnapshot) => snapshot;

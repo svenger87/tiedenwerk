@@ -236,6 +236,8 @@ export function useSaveHomeAssistantSettings() {
       queryClient.invalidateQueries({ queryKey: ["home-assistant-config", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entities", family?.id] });
       // A reconnect starts the shared poll again, if a refused token stopped it.
+      // Also how an energy, Tesla or dashboard change reaches it: those save
+      // through here, and the entities they name join the family's poll.
       queryClient.invalidateQueries({ queryKey: ["ha-states", family?.id] });
       // Waited for: the save is not over until the settings on screen are the
       // saved ones, or a second quick edit would start from the old list and

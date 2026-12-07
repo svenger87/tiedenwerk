@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
+import { invalidateHaStates } from "./use-ha-states";
 import type { Vehicle, VehicleInsert } from "@/types/database";
 
 const VEHICLES_KEY = "vehicles";
@@ -60,6 +61,8 @@ export function useSaveVehicle() {
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: [VEHICLES_KEY, family?.id] });
       qc.invalidateQueries({ queryKey: [VEHICLES_KEY, "one", saved.id, family?.id] });
+      // The car's entities join the family's poll; ask it now.
+      void invalidateHaStates(qc, family?.id);
     },
   });
 }
@@ -75,6 +78,7 @@ export function useDeleteVehicle() {
       if (!r.ok) throw new Error(`delete: ${r.status}`);
     },
     onSuccess: () => {
+      void invalidateHaStates(qc, family?.id);
       qc.invalidateQueries({ queryKey: [VEHICLES_KEY, family?.id] });
     },
   });

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
+import { invalidateHaStates } from "./use-ha-states";
 import type { MediaPlayer, MediaPlayerInsert } from "@/types/database";
 
 const KEY = "media-players";
@@ -49,7 +50,11 @@ export function useSaveMediaPlayer() {
       const json = (await r.json()) as { player: MediaPlayer };
       return json.player;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, family?.id] }),
+    onSuccess: () => {
+      // The player's entity joins or leaves the family's poll.
+      void invalidateHaStates(qc, family?.id);
+      return qc.invalidateQueries({ queryKey: [KEY, family?.id] });
+    },
   });
 }
 
@@ -64,6 +69,10 @@ export function useDeleteMediaPlayer() {
       );
       if (!r.ok) throw new Error(`media-player delete: ${r.status}`);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, family?.id] }),
+    onSuccess: () => {
+      // The player's entity joins or leaves the family's poll.
+      void invalidateHaStates(qc, family?.id);
+      return qc.invalidateQueries({ queryKey: [KEY, family?.id] });
+    },
   });
 }

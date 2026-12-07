@@ -4,6 +4,7 @@ import { useKeepRemoteImages } from "./use-keep-remote-images";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import type { CatalogueItem } from "@/types/database";
+import { invalidateHaStates } from "./use-ha-states";
 
 const KEY = "catalogue";
 
@@ -80,7 +81,11 @@ export function useAddCatalogueItem() {
       }
       return ((await r.json()) as { item: CatalogueItem }).item;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, family?.id] }),
+    onSuccess: () => {
+      // A device's entity is new to the family's poll; ask it now.
+      void invalidateHaStates(qc, family?.id);
+      return qc.invalidateQueries({ queryKey: [KEY, family?.id] });
+    },
   });
 }
 
@@ -107,7 +112,11 @@ export function useUpdateCatalogueItem() {
       if (!r.ok) throw new Error(`catalogue update: ${r.status}`);
       return ((await r.json()) as { item: CatalogueItem }).item;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY, family?.id] }),
+    onSuccess: () => {
+      // A device's entity is new to the family's poll; ask it now.
+      void invalidateHaStates(qc, family?.id);
+      return qc.invalidateQueries({ queryKey: [KEY, family?.id] });
+    },
   });
 }
 
