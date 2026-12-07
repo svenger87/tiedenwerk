@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import type { VehicleInsert } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
+import { invalidateFamilyEntityDevices } from "@/lib/vehicles/device-registry";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { normaliseVehicleConfig } from "@/plugins/vehicles/config";
 
@@ -101,5 +102,7 @@ export async function POST(request: NextRequest) {
   }
 
   invalidateUsedEntities(body.family_id);
+
+  invalidateFamilyEntityDevices(body.family_id);
   return NextResponse.json({ vehicle: data }, { status: 201 });
 }

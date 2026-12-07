@@ -92,11 +92,30 @@ export function vehicleControls(config: VehicleConfig): VehicleControl[] {
  * `number.*`, a `button.*` or `select.*` (owner decision: the server refuses
  * car commands while control is off). What the card offers as controls stays
  * `vehicleControls`, the three slots.
+ *
+ * The same set decides which entities of the car's own Home Assistant
+ * device(s) are refused (`vehicleRefusingCommand` with the entity registry):
+ * a car integration puts its horn button, sentry switch, charge-port cover,
+ * seat-heater selects, defrost, media player and firmware `update` on the
+ * car's device whether the config names them or not. Every Home Assistant
+ * domain that acts on a device is here, except:
+ * - `light`: a light never waits on the cars (no car integration exposes
+ *   one; a call to a light never reads the cars);
+ * - `scene`, `script`, `automation`: the household's own definitions, an
+ *   accepted gap (owner, 2026-12-07), never on a device;
+ * - `counter`, `timer`, `input_datetime`: helpers, never on a device;
+ * - `camera`: on/off of a stream, not a command to the car.
  */
 const COMMANDABLE_DOMAINS: ReadonlySet<string> = new Set([
   "lock", "climate", "switch", "input_boolean", "cover", "number", "button", "select",
   "input_number", "input_select", "input_button",
+  "update", "text", "input_text", "siren", "valve", "water_heater", "humidifier", "fan",
+  "vacuum", "lawn_mower", "media_player", "remote", "alarm_control_panel",
+  "date", "time", "datetime",
 ]);
+
+/** Is this (canonical) entity id in a domain that takes commands? */
+const isCommandable = (id: string) => id.includes(".") && COMMANDABLE_DOMAINS.has(domainOf(id));
 
 /**
  * Python's `str.strip()` set beyond JavaScript's `trim()`: the information
@@ -230,7 +249,7 @@ export function serviceCallReach(payload: unknown): ServiceCallReach {
 
 /** Does this call need the family's cars read to decide it? Only when it could reach a commandable domain. */
 export function mayReachVehicleControl(reach: ServiceCallReach): boolean {
-  return reach.broad || reach.ids.some((id) => id.includes(".") && COMMANDABLE_DOMAINS.has(domainOf(id)));
+  return reach.broad || reach.ids.some(isCommandable);
 }
 
 /**
@@ -249,12 +268,62 @@ export function vehicleCommandRefused(reach: ServiceCallReach, controls: Readonl
 }
 
 /**
+ * Entity id → the Home Assistant device it belongs to, as the entity registry
+ * has it (lib/vehicles/device-registry.ts), keys canonical. Entities without
+ * a device are absent.
+ */
+export type EntityDevices = ReadonlyMap<string, string>;
+
+/**
+ * Config keys whose entity is often not the car's own: a location read off a
+ * phone's tracker or a person, an outside temperature from the house's own
+ * weather station. Their device is not taken for the car's.
+ */
+const NOT_THE_CARS_DEVICE: ReadonlySet<string> = new Set(["location", "outside_temperature"]);
+
+/** The Home Assistant devices this car's configured entities belong to. */
+export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<string> {
+  const normalised = normaliseVehicleConfig(config);
+  const out = new Set<string>();
+  const named = [
+    ...VEHICLE_ENTITY_KEYS.filter((k) => !NOT_THE_CARS_DEVICE.has(k)).map((k) => normalised[k]),
+    normalised.range,
+  ];
+  for (const value of named) {
+    if (typeof value !== "string") continue;
+    const device = devices.get(canonical(value));
+    if (device) out.add(device);
+  }
+  return out;
+}
+
+/**
  * The car that refuses this call (`vehicleCommandRefused`, one car at a
  * time), so the refusal can say which; null when none does.
+ *
+ * With the entity registry (`devices`), a car with control off also refuses
+ * a command to any entity of its own Home Assistant device(s)
+ * (`vehicleDeviceIds`) in a commandable domain, named in its config or not.
+ * Without it (not read, or Home Assistant not answering), only the entities
+ * the config names are guarded: never everything opened, never everything
+ * blocked.
  */
-export function vehicleRefusingCommand<T extends { config?: unknown }>(reach: ServiceCallReach, vehicles: readonly T[]): T | null {
+export function vehicleRefusingCommand<T extends { config?: unknown }>(
+  reach: ServiceCallReach,
+  vehicles: readonly T[],
+  devices?: EntityDevices | null,
+): T | null {
   for (const row of vehicles) {
     if (vehicleCommandRefused(reach, vehicleControlEntityIds([row]))) return row;
+  }
+  if (!devices) return null;
+  const targets = reach.ids.filter(isCommandable);
+  if (targets.length === 0) return null;
+  for (const row of vehicles) {
+    if (normaliseVehicleConfig(row?.config).allow_control === true) continue;
+    const own = vehicleDeviceIds(row?.config, devices);
+    if (own.size === 0) continue;
+    if (targets.some((id) => own.has(devices.get(id) ?? ""))) return row;
   }
   return null;
 }

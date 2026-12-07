@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
+import { invalidateFamilyEntityDevices } from "@/lib/vehicles/device-registry";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { guardedEntityIds, vehicleGuardChanges } from "@/plugins/vehicles/config";
 import type { VehicleUpdate } from "@/types/database";
@@ -132,6 +133,7 @@ export async function PATCH(
     return apiError("could not save the vehicle", "internal_error");
   }
   invalidateUsedEntities(familyId);
+  invalidateFamilyEntityDevices(familyId);
   return NextResponse.json({ vehicle: data });
 }
 
@@ -176,5 +178,6 @@ export async function DELETE(
     return apiError("could not delete the vehicle", "internal_error");
   }
   invalidateUsedEntities(familyId);
+  invalidateFamilyEntityDevices(familyId);
   return NextResponse.json({ ok: true });
 }

@@ -14,10 +14,27 @@
  *
  * Only the given family's cars are read, and only when the call could reach
  * a commandable domain at all; cars that cannot be read are not permission.
+ *
+ * Beyond the entities a car's config names, a car with control off refuses
+ * every entity of its own Home Assistant device(s) in a commandable domain —
+ * the horn, sentry mode, the charge-port door, an unconfigured frunk, seat
+ * heaters, a firmware update. Which entities those are comes from the
+ * family's entity registry (lib/vehicles/device-registry.ts), read only when
+ * a car of the family has control off and the call names nothing the config
+ * already refuses. When it cannot be read, the configured entities are still
+ * refused and everything else goes, as before.
  */
 
 import { createAdminClient } from "@/lib/db/server";
-import { mayReachVehicleControl, payloadHasControlCharacter, serviceCallReach, vehicleRefusingCommand } from "@/plugins/vehicles/config";
+import {
+  mayReachVehicleControl,
+  normaliseVehicleConfig,
+  payloadHasControlCharacter,
+  serviceCallReach,
+  vehicleRefusingCommand,
+  type EntityDevices,
+} from "@/plugins/vehicles/config";
+import { familyEntityDevices } from "@/lib/vehicles/device-registry";
 
 /** A `vehicles` row, as much of it as the check needs. */
 export interface GuardVehicleRow {
@@ -61,14 +78,16 @@ export async function loadFamilyVehicles(familyId: string): Promise<GuardVehicle
 
 /**
  * May a call of `domain`'s service with this payload (its data with
- * `entity_id` merged in) go to the family's Home Assistant? `load` exists
- * for the specs.
+ * `entity_id` merged in) go to the family's Home Assistant? `load` and
+ * `loadDevices` exist for the specs and the assistant's client; the entity
+ * registry loader returns null when it cannot be read.
  */
 export async function checkVehicleCommand(
   familyId: string,
   domain: string,
   payload: Record<string, unknown>,
   load: (familyId: string) => Promise<GuardVehicleRow[]> = loadFamilyVehicles,
+  loadDevices: (familyId: string) => Promise<EntityDevices | null> = familyEntityDevices,
 ): Promise<VehicleCommandVerdict> {
   if (payloadHasControlCharacter(payload)) return { ok: false, reason: "invalid" };
   if (domain.trim().toLowerCase() === GROUP_DOMAIN) return { ok: false, reason: "group" };
@@ -80,7 +99,17 @@ export async function checkVehicleCommand(
   } catch {
     return { ok: false, reason: "unavailable" };
   }
-  const refusing = vehicleRefusingCommand(reach, vehicles);
+  let refusing = vehicleRefusingCommand(reach, vehicles);
+  // The car's own device: only asked about while a car has control off.
+  if (!refusing && vehicles.some((row) => normaliseVehicleConfig(row?.config).allow_control !== true)) {
+    let devices: EntityDevices | null = null;
+    try {
+      devices = await loadDevices(familyId);
+    } catch {
+      devices = null;
+    }
+    refusing = vehicleRefusingCommand(reach, vehicles, devices);
+  }
   if (!refusing) return { ok: true };
   const nickname = typeof refusing.nickname === "string" && refusing.nickname.trim() ? refusing.nickname.trim() : null;
   return { ok: false, reason: "control_off", nickname };

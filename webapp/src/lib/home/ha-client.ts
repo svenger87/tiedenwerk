@@ -23,6 +23,8 @@ import { homeAssistantBase } from "@/lib/integration-energy";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
 import { HomeUnavailable, HomeUpstreamError, UnsafeServiceCall, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
 import { checkVehicleCommand, type GuardVehicleRow } from "@/lib/vehicles/control-guard";
+import { familyEntityDevices } from "@/lib/vehicles/device-registry";
+import type { EntityDevices } from "@/plugins/vehicles/config";
 // A cycle, deliberately: the snapshot takes its connection rule and request
 // from this module, and `getHaStates` reads the snapshot. Neither touches the
 // other while the modules load.
@@ -43,6 +45,8 @@ export interface HaIo {
   loadSettings?: (familyId: string) => Promise<HomeAssistantSettings | null>;
   /** The family's cars, for the car-control check (`checkVehicleCommand`). */
   loadVehicles?: (familyId: string) => Promise<GuardVehicleRow[]>;
+  /** The family's entity registry (entity → device), for the same check; null when unreadable. */
+  loadEntityDevices?: (familyId: string) => Promise<EntityDevices | null>;
 }
 
 export const HA_TIMEOUT_MS = 10_000;
@@ -238,7 +242,14 @@ export async function callHaService(
   // assistant's action reaches Home Assistant (run at once, or confirmed
   // later) passes it. Throws before anything is sent.
   const body = { ...data, entity_id: entityId };
-  const verdict = await checkVehicleCommand(familyId, domain, body, io.loadVehicles);
+  const verdict = await checkVehicleCommand(
+    familyId,
+    domain,
+    body,
+    io.loadVehicles,
+    // The registry from this family's Home Assistant, reached as every other request here is.
+    io.loadEntityDevices ?? ((id) => familyEntityDevices(id, { connect: () => haConnection(id, io) })),
+  );
   if (!verdict.ok) {
     if (verdict.reason === "control_off") throw new VehicleControlOff(verdict.nickname);
     if (verdict.reason === "unavailable") throw new VehicleControlUnknown();
