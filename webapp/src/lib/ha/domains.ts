@@ -68,6 +68,7 @@ import {
 } from "@/lib/ha-features";
 import { dangerousAction } from "@/lib/ha-dangerous-actions";
 import { formatEntityReading, readEntity } from "@/lib/ha/reading";
+import type { HAServiceCall } from "@/types/home-assistant";
 
 export type Tone = "active" | "idle" | "alert" | "unknown";
 
@@ -81,6 +82,9 @@ export const TONE_TOKEN: Record<Tone, string> = {
   alert: "hsl(var(--state-alert))",
   unknown: "hsl(var(--muted-foreground))",
 };
+
+/** A tone colour at low alpha: the circle behind a tile's icon, and the detail sheet's header. */
+export const toneTint = (tone: Tone) => `color-mix(in srgb, ${TONE_TOKEN[tone]} 14%, transparent)`;
 
 export type TileControl =
   | "toggle"
@@ -407,6 +411,67 @@ export function tileControl(entity: EntityLike): TileControl {
         : "none";
     default:
       return "none";
+  }
+}
+
+/**
+ * The state an entity should show while a call is on its way — the guess the
+ * surface's runner (`useEntityAction`) holds until the poll moves — or `null`
+ * for a call whose outcome is not a state we can name in advance.
+ *
+ * The tiles name their guesses where they send; the detail sheet's fifty-odd
+ * controls state only the service, so they read it here. Deliberately narrow:
+ * a scene's `turn_on` is an activation, not "on", a cover's stop leaves it
+ * wherever it was, and a thermostat's target is not its state (its mode is).
+ */
+export function expectedStateOf(call: HAServiceCall): string | null {
+  const { domain, service } = call;
+  const data = call.service_data ?? {};
+  if (TOGGLE_DOMAINS.includes(domain) || domain === "automation") {
+    // Home Assistant turns a light off when it is told brightness 0.
+    if (domain === "light" && service === "turn_on" && (data.brightness === 0 || data.brightness_pct === 0)) {
+      return "off";
+    }
+    if (service === "turn_on") return "on";
+    if (service === "turn_off") return "off";
+    return null;
+  }
+  switch (`${domain}.${service}`) {
+    case "lock.lock":
+      return "locked";
+    case "lock.unlock":
+      return "unlocked";
+    case "cover.open_cover":
+    case "valve.open_valve":
+      return "open";
+    case "cover.close_cover":
+    case "valve.close_valve":
+      return "closed";
+    case "cover.set_cover_position":
+    case "valve.set_valve_position": {
+      const position = finite(data.position);
+      return position === undefined ? null : position > 0 ? "open" : "closed";
+    }
+    case "media_player.media_play":
+      return "playing";
+    case "media_player.media_pause":
+      return "paused";
+    case "media_player.turn_off":
+      return "off";
+    case "climate.set_hvac_mode":
+      return typeof data.hvac_mode === "string" ? data.hvac_mode : null;
+    case "climate.turn_off":
+      return "off";
+    case "select.select_option":
+    case "input_select.select_option":
+      return typeof data.option === "string" ? data.option : null;
+    case "number.set_value":
+    case "input_number.set_value": {
+      const value = finite(data.value);
+      return value === undefined ? null : String(value);
+    }
+    default:
+      return null;
   }
 }
 

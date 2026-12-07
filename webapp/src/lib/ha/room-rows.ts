@@ -8,7 +8,8 @@ import type { CatalogueItem } from "@/types/database";
 /** A catalogue row with an entity behind it. */
 export type CatalogueEntityRow = CatalogueItem & { entity_id: string };
 
-const hasEntity = (item: CatalogueItem): item is CatalogueEntityRow =>
+/** The row has a device behind it — not a bike or a lawnmower. */
+export const hasEntity = (item: CatalogueItem): item is CatalogueEntityRow =>
   typeof item.entity_id === "string" && item.entity_id.length > 0;
 
 const domainOf = (entityId: string) => entityId.split(".")[0];

@@ -49,7 +49,7 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import {
-  useToggleEntity, useLightControl, useCoverControl,
+  useToggleEntity,
   useMediaPlayerControl, useVacuumCommand, useLockControl, useFanControl,
   useAlarmControl,
 } from "@/hooks";
@@ -58,7 +58,7 @@ import {
   screen's tiles need the same one — see the docblock there. Nothing in this
   file may reach `useCallService` directly; `run` is the only way out.
 */
-import { DangerousActionGate, useRunAction } from "./dangerous-action-gate";
+import { DangerousActionGate, useRunAction, type SurfaceRun } from "./dangerous-action-gate";
 import {
   ALARM_FEATURE, CAMERA_FEATURE, CLIMATE_FEATURE, COVER_FEATURE, FAN_FEATURE,
   HUMIDIFIER_FEATURE, LAWN_MOWER_FEATURE, LIGHT_FEATURE, LOCK_FEATURE, MEDIA_PLAYER_FEATURE,
@@ -345,9 +345,13 @@ interface DomainProps {
 
 function LightActions({ entity }: DomainProps) {
   const tAttr = useTranslations("homeAutomation.entityDetail.attributes");
-  const { run, isPending: servicePending } = useRunAction();
-  const { turnOn, turnOff, setBrightness, setColorTemp, isPending } = useLightControl();
-  const busy = isPending || servicePending;
+  /*
+    Every light control sends its whole descriptor, data included, with no
+    convenience hook behind it — as the tiles do: the surface's runner reads
+    the guess off it, so the call the tile guesses about and the call sent are
+    one object.
+  */
+  const { run, isPending: busy } = useRunAction();
 
   const id = entity.entity_id;
   const attrs = entity.attributes;
@@ -367,12 +371,8 @@ function LightActions({ entity }: DomainProps) {
     <ActionsSection busy={busy}>
       <OnOffRow
         isOn={isOn}
-        onTurnOn={() =>
-          run({ domain: "light", service: "turn_on", entity_id: id }, () => turnOn(id))
-        }
-        onTurnOff={() =>
-          run({ domain: "light", service: "turn_off", entity_id: id }, () => turnOff(id))
-        }
+        onTurnOn={() => run({ domain: "light", service: "turn_on", entity_id: id })}
+        onTurnOff={() => run({ domain: "light", service: "turn_off", entity_id: id })}
         disabled={busy}
       />
       {supportsBrightness(attrs) && (
@@ -382,9 +382,12 @@ function LightActions({ entity }: DomainProps) {
           format={(percent) => `${Math.round(percent)}%`}
           step={5}
           onCommit={(percent) =>
-            run({ domain: "light", service: "turn_on", entity_id: id }, () =>
-              setBrightness(id, Math.round((percent / 100) * 255)),
-            )
+            run({
+              domain: "light",
+              service: "turn_on",
+              entity_id: id,
+              service_data: { brightness: Math.round((percent / 100) * 255) },
+            })
           }
           disabled={busy}
         />
@@ -398,7 +401,12 @@ function LightActions({ entity }: DomainProps) {
           max={maxKelvin}
           step={50}
           onCommit={(next) =>
-            run({ domain: "light", service: "turn_on", entity_id: id }, () => setColorTemp(id, next))
+            run({
+              domain: "light",
+              service: "turn_on",
+              entity_id: id,
+              service_data: { color_temp_kelvin: next },
+            })
           }
           disabled={busy}
         />
@@ -541,9 +549,8 @@ function CoverActions({ entity }: DomainProps) {
   const t = useTranslations("homeAutomation.entityDetail");
   const tHome = useTranslations("homeAutomation");
   const tAttr = useTranslations("homeAutomation.entityDetail.attributes");
-  const { run, isPending: servicePending } = useRunAction();
-  const { open, close, stop, setPosition, isPending } = useCoverControl();
-  const busy = isPending || servicePending;
+  // Whole descriptors, as for a light: the runner reads the guess off them.
+  const { run, isPending: busy } = useRunAction();
 
   const id = entity.entity_id;
   const attrs = entity.attributes;
@@ -576,7 +583,7 @@ function CoverActions({ entity }: DomainProps) {
               variant="outline"
               disabled={busy}
               onClick={() =>
-                run({ domain: "cover", service: "open_cover", entity_id: id }, () => open(id))
+                run({ domain: "cover", service: "open_cover", entity_id: id })
               }
             >
               <ChevronUp />
@@ -589,7 +596,7 @@ function CoverActions({ entity }: DomainProps) {
               variant="outline"
               disabled={busy}
               onClick={() =>
-                run({ domain: "cover", service: "stop_cover", entity_id: id }, () => stop(id))
+                run({ domain: "cover", service: "stop_cover", entity_id: id })
               }
             >
               <Square />
@@ -602,7 +609,7 @@ function CoverActions({ entity }: DomainProps) {
               variant="outline"
               disabled={busy}
               onClick={() =>
-                run({ domain: "cover", service: "close_cover", entity_id: id }, () => close(id))
+                run({ domain: "cover", service: "close_cover", entity_id: id })
               }
             >
               <ChevronDown />
@@ -618,7 +625,12 @@ function CoverActions({ entity }: DomainProps) {
           format={(next) => `${Math.round(next)}%`}
           step={5}
           onCommit={(next) =>
-            run({ domain: "cover", service: "set_cover_position", entity_id: id }, () => setPosition(id, next))
+            run({
+              domain: "cover",
+              service: "set_cover_position",
+              entity_id: id,
+              service_data: { position: next },
+            })
           }
           disabled={busy}
         />
@@ -2385,11 +2397,20 @@ function UnavailableNotice() {
  * Returns `null` — no separator, no heading — for a read-only domain and for
  * any entity whose gates all came back false.
  *
- * Whatever it does render goes inside {@link DangerousActionGate}, which is
- * where the confirmations of RFC-008 §6 live: one dialog, consulted by service
- * name, in front of every control the domain components put on screen.
+ * Whatever it does render goes inside {@link DangerousActionGate}, which puts
+ * every control the domain components draw through the surface's runner:
+ * where the confirmations of RFC-008 §6 live, one dialog per surface,
+ * consulted by service name.
  */
-export function EntityActions({ entity, displayName }: DomainProps & { displayName?: string }) {
+export function EntityActions({
+  entity,
+  displayName,
+  run,
+}: DomainProps & {
+  displayName?: string;
+  /** The surface's runner (`useEntityAction().run`); see {@link DangerousActionGate}. */
+  run: SurfaceRun;
+}) {
   const domain = entity.entity_id.split(".")[0];
 
   /*
@@ -2418,7 +2439,7 @@ export function EntityActions({ entity, displayName }: DomainProps & { displayNa
   const controls = domainControls(domain, entity);
   if (controls === null) return null;
   return (
-    <DangerousActionGate entity={entity} displayName={displayName}>
+    <DangerousActionGate entity={entity} displayName={displayName} run={run}>
       {controls}
     </DangerousActionGate>
   );

@@ -4447,29 +4447,16 @@
     "entityState": {
       "on": "开",
       "off": "关",
-      "unavailable": "不可用",
-      "sensorFallback": "传感器"
-    },
-    "light": {
-      "brightness": "亮度",
-      "colorTemp": "色温",
-      "toggleAria": "切换 {name}"
+      "unavailable": "不可用"
     },
     "fab": {
       "loading": "加载中…",
-      "emptyRoomTitle": "此房间没有实体",
-      "emptyRoomDescription": "在房间设置中添加实体。",
-      "manageRoomsAction": "管理房间",
-      "sectionLights": "灯",
-      "sectionSwitches": "开关",
-      "sectionSensors": "传感器",
-      "sectionStatus": "状态",
-      "countOn": "{count} 个打开",
-      "allOff": "全部关闭",
       "fabAria": "控制设备",
       "sheetTitle": "设备",
       "lightsOnBadge": "{count, plural, one {# 盏灯亮着} other {# 盏灯亮着}}",
-      "allRoomsTab": "全部"
+      "allRoomsTab": "全部",
+      "openRoomScreen": "打开房间页面",
+      "settingsAria": "设备设置"
     },
     "cards": {
       "scene": {

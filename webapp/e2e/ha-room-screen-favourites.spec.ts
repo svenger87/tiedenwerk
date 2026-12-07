@@ -321,11 +321,15 @@ test.describe("the favourites and scenes rows", () => {
 
 test.describe("the room screen's wiring", () => {
   const src = readFileSync(join(__dirname, "..", "src", "app", "home-automation", "page.tsx"), "utf8");
+  // The rows themselves come from the hook the Home menu reads as well.
+  const hook = readFileSync(join(__dirname, "..", "src", "hooks", "use-ha-rooms.ts"), "utf8");
 
   test("the favourites and scenes rows come before the rooms, from the catalogue, through the page's runner", () => {
     expect(src).toMatch(/from "@\/components\/home-assistant\/room-shortcuts"/);
-    expect(src).toMatch(/favouritesOf\(catalogue\)/);
-    expect(src).toMatch(/scenesOf\(catalogue, /);
+    expect(src).toMatch(/const ha = useHaRooms\(\);/);
+    expect(src).toMatch(/\{[^}]*\bfavourites, scenes, allOffSwitches\b[^}]*\} = ha;/);
+    expect(hook).toMatch(/favouritesOf\(catalogue\.data\)/);
+    expect(hook).toMatch(/scenesOf\(catalogue\.data, /);
     const favAt = src.indexOf("<FavouritesRow");
     const scenesAt = src.indexOf("<ScenesRow");
     const roomsAt = src.indexOf("<div className={ROOM_GRID}>");
@@ -338,7 +342,7 @@ test.describe("the room screen's wiring", () => {
   });
 
   test("each room heading hears which switches the family ticked into All off", () => {
-    expect(src).toMatch(/allOffSwitchesOf\(catalogue\)/);
+    expect(hook).toMatch(/allOffSwitchesOf\(catalogue\.data\)/);
     expect(src).toMatch(/allOffSwitches=\{allOffSwitches\}/);
   });
 });

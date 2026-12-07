@@ -4447,29 +4447,16 @@
     "entityState": {
       "on": "On",
       "off": "Off",
-      "unavailable": "Unavailable",
-      "sensorFallback": "Sensor"
-    },
-    "light": {
-      "brightness": "Brightness",
-      "colorTemp": "Color temperature",
-      "toggleAria": "Toggle {name}"
+      "unavailable": "Unavailable"
     },
     "fab": {
       "loading": "Loading…",
-      "emptyRoomTitle": "No entities in this room",
-      "emptyRoomDescription": "Add entities in the room settings.",
-      "manageRoomsAction": "Manage rooms",
-      "sectionLights": "Lights",
-      "sectionSwitches": "Switches",
-      "sectionSensors": "Sensors",
-      "sectionStatus": "Status",
-      "countOn": "{count} on",
-      "allOff": "All off",
       "fabAria": "Control devices",
       "sheetTitle": "Devices",
       "lightsOnBadge": "{count, plural, one {# light on} other {# lights on}}",
-      "allRoomsTab": "All"
+      "allRoomsTab": "All",
+      "openRoomScreen": "Open room screen",
+      "settingsAria": "Device settings"
     },
     "cards": {
       "scene": {

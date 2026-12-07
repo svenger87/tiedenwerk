@@ -91,9 +91,20 @@ test.describe("B4: a token Home Assistant refuses", () => {
     expect(isHaTokenRejected(undefined)).toBe(false);
   });
 
+  test("the page reads the failure from the hook the Home menu reads, rather than working it out again", () => {
+    /*
+      What the two words mean is the hook's, and is watched there for real
+      (use-ha-rooms.spec.ts: a refused token is `tokenRejected` and
+      `statesError`; a failed poll over a reading is `statesError` alone; with
+      Home Assistant not connected neither). A second derivation here is how
+      the room screen and the menu came to disagree about a house.
+    */
+    expect(page).toContain("const { statesError, tokenRejected } = ha;");
+    expect(page).not.toContain("isHaTokenRejected");
+    expect(page).not.toMatch(/isError: statesError|error: statesErrorValue/);
+  });
+
   test("the page shows a reconnect banner, not the unreachable one, and no refresh promise", () => {
-    expect(page).toMatch(/error: statesErrorValue/);
-    expect(page).toMatch(/const tokenRejected = isConnected && statesError && isHaTokenRejected\(statesErrorValue\)/);
     const banner = page.slice(page.indexOf("{tokenRejected && ("));
     expect(banner).toContain('t("tokenRejectedTitle")');
     expect(banner).toContain('t("tokenRejectedBody")');

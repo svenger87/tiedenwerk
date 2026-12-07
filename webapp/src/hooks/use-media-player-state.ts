@@ -70,7 +70,7 @@ export function useMediaCommand() {
 
     // HAServiceCall (src/types/home-assistant.ts) nests extra fields under
     // `service_data`, not at the top level — every other convenience hook in
-    // use-home-assistant.ts (useMediaPlayerControl, useLightControl, ...)
+    // use-home-assistant.ts (useMediaPlayerControl, useVacuumCommand, ...)
     // follows that shape, so this does too.
     const call = (service: string, service_data?: Record<string, unknown>) =>
       mutateAsync({ domain: "media_player", service, entity_id, service_data });

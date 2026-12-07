@@ -251,8 +251,6 @@ export {
   useCallService,
   useToggleEntity,
   useVacuumCommand,
-  useLightControl,
-  useCoverControl,
   useMediaPlayerControl,
   useLockControl,
   useFanControl,

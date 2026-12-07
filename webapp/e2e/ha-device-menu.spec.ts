@@ -5,90 +5,125 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import en from "../messages/en.json";
 import { useFamilyStore } from "../src/stores/family-store";
-import { MENU_DOMAINS, roomsWithMenuItems, showsInMenu } from "../src/lib/ha-device-menu";
-import { isHaConnected } from "../src/lib/ha-connection";
 import { domRender, type DomRender } from "./helpers/dom-render";
-import type { Family } from "../src/types/database";
+import type { CatalogueItem, Family, Room } from "../src/types/database";
+import type { HAEntity } from "../src/types/home-assistant";
 
 /*
   The Home screen's device menu (the light-bulb button, components/
-  floating-lights-fab.tsx), rendered for real against stubbed API answers.
+  floating-lights-fab.tsx): the room screen in miniature. Rendered for real in
+  jsdom over stubbed endpoints — the rooms, the catalogue, the Home Assistant
+  setting, the family's one poll and the services endpoint — so every claim is
+  checked by what is on screen and by the calls that go out.
 
-  What it got wrong: a toggle or a slider whose call Home Assistant refused
-  said nothing at all; "All off" sent one call per light, stopped at the first
-  failure, and greyed out every room's button while it ran; the menu opened
-  for an address saved without a token; and the "All" tab repeated the
-  empty-room block for every empty room, and gave a room holding only a lock
-  or a media player a heading with nothing under it.
+  What it is now: the favourites first, then a tab for all rooms, one per room
+  with devices and "No room"; every device as the room screen's own tile; a
+  tap on a tile opens the detail sheet; "All off" is the room screen's; every
+  control goes through the one runner (useEntityAction) the room screen uses.
 */
 
 const FAMILY = "fam-ha-menu";
+const fab = en.homeAutomation.fab;
 const failedWords = en.homeAutomation.controlFailed;
-const emptyWords = en.homeAutomation.fab.emptyRoomTitle;
 
 interface Call {
+  family_id?: string;
   domain: string;
   service: string;
   entity_id?: string | string[];
   service_data?: Record<string, unknown>;
 }
 
-const light = (id: string, state: "on" | "off", extra: Record<string, unknown> = {}) => ({
+const room = (id: string, name: string, position: number): Room => ({
+  id,
+  name,
+  position,
+  family_id: FAMILY,
+  icon: null,
+  color: null,
+  created_at: "",
+  updated_at: "",
+});
+
+const row = (id: string, name: string, over: Partial<CatalogueItem> = {}): CatalogueItem => ({
+  id,
+  name,
+  kind: "ha_entity",
+  entity_id: null,
+  builtin_key: null,
+  family_id: FAMILY,
+  room: null,
+  room_id: null,
+  position: 0,
+  favourite: false,
+  favourite_position: null,
+  all_off: false,
+  image_url: null,
+  created_at: "",
+  updated_at: "",
+  ...over,
+});
+
+const state = (id: string, value: string, attributes: Record<string, unknown> = {}): HAEntity => ({
   entity_id: id,
   domain: id.split(".")[0],
   name: id,
-  state,
-  attributes: { friendly_name: id, supported_color_modes: ["brightness"], brightness: 128, ...extra },
+  state: value,
+  attributes: { friendly_name: id, ...attributes },
   last_changed: "2026-12-07T10:00:00Z",
 });
 
-const ROOMS = [
-  { id: "r-kitchen", name: "Kitchen", icon: "kitchen", color: null, position: 0 },
-  { id: "r-hall", name: "Hall", icon: "home", color: null, position: 1 },
-  { id: "r-garage", name: "Garage", icon: "garage", color: null, position: 2 },
-  { id: "r-attic", name: "Attic", icon: "home", color: null, position: 3 },
-  { id: "r-cellar", name: "Cellar", icon: "home", color: null, position: 4 },
+const ROOMS = [room("r-kitchen", "Kitchen", 0), room("r-hall", "Hall", 1), room("r-attic", "Attic", 2)];
+
+/*
+  As GET /api/catalogue sends it: by position across the whole family, while
+  positions count within a room (#855) — so the rooms come interleaved.
+*/
+const FULL_CATALOGUE: CatalogueItem[] = [
+  row("c-ceiling", "Ceiling", { entity_id: "light.kitchen_a", room_id: "r-kitchen", position: 0, favourite: true, favourite_position: 1 }),
+  row("c-hall", "Hall lamp", { entity_id: "light.hall", room_id: "r-hall", position: 0 }),
+  row("c-counter", "Counter", { entity_id: "light.kitchen_b", room_id: "r-kitchen", position: 1 }),
+  row("c-lock", "Front door", { entity_id: "lock.front", room_id: "r-hall", position: 1 }),
+  row("c-kettle", "Kettle", { entity_id: "switch.kettle", room_id: "r-kitchen", position: 2, all_off: true }),
+  row("c-blind", "Blind", { entity_id: "cover.hall_blind", room_id: "r-hall", position: 2 }),
+  row("c-fan", "Fan", { entity_id: "switch.fan", room_id: "r-kitchen", position: 3 }),
+  row("c-temp", "Hall temperature", { entity_id: "sensor.hall_temp", room_id: "r-hall", position: 3 }),
+  // A favourite Home Assistant no longer reports.
+  row("c-ghost", "Ghost lamp", { entity_id: "light.ghost", room_id: "r-kitchen", position: 4, favourite: true, favourite_position: 0 }),
+  // Carried over from an old dashboard card: a device with no room.
+  row("c-loose", "Loose lamp", { entity_id: "light.loose", position: 0 }),
+  // Not a device: nothing to show in a menu of controls.
+  row("c-bike", "Bike", { kind: "builtin", builtin_key: "bike", room_id: "r-kitchen", position: 5 }),
 ];
 
-const item = (id: string, entity_id: string, room_id: string, position = 0) => ({
-  id,
-  family_id: FAMILY,
-  kind: "device",
-  entity_id,
-  name: entity_id,
-  room_id,
-  image_url: null,
-  position,
-});
-
-const CATALOGUE = [
-  item("c1", "light.kitchen_a", "r-kitchen", 0),
-  item("c2", "light.kitchen_b", "r-kitchen", 1),
-  item("c3", "switch.kettle", "r-kitchen", 2),
-  item("c4", "light.hall", "r-hall", 0),
-  // The garage holds only things the menu does not show.
-  item("c5", "lock.garage_door", "r-garage", 0),
-  item("c6", "media_player.garage_radio", "r-garage", 1),
-  // Attic and cellar hold nothing at all.
-];
-
-const STATES = [
-  light("light.kitchen_a", "on"),
-  light("light.kitchen_b", "on"),
-  { ...light("switch.kettle", "off"), attributes: { friendly_name: "Kettle" } },
-  light("light.hall", "on"),
-  { ...light("lock.garage_door", "off"), state: "locked", attributes: {} },
-  { ...light("media_player.garage_radio", "off"), state: "idle", attributes: {} },
+const STATES: HAEntity[] = [
+  state("light.kitchen_a", "on", { supported_color_modes: ["brightness"], brightness: 128 }),
+  state("light.kitchen_b", "on", { supported_color_modes: ["brightness"], brightness: 128 }),
+  state("light.hall", "off", { supported_color_modes: ["brightness"] }),
+  state("light.loose", "on", { supported_color_modes: ["onoff"] }),
+  state("switch.kettle", "on"),
+  state("switch.fan", "on"),
+  state("lock.front", "locked"),
+  state("cover.hall_blind", "open", { supported_features: 15, current_position: 100 }),
+  state("sensor.hall_temp", "21.5", { unit_of_measurement: "°C", device_class: "temperature" }),
 ];
 
 test.describe("the Home screen's device menu", () => {
   let dom: DomRender;
+  let client: QueryClient;
   let mounted = false;
   let calls: Call[];
+  let requests: string[];
   let serviceStatus: number;
-  let holdServices: Promise<void> | null;
+  let statesStatus: number;
+  /** The states route's error code, when it fails: `ha_token_rejected` for a refused token. */
+  let statesCode: string | undefined;
+  let roomsStatus: number;
   let failures: string[];
-  let settings: { url: string; access_token?: string };
+  /** Toast ids: sonner shows one toast per id, so two refusals under one id are one toast. */
+  let failureIds: Set<string>;
+  let settings: Record<string, unknown> | null;
+  let catalogue: CatalogueItem[];
   const realFetch = globalThis.fetch;
   const realError = toast.error;
   const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = {
@@ -97,7 +132,10 @@ test.describe("the Home screen's device menu", () => {
     timeZone: "UTC",
   };
 
-  async function mount() {
+  type HaRooms = ReturnType<typeof import("../src/hooks/use-ha-rooms").useHaRooms>;
+
+  /** The menu, and as many other surfaces reading the hook as `alongside` asks for. */
+  async function mount(alongside: Array<(r: HaRooms) => unknown> = []) {
     dom = await domRender();
     mounted = true;
     // Required only now, with a document present: Radix decides at load time
@@ -106,10 +144,20 @@ test.describe("the Home screen's device menu", () => {
     // have loaded Radix (or a component on it) without a document already,
     // so those copies are dropped and loaded again here.
     for (const key of Object.keys(require.cache)) {
-      if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/]components[\\/]/.test(key)) delete require.cache[key];
+      if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
     const { FloatingLightsFab } = require("../src/components/floating-lights-fab") as typeof import("../src/components/floating-lights-fab");
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { useHaRooms } = require("../src/hooks/use-ha-rooms") as typeof import("../src/hooks/use-ha-rooms");
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const others = alongside.map((probe, i) =>
+      createElement(
+        function Other() {
+          const r = useHaRooms();
+          return createElement("pre", { "data-probe": String(i) }, JSON.stringify(probe(r) ?? null));
+        },
+        { key: `other-${i}` },
+      ),
+    );
     await dom.render(
       createElement(
         QueryClientProvider,
@@ -117,7 +165,8 @@ test.describe("the Home screen's device menu", () => {
         createElement(
           NextIntlClientProvider,
           intlProps as ComponentProps<typeof NextIntlClientProvider>,
-          createElement(FloatingLightsFab),
+          createElement(FloatingLightsFab, { key: "fab" }),
+          ...others,
         ),
       ),
     );
@@ -126,29 +175,39 @@ test.describe("the Home screen's device menu", () => {
 
   test.beforeEach(() => {
     calls = [];
+    requests = [];
     serviceStatus = 200;
-    holdServices = null;
+    statesStatus = 200;
+    statesCode = undefined;
+    roomsStatus = 200;
     failures = [];
-    settings = { url: "http://ha.local:8123", access_token: "••••" };
+    failureIds = new Set();
+    settings = { url: "http://ha.local:8123", access_token: "••••", tile_run_tap_twice: false };
+    catalogue = FULL_CATALOGUE;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
-    (toast as { error: unknown }).error = (message: unknown) => {
+    (toast as { error: unknown }).error = (message: unknown, options?: { id?: string }) => {
       failures.push(String(message));
+      failureIds.add(options?.id ?? `anonymous-${failures.length}`);
       return 0;
     };
     globalThis.fetch = (async (input: string, init?: RequestInit) => {
       const url = String(input);
+      requests.push(url);
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
       if (url.startsWith("/api/settings")) return json({ value: settings });
-      if (url.startsWith("/api/rooms")) return json({ rooms: ROOMS });
-      if (url.startsWith("/api/catalogue")) return json({ items: CATALOGUE });
+      if (url.startsWith("/api/rooms")) {
+        return roomsStatus === 200 ? json({ rooms: ROOMS }) : json({ error: "boom" }, roomsStatus);
+      }
+      if (url.startsWith("/api/catalogue")) return json({ items: catalogue });
       // The family's one poll: every entity its screens use.
       if (url.startsWith("/api/homeassistant/family-states")) {
-        return json({ entities: STATES, fetchedAt: "2026-12-07T10:00:05.000Z" });
+        return statesStatus === 200
+          ? json({ entities: STATES, fetchedAt: "2026-12-07T10:00:05.000Z" })
+          : json({ error: "Failed to connect to Home Assistant", ...(statesCode && { code: statesCode }) }, statesStatus);
       }
       if (url.startsWith("/api/homeassistant/services")) {
         calls.push(JSON.parse(String(init?.body)) as Call);
-        if (holdServices) await holdServices;
         return serviceStatus === 200
           ? json({ success: true })
           : json({ error: `Service call failed: ${serviceStatus}` }, serviceStatus);
@@ -164,6 +223,7 @@ test.describe("the Home screen's device menu", () => {
       await dom.render(null);
       await dom.wait(10);
       dom.close();
+      client.clear();
       mounted = false;
     }
     globalThis.fetch = realFetch;
@@ -176,128 +236,287 @@ test.describe("the Home screen's device menu", () => {
   const until = async (ready: () => boolean) => {
     for (let waited = 0; !ready() && waited < 2_000; waited += 25) await dom.wait(25);
   };
+  const trigger = () => dom.document.querySelector<HTMLButtonElement>(`button[aria-label="${fab.fabAria}"]`);
+  const panel = () => dom.document.getElementById("lights-control-panel")!;
   const openMenu = async () => {
-    const selector = `button[aria-label="${en.homeAutomation.fab.fabAria}"]`;
-    await until(() => dom.document.querySelector(selector) !== null);
-    const trigger = dom.document.querySelector<HTMLButtonElement>(selector);
-    expect(trigger, "the menu's button is shown").not.toBeNull();
-    await click(trigger!);
+    await until(() => trigger() !== null);
+    expect(trigger(), "the menu's button is shown").not.toBeNull();
+    await click(trigger()!);
     // Open, and past the loading line: rooms, catalogue and states are in.
     await until(() => {
       const open = dom.document.getElementById("lights-control-panel");
-      return !!open && !(open.textContent ?? "").includes(en.homeAutomation.fab.loading);
+      return !!open && !!open.querySelector("[data-menu-content]");
     });
+    expect(panel().querySelector("[data-menu-content]"), "the menu drew its devices").not.toBeNull();
   };
-  const panel = () => dom.document.getElementById("lights-control-panel")!;
-  const buttons = (text: string) =>
-    Array.from(panel().querySelectorAll("button")).filter((b) => b.textContent?.trim() === text);
-  const tab = (name: string) =>
-    Array.from(panel().querySelectorAll("button")).find((b) => b.textContent?.trim() === name)!;
+  const tabs = () => Array.from(panel().querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]'));
+  const tabNames = () => tabs().map((b) => b.textContent?.trim());
+  const tab = (name: string) => tabs().find((b) => b.textContent?.trim() === name)!;
+  const content = () => panel().querySelector("[data-menu-content]")!;
+  const tileNames = (root: Element) =>
+    Array.from(root.querySelectorAll("[data-tile]")).map(
+      (t) => t.querySelector("[data-tile-open]")?.getAttribute("aria-label") ?? t.textContent,
+    );
+  const sections = () => Array.from(content().querySelectorAll<HTMLElement>("[data-menu-room]"));
+  const tileOf = (name: string, root: Element = panel()) =>
+    Array.from(root.querySelectorAll<HTMLElement>("[data-tile]")).find(
+      (t) => t.querySelector("[data-tile-open]")?.getAttribute("aria-label") === name,
+    )!;
+  const otherDialogs = () =>
+    Array.from(dom.document.querySelectorAll('[role="dialog"]')).filter((d) => d.id !== "lights-control-panel");
 
-  test("B12: an address without a token is not connected, as on the room screen", async () => {
+  test("an address without a token is not connected, as on the room screen", async () => {
     settings = { url: "http://ha.local:8123" };
     await mount();
-    expect(dom.document.querySelector(`button[aria-label="${en.homeAutomation.fab.fabAria}"]`)).toBeNull();
-    expect(isHaConnected({ url: "http://ha" })).toBe(false);
-    expect(isHaConnected({ url: "http://ha", access_token: "x" })).toBe(true);
+    await dom.wait(150);
+    expect(trigger()).toBeNull();
   });
 
-  test("B1: a light toggle Home Assistant refuses says so, and the switch keeps the real state", async () => {
-    serviceStatus = 502;
+  test("with no catalogue row behind a device there is no menu, and old dashboard light cards do not bring it back", async () => {
+    catalogue = [row("c-bike", "Bike", { kind: "builtin", builtin_key: "bike" })];
+    settings = {
+      url: "http://ha.local:8123",
+      access_token: "••••",
+      dashboards: [{ id: "d1", name: "Old", position: 0, cards: [{ id: "k1", entity_id: "light.legacy", card_type: "light", position: 0 }] }],
+    };
+    await mount();
+    await until(() => requests.some((u) => u.startsWith("/api/catalogue")));
+    await dom.wait(200);
+    expect(trigger()).toBeNull();
+    // Nothing in the catalogue to ask about, and the dashboard's light is not asked for.
+    expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toEqual([]);
+  });
+
+  test("the favourites come first, in the family's order, above the tabs", async () => {
+    await mount();
+    await openMenu();
+    const row = panel().querySelector('[data-ha-row="favourites"]')!;
+    expect(row, "the favourites row").not.toBeNull();
+    expect(tileNames(row)).toEqual(["Ghost lamp", "Ceiling"]);
+    const tablist = panel().querySelector('[role="tablist"]')!;
+    expect(row.compareDocumentPosition(tablist) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("the favourites heading and the rooms' headings are one level, under the menu's title", async () => {
+    await mount();
+    await openMenu();
+    const title = panel().querySelector("h2");
+    expect(title?.textContent, "the menu's title").toContain(fab.sheetTitle);
+    const favourites = panel().querySelector('[data-ha-row="favourites"] h2, [data-ha-row="favourites"] h3');
+    expect(favourites?.tagName, "the favourites heading").toBe("H3");
+    expect(sections().map((s) => s.querySelector("h2, h3")?.tagName)).toEqual(["H3", "H3", "H3"]);
+  });
+
+  test("no favourites, no favourites row", async () => {
+    catalogue = FULL_CATALOGUE.map((r) => ({ ...r, favourite: false, favourite_position: null }));
+    await mount();
+    await openMenu();
+    expect(panel().querySelector('[data-ha-row="favourites"]')).toBeNull();
+  });
+
+  test("the All tab lists the rooms with devices in their order, each headed, and No room last", async () => {
+    await mount();
+    await openMenu();
+    expect(tabNames()).toEqual([fab.allRoomsTab, "Kitchen", "Hall", en.homeAutomation.unroomed]);
+    expect(tab(fab.allRoomsTab).getAttribute("aria-selected")).toBe("true");
+    expect(sections().map((s) => s.querySelector("h3")?.textContent)).toEqual([
+      "Kitchen",
+      "Hall",
+      en.homeAutomation.unroomed,
+    ]);
+    // Each room's tiles in its own order; the bike is not a device.
+    expect(tileNames(sections()[0])).toEqual(["Ceiling", "Counter", "Kettle", "Fan", "Ghost lamp"]);
+    expect(tileNames(sections()[1])).toEqual(["Hall lamp", "Front door", "Blind", "Hall temperature"]);
+    expect(tileNames(sections()[2])).toEqual(["Loose lamp"]);
+  });
+
+  test("a room tab lists only that room's tiles", async () => {
+    await mount();
+    await openMenu();
+    await click(tab("Hall"));
+    await dom.wait(50);
+    expect(tab("Hall").getAttribute("aria-selected")).toBe("true");
+    expect(tileNames(content())).toEqual(["Hall lamp", "Front door", "Blind", "Hall temperature"]);
+  });
+
+  test("every domain is a tile: a switch, a lock, a cover and a sensor", async () => {
+    await mount();
+    await openMenu();
+    for (const name of ["Kettle", "Front door", "Blind", "Hall temperature"]) {
+      const tile = tileOf(name, content());
+      expect(tile, name).toBeTruthy();
+      expect(tile.getAttribute("data-size"), name).toBe("compact");
+    }
+    expect(tileOf("Hall temperature", content()).textContent).toContain("21.5");
+  });
+
+  test("No room is there only when a device has no room", async () => {
+    catalogue = FULL_CATALOGUE.filter((r) => r.id !== "c-loose");
+    await mount();
+    await openMenu();
+    expect(tabNames()).toEqual([fab.allRoomsTab, "Kitchen", "Hall"]);
+  });
+
+  test("a family whose devices all have no room opens on No room, with every one of them", async () => {
+    catalogue = FULL_CATALOGUE.filter((r) => r.entity_id).map((r) => ({ ...r, room_id: null, favourite: false }));
+    await mount();
+    await openMenu();
+    expect(tab(en.homeAutomation.unroomed).getAttribute("aria-selected")).toBe("true");
+    expect(tileNames(content()).length).toBe(10);
+  });
+
+  test("a tap on a tile opens its detail sheet, the room as its subtitle", async () => {
     await mount();
     await openMenu();
     await click(tab("Kitchen"));
-    await dom.wait(250);
-    const toggle = panel().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="light.kitchen_a"]')!;
+    await dom.wait(50);
+    await click(tileOf("Counter", content()).querySelector("[data-tile-open]")!);
+    await until(() => otherDialogs().length > 0);
+    const sheet = otherDialogs()[0];
+    expect(sheet, "the detail sheet").toBeTruthy();
+    expect(sheet.textContent).toContain("Counter");
+    expect(sheet.textContent).toContain("Kitchen");
+    expect(calls).toEqual([]);
+  });
+
+  test("a tile's toggle acts at once and opens nothing", async () => {
+    await mount();
+    await openMenu();
+    await click(tab("Kitchen"));
+    await dom.wait(50);
+    const toggle = tileOf("Counter", content()).querySelector<HTMLButtonElement>('button[role="switch"]')!;
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await click(toggle);
     await dom.wait(50);
-    expect(calls).toEqual([{ family_id: FAMILY, domain: "light", service: "turn_off", entity_id: "light.kitchen_a" }]);
-    expect(failures).toEqual([failedWords]);
-    expect(toggle.getAttribute("aria-checked"), "still on: that is what Home Assistant says").toBe("true");
+    expect(calls).toEqual([{ family_id: FAMILY, domain: "light", service: "turn_off", entity_id: "light.kitchen_b" }]);
+    expect(otherDialogs()).toEqual([]);
+    expect(toggle.getAttribute("aria-checked"), "the guess shows at once").toBe("false");
   });
 
-  test("B1: a switch toggle Home Assistant refuses says so", async () => {
-    serviceStatus = 500;
+  test("All off in a room: one call for the lit lights and one for the ticked switches that are on", async () => {
     await mount();
     await openMenu();
     await click(tab("Kitchen"));
-    await dom.wait(250);
-    const toggle = panel().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="switch.kettle"]')!;
-    await click(toggle);
     await dom.wait(50);
-    expect(calls.map((c) => c.service)).toEqual(["turn_on"]);
-    expect(failures).toEqual([failedWords]);
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-  });
-
-  test("B2: All off is one call with every light, and only that room's button waits", async () => {
-    let release!: () => void;
-    holdServices = new Promise<void>((resolve) => (release = resolve));
-    await mount();
-    await openMenu();
-    const allOff = buttons(en.homeAutomation.fab.allOff);
-    expect(allOff, "Kitchen and Hall have lights on").toHaveLength(2);
-    const [kitchen, hall] = allOff;
-    await click(kitchen);
-    await dom.wait(20);
+    const allOff = Array.from(content().querySelectorAll("button")).filter(
+      (b) => b.textContent?.trim() === en.homeAutomation.room.allOff,
+    );
+    expect(allOff).toHaveLength(1);
+    await click(allOff[0]);
+    await dom.wait(50);
+    // The fan is on but not ticked; the ghost lamp is not reported, so never sent.
     expect(calls).toEqual([
       { family_id: FAMILY, domain: "light", service: "turn_off", entity_id: ["light.kitchen_a", "light.kitchen_b"] },
+      { family_id: FAMILY, domain: "switch", service: "turn_off", entity_id: ["switch.kettle"] },
     ]);
-    expect(kitchen.disabled, "the kitchen's button waits for its call").toBe(true);
-    expect(hall.disabled, "the hall's button is not the kitchen's").toBe(false);
-    release();
-    await dom.wait(50);
-    expect(kitchen.disabled).toBe(false);
     expect(failures).toEqual([]);
   });
 
-  test("B2: a refused All off says so", async () => {
+  test("a refused All off says so once, and the lamps and the kettle go back to on", async () => {
     serviceStatus = 502;
     await mount();
     await openMenu();
-    await click(buttons(en.homeAutomation.fab.allOff)[1]);
+    await click(tab("Kitchen"));
     await dom.wait(50);
-    expect(calls).toEqual([{ family_id: FAMILY, domain: "light", service: "turn_off", entity_id: ["light.hall"] }]);
-    expect(failures).toEqual([failedWords]);
-  });
-
-  test("B5: the All tab lists rooms with something to show, and no empty blocks", async () => {
-    await mount();
-    await openMenu();
-    const text = panel().textContent ?? "";
-    expect(text).toContain("Kitchen");
-    expect(text).toContain("Hall");
-    // Tabs carry every room's name, so count headings in the content only.
-    const content = panel().querySelector(".py-4")!;
-    const contentText = content.textContent ?? "";
-    for (const name of ["Garage", "Attic", "Cellar"]) expect(contentText, name).not.toContain(name);
-    expect(contentText).not.toContain(emptyWords);
-  });
-
-  test("B5: one shared empty message when no room has anything the menu shows", async () => {
-    const realCatalogue = CATALOGUE.splice(0, CATALOGUE.length);
-    CATALOGUE.push(item("c9", "lock.front", "r-hall"));
-    try {
-      await mount();
-      // No light anywhere and no dashboard light cards: the menu still opens
-      // for the rooms, and says once that there is nothing in them.
-      await openMenu();
-      const content = panel().querySelector(".py-4")!;
-      expect((content.textContent ?? "").split(emptyWords).length - 1).toBe(1);
-    } finally {
-      CATALOGUE.splice(0, CATALOGUE.length, ...realCatalogue);
+    const allOff = Array.from(content().querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === en.homeAutomation.room.allOff,
+    )!;
+    await click(allOff);
+    await dom.wait(100);
+    expect(calls).toHaveLength(2);
+    // Both calls refused, one toast: the runner raises them under one id.
+    expect(new Set(failures)).toEqual(new Set([failedWords]));
+    expect(failureIds.size).toBe(1);
+    for (const name of ["Ceiling", "Counter", "Kettle"]) {
+      const toggle = tileOf(name, content()).querySelector('button[role="switch"]')!;
+      expect(toggle.getAttribute("aria-checked"), name).toBe("true");
     }
   });
 
-  test("B5: which rooms the menu lists, as a rule", () => {
-    expect([...MENU_DOMAINS].sort()).toEqual(["binary_sensor", "input_boolean", "light", "sensor", "switch"]);
-    expect(showsInMenu("lock.front")).toBe(false);
-    expect(showsInMenu("sensor.temp")).toBe(true);
-    const byRoom = new Map([
-      ["a", [{ entity_id: "lock.x" }]],
-      ["b", [{ entity_id: "light.y" }, { entity_id: "scene.z" }]],
+  test("a device Home Assistant no longer reports says Not reachable and offers no control", async () => {
+    await mount();
+    await openMenu();
+    const ghost = tileOf("Ghost lamp", content());
+    expect(ghost.textContent).toContain(en.homeAutomation.unavailable);
+    const toggle = ghost.querySelector<HTMLButtonElement>('button[role="switch"]');
+    expect(toggle === null || toggle.disabled).toBe(true);
+  });
+
+  test("the header links to the room screen, and its cog to the catalogue", async () => {
+    await mount();
+    await openMenu();
+    const open = Array.from(panel().querySelectorAll("a")).find((a) => a.textContent?.trim() === fab.openRoomScreen)!;
+    expect(open.getAttribute("href")).toBe("/home-automation");
+    const cog = panel().querySelector(`a[aria-label="${fab.settingsAria}"]`)!;
+    expect(cog.getAttribute("href")).toBe("/settings/catalogue");
+  });
+
+  test("the badge counts the lights on across the catalogue", async () => {
+    await mount();
+    await openMenu();
+    // Ceiling, Counter and the loose lamp; the hall lamp is off, the ghost unknown.
+    expect(panel().textContent).toContain("3 lights on");
+  });
+
+  test("a failed poll over a reading keeps the tiles and says so", async () => {
+    await mount();
+    await openMenu();
+    statesStatus = 502;
+    await act(async () => void (await client.refetchQueries({ queryKey: ["ha-states"] })));
+    await until(() => panel().querySelector('[role="alert"]') !== null);
+    expect(panel().querySelector('[role="alert"]')?.textContent).toContain(en.homeAutomation.unreachableTitle);
+    expect(tileNames(content()).length).toBeGreaterThan(0);
+  });
+
+  /** Opens the menu when it can only show a failure: there are no devices to wait for. */
+  const openFailedMenu = async () => {
+    await until(() => trigger() !== null);
+    await click(trigger()!);
+    await until(() => !!dom.document.getElementById("lights-control-panel")?.querySelector('[role="alert"]'));
+    return panel().querySelector('[role="alert"]')!;
+  };
+
+  test("a first poll Home Assistant answers with a refused token says so, with the way to reconnect", async () => {
+    statesStatus = 502;
+    statesCode = "ha_token_rejected";
+    await mount();
+    const alert = await openFailedMenu();
+    expect(alert.textContent).toContain(en.homeAutomation.tokenRejectedTitle);
+    expect(alert.textContent).toContain(en.homeAutomation.tokenRejectedBody);
+    expect(alert.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+    const link = alert.querySelector("a")!;
+    expect(link.textContent).toBe(en.homeAutomation.tokenRejectedAction);
+    expect(link.getAttribute("href")).toBe("/settings/homeassistant");
+  });
+
+  test("rooms that cannot be read say so, not that Home Assistant is unreachable", async () => {
+    roomsStatus = 500;
+    await mount();
+    const alert = await openFailedMenu();
+    expect(alert.textContent).toContain(en.homeAutomation.roomsUnavailable);
+    expect(alert.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+    expect(Array.from(alert.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual([
+      en.homeAutomation.unreachableRetry,
     ]);
-    expect(roomsWithMenuItems([{ id: "a" }, { id: "b" }, { id: "c" }], byRoom).map((r) => r.id)).toEqual(["b"]);
+  });
+
+  test("a first poll that fails for any other reason is unreachable, with Retry", async () => {
+    statesStatus = 502;
+    await mount();
+    const alert = await openFailedMenu();
+    expect(alert.textContent).toContain(en.homeAutomation.unreachableTitle);
+    expect(Array.from(alert.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual([
+      en.homeAutomation.unreachableRetry,
+    ]);
+  });
+
+  test("the menu and a room screen open together share the one poll", async () => {
+    await mount([(r) => r.stateByEntity.size]);
+    await openMenu();
+    await until(() => dom.document.querySelector('[data-probe="0"]')?.textContent === "9");
+    expect(dom.document.querySelector('[data-probe="0"]')?.textContent).toBe("9");
+    expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
+    const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));
+    expect(keys).toEqual([JSON.stringify(["ha-states", FAMILY])]);
   });
 });

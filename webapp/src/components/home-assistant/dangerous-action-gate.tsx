@@ -12,18 +12,18 @@
  * the tile would have been exactly the duplication the table exists to prevent.
  * So the mechanism moved here and both surfaces mount the same one.
  *
- * Two mount styles, one mechanism:
+ * One mechanism, one dialog per surface:
  *
- * - {@link DangerousActionGate} wraps a subtree, renders the dialog and hands
- *   `run` down through context. That is what the detail sheet uses: one entity
- *   is on screen, so it can name it once at mount.
  * - {@link useDangerousActionRunner} returns `run` plus a `dialog` node the
- *   caller renders wherever it likes. That is what the room screen uses: forty
- *   tiles, no entity known until one is tapped, so the name arrives with the
- *   call.
+ *   caller renders wherever it likes. `useEntityAction` holds the one per
+ *   surface (the room screen, the Home menu): forty tiles, no entity known
+ *   until one is tapped, so the name arrives with the call.
+ * - {@link DangerousActionGate} hands the detail sheet's controls that same
+ *   surface's runner through context, so the sheet asks in the surface's
+ *   dialog and shares its tiles' guesses rather than keeping its own.
  *
  * Everything that decides *whether to ask*, *what to ask*, and *what happens to
- * the promise* lives in the hook. The gate is a nine-line wrapper round it.
+ * the promise* lives in the hook.
  */
 
 import {
@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useCallService } from "@/hooks";
 import { dangerousAction, type DangerousAction } from "@/lib/ha-dangerous-actions";
+import { expectedStateOf } from "@/lib/ha/domains";
 import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";
 
 /**
@@ -196,21 +197,65 @@ export function useRunAction() {
   return ctx;
 }
 
-/** {@link useDangerousActionRunner} as a provider, for a subtree about one entity. */
-export function DangerousActionGate({
-  entity,
-  displayName,
-  children,
-}: {
+/**
+ * The runner of the surface the sheet was opened from — `useEntityAction`'s
+ * `run`, which holds the tile's optimistic guess, asks the §6 question in the
+ * surface's one dialog and raises the one failure toast.
+ */
+export type SurfaceRun = (
+  entityId: string,
+  expected: string | null,
+  call: HAServiceCall,
+  displayName: string,
+  via?: () => Promise<void>,
+) => Promise<boolean>;
+
+interface GateProps {
   entity: HAEntity;
   displayName?: string;
+  /**
+   * The surface's runner. Every control goes through it, so the tile behind
+   * the sheet shows the same guess, an Unlock asks in the surface's one
+   * dialog, and a refusal is the surface's one toast.
+   */
+  run: SurfaceRun;
   children: ReactNode;
-}) {
-  const { run, isPending, dialog } = useDangerousActionRunner({ entity, displayName });
+}
+
+/**
+ * The detail sheet's controls over the runner of the surface that opened it.
+ *
+ * Every control states its descriptor; the guess the tile should show is read
+ * off it (`expectedStateOf`), so a lamp turned off in the sheet is off on its
+ * tile at once and goes back if Home Assistant refuses. Each control here
+ * addresses the one entity the sheet is about. `isPending` counts the calls
+ * this sheet has in flight, a question still on screen included.
+ */
+export function DangerousActionGate({ entity, displayName, run: surfaceRun, children }: GateProps) {
+  const [inFlight, setInFlight] = useState(0);
+  const name = displayName || entity.name || entity.entity_id;
+  const run = useCallback<RunAction>(
+    async (call, via, callName) => {
+      const single = call as HAServiceCall;
+      const entityId = typeof single.entity_id === "string" ? single.entity_id : entity.entity_id;
+      setInFlight((n) => n + 1);
+      try {
+        return await surfaceRun(
+          entityId,
+          expectedStateOf(single),
+          single,
+          callName || name,
+          via && (async () => void (await via())),
+        );
+      } finally {
+        setInFlight((n) => n - 1);
+      }
+    },
+    [entity.entity_id, name, surfaceRun],
+  );
   return (
-    <RunActionContext.Provider value={{ run, isPending }}>
+    <RunActionContext.Provider value={{ run, isPending: inFlight > 0 }}>
       {children}
-      {dialog}
     </RunActionContext.Provider>
   );
 }

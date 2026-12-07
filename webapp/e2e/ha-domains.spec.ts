@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { binarySensorStateKey } from "../src/lib/ha-entity-display";
 import {
   domainOf,
+  expectedStateOf,
   iconFor,
   sensorClassKey,
   sensorClassLabel,
@@ -246,6 +247,20 @@ test("iconFor tells a moisture sensor from a door", () => {
   expect(iconFor(e("binary_sensor.a", "off", { device_class: "moisture" }))).not.toBe(
     iconFor(e("binary_sensor.b", "off", { device_class: "door" })),
   );
+});
+
+test("expectedStateOf: a light dimmed to nothing is off, not on", () => {
+  const on = (service_data?: Record<string, unknown>) =>
+    expectedStateOf({ domain: "light", service: "turn_on", entity_id: "light.a", ...(service_data && { service_data }) });
+  // Home Assistant turns a light off when it is told brightness 0.
+  expect(on({ brightness: 0 })).toBe("off");
+  expect(on({ brightness_pct: 0 })).toBe("off");
+  expect(on({ brightness: 1 })).toBe("on");
+  expect(on({ brightness_pct: 40 })).toBe("on");
+  expect(on()).toBe("on");
+  expect(expectedStateOf({ domain: "light", service: "turn_off", entity_id: "light.a" })).toBe("off");
+  // A scene's turn_on is an activation, not a state.
+  expect(expectedStateOf({ domain: "scene", service: "turn_on", entity_id: "scene.a" })).toBeNull();
 });
 
 test("domainOf and isDangerous", () => {
