@@ -5,10 +5,29 @@ import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
-import { normaliseVehicleConfig } from "@/plugins/vehicles/config";
+import { guardedEntityIds, vehicleGuardChanges } from "@/plugins/vehicles/config";
 import type { VehicleUpdate } from "@/types/database";
 
 export const dynamic = "force-dynamic";
+
+/** The car's stored config, read in the family; `ok: false` when it could not be read (logged). */
+async function storedConfig(
+  db: ReturnType<typeof createAdminClient>,
+  id: string,
+  familyId: string,
+): Promise<{ ok: true; config: unknown } | { ok: false }> {
+  const { data, error } = await db
+    .from("vehicles")
+    .select("config")
+    .eq("id", id)
+    .eq("family_id", familyId)
+    .maybeSingle();
+  if (error) {
+    await logApiError("vehicles/[id] config read", error);
+    return { ok: false };
+  }
+  return { ok: true, config: (data as { config?: unknown } | null)?.config ?? null };
+}
 
 // GET /api/vehicles/[id]
 export async function GET(
@@ -83,25 +102,18 @@ export async function PATCH(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  // Whether the family's screens may unlock the car, run its climate or
-  // start charging (`allow_control`) is a parent's setting: changing it
-  // needs the settings PIN, as /api/settings does. Absent counts as off, so
-  // a config that leaves it out turns it off — that needs the PIN as well.
-  // Every other config change goes through as before.
+  // Whether the family's screens and the assistant may unlock the car, run
+  // its climate or start charging (`allow_control`) is a parent's setting,
+  // and so is which of its entities the server guards while that is off
+  // (`guardedEntityIds`): removing or repointing the lock would take it out
+  // of the guard as surely as switching control on. Either change needs the
+  // settings PIN, as /api/settings does. Absent `allow_control` counts as
+  // off. Every other config change (a sensor, a display setting) goes
+  // through as before.
   if (update.config !== undefined) {
-    const { data: stored, error: readError } = await db
-      .from("vehicles")
-      .select("config")
-      .eq("id", id)
-      .eq("family_id", familyId)
-      .maybeSingle();
-    if (readError) {
-      await logApiError("vehicles/[id] PATCH", readError);
-      return apiError("could not save the vehicle", "internal_error");
-    }
-    const was = normaliseVehicleConfig(stored?.config).allow_control === true;
-    const now = normaliseVehicleConfig(update.config).allow_control === true;
-    if (was !== now) {
+    const stored = await storedConfig(db, id, familyId);
+    if (!stored.ok) return apiError("could not save the vehicle", "internal_error");
+    if (vehicleGuardChanges(stored.config, update.config)) {
       const locked = await requireSettingsUnlock(auth.session);
       if (locked) return locked;
     }
@@ -142,6 +154,16 @@ export async function DELETE(
     return NextResponse.json({ error: "not authenticated" }, { status: 401 });
   }
   const db = createAdminClient();
+
+  // A car the server guards entities for (`guardedEntityIds`) takes its
+  // guard with it when it goes: deleting it needs the settings PIN, as
+  // changing what it guards does.
+  const stored = await storedConfig(db, id, familyId);
+  if (!stored.ok) return apiError("could not delete the vehicle", "internal_error");
+  if (guardedEntityIds(stored.config).length > 0) {
+    const locked = await requireSettingsUnlock(auth.session);
+    if (locked) return locked;
+  }
 
   const { error } = await db
     .from("vehicles")

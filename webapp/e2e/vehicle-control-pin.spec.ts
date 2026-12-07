@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { NextRequest } from "next/server";
-import { PATCH as vehiclePatch } from "../src/app/api/vehicles/[id]/route";
+import { PATCH as vehiclePatch, DELETE as vehicleDelete } from "../src/app/api/vehicles/[id]/route";
 import { POST as vehiclesPost } from "../src/app/api/vehicles/route";
 import { SESSION_ROW, STUB_DB_ORIGIN, STUB_FAMILY, routeDbAnswer, rows, stubCookie, installRouteDbStub } from "./helpers/route-db-stub";
 
@@ -41,6 +41,11 @@ test.beforeEach(() => {
         (v) => (!eq(url, "id") || v.id === eq(url, "id")) && (!eq(url, "family_id") || v.family_id === eq(url, "family_id")),
       );
       let answer: unknown[] = matching;
+      if (method === "DELETE") {
+        writes.push({ method, body: {} });
+        vehicles = vehicles.filter((v) => !matching.includes(v));
+        return new Response(null, { status: 204 });
+      }
       if (method === "PATCH" || method === "POST") {
         const body = JSON.parse(String(init?.body ?? "{}"));
         const one = Array.isArray(body) ? body[0] : body;
@@ -79,6 +84,16 @@ function patch(body: Record<string, unknown>): Promise<Response> {
   );
 }
 
+function remove(): Promise<Response> {
+  return vehicleDelete(
+    new NextRequest(`http://localhost/api/vehicles/${CAR_ID}?family_id=${STUB_FAMILY}`, {
+      method: "DELETE",
+      headers: { cookie: stubCookie },
+    }),
+    { params: Promise.resolve({ id: CAR_ID }) },
+  );
+}
+
 function create(body: Record<string, unknown>): Promise<Response> {
   return vehiclesPost(
     new NextRequest("http://localhost/api/vehicles", {
@@ -112,6 +127,56 @@ test("with settings unlocked, it is saved", async () => {
   expect(vehicles[0].config.allow_control).toBe(true);
 });
 
+test.describe("what the server guards cannot be taken away without the PIN", () => {
+  test("removing the car's lock is refused, and nothing is stored", async () => {
+    const res = await patch({ config: { battery_level: "sensor.b" } });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "pin_required" });
+    expect(writes).toEqual([]);
+    expect(vehicles[0].config).toEqual({ locked: "lock.model_y_lock" });
+  });
+
+  test("repointing the lock at another lock is refused", async () => {
+    const res = await patch({ config: { locked: "lock.front_door" } });
+    expect(res.status).toBe(403);
+    expect(vehicles[0].config.locked).toBe("lock.model_y_lock");
+  });
+
+  test("adding a trunk cover is a change to the guarded set too", async () => {
+    const res = await patch({ config: { locked: "lock.model_y_lock", trunk: "cover.model_y_trunk" } });
+    expect(res.status).toBe(403);
+  });
+
+  test("a sensor field changes freely, and the lock's spelling does not count as a change", async () => {
+    expect((await patch({ config: { locked: "lock.model_y_lock", battery_level: "sensor.c" } })).status).toBe(200);
+    expect((await patch({ config: { locked: " Lock.Model_Y_Lock", battery_level: "sensor.c" } })).status).toBe(200);
+  });
+
+  test("deleting a car with a guarded entity is refused, and the car stays", async () => {
+    const res = await remove();
+    expect(res.status).toBe(403);
+    expect(vehicles.map((v) => v.id)).toEqual([CAR_ID]);
+    expect(writes).toEqual([]);
+  });
+
+  test("with settings unlocked, each goes through", async () => {
+    unlock();
+    expect((await patch({ config: { locked: "lock.front_door" } })).status).toBe(200);
+    expect(vehicles[0].config).toEqual({ locked: "lock.front_door" });
+    expect((await patch({ config: { battery_level: "sensor.b" } })).status).toBe(200);
+    expect(vehicles[0].config).toEqual({ battery_level: "sensor.b" });
+    vehicles[0].config = { locked: "lock.model_y_lock" };
+    expect((await remove()).status).toBe(200);
+    expect(vehicles).toEqual([]);
+  });
+
+  test("a car with nothing guarded is deleted without the PIN", async () => {
+    vehicles[0].config = { battery_level: "sensor.b", doors: "binary_sensor.d" };
+    expect((await remove()).status).toBe(200);
+    expect(vehicles).toEqual([]);
+  });
+});
+
 test("a nickname or another entity changes without the PIN", async () => {
   expect((await patch({ nickname: "Blitz" })).status).toBe(200);
   expect(vehicles[0].nickname).toBe("Blitz");
@@ -122,7 +187,7 @@ test("a nickname or another entity changes without the PIN", async () => {
 
 test("a config saved with control left as it is passes without the PIN", async () => {
   vehicles[0].config = { locked: "lock.model_y_lock", allow_control: true };
-  const res = await patch({ config: { locked: "lock.other", allow_control: true } });
+  const res = await patch({ config: { locked: "lock.model_y_lock", battery_level: "sensor.b", allow_control: true } });
   expect(res.status).toBe(200);
 });
 

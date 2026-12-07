@@ -123,6 +123,24 @@ export function vehicleControlEntityIds(vehicles: readonly { config?: unknown }[
   return map;
 }
 
+/**
+ * The entities the server guards on this one car, as a sorted list: what
+ * `vehicleControlEntityIds` holds for it. Changing this set (adding,
+ * removing or repointing one) or deleting a car that has one changes what the
+ * server refuses, so it needs the settings PIN (app/api/vehicles).
+ */
+export function guardedEntityIds(config: unknown): string[] {
+  return Array.from(vehicleControlEntityIds([{ config }]).keys()).sort();
+}
+
+/** Would replacing `before` with `after` change what the server guards or lets through on this car? */
+export function vehicleGuardChanges(before: unknown, after: unknown): boolean {
+  const was = normaliseVehicleConfig(before);
+  const now = normaliseVehicleConfig(after);
+  if ((was.allow_control === true) !== (now.allow_control === true)) return true;
+  return guardedEntityIds(was).join("\n") !== guardedEntityIds(now).join("\n");
+}
+
 /** Home Assistant's targets that name no entity, but can reach one. */
 const BROAD_TARGETS: ReadonlySet<string> = new Set(["area_id", "device_id", "floor_id", "label_id"]);
 
