@@ -114,7 +114,8 @@ export async function readJsonAtMost(response: Response, maxBytes: number): Prom
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-function toState(item: unknown): HaState | null {
+/** One `/api/states` item as an `HaState`, or null when it is not one. */
+export function toState(item: unknown): HaState | null {
   if (!isPlainObject(item)) return null;
   const { entity_id: id, state, attributes, last_updated: lastUpdated } = item;
   if (typeof id !== "string" || typeof state !== "string") return null;
