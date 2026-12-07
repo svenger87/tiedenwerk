@@ -147,9 +147,9 @@ test.describe("what the server guards cannot be taken away without the PIN", () 
     expect(res.status).toBe(403);
   });
 
-  test("a sensor field changes freely, and the lock's spelling does not count as a change", async () => {
-    expect((await patch({ config: { locked: "lock.model_y_lock", battery_level: "sensor.c" } })).status).toBe(200);
-    expect((await patch({ config: { locked: " Lock.Model_Y_Lock", battery_level: "sensor.c" } })).status).toBe(200);
+  test("a temperature changes freely, and the lock's spelling does not count as a change", async () => {
+    expect((await patch({ config: { locked: "lock.model_y_lock", inside_temperature: "sensor.c" } })).status).toBe(200);
+    expect((await patch({ config: { locked: " Lock.Model_Y_Lock", inside_temperature: "sensor.c" } })).status).toBe(200);
   });
 
   test("deleting a car with a guarded entity is refused, and the car stays", async () => {
@@ -170,8 +170,14 @@ test.describe("what the server guards cannot be taken away without the PIN", () 
     expect(vehicles).toEqual([]);
   });
 
-  test("a car with nothing guarded is deleted without the PIN", async () => {
+  test("a car whose entities say which device is the car takes that guard with it: deleting it needs the PIN", async () => {
     vehicles[0].config = { battery_level: "sensor.b", doors: "binary_sensor.d" };
+    expect((await remove()).status).toBe(403);
+    expect(vehicles.map((v) => v.id)).toEqual([CAR_ID]);
+  });
+
+  test("a car with nothing that guards is deleted without the PIN", async () => {
+    vehicles[0].config = { inside_temperature: "sensor.garage", location: "device_tracker.pixel" };
     expect((await remove()).status).toBe(200);
     expect(vehicles).toEqual([]);
   });
@@ -206,17 +212,62 @@ test.describe("the car's kind is a parent's setting too", () => {
   });
 });
 
-test("a nickname or another entity changes without the PIN", async () => {
+test.describe("the entities that say which device is the car need the PIN", () => {
+  // A generic car whose only link to its device is the battery sensor: the
+  // horn and the doors on that device are guarded through it.
+  test.beforeEach(() => {
+    vehicles[0].vendor = "generic-ev";
+    vehicles[0].config = { battery_level: "sensor.model_y_battery" };
+  });
+
+  for (const [what, config] of [
+    ["repointing the battery", { battery_level: "sensor.other_battery" }],
+    ["removing the battery", {}],
+    ["adding a lock reading", { battery_level: "sensor.model_y_battery", doors: "binary_sensor.model_y_doors" }],
+    ["changing the odometer", { battery_level: "sensor.model_y_battery", odometer: "sensor.x_odometer" }],
+    ["repointing the battery in other capitals", { battery_level: "SENSOR.Other_Battery" }],
+  ] as const) {
+    test(`${what} without the PIN is refused, and nothing is stored`, async () => {
+      const res = await patch({ config });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "pin_required" });
+      expect(writes).toEqual([]);
+      expect(vehicles[0].config).toEqual({ battery_level: "sensor.model_y_battery" });
+    });
+  }
+
+  test("the same entity in other capitals is no change", async () => {
+    expect((await patch({ config: { battery_level: "SENSOR.Model_Y_Battery" } })).status).toBe(200);
+  });
+
+  test("with settings unlocked, it is saved", async () => {
+    unlock();
+    expect((await patch({ config: { battery_level: "sensor.other_battery" } })).status).toBe(200);
+    expect(vehicles[0].config.battery_level).toBe("sensor.other_battery");
+  });
+});
+
+test("a nickname, a display setting or a reading that says nothing about the device changes without the PIN", async () => {
+  const base = { locked: "lock.model_y_lock" };
   expect((await patch({ nickname: "Blitz" })).status).toBe(200);
   expect(vehicles[0].nickname).toBe("Blitz");
-  expect((await patch({ config: { locked: "lock.model_y_lock", battery_level: "sensor.b" } })).status).toBe(200);
-  expect(vehicles[0].config.battery_level).toBe("sensor.b");
-  expect(writes).toHaveLength(2);
+  for (const extra of [
+    { tire_pressure_unit: "psi" },
+    { cost_per_kwh: 0.3, currency: "EUR" },
+    { show_on_screensaver: true },
+    { inside_temperature: "sensor.garage_temperature" },
+    { outside_temperature: "sensor.weather_temperature" },
+    { location: "device_tracker.pixel" },
+  ]) {
+    const res = await patch({ config: { ...base, ...extra } });
+    expect(res.status, JSON.stringify(extra)).toBe(200);
+  }
+  expect(writes).toHaveLength(7);
 });
 
 test("a config saved with control left as it is passes without the PIN", async () => {
   vehicles[0].config = { locked: "lock.model_y_lock", allow_control: true };
-  const res = await patch({ config: { locked: "lock.model_y_lock", battery_level: "sensor.b", allow_control: true } });
+  const res = await patch({ config: { locked: "lock.model_y_lock", cost_per_kwh: 0.3, allow_control: true } });
   expect(res.status).toBe(200);
 });
 

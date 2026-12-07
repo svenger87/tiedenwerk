@@ -6,7 +6,7 @@ import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { invalidateFamilyEntityDevices } from "@/lib/vehicles/device-registry";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
-import { guardedEntityIds, vehicleGuardChanges } from "@/plugins/vehicles/config";
+import { vehicleGuardChanges, vehicleHoldsGuard } from "@/plugins/vehicles/config";
 import type { VehicleUpdate } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -110,11 +110,13 @@ export async function PATCH(
   // Whether the family's screens and the assistant may unlock the car, run
   // its climate or start charging (`allow_control`) is a parent's setting,
   // and so is which of its entities the server guards while that is off
-  // (`guardedEntityIds`): removing or repointing the lock would take it out
-  // of the guard as surely as switching control on. Either change needs the
-  // settings PIN, as /api/settings does. Absent `allow_control` counts as
-  // off. Every other config change (a sensor, a display setting) goes
-  // through as before.
+  // (`guardedEntityIds`), and which entities say which device is the car
+  // (`vehicleDeviceIds`, a battery sensor among them): removing or
+  // repointing either would take the car out of the guard as surely as
+  // switching control on. Each change needs the settings PIN, as
+  // /api/settings does. Absent `allow_control` counts as off. Every other
+  // config change (a temperature, the location, a display setting, the
+  // price) goes through as before.
   //
   // The vendor is a parent's setting as well: which of the car's devices the
   // guard counts follows from its entities, but the vendor names the kind of
@@ -169,12 +171,12 @@ export async function DELETE(
   }
   const db = createAdminClient();
 
-  // A car the server guards entities for (`guardedEntityIds`) takes its
-  // guard with it when it goes: deleting it needs the settings PIN, as
-  // changing what it guards does.
+  // A car the server guards entities or a device for (`vehicleHoldsGuard`)
+  // takes its guard with it when it goes: deleting it needs the settings PIN,
+  // as changing what it guards does.
   const stored = await storedConfig(db, id, familyId);
   if (!stored.ok) return apiError("could not delete the vehicle", "internal_error");
-  if (guardedEntityIds(stored.config).length > 0) {
+  if (vehicleHoldsGuard(stored.config)) {
     const locked = await requireSettingsUnlock(auth.session);
     if (locked) return locked;
   }

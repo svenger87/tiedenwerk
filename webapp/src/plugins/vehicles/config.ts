@@ -181,12 +181,43 @@ export function guardedEntityIds(config: unknown): string[] {
   return Array.from(vehicleControlEntityIds([{ config }]).keys()).sort();
 }
 
-/** Would replacing `before` with `after` change what the server guards or lets through on this car? */
+/**
+ * The entities that decide which Home Assistant devices are this car
+ * (`CAR_DEVICE_KEYS`, `CHARGE_DEVICE_KEYS`, read by `vehicleDeviceIds`), as
+ * `key=id` lines, canonical. A sensor among them takes no command itself, but
+ * repointing or removing it can take the car's horn and doors out of the
+ * guard, so it is part of what the guard depends on.
+ */
+function deviceKeyLines(config: VehicleConfig): string[] {
+  const out: string[] = [];
+  for (const key of [...CAR_DEVICE_KEYS, ...CHARGE_DEVICE_KEYS]) {
+    const value = config[key];
+    if (typeof value === "string" && canonical(value) !== "") out.push(`${key}=${canonical(value)}`);
+  }
+  return out;
+}
+
+/**
+ * Would replacing `before` with `after` change what the server guards or lets
+ * through on this car? `allow_control`, the guarded entities, or any entity
+ * that decides the car's device — added, removed or repointed, whatever its
+ * domain.
+ */
 export function vehicleGuardChanges(before: unknown, after: unknown): boolean {
   const was = normaliseVehicleConfig(before);
   const now = normaliseVehicleConfig(after);
   if ((was.allow_control === true) !== (now.allow_control === true)) return true;
-  return guardedEntityIds(was).join("\n") !== guardedEntityIds(now).join("\n");
+  if (guardedEntityIds(was).join("\n") !== guardedEntityIds(now).join("\n")) return true;
+  return deviceKeyLines(was).join("\n") !== deviceKeyLines(now).join("\n");
+}
+
+/**
+ * Does this car hold any guard — a guarded entity, or an entity that decides
+ * its device? Deleting such a car takes the guard with it (app/api/vehicles).
+ */
+export function vehicleHoldsGuard(config: unknown): boolean {
+  const normalised = normaliseVehicleConfig(config);
+  return guardedEntityIds(normalised).length > 0 || deviceKeyLines(normalised).length > 0;
 }
 
 /** Home Assistant's targets that name no entity, but can reach one. */
