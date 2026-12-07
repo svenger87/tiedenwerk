@@ -472,7 +472,11 @@ test.describe("the state a household reads", () => {
   });
 
   test("the sheet asks the long-tail table for any domain it has no case for", () => {
-    expect(sheetSource).toContain("longTailStateWord(domain, entity.state, entity.attributes)");
+    // Through the domain table, which falls back to the long-tail table.
+    expect(sheetSource).toContain("stateWord({");
+    const page = codeOnly(readFileSync(join(root, "src/app/home-automation/page.tsx"), "utf8"));
+    expect(page).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(page).toContain("t(word.key");
   });
 });
 

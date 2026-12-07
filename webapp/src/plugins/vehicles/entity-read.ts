@@ -19,43 +19,16 @@
  * dashboard shows.
  */
 
-export interface HaEntityLike {
-  state: string;
-  attributes?: {
-    device_class?: string;
-    unit_of_measurement?: string;
-    friendly_name?: string;
-  };
-}
+import { isMissing, type HaEntityLike, type Reading } from "@/lib/ha/reading";
 
-/** A number and the unit the entity reported it in. */
-export interface Reading {
-  value: number;
-  /** `null` when the entity carries no unit_of_measurement. */
-  unit: string | null;
-}
-
-/** Home Assistant's ways of saying "no reading". None of them are values. */
-const NO_READING = new Set(["unknown", "unavailable", "none", "null", ""]);
-
-/** True when a state string carries no information. */
-export function isMissing(state: string | null | undefined): boolean {
-  return state == null || NO_READING.has(state.trim().toLowerCase());
-}
-
-/**
- * A numeric reading, or `null` when the entity is missing, unavailable or
- * simply not a number.
- *
- * Returning `null` rather than 0 is the point: callers have to decide what to
- * show for "no reading", and a dash is almost always righter than a zero.
- */
-export function readNumber(entity: HaEntityLike | undefined): Reading | null {
-  if (!entity || isMissing(entity.state)) return null;
-  const value = Number.parseFloat(entity.state);
-  if (Number.isNaN(value)) return null;
-  return { value, unit: entity.attributes?.unit_of_measurement?.trim() || null };
-}
+export {
+  isMissing,
+  readNumber,
+  formatReading,
+  READING_DIGITS,
+  type Reading,
+  type HaEntityLike,
+} from "@/lib/ha/reading";
 
 /**
  * A state string, lowercased, or `null` when there is no reading.
@@ -142,41 +115,6 @@ export function isOnline(state: string | null): boolean | null {
   if (s === "asleep" || s === "offline" || s === "off" || s === "sleeping") return false;
   return null;
 }
-
-/**
- * Render a reading with the unit the entity gave it.
- *
- * `dash` is what "no reading" looks like — an em dash by default, because the
- * alternative that shipped for a year was a zero.
- */
-export function formatReading(
-  reading: Reading | null,
-  options: { digits?: number; dash?: string; locale?: string } = {},
-): string {
-  const { digits = 0, dash = "—", locale } = options;
-  if (!reading) return dash;
-  const value = reading.value.toLocaleString(locale, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  // Degrees sit tight against the number (27.6 °C reads worse than 27.6°C);
-  // everything else takes a space. Percent is tight for the same reason.
-  if (!reading.unit) return value;
-  if (reading.unit.startsWith("°") || reading.unit === "%") return `${value}${reading.unit}`;
-  return `${value} ${reading.unit}`;
-}
-
-/** How many decimals a reading of this kind is worth showing. */
-export const READING_DIGITS = {
-  distance: 0,
-  percent: 0,
-  temperature: 1,
-  power: 1,
-  energy: 2,
-  pressure: 1,
-  voltage: 0,
-  current: 0,
-} as const;
 
 /**
  * Tyre pressure, in the unit the household wants to read it in.

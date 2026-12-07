@@ -34,14 +34,13 @@ import {
   classifyEntityState,
   isRestingUnknown,
   restingUnknownCopyKey,
-  binarySensorStateKey,
-  ALARM_STATE_KEYS,
   humanizeAttributeKey,
   isPlumbingAttribute,
   longTailStateWord,
   personNameFromEntityId,
   timerSecondsLeft,
 } from "@/lib/ha-entity-display";
+import { stateWord } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -305,29 +304,14 @@ const HEADER_DEVICE_CLASSES: readonly string[] = [
 ];
 
 /*
-  The enum states each domain has words for — RFC-008 R5.
-
-  `heat_cool`, `armed_custom_bypass` and `docked` are identifiers, not words,
-  and the shape-based reading of §5.1 would print them verbatim because all it
-  can see is a string it does not recognise. These lists say which strings a
-  namespace can translate; a value outside its list falls through to the shape
-  reading rather than throwing a missing-key error, which is how a vendor's
-  extra state stays readable.
+  The climate mode and action lists — RFC-008 R5. The words for every other
+  domain's state live in `lib/ha/domains.ts`; these two feed the thermostat's
+  action line and its mode picker, which only the sheet has.
 */
 const HVAC_MODE_KEYS: readonly string[] = [
   "auto", "heat", "cool", "heat_cool", "dry", "fan_only", "off",
 ];
 const HVAC_ACTION_KEYS: readonly string[] = ["heating", "cooling", "drying", "idle", "off"];
-const LOCK_STATE_KEYS: readonly string[] = [
-  "locked", "unlocked", "locking", "unlocking", "jammed",
-];
-const COVER_STATE_KEYS: readonly string[] = ["open", "opening", "closed", "closing"];
-const MEDIA_PLAYER_STATE_KEYS: readonly string[] = [
-  "playing", "paused", "idle", "off", "standby", "buffering",
-];
-const VACUUM_STATUS_KEYS: readonly string[] = [
-  "cleaning", "docked", "paused", "idle", "returning", "error", "charging",
-];
 const HUMIDIFIER_ACTION_KEYS: readonly string[] = ["humidifying", "drying", "idle", "off"];
 
 function numberAttribute(value: unknown): number | undefined {
@@ -352,13 +336,7 @@ export function EntityDetailSheet({
   const tHomeAutomation = useTranslations("homeAutomation");
   const tHvacMode = useTranslations("homeAutomation.hvacMode");
   const tHvacAction = useTranslations("homeAutomation.hvacAction");
-  const tLockState = useTranslations("homeAutomation.lockState");
-  const tCoverState = useTranslations("homeAutomation.coverState");
-  const tMediaPlayerState = useTranslations("homeAutomation.mediaPlayerState");
-  const tVacuumStatus = useTranslations("homeAutomation.vacuumStatus");
-  const tAlarmState = useTranslations("homeAutomation.alarmState");
   const tHumidifierAction = useTranslations("homeAutomation.humidifierAction");
-  const tBinarySensorState = useTranslations("homeAutomation.binarySensorState");
   const intlLocale = useIntlLocale();
 
   /** A moment, as a household reads it: "18:42" today, with the date otherwise. */
@@ -448,54 +426,28 @@ export function EntityDetailSheet({
     in all three locales; what was missing was the sheet asking for them.
   */
   const domainStateText = (() => {
-    switch (domain) {
-      case "climate": {
-        // The *action* when the thermostat is doing something ("Heating"),
-        // and the configured mode when it is not — RFC-008 §4.1.
-        const action = stringAttribute(entity.attributes.hvac_action);
-        if (action && HVAC_ACTION_KEYS.includes(action)) return tHvacAction(action);
-        return HVAC_MODE_KEYS.includes(entity.state) ? tHvacMode(entity.state) : null;
-      }
-      case "lock":
-        return LOCK_STATE_KEYS.includes(entity.state) ? tLockState(entity.state) : null;
-      case "cover":
-        return COVER_STATE_KEYS.includes(entity.state) ? tCoverState(entity.state) : null;
-      case "media_player":
-        return MEDIA_PLAYER_STATE_KEYS.includes(entity.state)
-          ? tMediaPlayerState(entity.state)
-          : null;
-      case "vacuum":
-        return VACUUM_STATUS_KEYS.includes(entity.state) ? tVacuumStatus(entity.state) : null;
-      case "alarm_control_panel":
-        return ALARM_STATE_KEYS.includes(entity.state) ? tAlarmState(entity.state) : null;
-      case "binary_sensor":
-        /*
-          A motion sensor reading "Off" is the same defect as a thermostat
-          reading `heat_cool`: HA's vocabulary, not the household's. The pair
-          comes from `device_class` — Open/Closed for a door, Motion/No motion
-          for a PIR — and a class `binarySensorState` has no words for falls
-          back to its own plain on/off, which is what the shape reading would
-          have said anyway. Shared with the room screen's tile so the two
-          cannot drift apart.
-        */
-        return entity.state === "on" || entity.state === "off"
-          ? tBinarySensorState(binarySensorStateKey(deviceClass, entity.state))
-          : null;
-      default: {
-        /*
-          The long tail of RFC-008 §4.5 — one table in `ha-entity-display.ts`
-          rather than another fifteen cases here, so the mapping can be tested
-          without a browser. `null` leaves the shape reading in charge: a
-          `person` in a zone called "Office" reads "Office".
-        */
-        const word = longTailStateWord(domain, entity.state, entity.attributes);
-        if (!word) return null;
-        return tHomeAutomation(word.key, {
-          time: word.time ? formatWhen(word.time) : "",
-          count: word.count ?? 0,
-        });
-      }
+    if (domain === "climate") {
+      // The *action* when the thermostat is doing something ("Heating"),
+      // and the configured mode when it is not — RFC-008 §4.1.
+      const action = stringAttribute(entity.attributes.hvac_action);
+      if (action && HVAC_ACTION_KEYS.includes(action)) return tHvacAction(action);
     }
+    /*
+      Everything else is worded by the domain table the room screen's tiles
+      read, so a lock is "Locked" and a door "Open" on both. `null` leaves the
+      shape reading in charge: a `person` in a zone called "Office" reads
+      "Office".
+    */
+    const word = stateWord({
+      entity_id: entity.entity_id,
+      state: entity.state,
+      attributes: entity.attributes,
+    });
+    if (!word) return null;
+    return tHomeAutomation(word.key, {
+      time: word.time ? formatWhen(word.time) : "",
+      count: word.count ?? 0,
+    });
   })();
 
   /*

@@ -4530,7 +4530,19 @@
       "voltage": "电压",
       "gas": "燃气",
       "moisture": "湿度",
-      "timestamp": "时间戳"
+      "timestamp": "时间戳",
+      "aqi": "空气质量",
+      "distance": "距离",
+      "duration": "时长",
+      "precipitation": "降水量",
+      "speed": "速度",
+      "water": "水",
+      "wind_speed": "风速",
+      "volume": "体积",
+      "weight": "重量",
+      "pm25": "PM2.5",
+      "pm10": "PM10",
+      "volatile_organic_compounds": "挥发性有机物"
     },
     "lockState": {
       "locked": "已锁定",
@@ -5079,7 +5091,17 @@
       "problemOn": "有问题！",
       "problemOff": "正常",
       "tamperOn": "被篡改！",
-      "tamperOff": "正常"
+      "tamperOff": "正常",
+      "connectivityOn": "已连接",
+      "connectivityOff": "已断开",
+      "runningOn": "运行中",
+      "runningOff": "未运行",
+      "movingOn": "移动中",
+      "movingOff": "已停止",
+      "updateOn": "有可用更新",
+      "updateOff": "已是最新",
+      "chargingOn": "充电中",
+      "chargingOff": "未充电"
     },
     "editor": {
       "editTitle": "编辑仪表盘",

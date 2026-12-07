@@ -21,11 +21,9 @@ const messages = (locale: string) =>
   JSON.parse(readFileSync(join(__dirname, "..", "messages", `${locale}.json`), "utf8")).homeAutomation;
 
 test("a door tile reads Open or Closed from its device class, as the sheet does", () => {
-  expect(page).toContain('domain === "binary_sensor"');
-  expect(page).toContain("binarySensorStateKey(");
-  expect(page).toContain('useTranslations("homeAutomation.binarySensorState")');
-  // The sheet uses the same helper and the same words.
-  expect(sheet).toContain("binarySensorStateKey(deviceClass, entity.state)");
+  // Tile and sheet both ask the domain table, which maps the device class.
+  expect(page).toContain("stateWord(");
+  expect(sheet).toContain("stateWord({");
   expect(binarySensorStateKey("door", "off")).toBe("doorClosed");
   expect(binarySensorStateKey("door", "on")).toBe("doorOpen");
   expect(binarySensorStateKey("window", "off")).toBe("doorClosed");
@@ -34,11 +32,13 @@ test("a door tile reads Open or Closed from its device class, as the sheet does"
 });
 
 test("an alarm panel's tile and sheet share one list of states, each with words in every language", () => {
-  expect(page).toContain('domain === "alarm_control_panel" && ALARM_STATE_KEYS.includes(state)');
-  expect(sheet).toContain("ALARM_STATE_KEYS.includes(entity.state)");
+  expect(page).toContain("stateWord(");
+  expect(sheet).toContain("stateWord({");
   // One list, in the library, not a copy in each file.
   expect(sheet).not.toMatch(/const ALARM_STATE_KEYS/);
   expect(page).not.toMatch(/const ALARM_STATE_KEYS/);
+  expect(page).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+  expect(page).toContain("t(word.key");
   for (const locale of ["en", "de", "fr", "zh"]) {
     const alarm = messages(locale).alarmState;
     for (const key of ALARM_STATE_KEYS) expect(alarm?.[key], `${locale}.alarmState.${key}`).toBeTruthy();

@@ -1,0 +1,363 @@
+/**
+ * One table for what each Home Assistant domain looks like and does on a
+ * tile: its icon, its tone, the word for its state, the number worth showing
+ * and the control it offers.
+ *
+ * Before this, the room screen and the detail sheet each kept their own list
+ * of cover, lock, media, vacuum and climate states, and a new device class
+ * had to be taught to both. The words are unchanged: `stateWord` returns the
+ * i18n key (under `homeAutomation.`) each surface already used, and the
+ * vocabularies themselves still live in `ha-entity-display.ts`.
+ */
+
+import {
+  AppWindow,
+  Activity,
+  Battery,
+  Blinds,
+  Bot,
+  Circle,
+  Cloud,
+  CloudRain,
+  Clapperboard,
+  DoorClosed,
+  DoorOpen,
+  Droplet,
+  Droplets,
+  Fan,
+  Flame,
+  Gauge,
+  Lightbulb,
+  Lock,
+  LockOpen,
+  Play,
+  Power,
+  PlugZap,
+  Ruler,
+  ShieldAlert,
+  Speaker,
+  Thermometer,
+  Timer,
+  ToggleLeft,
+  Waves,
+  Weight,
+  Wind,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  ALARM_STATE_KEYS,
+  binarySensorStateKey,
+  isRestingUnknown,
+  longTailStateWord,
+  type StateWord,
+} from "@/lib/ha-entity-display";
+import { COVER_FEATURE, supportsFeature } from "@/lib/ha-features";
+import { dangerousAction } from "@/lib/ha-dangerous-actions";
+import { formatEntityReading, readEntity } from "@/lib/ha/reading";
+
+export type Tone = "active" | "idle" | "alert" | "unknown";
+
+/**
+ * The device-card state tokens from globals.css. They hold bare HSL numbers,
+ * so each is wrapped in `hsl()`; a tone follows light and dark mode on its own.
+ */
+export const TONE_TOKEN: Record<Tone, string> = {
+  active: "hsl(var(--state-on))",
+  idle: "hsl(var(--state-off))",
+  alert: "hsl(var(--state-alert))",
+  unknown: "hsl(var(--muted-foreground))",
+};
+
+export type TileControl =
+  | "toggle"
+  | "run"
+  | "lock"
+  | "cover"
+  | "climate"
+  | "media"
+  | "press"
+  | "number"
+  | "select"
+  | "none";
+
+export interface EntityLike {
+  entity_id: string;
+  state: string;
+  attributes?: Record<string, unknown>;
+  last_changed?: string;
+}
+
+export function domainOf(entityId: string): string {
+  const dot = entityId.indexOf(".");
+  return dot === -1 ? entityId : entityId.slice(0, dot);
+}
+
+function deviceClassOf(entity: EntityLike): string | undefined {
+  const dc = entity.attributes?.device_class;
+  return typeof dc === "string" ? dc : undefined;
+}
+
+function isNoReading(state: string): boolean {
+  const s = state.trim().toLowerCase();
+  return s === "unavailable" || s === "unknown";
+}
+
+const DOMAIN_ICON: Record<string, LucideIcon> = {
+  light: Lightbulb,
+  switch: Power,
+  input_boolean: ToggleLeft,
+  lock: Lock,
+  cover: Blinds,
+  climate: Thermometer,
+  media_player: Speaker,
+  vacuum: Bot,
+  fan: Fan,
+  scene: Clapperboard,
+  script: Play,
+  automation: Play,
+  alarm_control_panel: ShieldAlert,
+};
+
+const DEVICE_CLASS_ICON: Record<string, LucideIcon> = {
+  door: DoorClosed,
+  garage_door: DoorClosed,
+  window: AppWindow,
+  motion: Activity,
+  occupancy: Activity,
+  presence: Activity,
+  moisture: Droplets,
+  water: Droplets,
+  smoke: Flame,
+  gas: Wind,
+  carbon_monoxide: Wind,
+  temperature: Thermometer,
+  humidity: Droplet,
+  battery: Battery,
+  power: Zap,
+  energy: PlugZap,
+  aqi: Wind,
+  pm25: Cloud,
+  pm10: Cloud,
+  volatile_organic_compounds: Cloud,
+  distance: Ruler,
+  duration: Timer,
+  precipitation: CloudRain,
+  speed: Gauge,
+  wind_speed: Wind,
+  volume: Waves,
+  weight: Weight,
+};
+
+/**
+ * The key under `homeAutomation.sensorDeviceClass` for a sensor's device
+ * class, or null when there is no word for it (callers then fall back to the
+ * generic "Sensor").
+ */
+const SENSOR_CLASS_KEYS: ReadonlySet<string> = new Set([
+  "battery", "carbon_dioxide", "carbon_monoxide", "current", "energy", "humidity",
+  "illuminance", "power", "pressure", "signal_strength", "temperature", "voltage",
+  "gas", "moisture", "timestamp",
+  "aqi", "distance", "duration", "precipitation", "speed", "water", "wind_speed",
+  "volume", "weight", "pm25", "pm10", "volatile_organic_compounds",
+]);
+
+/**
+ * What to print for a sensor's class: a translated word when there is one,
+ * the humanised class otherwise, null when the sensor has no class at all.
+ */
+export function sensorClassLabel(
+  deviceClass: string | undefined,
+): { key: string } | { text: string } | null {
+  if (!deviceClass) return null;
+  const key = sensorClassKey(deviceClass);
+  return key ? { key } : { text: deviceClass.replaceAll("_", " ") };
+}
+
+export function sensorClassKey(deviceClass: string | undefined): string | null {
+  return deviceClass && SENSOR_CLASS_KEYS.has(deviceClass) ? deviceClass : null;
+}
+
+/** The domain's icon, with the device class winning where it says more. */
+export function iconFor(entity: EntityLike): LucideIcon {
+  const domain = domainOf(entity.entity_id);
+  const dc = deviceClassOf(entity);
+  if (dc && (domain === "binary_sensor" || domain === "sensor")) {
+    if (dc === "door" || dc === "garage_door" || dc === "opening") {
+      return entity.state === "on" ? DoorOpen : DoorClosed;
+    }
+    const byClass = DEVICE_CLASS_ICON[dc];
+    if (byClass) return byClass;
+  }
+  if (domain === "lock" && entity.state === "unlocked") return LockOpen;
+  return DOMAIN_ICON[domain] ?? (domain === "sensor" ? Gauge : Circle);
+}
+
+const SAFETY_CLASSES = ["smoke", "moisture", "gas", "carbon_monoxide", "safety", "problem"];
+const ACTIVE_STATES = ["on", "open", "unlocked", "playing", "cleaning"];
+const CLIMATE_ACTIVE_ACTIONS = ["heating", "cooling", "drying", "fan"];
+
+export function toneFor(entity: EntityLike): Tone {
+  if (isNoReading(entity.state)) return "unknown";
+  const domain = domainOf(entity.entity_id);
+  // A climate entity's state is its mode; what it is doing is hvac_action.
+  if (domain === "climate") {
+    const action = entity.attributes?.hvac_action;
+    return typeof action === "string" && CLIMATE_ACTIVE_ACTIONS.includes(action) ? "active" : "idle";
+  }
+  if (
+    (domain === "alarm_control_panel" && entity.state === "triggered") ||
+    (domain === "lock" && entity.state === "jammed")
+  ) {
+    return "alert";
+  }
+  if (domain === "binary_sensor" && entity.state === "on") {
+    const dc = deviceClassOf(entity);
+    if (dc && SAFETY_CLASSES.includes(dc)) return "alert";
+  }
+  return ACTIVE_STATES.includes(entity.state) ? "active" : "idle";
+}
+
+/*
+  The enum states each domain has words for. A value outside its list falls
+  through to the long tail and then to the caller, which is how a vendor's
+  extra state stays readable instead of throwing a missing-key error.
+*/
+const ENUM_WORDS: Record<string, { namespace: string; states: readonly string[] }> = {
+  cover: { namespace: "coverState", states: ["open", "opening", "closed", "closing"] },
+  lock: { namespace: "lockState", states: ["locked", "unlocked", "locking", "unlocking", "jammed"] },
+  media_player: {
+    namespace: "mediaPlayerState",
+    states: ["playing", "paused", "idle", "off", "standby", "buffering"],
+  },
+  vacuum: {
+    namespace: "vacuumStatus",
+    states: ["cleaning", "docked", "paused", "idle", "returning", "error", "charging"],
+  },
+  climate: {
+    namespace: "hvacMode",
+    states: ["auto", "heat", "cool", "heat_cool", "dry", "fan_only", "off"],
+  },
+  alarm_control_panel: { namespace: "alarmState", states: ALARM_STATE_KEYS },
+};
+
+/**
+ * The i18n key (under `homeAutomation.`) for this entity's state, or null when
+ * the state is a plain number, a bare on/off or has no reading, and the caller
+ * shows `mainValue` or its own on/off wording.
+ */
+export function stateWord(entity: EntityLike): StateWord | null {
+  if (isNoReading(entity.state)) return null;
+  const domain = domainOf(entity.entity_id);
+  const enumWords = ENUM_WORDS[domain];
+  if (enumWords?.states.includes(entity.state)) {
+    return { key: `${enumWords.namespace}.${entity.state}` };
+  }
+  if (domain === "binary_sensor") {
+    if (entity.state !== "on" && entity.state !== "off") return null;
+    return { key: `binarySensorState.${binarySensorStateKey(deviceClassOf(entity), entity.state)}` };
+  }
+  return longTailStateWord(domain, entity.state, entity.attributes);
+}
+
+function degrees(value: number, locale: string): string {
+  return `${value.toLocaleString(locale, { maximumFractionDigits: 1 })}°`;
+}
+
+function finite(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** The one number or line worth showing next to the state, or null. */
+export function mainValue(entity: EntityLike, locale: string): string | null {
+  const domain = domainOf(entity.entity_id);
+  const attrs = entity.attributes ?? {};
+  switch (domain) {
+    case "light": {
+      const brightness = finite(attrs.brightness);
+      if (entity.state !== "on" || brightness === undefined) return null;
+      return `${Math.round((brightness / 255) * 100)}%`;
+    }
+    case "cover": {
+      const position = finite(attrs.current_position);
+      return position === undefined ? null : `${Math.round(position)}%`;
+    }
+    case "climate": {
+      const current = finite(attrs.current_temperature);
+      const target = finite(attrs.temperature);
+      if (current !== undefined && target !== undefined) {
+        return `${degrees(current, locale)} → ${degrees(target, locale)}`;
+      }
+      if (current !== undefined) return degrees(current, locale);
+      return target === undefined ? null : degrees(target, locale);
+    }
+    case "media_player": {
+      const title = attrs.media_title;
+      return typeof title === "string" && title.length > 0 ? title : null;
+    }
+    case "sensor":
+    case "number":
+    case "input_number": {
+      const reading = readEntity({
+        state: entity.state,
+        last_changed: entity.last_changed,
+        attributes: {
+          device_class: deviceClassOf(entity),
+          unit_of_measurement:
+            typeof attrs.unit_of_measurement === "string" ? attrs.unit_of_measurement : undefined,
+        },
+      });
+      if (reading.kind === "unknown" || reading.kind === "unavailable") return null;
+      return formatEntityReading(reading, { locale });
+    }
+    default:
+      return null;
+  }
+}
+
+const TOGGLE_DOMAINS = ["light", "switch", "fan", "input_boolean", "automation", "humidifier"];
+
+/** What a tile for this entity can do, honouring the entity's own feature bits. */
+export function tileControl(entity: EntityLike): TileControl {
+  const domain = domainOf(entity.entity_id);
+  if (TOGGLE_DOMAINS.includes(domain)) return "toggle";
+  switch (domain) {
+    case "scene":
+    case "script":
+      return "run";
+    case "lock":
+      return "lock";
+    case "cover":
+      return supportsFeature(entity.attributes, COVER_FEATURE.OPEN) ||
+        supportsFeature(entity.attributes, COVER_FEATURE.CLOSE)
+        ? "cover"
+        : "none";
+    case "climate":
+      return "climate";
+    case "media_player":
+      return "media";
+    case "button":
+    case "input_button":
+      return "press";
+    case "number":
+    case "input_number":
+      return "number";
+    case "select":
+    case "input_select":
+      return "select";
+    default:
+      return "none";
+  }
+}
+
+/** Whether calling `service` on this entity needs the household's confirmation. */
+export function isDangerous(entity: EntityLike, service: string): boolean {
+  return (
+    dangerousAction(
+      { domain: domainOf(entity.entity_id), service, entity_id: entity.entity_id },
+      entity.attributes,
+    ) !== undefined
+  );
+}
+
+export { isRestingUnknown };

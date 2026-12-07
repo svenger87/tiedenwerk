@@ -1,5 +1,6 @@
 "use client";
 
+import { sensorClassLabel } from "@/lib/ha/domains";
 import {
   Thermometer,
   Droplets,
@@ -107,6 +108,7 @@ function formatSensorValue(state: string, unit: string | undefined, intlLocale: 
 
 export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps) {
   const tState = useTranslations("homeAutomation.entityState");
+  const tClass = useTranslations("homeAutomation.sensorDeviceClass");
   const intlLocale = useIntlLocale();
   const isUnavailable = entity.state === "unavailable" || entity.state === "unknown";
   const label = roomEntity.display_name || entity.name;
@@ -114,6 +116,7 @@ export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps
   const unit = entity.attributes.unit_of_measurement as string | undefined;
 
   const Icon = getSensorIcon(deviceClass);
+  const classLabel = sensorClassLabel(deviceClass);
   const color = isUnavailable
     ? "hsl(var(--state-off))" // unreachable but known
     : getSensorColor(deviceClass, entity.state);
@@ -140,7 +143,7 @@ export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps
         <div className="flex-1 min-w-0">
           <p className="font-medium text-sm truncate">{label}</p>
           <p className="text-xs text-muted-foreground truncate">
-            {isUnavailable ? tState("unavailable") : (deviceClass ? deviceClass.replace("_", " ") : tState("sensorFallback"))}
+            {isUnavailable ? tState("unavailable") : (classLabel ? ("key" in classLabel ? tClass(classLabel.key) : classLabel.text) : tState("sensorFallback"))}
           </p>
         </div>
 

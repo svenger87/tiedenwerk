@@ -4530,7 +4530,19 @@
       "voltage": "Spannung",
       "gas": "Gas",
       "moisture": "Feuchtigkeit",
-      "timestamp": "Zeitstempel"
+      "timestamp": "Zeitstempel",
+      "aqi": "Luftqualität",
+      "distance": "Entfernung",
+      "duration": "Dauer",
+      "precipitation": "Niederschlag",
+      "speed": "Geschwindigkeit",
+      "water": "Wasser",
+      "wind_speed": "Windgeschwindigkeit",
+      "volume": "Volumen",
+      "weight": "Gewicht",
+      "pm25": "Feinstaub PM2,5",
+      "pm10": "Feinstaub PM10",
+      "volatile_organic_compounds": "Flüchtige Stoffe (VOC)"
     },
     "lockState": {
       "locked": "Verriegelt",
@@ -5079,7 +5091,17 @@
       "problemOn": "Problem!",
       "problemOff": "OK",
       "tamperOn": "Manipulation!",
-      "tamperOff": "OK"
+      "tamperOff": "OK",
+      "connectivityOn": "Verbunden",
+      "connectivityOff": "Getrennt",
+      "runningOn": "Läuft",
+      "runningOff": "Läuft nicht",
+      "movingOn": "In Bewegung",
+      "movingOff": "Steht",
+      "updateOn": "Update verfügbar",
+      "updateOff": "Aktuell",
+      "chargingOn": "Lädt",
+      "chargingOff": "Lädt nicht"
     },
     "editor": {
       "editTitle": "Dashboard bearbeiten",

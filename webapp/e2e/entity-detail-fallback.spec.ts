@@ -446,21 +446,15 @@ test.describe("the state a household reads — RFC-008 R5", () => {
         "utf8",
       ),
     );
-    for (const namespace of [
-      "homeAutomation.hvacMode",
-      "homeAutomation.hvacAction",
-      "homeAutomation.lockState",
-      "homeAutomation.coverState",
-      "homeAutomation.mediaPlayerState",
-      "homeAutomation.vacuumStatus",
-      "homeAutomation.alarmState",
-      "homeAutomation.humidifierAction",
-    ]) {
+    // The thermostat's action line and the humidifier's own line stay here;
+    // every state word comes from the domain table (`lib/ha/domains.ts`).
+    for (const namespace of ["homeAutomation.hvacMode", "homeAutomation.hvacAction", "homeAutomation.humidifierAction"]) {
       expect(sheet, namespace).toContain(`useTranslations("${namespace}")`);
     }
+    expect(sheet).toContain("stateWord({");
     // `heat_cool` renders as a word or not at all — never as the identifier.
     expect(sheet).toContain("HVAC_ACTION_KEYS.includes(action)");
-    expect(sheet).toContain("HVAC_MODE_KEYS.includes(entity.state)");
+    expect(sheet).not.toMatch(/const (LOCK_STATE|COVER_STATE|MEDIA_PLAYER_STATE|VACUUM_STATUS)_KEYS/);
   });
 
   test("every enum state the matrix names has a word in all three locales", () => {
@@ -618,12 +612,15 @@ test.describe("a binary sensor says what it is reporting", () => {
     const tile = codeOnly(
       readFileSync(join(__dirname, "../src/components/binary-sensor-display-item.tsx"), "utf8"),
     );
+    expect(tile).toContain("binarySensorStateKey(deviceClass, entity.state)");
+    // The sheet and the room screen's tile reach it through `stateWord`.
+    expect(sheet).toContain("stateWord({");
+    expect(pageSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(pageSource).toContain("t(word.key");
     for (const source of [sheet, tile]) {
-      expect(source).toContain("binarySensorStateKey(deviceClass, entity.state)");
       // …and neither keeps a private copy of the switch.
       expect(source).not.toContain('"doorOpen"');
     }
-    expect(sheet).toContain('useTranslations("homeAutomation.binarySensorState")');
   });
 });
 
