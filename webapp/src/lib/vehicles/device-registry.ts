@@ -24,7 +24,7 @@ import { getMergedSetting } from "@/lib/integration-secrets";
 import { homeAssistantBase } from "@/lib/integration-energy";
 import { haWebSocketCommand } from "@/lib/ha-websocket";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
-import type { EntityDevices } from "@/plugins/vehicles/config";
+import type { EntityDevices, RegistryEntry } from "@/plugins/vehicles/config";
 
 export const ENTITY_DEVICES_TTL_MS = 5 * 60_000;
 export const ENTITY_DEVICES_FAILURE_TTL_MS = 30_000;
@@ -51,15 +51,18 @@ const cache = new Map<string, CacheEntry>();
 
 const PY_EDGE_SPACE = /^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g;
 
-/** The registry's list → entity id (lower case, as Home Assistant reads ids) → device id. */
-export function parseEntityRegistry(list: unknown): Map<string, string> {
-  const out = new Map<string, string>();
+/** The registry's list → entity id (lower case, as Home Assistant reads ids) → its device and platform. */
+export function parseEntityRegistry(list: unknown): Map<string, RegistryEntry> {
+  const out = new Map<string, RegistryEntry>();
   if (!Array.isArray(list)) throw new Error("the entity registry is not a list");
   for (const entry of list) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { entity_id: entityId, device_id: deviceId } = entry as Record<string, unknown>;
+    const { entity_id: entityId, device_id: deviceId, platform } = entry as Record<string, unknown>;
     if (typeof entityId !== "string" || typeof deviceId !== "string" || deviceId === "") continue;
-    out.set(entityId.replace(PY_EDGE_SPACE, "").toLowerCase(), deviceId);
+    out.set(entityId.replace(PY_EDGE_SPACE, "").toLowerCase(), {
+      device: deviceId,
+      platform: typeof platform === "string" && platform !== "" ? platform.toLowerCase() : null,
+    });
   }
   return out;
 }

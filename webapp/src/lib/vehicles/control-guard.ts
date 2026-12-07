@@ -17,8 +17,10 @@
  *
  * Beyond the entities a car's config names, a car with control off refuses
  * every entity of its own Home Assistant device(s) — the devices of its
- * body, tyres, odometer and range, never of a wallbox or a phone — in a
- * commandable domain:
+ * body, tyres, odometer and range, and of its charging entities when the
+ * car's own integration made them; never a wallbox's, a home battery's or a
+ * phone's (plugins/vehicles/config.ts `vehicleDeviceIds`) — in a commandable
+ * domain:
  * the horn, sentry mode, the charge-port door, an unconfigured frunk, seat
  * heaters, a firmware update. Which entities those are comes from the
  * family's entity registry (lib/vehicles/device-registry.ts), read only when
@@ -41,8 +43,6 @@ import { familyEntityDevices } from "@/lib/vehicles/device-registry";
 /** A `vehicles` row, as much of it as the check needs. */
 export interface GuardVehicleRow {
   nickname?: unknown;
-  /** `tesla` makes the battery's device the car's (plugins/vehicles/config.ts `vehicleDeviceIds`). */
-  vendor?: unknown;
   config?: unknown;
 }
 
@@ -73,7 +73,7 @@ const MAX_VEHICLES = 1000;
 export async function loadFamilyVehicles(familyId: string): Promise<GuardVehicleRow[]> {
   const { data, error } = await createAdminClient()
     .from("vehicles")
-    .select("nickname, vendor, config")
+    .select("nickname, config")
     .eq("family_id", familyId)
     .limit(MAX_VEHICLES);
   if (error) throw new Error("the family's vehicles could not be read");

@@ -11,15 +11,18 @@ import type { VehicleUpdate } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
-/** The car's stored config, read in the family; `ok: false` when it could not be read (logged). */
+/** The vendors `vehicles.vendor`'s CHECK allows (migration 046); POST checks the same. */
+const VENDORS: ReadonlySet<unknown> = new Set(["tesla", "generic-ev"]);
+
+/** The car's stored config and vendor, read in the family; `ok: false` when it could not be read (logged). */
 async function storedConfig(
   db: ReturnType<typeof createAdminClient>,
   id: string,
   familyId: string,
-): Promise<{ ok: true; config: unknown } | { ok: false }> {
+): Promise<{ ok: true; config: unknown; vendor: unknown } | { ok: false }> {
   const { data, error } = await db
     .from("vehicles")
-    .select("config")
+    .select("config, vendor")
     .eq("id", id)
     .eq("family_id", familyId)
     .maybeSingle();
@@ -27,7 +30,8 @@ async function storedConfig(
     await logApiError("vehicles/[id] config read", error);
     return { ok: false };
   }
-  return { ok: true, config: (data as { config?: unknown } | null)?.config ?? null };
+  const row = data as { config?: unknown; vendor?: unknown } | null;
+  return { ok: true, config: row?.config ?? null, vendor: row?.vendor ?? null };
 }
 
 // GET /api/vehicles/[id]
@@ -111,10 +115,18 @@ export async function PATCH(
   // settings PIN, as /api/settings does. Absent `allow_control` counts as
   // off. Every other config change (a sensor, a display setting) goes
   // through as before.
-  if (update.config !== undefined) {
+  //
+  // The vendor is a parent's setting as well: which of the car's devices the
+  // guard counts follows from its entities, but the vendor names the kind of
+  // car, and only the two the column allows are accepted (as on POST).
+  if (body.vendor !== undefined && !VENDORS.has(body.vendor)) {
+    return NextResponse.json({ error: "unknown vendor" }, { status: 400 });
+  }
+  if (update.config !== undefined || update.vendor !== undefined) {
     const stored = await storedConfig(db, id, familyId);
     if (!stored.ok) return apiError("could not save the vehicle", "internal_error");
-    if (vehicleGuardChanges(stored.config, update.config)) {
+    const vendorChanges = update.vendor !== undefined && update.vendor !== stored.vendor;
+    if (vendorChanges || (update.config !== undefined && vehicleGuardChanges(stored.config, update.config))) {
       const locked = await requireSettingsUnlock(auth.session);
       if (locked) return locked;
     }

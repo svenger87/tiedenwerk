@@ -269,23 +269,23 @@ export function vehicleCommandRefused(reach: ServiceCallReach, controls: Readonl
   return reach.broad && Array.from(controls.values()).some((allowed) => !allowed);
 }
 
+/** One entity as the registry has it: its device and the integration (`platform`) that made it. */
+export interface RegistryEntry {
+  device: string;
+  platform: string | null;
+}
+
 /**
- * Entity id → the Home Assistant device it belongs to, as the entity registry
- * has it (lib/vehicles/device-registry.ts), keys canonical. Entities without
- * a device are absent.
+ * Entity id → its registry entry (lib/vehicles/device-registry.ts), keys
+ * canonical. Entities without a device are absent.
  */
-export type EntityDevices = ReadonlyMap<string, string>;
+export type EntityDevices = ReadonlyMap<string, RegistryEntry>;
 
 /**
  * The config keys whose entity is the car's own, so its Home Assistant device
  * is the car: the body (lock, climate, doors, windows, trunk, frunk), the
- * tyres, the odometer and the range. Charging readings and the charge switch
- * often sit on a wallbox, evcc's loadpoint, a Shelly or the inverter; the
- * temperatures and the location on the house's sensors, a phone or a person.
- * Their device is never taken for the car's — the entity itself stays guarded
- * (`vehicleControlEntityIds`) — so a wallbox's current limit or evcc's mode
- * goes while the car's control is off. The battery is the car's own only on a
- * Tesla; a generic car's battery level may come from a wallbox or evcc.
+ * tyres, the odometer and the range. Temperatures and the location are never
+ * read for the device (the house's sensors, a phone, a person).
  */
 const CAR_DEVICE_KEYS = [
   "locked", "climate_state", "doors", "windows", "trunk", "frunk",
@@ -293,16 +293,51 @@ const CAR_DEVICE_KEYS = [
   "odometer", "battery_range",
 ] as const satisfies readonly (keyof VehicleConfig)[];
 
-/** The Home Assistant devices this car's own entities belong to (`CAR_DEVICE_KEYS`). */
-export function vehicleDeviceIds(config: unknown, devices: EntityDevices, vendor?: unknown): Set<string> {
+/**
+ * Battery, charging and state keys. Their entity is the car's on one car and a
+ * wallbox's, evcc's, a Shelly's, a home battery's or the inverter's on the
+ * next, so their device counts as the car's only when the integration that
+ * made the entity is the car's: the platform of one of the car's own entities
+ * (`CAR_DEVICE_KEYS`), or — for a car configured with none of those — a known
+ * car integration (`CAR_INTEGRATION_PLATFORMS`). The entity itself is guarded
+ * either way (`vehicleControlEntityIds`).
+ */
+const CHARGE_DEVICE_KEYS = [
+  "battery_level", "charging_state", "plugged_in", "charge_limit", "time_to_full_charge",
+  "charge_energy_added", "charger_power", "charging_rate", "state",
+] as const satisfies readonly (keyof VehicleConfig)[];
+
+/**
+ * Home Assistant integrations (registry `platform`) that model cars. Not a
+ * wallbox, evcc, a Shelly, a home battery or an inverter: `tesla_wall_connector`
+ * is deliberately absent.
+ */
+export const CAR_INTEGRATION_PLATFORMS: ReadonlySet<string> = new Set([
+  "tesla_fleet", "teslemetry", "tesla_custom",
+  "kia_uvo", "hyundai_kia_connect",
+  "bmw_connected_drive", "mbapi2020",
+  "volkswagencarnet", "volkswagen_we_connect_id", "myskoda", "skodaconnect", "audiconnect",
+  "renault", "polestar_api", "ford", "fordpass", "toyota", "nissan_leaf", "mazda", "subaru",
+  "volvo", "volvooncall", "smart", "mg_saic", "byd",
+]);
+
+/** The Home Assistant devices that are this car (`CAR_DEVICE_KEYS`, then `CHARGE_DEVICE_KEYS` by platform). */
+export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<string> {
   const normalised = normaliseVehicleConfig(config);
   const out = new Set<string>();
-  const named: unknown[] = CAR_DEVICE_KEYS.map((k) => normalised[k]);
-  if (vendor === "tesla") named.push(normalised.battery_level);
-  for (const value of named) {
-    if (typeof value !== "string") continue;
-    const device = devices.get(canonical(value));
-    if (device) out.add(device);
+  const entryOf = (value: unknown) => (typeof value === "string" ? devices.get(canonical(value)) : undefined);
+  const carPlatforms = new Set<string>();
+  for (const key of CAR_DEVICE_KEYS) {
+    const entry = entryOf(normalised[key]);
+    if (!entry) continue;
+    out.add(entry.device);
+    if (entry.platform) carPlatforms.add(entry.platform);
+  }
+  const isCars = (platform: string) =>
+    carPlatforms.size > 0 ? carPlatforms.has(platform) : CAR_INTEGRATION_PLATFORMS.has(platform);
+  for (const key of CHARGE_DEVICE_KEYS) {
+    const entry = entryOf(normalised[key]);
+    if (entry?.platform && isCars(entry.platform)) out.add(entry.device);
   }
   return out;
 }
@@ -318,7 +353,7 @@ export function vehicleDeviceIds(config: unknown, devices: EntityDevices, vendor
  * the config names are guarded: never everything opened, never everything
  * blocked.
  */
-export function vehicleRefusingCommand<T extends { config?: unknown; vendor?: unknown }>(
+export function vehicleRefusingCommand<T extends { config?: unknown }>(
   reach: ServiceCallReach,
   vehicles: readonly T[],
   devices?: EntityDevices | null,
@@ -331,9 +366,9 @@ export function vehicleRefusingCommand<T extends { config?: unknown; vendor?: un
   if (targets.length === 0) return null;
   for (const row of vehicles) {
     if (normaliseVehicleConfig(row?.config).allow_control === true) continue;
-    const own = vehicleDeviceIds(row?.config, devices, row?.vendor);
+    const own = vehicleDeviceIds(row?.config, devices);
     if (own.size === 0) continue;
-    if (targets.some((id) => own.has(devices.get(id) ?? ""))) return row;
+    if (targets.some((id) => own.has(devices.get(id)?.device ?? ""))) return row;
   }
   return null;
 }

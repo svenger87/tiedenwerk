@@ -20,7 +20,7 @@ installRouteDbStub();
 const CAR_ID = "c1a0de00-5e55-4000-8000-0000000ca001";
 const realFetch = globalThis.fetch;
 
-type Row = { id: string; family_id: string; nickname: string; config: Record<string, unknown>; position: number };
+type Row = { id: string; family_id: string; nickname: string; vendor?: string; config: Record<string, unknown>; position: number };
 let vehicles: Row[] = [];
 let writes: Array<{ method: string; body: Record<string, unknown> }> = [];
 
@@ -28,7 +28,7 @@ const eq = (url: URL, column: string) => url.searchParams.get(column)?.replace(/
 
 test.beforeEach(() => {
   vehicles = [
-    { id: CAR_ID, family_id: STUB_FAMILY, nickname: "Model Y", config: { locked: "lock.model_y_lock" }, position: 0 },
+    { id: CAR_ID, family_id: STUB_FAMILY, nickname: "Model Y", vendor: "tesla", config: { locked: "lock.model_y_lock" }, position: 0 },
   ];
   writes = [];
   rows.integration_secrets.push({ family_id: STUB_FAMILY, key: "settings_pin", value: { pin: "1234" } });
@@ -174,6 +174,35 @@ test.describe("what the server guards cannot be taken away without the PIN", () 
     vehicles[0].config = { battery_level: "sensor.b", doors: "binary_sensor.d" };
     expect((await remove()).status).toBe(200);
     expect(vehicles).toEqual([]);
+  });
+});
+
+test.describe("the car's kind is a parent's setting too", () => {
+  test("changing the vendor without the PIN is refused, and nothing is stored", async () => {
+    const res = await patch({ vendor: "generic-ev" });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "pin_required" });
+    expect(writes).toEqual([]);
+    expect(vehicles[0].vendor).toBe("tesla");
+  });
+
+  test("with settings unlocked, the vendor changes", async () => {
+    unlock();
+    expect((await patch({ vendor: "generic-ev" })).status).toBe(200);
+    expect(vehicles[0].vendor).toBe("generic-ev");
+  });
+
+  test("the same vendor sent again needs no PIN", async () => {
+    expect((await patch({ vendor: "tesla", nickname: "Blitz" })).status).toBe(200);
+  });
+
+  test("an unknown vendor is refused as malformed, PIN or not", async () => {
+    unlock();
+    for (const vendor of ["bmw", "", "TESLA", 5, null]) {
+      const res = await patch({ vendor });
+      expect(res.status, String(vendor)).toBe(400);
+    }
+    expect(writes).toEqual([]);
   });
 });
 

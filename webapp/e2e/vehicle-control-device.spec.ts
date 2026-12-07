@@ -43,38 +43,45 @@ const CAR = {
 
 /** The registry as Home Assistant lists it (`config/entity_registry/list`). */
 const REGISTRY = [
-  { entity_id: "sensor.model_y_battery", device_id: "dev-car" },
-  { entity_id: "lock.model_y_lock", device_id: "dev-car" },
-  { entity_id: "climate.model_y_climate", device_id: "dev-car" },
-  { entity_id: "button.model_y_honk_horn", device_id: "dev-car" },
-  { entity_id: "switch.model_y_sentry_mode", device_id: "dev-car" },
-  { entity_id: "cover.model_y_charge_port_door", device_id: "dev-car" },
-  { entity_id: "cover.model_y_frunk", device_id: "dev-car" },
-  { entity_id: "select.model_y_seat_heater_left", device_id: "dev-car" },
-  { entity_id: "switch.model_y_defrost", device_id: "dev-car" },
-  { entity_id: "update.model_y_software", device_id: "dev-car" },
-  { entity_id: "media_player.model_y_media", device_id: "dev-car" },
-  { entity_id: "device_tracker.pixel", device_id: "dev-phone" },
-  { entity_id: "button.pixel_ring", device_id: "dev-phone" },
-  { entity_id: "button.doorbell_chime", device_id: "dev-doorbell" },
-  { entity_id: "switch.garden_pump", device_id: "dev-garden" },
-  { entity_id: "light.kitchen", device_id: "dev-kitchen" },
+  { entity_id: "sensor.model_y_battery", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "lock.model_y_lock", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "climate.model_y_climate", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "button.model_y_honk_horn", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "switch.model_y_sentry_mode", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "cover.model_y_charge_port_door", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "cover.model_y_frunk", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "select.model_y_seat_heater_left", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "switch.model_y_defrost", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "update.model_y_software", device_id: "dev-car", platform: "tesla_fleet" },
+  { entity_id: "media_player.model_y_media", device_id: "dev-car", platform: "tesla_fleet" },
+  // The same car's charging, on a device of its own (as some integrations split it).
+  { entity_id: "number.model_y_charge_limit", device_id: "dev-car-charge", platform: "tesla_fleet" },
+  { entity_id: "cover.model_y_charge_port", device_id: "dev-car-charge", platform: "tesla_fleet" },
+  { entity_id: "device_tracker.pixel", device_id: "dev-phone", platform: "mobile_app" },
+  { entity_id: "button.pixel_ring", device_id: "dev-phone", platform: "mobile_app" },
+  { entity_id: "button.doorbell_chime", device_id: "dev-doorbell", platform: "reolink" },
+  { entity_id: "switch.garden_pump", device_id: "dev-garden", platform: "shelly" },
+  { entity_id: "light.kitchen", device_id: "dev-kitchen", platform: "hue" },
   // A wall connector: its charge switch and power sensor are in the car's
   // config, its current limit is not.
-  { entity_id: "switch.wallbox_charging", device_id: "dev-wallbox" },
-  { entity_id: "sensor.wallbox_power", device_id: "dev-wallbox" },
-  { entity_id: "number.wallbox_current", device_id: "dev-wallbox" },
+  { entity_id: "switch.wallbox_charging", device_id: "dev-wallbox", platform: "tesla_wall_connector" },
+  { entity_id: "sensor.wallbox_power", device_id: "dev-wallbox", platform: "tesla_wall_connector" },
+  { entity_id: "number.wallbox_current", device_id: "dev-wallbox", platform: "tesla_wall_connector" },
   // evcc's loadpoint: the charging power in the config, the mode select beside it.
-  { entity_id: "sensor.evcc_charge_power", device_id: "dev-evcc" },
-  { entity_id: "select.evcc_loadpoint_mode", device_id: "dev-evcc" },
+  { entity_id: "sensor.evcc_charge_power", device_id: "dev-evcc", platform: "evcc_intg" },
+  { entity_id: "select.evcc_loadpoint_mode", device_id: "dev-evcc", platform: "evcc_intg" },
+  // A home battery whose level a generic car's config was pointed at.
+  { entity_id: "sensor.zendure_level", device_id: "dev-zendure", platform: "zendure_ha" },
+  { entity_id: "select.zendure_mode", device_id: "dev-zendure", platform: "zendure_ha" },
   // The house's climate sensors and a weather station.
-  { entity_id: "sensor.garage_temperature", device_id: "dev-garage" },
-  { entity_id: "switch.garage_fan", device_id: "dev-garage" },
-  { entity_id: "media_player.kitchen", device_id: "dev-kitchen-speaker" },
-  { entity_id: "switch.no_device", device_id: null },
+  { entity_id: "sensor.garage_temperature", device_id: "dev-garage", platform: "shelly" },
+  { entity_id: "switch.garage_fan", device_id: "dev-garage", platform: "shelly" },
+  { entity_id: "media_player.kitchen", device_id: "dev-kitchen-speaker", platform: "sonos" },
+  { entity_id: "switch.no_device", device_id: null, platform: "template" },
 ];
 
-const registryMap = (): EntityDevices => new Map(REGISTRY.filter((e) => e.device_id).map((e) => [e.entity_id, e.device_id as string]));
+const registryMap = (): EntityDevices =>
+  new Map(REGISTRY.filter((e) => e.device_id).map((e) => [e.entity_id, { device: e.device_id as string, platform: e.platform }]));
 
 /** The car's own entities, by the call a screen or the assistant would make. */
 const CAR_DEVICE_CALLS: Array<[string, string]> = [
@@ -251,13 +258,40 @@ test.describe("only the car's own entities make a device the car's", () => {
     });
   });
 
-  test("the battery's device is the car's only for a Tesla", async () => {
-    const batteryOnly = { battery_level: "sensor.model_y_battery" };
+  test("a generic car with only a battery on a car integration: the horn on that device is refused", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: { battery_level: "sensor.model_y_battery" } }]);
     const devices = devicesLoader(registryMap());
-    const tesla = vehiclesLoader([{ nickname: "Model Y", vendor: "tesla", config: batteryOnly }]);
-    expect((await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, tesla.load, devices.load)).ok).toBe(false);
-    const generic = vehiclesLoader([{ nickname: "Model Y", vendor: "generic-ev", config: batteryOnly }]);
-    expect(await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, generic.load, devices.load)).toEqual({ ok: true });
+    expect(await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, cars.load, devices.load)).toEqual({
+      ok: false,
+      reason: "control_off",
+      nickname: "Model Y",
+    });
+  });
+
+  test("a battery level read off a home battery does not make the home battery the car's", async () => {
+    const cars = vehiclesLoader([{ nickname: "Zoe", config: { battery_level: "sensor.zendure_level" } }]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "select", { entity_id: "select.zendure_mode", option: "smart" }, cars.load, devices.load)).toEqual({
+      ok: true,
+    });
+  });
+
+  test("a charge limit on the car's own integration brings its device in: the charge-port door is refused", async () => {
+    const cars = vehiclesLoader([
+      { nickname: "Model Y", config: { locked: "lock.model_y_lock", charge_limit: "number.model_y_charge_limit" } },
+    ]);
+    const devices = devicesLoader(registryMap());
+    expect((await checkVehicleCommand(FAMILY, "cover", { entity_id: "cover.model_y_charge_port" }, cars.load, devices.load)).ok).toBe(false);
+  });
+
+  test("charging power on a wall connector next to a car-integration lock: the wallbox's current limit goes", async () => {
+    const cars = vehiclesLoader([
+      { nickname: "Model Y", config: { locked: "lock.model_y_lock", charger_power: "sensor.wallbox_power" } },
+    ]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "number", { entity_id: "number.wallbox_current", value: 16 }, cars.load, devices.load)).toEqual({
+      ok: true,
+    });
   });
 
   test("a speaker's volume never reads the cars or the registry", async () => {
@@ -307,7 +341,7 @@ test.describe("the registry cache", () => {
   test("a hit within five minutes does not ask again; after it, it does", async () => {
     const r = stubRegistry();
     const first = await familyEntityDevices(FAMILY, r.options(FAMILY));
-    expect(first?.get("button.model_y_honk_horn")).toBe("dev-car");
+    expect(first?.get("button.model_y_honk_horn")).toEqual({ device: "dev-car", platform: "tesla_fleet" });
     r.advance(ENTITY_DEVICES_TTL_MS - 1);
     await familyEntityDevices(FAMILY, r.options(FAMILY));
     expect(r.fetched).toHaveLength(1);
