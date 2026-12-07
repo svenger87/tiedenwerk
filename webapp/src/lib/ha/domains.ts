@@ -428,6 +428,10 @@ export function expectedStateOf(call: HAServiceCall): string | null {
   const { domain, service } = call;
   const data = call.service_data ?? {};
   if (TOGGLE_DOMAINS.includes(domain) || domain === "automation") {
+    // Home Assistant turns a light off when it is told brightness 0.
+    if (domain === "light" && service === "turn_on" && (data.brightness === 0 || data.brightness_pct === 0)) {
+      return "off";
+    }
     if (service === "turn_on") return "on";
     if (service === "turn_off") return "off";
     return null;
