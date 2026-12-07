@@ -148,6 +148,18 @@ test.describe("the route", () => {
       attributes: { friendly_name: "Anna", latitude: 53.5, longitude: 10.0, entity_picture: "/x.png" },
       last_changed: "2026-12-07T07:30:00Z",
     },
+    {
+      entity_id: "zone.home",
+      state: "2",
+      attributes: { friendly_name: "Home", latitude: 53.55, longitude: 9.99, radius: 100, passive: false, icon: "mdi:home" },
+      last_changed: "2026-12-07T06:00:00Z",
+    },
+    {
+      entity_id: "sensor.phone_geocoded_location",
+      state: "Main St 1, Town",
+      attributes: { friendly_name: "Phone location", location: [52.1, 7.3], Locality: "Town", icon: "mdi:map" },
+      last_changed: "2026-12-07T06:30:00Z",
+    },
   ];
 
   test.beforeEach(() => {
@@ -208,6 +220,24 @@ test.describe("the route", () => {
     expect(text).not.toContain("latitude");
     expect(text).not.toContain("longitude");
     expect(text).not.toContain("gps_accuracy");
+  });
+
+  test("a used zone keeps only its name", async () => {
+    used("zone.home");
+    const body = (await (await get()).json()) as { entities: Array<Record<string, unknown>> };
+    expect(body.entities.map((e) => e.entity_id)).toEqual(["zone.home"]);
+    expect(body.entities[0].attributes).toEqual({ friendly_name: "Home" });
+  });
+
+  test("any other entity loses its placing keys and keeps the rest", async () => {
+    used("sensor.phone_geocoded_location", "light.kitchen");
+    const body = (await (await get()).json()) as { entities: Array<Record<string, unknown>> };
+    const phone = body.entities.find((e) => e.entity_id === "sensor.phone_geocoded_location");
+    expect(phone?.attributes).toEqual({ friendly_name: "Phone location", Locality: "Town", icon: "mdi:map" });
+    expect(phone?.state).toBe("Main St 1, Town");
+    // An entity without placing keys is passed on unchanged.
+    const light = body.entities.find((e) => e.entity_id === "light.kitchen");
+    expect(light?.attributes).toEqual({ friendly_name: "Kitchen", brightness: 200 });
   });
 
   test("a refused token is 502 ha_token_rejected", async () => {
