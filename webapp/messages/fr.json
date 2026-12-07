@@ -4916,7 +4916,8 @@
       "openInTodos": "Ouvrir les tâches",
       "openInCameras": "Ouvrir les caméras",
       "stepDownAria": "Diminuer : {label}",
-      "stepUpAria": "Augmenter : {label}"
+      "stepUpAria": "Augmenter : {label}",
+      "entityIdLabel": "ID de l'entité"
     },
     "entityBrowser": {
       "searchPlaceholder": "Rechercher des appareils…",

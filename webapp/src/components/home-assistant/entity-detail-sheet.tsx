@@ -35,6 +35,7 @@ import {
   isRestingUnknown,
   restingUnknownCopyKey,
   humanizeAttributeKey,
+  humanizeDomain,
   isPlumbingAttribute,
   longTailStateWord,
   personNameFromEntityId,
@@ -90,12 +91,63 @@ const DEVICE_CLASS_KEYS: readonly string[] = [
   "occupancy", "plug", "outlet", "switch", "water", "gas",
 ];
 
+/*
+  Where the sheet is drawn. Positioning only: it stays a Radix Dialog
+  everywhere, so the focus trap, Escape and the close button are the same.
+
+  - A phone (below `sm`): a bottom sheet, the full width, rising from the
+    bottom edge, where a thumb is.
+  - A landscape screen at least 1280px wide (the 1920×1080 wall panel, a
+    laptop): a panel docked to the right edge, 28rem wide and the screen's
+    full height, so the room stays in view beside it instead of a box in the
+    middle covering it.
+  - Everything else (the 1080×1920 portrait panel, a tablet): the centred
+    dialog, as before.
+
+  Written out in full rather than assembled, because Tailwind only generates
+  the classes it finds whole in the source.
+*/
+const BOTTOM_SHEET = [
+  "max-sm:left-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none",
+  "max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-2xl",
+  "max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)]",
+  "max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=open]:slide-in-from-bottom-full",
+  "max-sm:data-[state=closed]:slide-out-to-left-0 max-sm:data-[state=closed]:slide-out-to-bottom-full",
+].join(" ");
+const DOCKED_PANEL = [
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:left-auto",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:right-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:top-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:h-dvh",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:max-h-dvh",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:w-[28rem]",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:max-w-[28rem]",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:translate-x-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:translate-y-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:content-start",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:rounded-none",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:border-y-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:border-r-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=open]:zoom-in-100",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=open]:slide-in-from-top-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=open]:slide-in-from-right-full",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=closed]:zoom-out-100",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=closed]:slide-out-to-top-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=closed]:slide-out-to-right-full",
+].join(" ");
+
 interface EntityDetailModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   displayName?: string;
   imageUrl?: string;
   entity: HAEntity;
+  /**
+   * The room the household filed the device under; the sheet's subtitle.
+   * Without one (a device in "No room", or a caller that does not know) the
+   * subtitle names the kind of device instead.
+   */
+  roomName?: string;
 }
 
 // Get icon for entity type
@@ -328,6 +380,7 @@ export function EntityDetailSheet({
   displayName,
   imageUrl,
   entity,
+  roomName,
 }: EntityDetailModalProps) {
   const t = useTranslations("homeAutomation.entityDetail");
   const tAttr = useTranslations("homeAutomation.entityDetail.attributes");
@@ -337,6 +390,7 @@ export function EntityDetailSheet({
   const tHvacMode = useTranslations("homeAutomation.hvacMode");
   const tHvacAction = useTranslations("homeAutomation.hvacAction");
   const tHumidifierAction = useTranslations("homeAutomation.humidifierAction");
+  const tDomain = useTranslations("homeAutomation.domainLabels");
   const intlLocale = useIntlLocale();
 
   /** A moment, as a household reads it: "18:42" today, with the date otherwise. */
@@ -381,6 +435,12 @@ export function EntityDetailSheet({
 
   const domain = entity.entity_id.split(".")[0];
   const label = displayName || entity.name;
+  /*
+    Where the thing is, in the household's words — not `light.kitchen_2`, which
+    says nothing to anybody standing in the kitchen. The id is still there, at
+    the end of the attributes, for whoever is setting things up.
+  */
+  const subtitle = roomName || (tDomain.has(domain) ? tDomain(domain) : humanizeDomain(domain));
   const deviceClass = entity.attributes.device_class;
   const unit = entity.attributes.unit_of_measurement;
   const color = getEntityColor(entity.entity_id, entity.state, deviceClass);
@@ -720,7 +780,7 @@ export function EntityDetailSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-lg max-h-[85vh] p-0"
+        className={`sm:max-w-lg max-h-[85vh] p-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
         /*
           Focus the sheet itself, not its first control. Radix would otherwise
           land on whatever is focusable first — for a date or time entity that
@@ -754,12 +814,12 @@ export function EntityDetailSheet({
             )}
             <div>
               <DialogTitle className="text-left">{label}</DialogTitle>
-              <p className="text-sm text-muted-foreground">{entity.entity_id}</p>
+              <p className="text-left text-sm text-muted-foreground">{subtitle}</p>
             </div>
           </div>
         </DialogHeader>
 
-        <ScrollArea className="max-h-[calc(85vh-100px)]">
+        <ScrollArea className="max-h-[calc(85vh-100px)] [@media(min-width:1280px)_and_(orientation:landscape)]:max-h-[calc(100dvh-100px)]">
           <div className="p-6 pt-4 flex flex-col gap-6">
             {/* Current State */}
             <div className="rounded-xl border bg-card p-4">
@@ -847,48 +907,48 @@ export function EntityDetailSheet({
               </>
             )}
 
-            {/* Attributes */}
-            {displayAttributes.length > 0 && (
-              <>
-                <Separator />
-                <div>
-                  <h3 className="text-sm font-medium mb-3">{t("attributesHeading")}</h3>
-                  <div className="flex flex-col gap-2">
-                    {displayAttributes.map(({ key, label, shape, translated }) => (
-                      <div
-                        key={key}
-                        className="flex items-start justify-between gap-3 text-sm py-1"
-                      >
-                        <span className="text-muted-foreground shrink-0">{label}</span>
-                        {shape.kind === "complex" ? (
-                          /*
-                            An object in a row is `[object Object]` at best and
-                            a wall of JSON at worst, so it goes behind a
-                            disclosure and stays out of the way until asked
-                            for.
-                          */
-                          <details className="max-w-[60%] text-right">
-                            <summary className="cursor-pointer list-none font-medium underline underline-offset-4 [&::-webkit-details-marker]:hidden">
-                              {t("showDetails")}
-                            </summary>
-                            <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2 text-left font-mono text-xs whitespace-pre-wrap break-words">
-                              {shape.json}
-                            </pre>
-                          </details>
-                        ) : (
-                          <span className="font-medium text-right max-w-[60%] break-words">
-                            {translated ??
-                              formatAttributeValue(
-                                shape.kind === "list" ? shape.items : shape.value
-                              )}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+            {/* Attributes, ending with the entity's id (no longer the subtitle) */}
+            <Separator />
+            <div>
+              <h3 className="text-sm font-medium mb-3">{t("attributesHeading")}</h3>
+              <div className="flex flex-col gap-2">
+                {displayAttributes.map(({ key, label, shape, translated }) => (
+                  <div
+                    key={key}
+                    className="flex items-start justify-between gap-3 text-sm py-1"
+                  >
+                    <span className="text-muted-foreground shrink-0">{label}</span>
+                    {shape.kind === "complex" ? (
+                      /*
+                        An object in a row is `[object Object]` at best and
+                        a wall of JSON at worst, so it goes behind a
+                        disclosure and stays out of the way until asked
+                        for.
+                      */
+                      <details className="max-w-[60%] text-right">
+                        <summary className="cursor-pointer list-none font-medium underline underline-offset-4 [&::-webkit-details-marker]:hidden">
+                          {t("showDetails")}
+                        </summary>
+                        <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2 text-left font-mono text-xs whitespace-pre-wrap break-words">
+                          {shape.json}
+                        </pre>
+                      </details>
+                    ) : (
+                      <span className="font-medium text-right max-w-[60%] break-words">
+                        {translated ??
+                          formatAttributeValue(
+                            shape.kind === "list" ? shape.items : shape.value
+                          )}
+                      </span>
+                    )}
                   </div>
+                ))}
+                <div className="flex items-start justify-between gap-3 text-sm py-1">
+                  <span className="text-muted-foreground shrink-0">{t("entityIdLabel")}</span>
+                  <span className="font-mono text-xs text-right max-w-[60%] break-all">{entity.entity_id}</span>
                 </div>
-              </>
-            )}
+              </div>
+            </div>
           </div>
         </ScrollArea>
       </DialogContent>

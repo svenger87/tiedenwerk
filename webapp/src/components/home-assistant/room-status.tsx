@@ -54,32 +54,41 @@ export function RoomStatus({
   const showAllOff = lightsOn.length > 0 && !disabled;
   if (lightsOn.length === 0 && temperature === null && openCount === 0 && !motion) return null;
 
+  /*
+    `contents`: the chips and the button are items of the heading row itself,
+    so they can be ordered apart. Where everything fits it reads name, chips,
+    "All off"; on a phone the button moves up beside the name (`order`) and the
+    chips take a line of their own (`basis-full`) — the button stays a
+    fingertip wide and in reach rather than wrapping off under the chips.
+  */
   return (
-    <div data-room-status className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-      {lightsOn.length > 0 && (
-        <Chip icon={Lightbulb} tone="active">
-          {t("lightsOn", { count: lightsOn.length })}
-        </Chip>
-      )}
-      {temperature !== null && (
-        <Chip icon={Thermometer} tone="idle">
-          {temperature}
-        </Chip>
-      )}
-      {openCount > 0 && (
-        <Chip icon={DoorOpen} tone="active">
-          {t("open", { count: openCount })}
-        </Chip>
-      )}
-      {motion && (
-        <Chip icon={Activity} tone="active">
-          {t("motion")}
-        </Chip>
-      )}
+    <div data-room-status className="contents">
+      <div className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-4 gap-y-1 sm:order-none sm:basis-0 sm:flex-1">
+        {lightsOn.length > 0 && (
+          <Chip icon={Lightbulb} tone="active">
+            {t("lightsOn", { count: lightsOn.length })}
+          </Chip>
+        )}
+        {temperature !== null && (
+          <Chip icon={Thermometer} tone="idle">
+            {temperature}
+          </Chip>
+        )}
+        {openCount > 0 && (
+          <Chip icon={DoorOpen} tone="active">
+            {t("open", { count: openCount })}
+          </Chip>
+        )}
+        {motion && (
+          <Chip icon={Activity} tone="active">
+            {t("motion")}
+          </Chip>
+        )}
+      </div>
       {showAllOff && (
         <Button
           variant="outline"
-          className="ml-auto"
+          className="ml-auto min-h-11 shrink-0"
           aria-label={t("allOffLabel", { room: roomName })}
           onClick={() =>
             void runMany(

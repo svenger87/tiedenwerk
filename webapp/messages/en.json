@@ -4916,7 +4916,8 @@
       "openInTodos": "Open the to-dos",
       "openInCameras": "Open the cameras",
       "stepDownAria": "Lower {label}",
-      "stepUpAria": "Raise {label}"
+      "stepUpAria": "Raise {label}",
+      "entityIdLabel": "Entity ID"
     },
     "entityBrowser": {
       "searchPlaceholder": "Search devices…",

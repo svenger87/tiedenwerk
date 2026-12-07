@@ -273,6 +273,31 @@ test.describe("EntityTile", () => {
     expect(opened).toBe(0);
   });
 
+  test("a thermostat and a number say each figure once: the stepper has the target, the line the reading", async () => {
+    await mount(
+      entity("climate.hall", "heat", { current_temperature: 20.5, temperature: 21, target_temp_step: 0.5 }),
+      "climate.hall",
+    );
+    const text = tile().textContent ?? "";
+    expect(text).toContain("Heat · 20.5°");
+    expect(text).not.toContain("→");
+    expect(text.split("21°").length - 1).toBe(1);
+
+    await mount(
+      entity("number.boost", "40", { mode: "box", min: 0, max: 120, step: 10, unit_of_measurement: "min" }),
+      "number.boost",
+    );
+    expect((tile().textContent ?? "").split("40 min").length - 1).toBe(1);
+  });
+
+  test("a range thermostat keeps the range on its line, having no stepper to show it", async () => {
+    await mount(
+      entity("climate.hall", "heat_cool", { current_temperature: 20.5, temperature: null, target_temp_low: 19, target_temp_high: 24 }),
+      "climate.hall",
+    );
+    expect(tile().textContent ?? "").toContain("20.5°");
+  });
+
   test("a thermostat steps from what it was last sent, not from the stale reading", async () => {
     await mount(entity("climate.hall", "heat", { temperature: 20 }), "climate.hall");
     await click(labelled(tl.warmer)!);

@@ -34,7 +34,7 @@ test("an unreachable smart home keeps its message readable and its actions usabl
     expect(seeded.settings).toBe(200);
     expect(seeded.device).toBe(201);
 
-    await page.route(/\/api\/homeassistant\/states\?/, async (route) => {
+    await page.route(/\/api\/homeassistant\/family-states\?/, async (route) => {
       requests++;
       await route.fulfill({
         status: recovered ? 200 : 503,

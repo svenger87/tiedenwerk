@@ -4916,7 +4916,8 @@
       "openInTodos": "Aufgaben öffnen",
       "openInCameras": "Kameras öffnen",
       "stepDownAria": "{label} verringern",
-      "stepUpAria": "{label} erhöhen"
+      "stepUpAria": "{label} erhöhen",
+      "entityIdLabel": "Entitäts-ID"
     },
     "entityBrowser": {
       "searchPlaceholder": "Geräte suchen…",

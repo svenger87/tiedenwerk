@@ -381,7 +381,7 @@ export default function HausautomationPage() {
         className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset"
       >
         <div className="page-gradient" />
-        <div className="relative z-10 max-w-6xl mx-auto flex flex-col gap-6">
+        <div className="relative z-10 max-w-6xl xl:max-w-none mx-auto flex flex-col gap-6">
           {header}
           {tabs}
           <HaDashboardFrame dashboard={activeDashboard} baseUrl={embedBaseUrl(settings)} />
@@ -396,7 +396,7 @@ export default function HausautomationPage() {
       className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset"
     >
       <div className="page-gradient" />
-      <div className="relative z-10 max-w-6xl mx-auto flex flex-col gap-6">
+      <div className="relative z-10 max-w-6xl xl:max-w-none mx-auto flex flex-col gap-6">
         {header}
         {tabs}
 
@@ -503,11 +503,11 @@ export default function HausautomationPage() {
           /* Still finding out what is in the house. Not "there is nothing in
              the house" — those are different sentences and this page must
              not say the second one while the first is true. */
-          <div className="flex flex-col gap-6" aria-busy="true">
+          <div className={ROOM_GRID} aria-busy="true">
             {[0, 1].map((group) => (
               <div key={group} className="flex flex-col gap-3">
                 <Skeleton className="h-5 w-32 rounded-md" />
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {[0, 1, 2, 3].map((i) => (
                     <Skeleton key={i} className="h-28 w-full rounded-2xl" />
                   ))}
@@ -567,12 +567,12 @@ export default function HausautomationPage() {
                 </Button>
               </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start gap-4">
               {catalogue.map(renderTile)}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-8">
+          <div className={ROOM_GRID}>
             {rooms.map((room) => {
               const items = grouped.byRoom.get(room.id) ?? [];
               const roomCameras = camerasByRoom.get(room.id) ?? [];
@@ -595,10 +595,13 @@ export default function HausautomationPage() {
                   }
                   feed={
                     roomCameras.length > 0 ? (
-                      // One feed at full width on a wall panel is taller than
-                      // the screen and pushes the controls under the fold;
-                      // capped so the room's buttons stay in view beside it.
-                      <div className={roomCameras.length === 1 ? "w-full max-w-3xl" : "w-full"}>
+                      /*
+                        Inside the room's card, so never wider than the card.
+                        Below `lg` the room is the page's width and two feeds
+                        sit side by side; from `lg` the card is a column of a
+                        few hundred pixels and they stack.
+                      */
+                      <div className="w-full lg:[&>.grid]:grid-cols-1">
                         <CameraGrid cameras={roomCameras} columns={roomCameras.length === 1 ? 1 : 2} />
                       </div>
                     ) : undefined
@@ -653,11 +656,22 @@ export default function HausautomationPage() {
           entity={detailEntity}
           displayName={detailFor.name}
           imageUrl={detailFor.image_url ?? undefined}
+          roomName={rooms.find((r) => r.id === detailFor.room_id)?.name}
         />
       )}
     </main>
   );
 }
+
+/**
+ * The rooms, as cards. One column below `lg`; from `lg` as many columns of at
+ * least 26rem as fit — two on the kitchen's 1080×1920 portrait panel, three or
+ * four on a 1920×1080 landscape one (the page drops its `max-w-6xl` from `xl`).
+ * `items-start`: a room with two devices is not stretched to its neighbour's
+ * height, and its heading stays at the top of its column.
+ */
+const ROOM_GRID =
+  "flex flex-col gap-8 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] lg:items-start lg:gap-x-6 lg:gap-y-8";
 
 /** A room heading plus its tiles. `room` null is the "No room" group. */
 function RoomGroup({
@@ -682,8 +696,13 @@ function RoomGroup({
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col gap-3"
     >
+      {/*
+        Name, chips, "All off" on one line where they fit. Where they do not
+        (a phone), RoomStatus puts "All off" beside the name and the chips on a
+        line of their own underneath.
+      */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span
             className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10"
             style={
@@ -701,7 +720,15 @@ function RoomGroup({
       </div>
       {feed}
       {children != null && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        /*
+          As many tiles across as the card has room for at 14rem each: one on
+          a phone and in a 1920×1080 panel's four room columns, two in the
+          portrait panel's two, three or more where a room is the page's
+          width. Fixed `sm:grid-cols-2` gave four-column cards 215 px tiles,
+          and their names came out as "F." and "C.". `items-start`: a
+          sensor's tile is as tall as a sensor, not as the thermostat beside it.
+        */
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-start gap-4">
           {children}
         </div>
       )}

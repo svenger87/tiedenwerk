@@ -4916,7 +4916,8 @@
       "openInTodos": "打开待办",
       "openInCameras": "打开摄像头",
       "stepDownAria": "降低{label}",
-      "stepUpAria": "提高{label}"
+      "stepUpAria": "提高{label}",
+      "entityIdLabel": "实体 ID"
     },
     "entityBrowser": {
       "searchPlaceholder": "搜索设备…",

@@ -297,9 +297,21 @@ export function EntityTile({
       said = t(word.key, { time, count: word.count ?? 0 });
     } else if (displayState === "on") said = tState("on");
     else if (displayState === "off") said = tState("off");
-    const value = mainValue(shown, intlLocale);
+    /*
+      Each figure once. Where the stepper below shows the thermostat's target
+      or the number's value, the line leaves it out: "Heat · 20.5°" above
+      "− 21° +", not "Heat · 20.5° → 21°" above it. A range thermostat has no
+      stepper, so it keeps its line as it was.
+    */
+    const value =
+      control === "climate"
+        ? mainValue({ ...shown, attributes: { ...shown.attributes, temperature: undefined } }, intlLocale)
+        : control === "number"
+          ? null
+          : mainValue(shown, intlLocale);
     const parts = [said, value].filter((p): p is string => !!p);
     if (parts.length > 0) return { text: parts.join(" · "), value: true };
+    if (control === "number") return { text: "", value: true };
     const unit = entity?.attributes?.unit_of_measurement;
     return { text: unit ? `${displayState} ${unit}` : displayState, value: true };
   })();
@@ -375,7 +387,7 @@ export function EntityTile({
       onClick={onClick}
     >
       {icon}
-      <span className="truncate">{label}</span>
+      <span data-label className="truncate">{label}</span>
     </Button>
   );
   /** A square 44 px button with only an icon; its name is its aria-label. */
@@ -618,23 +630,32 @@ export function EntityTile({
 
   return (
     <TileFrame tone={tone} size={size} label={name} onOpen={onOpen} busy={loading}>
-      <div className={`pointer-events-none relative flex items-center ${f.gap} ${f.pad}`}>
+      {/*
+        `flex-wrap` and the name's 5rem floor: in a narrow tile (two to a room
+        card on the portrait wall panel) a labelled control — Unlock, Activate,
+        Press — drops to a line of its own instead of squeezing the name down
+        to a letter. A switch or a 44 px icon button still fits beside it.
+      */}
+      <div className={`pointer-events-none relative flex flex-wrap items-center ${f.gap} ${f.pad}`}>
         {imageUrl ? <Photo src={imageUrl} size={size} /> : <IconCircle icon={Icon} tone={tone} size={size} />}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[5rem] flex-1">
           <p className={`truncate font-medium ${f.name}`}>{name}</p>
           {loading ? (
             <Skeleton className="mt-1 h-3 w-16 rounded" />
           ) : (
-            <p
-              className={`truncate font-medium ${f.line} ${line.value ? "" : "italic"}`}
-              style={{ color: TONE_TOKEN[tone] }}
-            >
-              {line.text}
-            </p>
+            // Empty only for a number, whose value is the stepper's.
+            line.text !== "" && (
+              <p
+                className={`truncate font-medium ${f.line} ${line.value ? "" : "italic"}`}
+                style={{ color: TONE_TOKEN[tone] }}
+              >
+                {line.text}
+              </p>
+            )
           )}
         </div>
         {inline && (
-          <div data-tile-controls className="pointer-events-none shrink-0" onClick={own}>
+          <div data-tile-controls className="pointer-events-none ml-auto shrink-0" onClick={own}>
             {inline}
           </div>
         )}
@@ -642,7 +663,13 @@ export function EntityTile({
       {below && (
         <div
           data-tile-controls
-          className={`pointer-events-none relative flex items-center gap-2 ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
+          /*
+            Three buttons in a row (a blind's Open, Stop, Close) under 16rem —
+            a tile two to a room card on the portrait panel — would each get
+            "O." and "S…". There they show their arrows alone; the words stay
+            for screen readers (`sr-only`, so still the button's name).
+          */
+          className={`pointer-events-none relative flex items-center gap-2 [container-type:inline-size] ${Array.isArray(below) && below.length >= 3 ? "[@container(max-width:16rem)]:[&_[data-label]]:sr-only" : ""} ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
           onClick={own}
         >
           {below}
