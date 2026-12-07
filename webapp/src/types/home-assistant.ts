@@ -308,7 +308,9 @@ export interface HomeAssistantSettings {
   // Energy configuration
   energy_config?: EnergyConfig;
 
-  // Tesla configuration
+  // The one-Tesla config from before vehicles had a table. Migration 046
+  // copied it into `vehicles`; it is left in the row (whether to delete it is
+  // an open decision) but nothing reads it any more.
   tesla_config?: TeslaConfig;
 
   // Room configuration for FAB

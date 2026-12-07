@@ -36,8 +36,8 @@ export function useScreensaverDataValue(data: ScreensaverData): ScreensaverData 
   const {
     hours, minutes, date, nightNow, formattedDate, soon, weather, weatherFailed,
     upcomingEvents, upcomingBirthdays, eventsAhead, birthdaysAhead, news,
-    showEnergyWidget, showTeslaWidget, solarPower, batterySoc, gridPower,
-    teslaBattery, teslaRange, teslaChargingRate,
+    showEnergyWidget, showVehiclesWidget, solarPower, batterySoc, gridPower,
+    screensaverVehicles,
     photoUrls, photoCount, photosLoading, photoIndex, previousPhotoIndex,
     currentPhotoKey, previousPhotoKey, currentAspect, previousAspect,
     currentBlobUrl, previousBlobUrl, currentPhotoMetadata, currentPhotoDateLabel,
@@ -46,8 +46,8 @@ export function useScreensaverDataValue(data: ScreensaverData): ScreensaverData 
     () => ({
       hours, minutes, date, nightNow, formattedDate, soon, weather, weatherFailed,
       upcomingEvents, upcomingBirthdays, eventsAhead, birthdaysAhead, news,
-      showEnergyWidget, showTeslaWidget, solarPower, batterySoc, gridPower,
-      teslaBattery, teslaRange, teslaChargingRate,
+      showEnergyWidget, showVehiclesWidget, solarPower, batterySoc, gridPower,
+      screensaverVehicles,
       photoUrls, photoCount, photosLoading, photoIndex, previousPhotoIndex,
       currentPhotoKey, previousPhotoKey, currentAspect, previousAspect,
       currentBlobUrl, previousBlobUrl, currentPhotoMetadata, currentPhotoDateLabel,
@@ -55,8 +55,8 @@ export function useScreensaverDataValue(data: ScreensaverData): ScreensaverData 
     [
       hours, minutes, date, nightNow, formattedDate, soon, weather, weatherFailed,
       upcomingEvents, upcomingBirthdays, eventsAhead, birthdaysAhead, news,
-      showEnergyWidget, showTeslaWidget, solarPower, batterySoc, gridPower,
-      teslaBattery, teslaRange, teslaChargingRate,
+      showEnergyWidget, showVehiclesWidget, solarPower, batterySoc, gridPower,
+      screensaverVehicles,
       photoUrls, photoCount, photosLoading, photoIndex, previousPhotoIndex,
       currentPhotoKey, previousPhotoKey, currentAspect, previousAspect,
       currentBlobUrl, previousBlobUrl, currentPhotoMetadata, currentPhotoDateLabel,

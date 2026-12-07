@@ -2,13 +2,16 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useClock } from "@/hooks/use-clock";
-import { useBirthdays, useEvents, useHolidayEntries, usePeople, usePhotoSource, useNews, useEnergyConfig, useTeslaConfig, useHomeAssistantEntityStates, useToday, useWeather } from "@/hooks";
+import { useBirthdays, useEvents, useHolidayEntries, usePeople, usePhotoSource, useNews, useEnergyConfig, useHomeAssistantEntityStates, useToday, useWeather } from "@/hooks";
 import { useScreensaverSettings } from "@/hooks/use-screensaver-settings";
 import { screensaverListCount } from "@/types/screensaver";
 import { nextEventLine } from "@/lib/next-event-line";
 import { isScreensaverNight } from "@/lib/screensaver-night";
 import { useCreatureBedtime, useFamilyTimeZone } from "@/hooks/use-creature-mood";
 import { useFamilyStore } from "@/stores/family-store";
+import { useVehicles } from "@/hooks/use-vehicles";
+import { readScreensaverVehicles, screensaverVehicleEntityIds, screensaverVehicleRows } from "@/plugins/vehicles/screensaver";
+import { screensaverFigure } from "@/lib/screensaver-energy";
 import { format, differenceInDays, setYear, addYears, isSameDay, addDays, startOfDay, endOfDay, parseISO } from "date-fns";
 import { type Locale } from "date-fns/locale";
 import { entryListDay, HOLIDAY_COLOR, keyToDate } from "@/lib/holiday-entries";
@@ -161,7 +164,7 @@ function loadedAspect(loaded: LoadedPhoto<ScreensaverPhoto> | null): number | nu
 /**
  * Everything the screensaver shows that is data rather than presentation: the
  * clock and date, the line before the next event, the weather, the upcoming
- * events (holidays among them), birthdays, news, the energy and Tesla values,
+ * events (holidays among them), birthdays, news, the energy and car values,
  * and which photo is on screen. The built-in screensaver and the widgets that
  * show the same content read it from here, so they cannot disagree.
  *
@@ -252,62 +255,40 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
     !!energyConfig?.show_on_screensaver
   );
 
-  // Parse energy values
-  const solarPower = useMemo(() => {
-    if (!energyConfig?.solar_power || !energyEntities) return null;
-    const entity = energyEntities.find(e => e.entity_id === energyConfig.solar_power);
-    return entity ? parseFloat(entity.state) : null;
-  }, [energyConfig, energyEntities]);
-
-  const batterySoc = useMemo(() => {
-    if (!energyConfig?.battery_soc || !energyEntities) return null;
-    const entity = energyEntities.find(e => e.entity_id === energyConfig.battery_soc);
-    return entity ? parseFloat(entity.state) : null;
-  }, [energyConfig, energyEntities]);
-
-  const gridPower = useMemo(() => {
-    if (!energyConfig?.grid_power || !energyEntities) return null;
-    const entity = energyEntities.find(e => e.entity_id === energyConfig.grid_power);
-    return entity ? parseFloat(entity.state) : null;
-  }, [energyConfig, energyEntities]);
-
-  // Fetch Tesla config and entity states for screensaver Tesla widget
-  const teslaConfig = useTeslaConfig();
-  const teslaEntityIds = useMemo(() => {
-    if (!teslaConfig?.show_on_screensaver) return [];
-    return [
-      teslaConfig.battery_level,
-      teslaConfig.battery_range,
-      teslaConfig.charging_rate || teslaConfig.charger_power,
-    ].filter((id): id is string => !!id);
-  }, [teslaConfig]);
-  const { data: teslaEntities } = useHomeAssistantEntityStates(
-    teslaEntityIds,
-    !!teslaConfig?.show_on_screensaver
+  // Parse energy values. A configured sensor without a reading is
+  // "unavailable" (a dash on screen), never NaN.
+  const solarPower = useMemo(
+    () => (energyEntities ? screensaverFigure(energyConfig?.solar_power, energyEntities) : null),
+    [energyConfig, energyEntities],
+  );
+  const batterySoc = useMemo(
+    () => (energyEntities ? screensaverFigure(energyConfig?.battery_soc, energyEntities) : null),
+    [energyConfig, energyEntities],
+  );
+  const gridPower = useMemo(
+    () => (energyEntities ? screensaverFigure(energyConfig?.grid_power, energyEntities) : null),
+    [energyConfig, energyEntities],
   );
 
-  // Parse Tesla values
-  const teslaBattery = useMemo(() => {
-    if (!teslaConfig?.battery_level || !teslaEntities) return null;
-    const entity = teslaEntities.find(e => e.entity_id === teslaConfig.battery_level);
-    return entity ? parseFloat(entity.state) : null;
-  }, [teslaConfig, teslaEntities]);
+  // The cars switched on for the screensaver, from the vehicles table — the
+  // rows /vehicles and the designed Home read (plugins/vehicles/screensaver.ts).
+  const { data: vehicleRows } = useVehicles();
+  const saverVehicleRows = useMemo(() => screensaverVehicleRows(vehicleRows ?? []), [vehicleRows]);
+  const saverVehicleEntityIds = useMemo(() => screensaverVehicleEntityIds(saverVehicleRows), [saverVehicleRows]);
+  const { data: vehicleEntities } = useHomeAssistantEntityStates(
+    saverVehicleEntityIds,
+    saverVehicleEntityIds.length > 0,
+  );
+  const screensaverVehicles = useMemo(
+    () =>
+      vehicleEntities
+        ? readScreensaverVehicles(saverVehicleRows, new Map(vehicleEntities.map((e) => [e.entity_id, e])))
+        : [],
+    [saverVehicleRows, vehicleEntities],
+  );
 
-  const teslaRange = useMemo(() => {
-    if (!teslaConfig?.battery_range || !teslaEntities) return null;
-    const entity = teslaEntities.find(e => e.entity_id === teslaConfig.battery_range);
-    return entity ? parseFloat(entity.state) : null;
-  }, [teslaConfig, teslaEntities]);
-
-  const teslaChargingRate = useMemo(() => {
-    const sensorId = teslaConfig?.charging_rate || teslaConfig?.charger_power;
-    if (!sensorId || !teslaEntities) return null;
-    const entity = teslaEntities.find(e => e.entity_id === sensorId);
-    return entity ? parseFloat(entity.state) : null;
-  }, [teslaConfig, teslaEntities]);
-
-  const showEnergyWidget = energyConfig?.show_on_screensaver && solarPower !== null;
-  const showTeslaWidget = teslaConfig?.show_on_screensaver && teslaBattery !== null;
+  const showEnergyWidget = !!energyConfig?.show_on_screensaver && solarPower !== null;
+  const showVehiclesWidget = screensaverVehicles.length > 0;
 
   // Use source photos if available, otherwise use props or default. Plain
   // URLs passed in are their own ids.
@@ -563,13 +544,11 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
     birthdaysAhead,
     news,
     showEnergyWidget,
-    showTeslaWidget,
+    showVehiclesWidget,
     solarPower,
     batterySoc,
     gridPower,
-    teslaBattery,
-    teslaRange,
-    teslaChargingRate,
+    screensaverVehicles,
     photoUrls,
     photoCount: photoUrls.length,
     photosLoading,

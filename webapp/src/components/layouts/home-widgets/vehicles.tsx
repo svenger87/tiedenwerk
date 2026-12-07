@@ -8,7 +8,7 @@ import { useHomeAssistantEntityStates, useHomeAssistantStatus } from "@/hooks";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { formatReading, READING_DIGITS } from "@/plugins/vehicles/entity-read";
-import { readVehicle, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
+import { readVehicle, batteryTone, BATTERY_TEXT, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
 import type { Vehicle } from "@/types/database";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard, HomeSetUp, HOME_CARD_CORNER } from "./frame";
@@ -97,8 +97,8 @@ export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
     );
   }
 
-  const battery = r.battery?.value ?? 0;
-  const batteryColor = battery > 60 ? "text-success" : battery > 20 ? "text-warning" : "text-destructive";
+  // No reading is a dash in a neutral colour, not a red 0.
+  const batteryColor = BATTERY_TEXT[batteryTone(r.battery)];
   const image = v.image_url ?? (v.vendor === "tesla" ? "/images/tesla-model-y.png" : null);
 
   return (
@@ -118,7 +118,7 @@ export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
           <div className="min-w-0">
             <p className={`whitespace-nowrap home-display font-bold leading-none tabular-nums ${batteryColor}`}>
               {r.battery ? Math.round(r.battery.value) : "—"}
-              <span className="home-body text-muted-foreground">%</span>
+              {r.battery && <span className="home-body text-muted-foreground">%</span>}
             </p>
           </div>
           {s.side && (

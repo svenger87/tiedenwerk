@@ -185,7 +185,8 @@
       "energyBattery": "电池",
       "energyGridImport": "电网输入",
       "energyGridExport": "电网输出",
-      "teslaCharging": "充电中"
+      "energyGrid": "电网",
+      "vehicleCharging": "{name} 充电中"
     },
     "pwa": {
       "updateTitle": "有更新可用",
@@ -232,7 +233,7 @@
         "weatherNow": "天气：此 Tiedenwerk 服务器上未设置天气服务 — 应用内没有任何设置可以更改这一点",
         "forecast": "预报：此 Tiedenwerk 服务器上未设置天气服务 — 应用内没有任何设置可以更改这一点",
         "energy": "能源：在 设置 → 能源 中打开屏保显示",
-        "vehicles": "Tesla：在 设置 → Tesla 中打开“在屏保上显示”",
+        "vehicles": "车辆：在 设置 → 车辆 中为一辆车打开“在屏保上显示”",
         "photoCount": "照片：在 设置 → 照片 中选择照片来源",
         "photoInfo": "照片信息：在 设置 → 屏保 中打开照片信息"
       },
@@ -5362,8 +5363,7 @@
     "standbyLabel": "待机",
     "chargeLimitLabel": "充电上限：{percent}%",
     "doorsLabel": "车门",
-    "lockedState": "已锁定",
-    "unlockedState": "打开",
+    "lockLabel": "车锁",
     "windowsLabel": "车窗",
     "tempInside": "内部",
     "tempOutside": "外部",
@@ -5438,6 +5438,8 @@
         "trunkLabel": "后备箱",
         "odometerLabel": "里程表",
         "locationLabel": "位置",
+        "showOnScreensaver": "在屏保上显示",
+        "showOnScreensaverDescription": "在屏保上显示这辆车的电量和续航",
         "section": {
           "entities": "实体",
           "entitiesHint": "为这辆车选择 Home Assistant 实体。一切都是可选的 — 卡片显示你填写的内容。一旦选择了第一个实体，建议会缩小到这辆车。"

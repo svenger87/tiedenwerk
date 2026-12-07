@@ -185,7 +185,8 @@
       "energyBattery": "Batterie",
       "energyGridImport": "Soutirage",
       "energyGridExport": "Injection",
-      "teslaCharging": "Recharge"
+      "energyGrid": "Réseau",
+      "vehicleCharging": "{name} en charge"
     },
     "pwa": {
       "updateTitle": "Mise à jour disponible",
@@ -232,7 +233,7 @@
         "weatherNow": "Météo : aucun service météo n'est configuré sur ce serveur Tiedenwerk – aucun réglage de l'application ne peut y remédier",
         "forecast": "Prévisions : aucun service météo n'est configuré sur ce serveur Tiedenwerk – aucun réglage de l'application ne peut y remédier",
         "energy": "Énergie : activer l'affichage sur l'économiseur d'écran dans Paramètres → Énergie",
-        "vehicles": "Tesla : activer « Afficher sur l'économiseur d'écran » dans Paramètres → Tesla",
+        "vehicles": "Véhicules : activer « Afficher sur l'économiseur d'écran » pour une voiture dans Paramètres → Véhicules",
         "photoCount": "Photos : choisir une source de photos dans Paramètres → Photos",
         "photoInfo": "Informations sur la photo : l'activer dans Paramètres → Économiseur d'écran"
       },
@@ -5362,8 +5363,7 @@
     "standbyLabel": "Veille",
     "chargeLimitLabel": "Limite de charge : {percent}%",
     "doorsLabel": "Portes",
-    "lockedState": "Verrouillé",
-    "unlockedState": "Ouvert",
+    "lockLabel": "Verrouillage",
     "windowsLabel": "Fenêtres",
     "tempInside": "Intérieur",
     "tempOutside": "Extérieur",
@@ -5438,6 +5438,8 @@
         "trunkLabel": "Coffre",
         "odometerLabel": "Compteur",
         "locationLabel": "Position",
+        "showOnScreensaver": "Afficher sur l'économiseur d'écran",
+        "showOnScreensaverDescription": "Afficher la charge et l'autonomie de cette voiture sur l'économiseur d'écran",
         "section": {
           "entities": "Entités",
           "entitiesHint": "Choisissez les entités Home Assistant de cette voiture. Tout est optionnel — la carte affiche ce que vous renseignez. Les suggestions se limitent à cette voiture dès la première entité choisie."

@@ -185,7 +185,8 @@
       "energyBattery": "Batterie",
       "energyGridImport": "Bezug",
       "energyGridExport": "Einspeisung",
-      "teslaCharging": "Laden"
+      "energyGrid": "Netz",
+      "vehicleCharging": "{name} lädt"
     },
     "pwa": {
       "updateTitle": "Update verfügbar",
@@ -232,7 +233,7 @@
         "weatherNow": "Wetter: Auf diesem Tiedenwerk-Server ist kein Wetterdienst eingerichtet – das lässt sich in den Einstellungen nicht ändern",
         "forecast": "Wettervorhersage: Auf diesem Tiedenwerk-Server ist kein Wetterdienst eingerichtet – das lässt sich in den Einstellungen nicht ändern",
         "energy": "Energie: unter Einstellungen → Energie die Anzeige im Bildschirmschoner einschalten",
-        "vehicles": "Tesla: unter Einstellungen → Tesla „Auf Bildschirmschoner anzeigen“ einschalten",
+        "vehicles": "Fahrzeuge: unter Einstellungen → Fahrzeuge bei einem Auto „Auf Bildschirmschoner anzeigen“ einschalten",
         "photoCount": "Fotos: eine Fotoquelle unter Einstellungen → Fotos wählen",
         "photoInfo": "Fotoinformationen: unter Einstellungen → Bildschirmschoner einschalten"
       },
@@ -5362,8 +5363,7 @@
     "standbyLabel": "Standby",
     "chargeLimitLabel": "Ladelimit: {percent}%",
     "doorsLabel": "Türen",
-    "lockedState": "Gesperrt",
-    "unlockedState": "Offen",
+    "lockLabel": "Verriegelung",
     "windowsLabel": "Fenster",
     "tempInside": "Innen",
     "tempOutside": "Außen",
@@ -5438,6 +5438,8 @@
         "trunkLabel": "Kofferraum",
         "odometerLabel": "Kilometerstand",
         "locationLabel": "Standort",
+        "showOnScreensaver": "Auf Bildschirmschoner anzeigen",
+        "showOnScreensaverDescription": "Ladestand und Reichweite dieses Autos auf dem Bildschirmschoner zeigen",
         "section": {
           "entities": "Entitäten",
           "entitiesHint": "Wähle die Home-Assistant-Entitäten für dieses Auto. Alles ist optional — die Karte zeigt, was du ausfüllst. Sobald die erste Entität gewählt ist, werden die Vorschläge auf dieses Auto eingegrenzt."
