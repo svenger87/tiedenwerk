@@ -1,0 +1,154 @@
+import { test, expect } from "@playwright/test";
+import {
+  domainOf,
+  iconFor,
+  isDangerous,
+  mainValue,
+  stateWord,
+  tileControl,
+  toneFor,
+  TONE_TOKEN,
+  type EntityLike,
+} from "../src/lib/ha/domains";
+
+const e = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): EntityLike => ({
+  entity_id,
+  state,
+  attributes,
+});
+
+/*
+  The words the room screen's tiles used before the domain table, per domain.
+  `stateWord` has to return exactly these keys (under `homeAutomation.`), so a
+  household sees no word change from the refactor.
+*/
+const TODAY: Record<string, { namespace: string; states: string[] }> = {
+  cover: { namespace: "coverState", states: ["open", "opening", "closed", "closing"] },
+  lock: { namespace: "lockState", states: ["locked", "unlocked", "locking", "unlocking", "jammed"] },
+  media_player: {
+    namespace: "mediaPlayerState",
+    states: ["playing", "paused", "idle", "off", "standby", "buffering"],
+  },
+  vacuum: {
+    namespace: "vacuumStatus",
+    states: ["cleaning", "docked", "paused", "idle", "returning", "error", "charging"],
+  },
+  climate: {
+    namespace: "hvacMode",
+    states: ["auto", "heat", "cool", "heat_cool", "dry", "fan_only", "off"],
+  },
+};
+
+test.describe("stateWord pins today's words", () => {
+  for (const [domain, { namespace, states }] of Object.entries(TODAY)) {
+    for (const state of states) {
+      test(`${domain} ${state}`, () => {
+        expect(stateWord(e(`${domain}.x`, state))?.key).toBe(`${namespace}.${state}`);
+      });
+    }
+  }
+
+  test("a state outside the list has no word", () => {
+    expect(stateWord(e("cover.x", "ajar"))).toBeNull();
+  });
+
+  test("plain numbers, on/off and unavailable are left to the caller", () => {
+    expect(stateWord(e("sensor.t", "21.5", { device_class: "temperature" }))).toBeNull();
+    expect(stateWord(e("light.x", "on"))).toBeNull();
+    expect(stateWord(e("lock.x", "unavailable"))).toBeNull();
+  });
+
+  test("a door sensor says Open, an alarm panel its own state", () => {
+    expect(stateWord(e("binary_sensor.door", "on", { device_class: "door" }))?.key).toBe(
+      "binarySensorState.doorOpen",
+    );
+    expect(stateWord(e("alarm_control_panel.a", "armed_away"))?.key).toBe(
+      "alarmState.armed_away",
+    );
+  });
+
+  test("the long tail comes from the same table the sheet reads", () => {
+    expect(stateWord(e("lawn_mower.m", "docked"))?.key).toBe("lawnMowerActivity.docked");
+  });
+});
+
+test.describe("toneFor", () => {
+  test("safety sensors that are on are an alert", () => {
+    for (const dc of ["smoke", "moisture", "gas", "carbon_monoxide", "safety", "problem"]) {
+      expect(toneFor(e("binary_sensor.s", "on", { device_class: dc }))).toBe("alert");
+    }
+  });
+  test("a door that is on is active, not an alert", () => {
+    expect(toneFor(e("binary_sensor.d", "on", { device_class: "door" }))).toBe("active");
+  });
+  test("on, open, unlocked, playing, heating, cleaning are active", () => {
+    for (const [id, s] of [
+      ["light.x", "on"], ["cover.x", "open"], ["lock.x", "unlocked"],
+      ["media_player.x", "playing"], ["climate.x", "heating"], ["vacuum.x", "cleaning"],
+    ]) {
+      expect(toneFor(e(id, s))).toBe("active");
+    }
+  });
+  test("off is idle, unavailable and unknown are unknown", () => {
+    expect(toneFor(e("light.x", "off"))).toBe("idle");
+    expect(toneFor(e("light.x", "unavailable"))).toBe("unknown");
+    expect(toneFor(e("sensor.x", "unknown"))).toBe("unknown");
+  });
+  test("every tone has a CSS variable, no hex", () => {
+    for (const v of Object.values(TONE_TOKEN)) expect(v).toMatch(/^var\(--[a-z-]+\)$/);
+  });
+});
+
+test.describe("mainValue", () => {
+  test("climate shows current then target", () => {
+    expect(
+      mainValue(e("climate.x", "heat", { current_temperature: 21.46, temperature: 22 }), "de"),
+    ).toBe("21,5° → 22°");
+  });
+  test("cover shows its position", () => {
+    expect(mainValue(e("cover.x", "open", { current_position: 40 }), "de")).toBe("40%");
+  });
+  test("a light shows brightness as a percentage when on", () => {
+    expect(mainValue(e("light.x", "on", { brightness: 128 }), "en")).toBe("50%");
+    expect(mainValue(e("light.x", "off", { brightness: 128 }), "en")).toBeNull();
+  });
+  test("media shows the title", () => {
+    expect(mainValue(e("media_player.x", "playing", { media_title: "Song" }), "en")).toBe("Song");
+  });
+  test("a sensor goes through the shared reader", () => {
+    expect(
+      mainValue(e("sensor.t", "21.46", { device_class: "temperature", unit_of_measurement: "°C" }), "de"),
+    ).toBe("21,5°C");
+  });
+  test("nothing to show is null", () => {
+    expect(mainValue(e("switch.x", "on"), "en")).toBeNull();
+  });
+});
+
+test.describe("tileControl", () => {
+  test("a cover that cannot open or close has no control", () => {
+    expect(tileControl(e("cover.x", "open", { supported_features: 0 }))).toBe("none");
+    expect(tileControl(e("cover.x", "open", { supported_features: 3 }))).toBe("cover");
+  });
+  test("the rest of the domains", () => {
+    expect(tileControl(e("light.x", "on"))).toBe("toggle");
+    expect(tileControl(e("lock.x", "locked"))).toBe("lock");
+    expect(tileControl(e("scene.x", "unknown"))).toBe("run");
+    expect(tileControl(e("button.x", "unknown"))).toBe("press");
+    expect(tileControl(e("climate.x", "heat"))).toBe("climate");
+    expect(tileControl(e("media_player.x", "idle"))).toBe("media");
+    expect(tileControl(e("sensor.x", "1"))).toBe("none");
+  });
+});
+
+test("iconFor tells a moisture sensor from a door", () => {
+  expect(iconFor(e("binary_sensor.a", "off", { device_class: "moisture" }))).not.toBe(
+    iconFor(e("binary_sensor.b", "off", { device_class: "door" })),
+  );
+});
+
+test("domainOf and isDangerous", () => {
+  expect(domainOf("light.kitchen")).toBe("light");
+  expect(isDangerous(e("lock.x", "locked"), "unlock")).toBe(true);
+  expect(isDangerous(e("light.x", "on"), "turn_off")).toBe(false);
+});

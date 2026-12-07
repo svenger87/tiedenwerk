@@ -50,10 +50,8 @@ import { EmptyState } from "@/components/empty-state";
 import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { useDangerousActionRunner } from "@/components/home-assistant/dangerous-action-gate";
-import {
-  ALARM_STATE_KEYS, binarySensorStateKey, isRestingUnknown, isSecretText, longTailStateWord,
-  restingUnknownCopyKey,
-} from "@/lib/ha-entity-display";
+import { isRestingUnknown, isSecretText, restingUnknownCopyKey } from "@/lib/ha-entity-display";
+import { stateWord } from "@/lib/ha/domains";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { dangerousAction } from "@/lib/ha-dangerous-actions";
@@ -156,12 +154,6 @@ function hasReading(domain: string | null, state: string | undefined): boolean {
   return state !== undefined && !NO_READING.has(state);
 }
 
-const COVER_STATES = new Set(["open", "opening", "closed", "closing"]);
-const LOCK_STATES = new Set(["locked", "unlocked", "locking", "unlocking", "jammed"]);
-const MEDIA_STATES = new Set(["playing", "paused", "idle", "off", "standby", "buffering"]);
-const VACUUM_STATES = new Set(["cleaning", "docked", "paused", "idle", "returning", "error", "charging"]);
-const HVAC_MODES = new Set(["auto", "heat", "cool", "heat_cool", "dry", "fan_only", "off"]);
-
 /** A catalogue row narrowed to one that actually has an entity behind it. */
 type WithEntity = CatalogueItem & { entity_id: string };
 
@@ -179,13 +171,6 @@ export default function HausautomationPage() {
   const router = useRouter();
   const t = useTranslations("homeAutomation");
   const tState = useTranslations("homeAutomation.entityState");
-  const tCover = useTranslations("homeAutomation.coverState");
-  const tLock = useTranslations("homeAutomation.lockState");
-  const tMedia = useTranslations("homeAutomation.mediaPlayerState");
-  const tVacuum = useTranslations("homeAutomation.vacuumStatus");
-  const tHvac = useTranslations("homeAutomation.hvacMode");
-  const tAlarm = useTranslations("homeAutomation.alarmState");
-  const tBinarySensor = useTranslations("homeAutomation.binarySensorState");
   const tDetail = useTranslations("homeAutomation.entityDetail");
   const intlLocale = useIntlLocale();
 
@@ -471,23 +456,16 @@ export default function HausautomationPage() {
       // RFC-008 §4.2: a password-mode text is never printed, on the tile as
       // in the sheet — the value is in the poll, so every surface must stop it.
       if (isSecretText(domain, entity?.attributes)) return tDetail("hiddenValue");
-      if (domain === "cover" && COVER_STATES.has(state)) return tCover(state);
-      if (domain === "lock" && LOCK_STATES.has(state)) return tLock(state);
-      if (domain === "media_player" && MEDIA_STATES.has(state)) return tMedia(state);
-      if (domain === "vacuum" && VACUUM_STATES.has(state)) return tVacuum(state);
-      if (domain === "climate" && HVAC_MODES.has(state)) return tHvac(state);
-      if (domain === "alarm_control_panel" && ALARM_STATE_KEYS.includes(state)) return tAlarm(state);
-      // A door reads Open or Closed here as it does in the sheet, from its
-      // device class; a class without words of its own stays On/Off (#846).
-      if (domain === "binary_sensor" && (state === "on" || state === "off")) {
-        const deviceClass = entity?.attributes?.device_class;
-        return tBinarySensor(binarySensorStateKey(typeof deviceClass === "string" ? deviceClass : undefined, state));
-      }
       /*
-        RFC-008 §4.5's long tail, from the same table the detail sheet reads —
-        a mower is "In its station" on both, never `docked` on one of them.
+        The words for this entity's state come from the domain table, the same
+        one the detail sheet reads — a mower is "In its station" on both, a
+        door "Open" or "Closed", never `docked` or `on` on one of them. `state`
+        is passed in rather than read off the entity because it may be the
+        guess a tap has just made.
       */
-      const word = longTailStateWord(domain, state, entity?.attributes);
+      const word = entity
+        ? stateWord({ entity_id: entityId, state, attributes: entity.attributes })
+        : stateWord({ entity_id: entityId, state });
       if (word) {
         // "18:42" today, with the date otherwise — the sheet's own rule.
         const clock = word.time?.toLocaleTimeString(intlLocale, { hour: "numeric", minute: "2-digit" });
@@ -503,7 +481,7 @@ export default function HausautomationPage() {
       const unit = entity?.attributes?.unit_of_measurement;
       return unit ? `${state} ${unit}` : state;
     },
-    [t, tDetail, tState, tCover, tLock, tMedia, tVacuum, tHvac, tAlarm, tBinarySensor, intlLocale]
+    [t, tDetail, tState, intlLocale]
   );
 
   /**
