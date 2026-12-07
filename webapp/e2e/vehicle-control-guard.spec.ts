@@ -148,6 +148,22 @@ test.describe("a car with control off", () => {
     );
   });
 
+  test("a control character anywhere in the call is refused before anything is read or sent", async () => {
+    const bodies: Record<string, unknown>[] = [
+      { domain: "group", service: "set", service_data: { object_id: "g", entities: "\u001clock.model_y_lock" } },
+      { domain: "lock", service: "unlock", service_data: { entities: "lock.model_y_lock\u001f" } },
+      { domain: "scene", service: "apply", service_data: { entities: { "\u0085lock.model_y_lock": "unlocked" } } },
+      { domain: "script", service: "turn_on", service_data: { variables: { which: "light.x,\u001flock.model_y_lock" } } },
+      { domain: "light", service: "turn_on", entity_id: "light.x", service_data: { effect: "Rainbow\u0000" } },
+    ];
+    for (const body of bodies) {
+      const res = await serviceCall(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(upstream).toEqual([]);
+    expect(vehicleQueries).toEqual([]);
+  });
+
   test("the trunk and the charge limit are the car's too", async () => {
     await expectRefused(await serviceCall({ domain: "cover", service: "open_cover", entity_id: "cover.model_y_trunk" }));
     await expectRefused(

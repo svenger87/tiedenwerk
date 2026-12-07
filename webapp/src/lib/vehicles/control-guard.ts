@@ -17,7 +17,7 @@
  */
 
 import { createAdminClient } from "@/lib/db/server";
-import { mayReachVehicleControl, serviceCallReach, vehicleRefusingCommand } from "@/plugins/vehicles/config";
+import { mayReachVehicleControl, payloadHasControlCharacter, serviceCallReach, vehicleRefusingCommand } from "@/plugins/vehicles/config";
 
 /** A `vehicles` row, as much of it as the check needs. */
 export interface GuardVehicleRow {
@@ -30,7 +30,9 @@ export type VehicleCommandVerdict =
   /** A car with control off would receive the command. `nickname` names it, for the refusal. */
   | { ok: false; reason: "control_off"; nickname: string | null }
   /** The family's cars could not be read, so whether it may go is not known. */
-  | { ok: false; reason: "unavailable" };
+  | { ok: false; reason: "unavailable" }
+  /** A control character somewhere in the payload: never sent, the cars are not read. */
+  | { ok: false; reason: "invalid" };
 
 /** Large enough for any household; bounds the read. */
 const MAX_VEHICLES = 1000;
@@ -47,14 +49,17 @@ export async function loadFamilyVehicles(familyId: string): Promise<GuardVehicle
 }
 
 /**
- * May a service call with this payload (its data with `entity_id` merged in)
- * go to the family's Home Assistant? `load` exists for the specs.
+ * May a call of `domain`'s service with this payload (its data with
+ * `entity_id` merged in) go to the family's Home Assistant? `load` exists
+ * for the specs.
  */
 export async function checkVehicleCommand(
   familyId: string,
+  domain: string,
   payload: Record<string, unknown>,
   load: (familyId: string) => Promise<GuardVehicleRow[]> = loadFamilyVehicles,
 ): Promise<VehicleCommandVerdict> {
+  if (payloadHasControlCharacter(payload)) return { ok: false, reason: "invalid" };
   const reach = serviceCallReach(payload);
   if (!mayReachVehicleControl(reach)) return { ok: true };
   let vehicles: GuardVehicleRow[];

@@ -51,3 +51,14 @@ export class VehicleControlUnknown extends Error {
     this.name = "VehicleControlUnknown";
   }
 }
+
+/**
+ * A service call Tiedenwerk never sends: a control character in its data, or
+ * a domain it refuses whole (lib/vehicles/control-guard.ts). Nothing was sent.
+ */
+export class UnsafeServiceCall extends Error {
+  constructor(message = "This service call is not sent to Home Assistant") {
+    super(message);
+    this.name = "UnsafeServiceCall";
+  }
+}

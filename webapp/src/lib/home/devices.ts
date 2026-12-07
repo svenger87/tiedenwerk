@@ -32,7 +32,7 @@
  */
 
 import { allowedActionsFor, decideHomeAction, ENTITY_ID } from "@/lib/home/policy";
-import { CatalogueUnavailable, HomeUnavailable, HomeUpstreamError, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
+import { CatalogueUnavailable, HomeUnavailable, HomeUpstreamError, UnsafeServiceCall, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
 import type { VehicleCommandVerdict } from "@/lib/vehicles/control-guard";
 import type { CatalogueEntity } from "@/lib/home/catalogue";
 import type { HaState } from "@/lib/home/ha-client";
@@ -92,7 +92,7 @@ export interface HomeDeps {
    * `callHaService` makes the same check again; without this, its refusal
    * is the answer.
    */
-  checkVehicleCommand?: (familyId: string, payload: Record<string, unknown>) => Promise<VehicleCommandVerdict>;
+  checkVehicleCommand?: (familyId: string, domain: string, payload: Record<string, unknown>) => Promise<VehicleCommandVerdict>;
 }
 
 /**
@@ -121,6 +121,16 @@ function vehicleControlOff(nickname: string | null): HomeResult {
     `Control from screens and the assistant is off for ${car}. A family member can switch it on in the car's settings in Tiedenwerk. Nothing was done.`,
     { reason: "vehicle_control_off" },
   );
+}
+
+const UNSAFE_CALL = (): HomeResult =>
+  fail(400, "invalid_request", "The data for this action contains characters Tiedenwerk does not send to Home Assistant. Nothing was done.");
+
+/** A refusal from the car-control check, as the assistant is told it. */
+function vehicleVerdictAnswer(verdict: Exclude<VehicleCommandVerdict, { ok: true }>): HomeResult {
+  if (verdict.reason === "control_off") return vehicleControlOff(verdict.nickname);
+  if (verdict.reason === "unavailable") return VEHICLE_CONTROL_UNKNOWN();
+  return UNSAFE_CALL();
 }
 
 const VEHICLE_CONTROL_UNKNOWN = (): HomeResult =>
@@ -309,10 +319,8 @@ export async function runHomeAction(
   // (lib/vehicles/control-guard.ts). Before anything runs or a family member
   // is asked; callHaService checks again on the way out.
   if (deps.checkVehicleCommand) {
-    const verdict = await deps.checkVehicleCommand(familyId, { ...allowed.data, entity_id: entityId });
-    if (!verdict.ok) {
-      return verdict.reason === "control_off" ? vehicleControlOff(verdict.nickname) : VEHICLE_CONTROL_UNKNOWN();
-    }
+    const verdict = await deps.checkVehicleCommand(familyId, entityId.slice(0, entityId.indexOf(".")), { ...allowed.data, entity_id: entityId });
+    if (!verdict.ok) return vehicleVerdictAnswer(verdict);
   }
 
   // 3. The live state, or nothing happens.
@@ -390,6 +398,7 @@ export async function runHomeAction(
     if (err instanceof HomeUnavailable) return fail(503, "unavailable", "Home Assistant is not connected to Tiedenwerk");
     if (err instanceof VehicleControlOff) return vehicleControlOff(err.nickname);
     if (err instanceof VehicleControlUnknown) return VEHICLE_CONTROL_UNKNOWN();
+    if (err instanceof UnsafeServiceCall) return UNSAFE_CALL();
     throw err;
   }
   // The action has happened (or may have); a failure to record it must not turn that into an error.

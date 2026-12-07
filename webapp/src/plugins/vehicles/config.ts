@@ -98,8 +98,35 @@ const COMMANDABLE_DOMAINS: ReadonlySet<string> = new Set([
   "input_number", "input_select", "input_button",
 ]);
 
-/** As Home Assistant reads an entity id (cv.entity_id lowercases): trimmed, lower case. */
-const canonical = (id: string) => id.trim().toLowerCase();
+/**
+ * Python's `str.strip()` set beyond JavaScript's `trim()`: the information
+ * separators U+001C–U+001F and NEL U+0085. Home Assistant strips each part of
+ * an entity list with Python's `strip()`, so `"\u001clock.car"` reaches
+ * `lock.car` there; it has to here too.
+ */
+const PY_EDGE_SPACE = /^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g;
+
+/** As Home Assistant reads an entity id (cv.entity_id strips and lowercases): stripped, lower case. */
+const canonical = (id: string) => id.replace(PY_EDGE_SPACE, "").toLowerCase();
+
+/** C0 and C1 control characters, U+0000–U+001F and U+007F–U+009F. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
+
+/**
+ * Does any string in the payload, value or object key, at any depth, hold a
+ * control character? No screen or assistant sends one; Home Assistant strips
+ * some of them from entity ids, so they are a way to spell an id the guard
+ * would not recognise. A call holding one is refused outright.
+ */
+export function payloadHasControlCharacter(payload: unknown): boolean {
+  const walk = (value: unknown, depth: number): boolean => {
+    if (typeof value === "string") return CONTROL_CHARACTER.test(value);
+    if (typeof value !== "object" || value === null || depth > MAX_DEPTH) return false;
+    if (Array.isArray(value)) return value.some((item) => walk(item, depth + 1));
+    return Object.entries(value).some(([key, item]) => CONTROL_CHARACTER.test(key) || walk(item, depth + 1));
+  };
+  return walk(payload, 0);
+}
 
 /**
  * Every commandable entity of the family's cars, keyed as Home Assistant reads

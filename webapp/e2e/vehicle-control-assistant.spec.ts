@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { runHomeAction, type HomeDeps } from "../src/lib/home/devices";
 import { liveHomeDeps } from "../src/lib/home/live";
 import { callHaService, type HaState } from "../src/lib/home/ha-client";
-import { VehicleControlOff, VehicleControlUnknown } from "../src/lib/home/errors";
+import { UnsafeServiceCall, VehicleControlOff, VehicleControlUnknown } from "../src/lib/home/errors";
 import { checkVehicleCommand, type GuardVehicleRow } from "../src/lib/vehicles/control-guard";
 import type { HomeAssistantSettings } from "../src/types/home-assistant";
 
@@ -37,7 +37,7 @@ function loader(rows: GuardVehicleRow[] | Error) {
 test.describe("checkVehicleCommand", () => {
   test("a car's climate with control off is refused, naming the car", async () => {
     const { load, asked } = loader([{ nickname: "Model Y", config: CAR }]);
-    expect(await checkVehicleCommand(FAMILY, { entity_id: "climate.model_y_climate" }, load)).toEqual({
+    expect(await checkVehicleCommand(FAMILY, "climate", { entity_id: "climate.model_y_climate" }, load)).toEqual({
       ok: false, reason: "control_off", nickname: "Model Y",
     });
     expect(asked).toEqual([FAMILY]);
@@ -45,23 +45,31 @@ test.describe("checkVehicleCommand", () => {
 
   test("with control on it may go", async () => {
     const { load } = loader([{ nickname: "Model Y", config: { ...CAR, allow_control: true } }]);
-    expect(await checkVehicleCommand(FAMILY, { entity_id: "climate.model_y_climate" }, load)).toEqual({ ok: true });
+    expect(await checkVehicleCommand(FAMILY, "climate", { entity_id: "climate.model_y_climate" }, load)).toEqual({ ok: true });
   });
 
   test("a light never reads the cars", async () => {
     const { load, asked } = loader(new Error("must not be read"));
-    expect(await checkVehicleCommand(FAMILY, { entity_id: "light.kitchen", brightness_pct: 40 }, load)).toEqual({ ok: true });
+    expect(await checkVehicleCommand(FAMILY, "light", { entity_id: "light.kitchen", brightness_pct: 40 }, load)).toEqual({ ok: true });
     expect(asked).toEqual([]);
   });
 
   test("cars that cannot be read are not permission", async () => {
     const { load } = loader(new Error("db down"));
-    expect(await checkVehicleCommand(FAMILY, { entity_id: "lock.model_y_lock" }, load)).toEqual({ ok: false, reason: "unavailable" });
+    expect(await checkVehicleCommand(FAMILY, "climate", { entity_id: "lock.model_y_lock" }, load)).toEqual({ ok: false, reason: "unavailable" });
+  });
+
+  test("a control character anywhere is refused without reading the cars", async () => {
+    const { load, asked } = loader([{ nickname: "Model Y", config: CAR }]);
+    for (const payload of [{ entity_id: "light.x", source: "Radio\u001f" }, { entity_id: "light.x", ["\u0085lock.model_y_lock"]: 1 }]) {
+      expect(await checkVehicleCommand(FAMILY, "light", payload, load)).toEqual({ ok: false, reason: "invalid" });
+    }
+    expect(asked).toEqual([]);
   });
 
   test("the same lowercasing and deep scan as the screens' route", async () => {
     const { load } = loader([{ nickname: "Model Y", config: CAR }]);
-    expect((await checkVehicleCommand(FAMILY, { entity_id: "light.x", entities: { "LOCK.Model_Y_Lock": "unlocked" } }, load)).ok).toBe(false);
+    expect((await checkVehicleCommand(FAMILY, "climate", { entity_id: "light.x", entities: { "LOCK.Model_Y_Lock": "unlocked" } }, load)).ok).toBe(false);
   });
 });
 
@@ -97,6 +105,13 @@ test.describe("callHaService, which every assistant action goes through", () => 
     const { io, fetches } = stubIo([{ nickname: "Model Y", config: { ...CAR, allow_control: true } }]);
     expect(await callHaService(FAMILY, "climate", "turn_on", "climate.model_y_climate", {}, io)).toEqual({ ok: true, status: 200 });
     expect(fetches).toEqual(["http://ha.local:8123/api/services/climate/turn_on"]);
+  });
+
+  test("a control character in the data: nothing is sent, the cars are not read", async () => {
+    const { io, fetches, cars } = stubIo([{ nickname: "Model Y", config: CAR }]);
+    await expect(callHaService(FAMILY, "media_player", "select_source", "media_player.tv", { source: "\u001clock.model_y_lock" }, io)).rejects.toBeInstanceOf(UnsafeServiceCall);
+    expect(fetches).toEqual([]);
+    expect(cars.asked).toEqual([]);
   });
 
   test("cars that cannot be read: nothing is sent", async () => {
@@ -140,7 +155,7 @@ test.describe("the assistant's home action", () => {
       recordAction: async () => undefined,
       familyHasPin: async () => true,
       confirmationBudget: async () => ({ ok: true }),
-      checkVehicleCommand: (familyId, payload) => checkVehicleCommand(familyId, payload, cars.load),
+      checkVehicleCommand: (familyId, domain, payload) => checkVehicleCommand(familyId, domain, payload, cars.load),
     };
     return { d, calls, confirmations, cars };
   }
@@ -186,6 +201,16 @@ test.describe("the assistant's home action", () => {
     const res = await act("climate.model_y_climate", { service: "turn_on" }, d);
     expect(res.status).toBe(503);
     expect(calls).toEqual([]);
+  });
+
+  // The policy already refuses one in a text field (policy.ts `text`); this pins the answer whichever layer gives it.
+  test("a control character in the data is an invalid request, nothing run", async () => {
+    const { d, calls, cars } = deps([{ nickname: "Model Y", config: CAR }]);
+    const res = await act("media_player.tv", { service: "select_source", data: { source: "Radio\u001f" } }, d);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("invalid_request");
+    expect(calls).toEqual([]);
+    expect(cars.asked).toEqual([]);
   });
 
   test("a refusal from the client itself (no early check) is the same answer", async () => {

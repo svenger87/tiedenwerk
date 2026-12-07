@@ -5,6 +5,7 @@ import {
   vehicleControls,
   vehicleControlEntityIds,
   serviceCallReach,
+  payloadHasControlCharacter,
   mayReachVehicleControl,
   vehicleCommandRefused,
 } from "../src/plugins/vehicles/config";
@@ -159,6 +160,25 @@ test.describe("what a service call reaches", () => {
     expect(refused({ entities: { "lock.model_y_lock": "unlocked" } })).toBe(true);
     expect(refused({ a: [{ b: { c: "light.x,lock.model_y_lock" } }] })).toBe(true);
     expect(refused({ entity_id: "light.x", brightness: 3 })).toBe(false);
+  });
+
+  test("Python's whitespace is stripped as Home Assistant strips it", () => {
+    for (const pad of ["\u001c", "\u001d", "\u001e", "\u001f", "\u0085", "\u00a0", "\u3000"]) {
+      expect(serviceCallReach({ entities: `${pad}lock.model_y_lock` }).ids, JSON.stringify(pad)).toContain("lock.model_y_lock");
+      expect(serviceCallReach({ entities: `lock.model_y_lock${pad}` }).ids, JSON.stringify(pad)).toContain("lock.model_y_lock");
+      expect(serviceCallReach({ a: `light.x,${pad}lock.model_y_lock` }).ids, JSON.stringify(pad)).toContain("lock.model_y_lock");
+      expect(serviceCallReach({ [`${pad}lock.model_y_lock`]: "unlocked" }).ids, JSON.stringify(pad)).toContain("lock.model_y_lock");
+    }
+    expect(refused({ add_entities: ["\u001clock.model_y_lock"] })).toBe(true);
+  });
+
+  test("a control character anywhere, in a value or a key, is found", () => {
+    for (const ch of ["\u0000", "\u001c", "\u001f", "\u007f", "\u0085", "\u009f"]) {
+      expect(payloadHasControlCharacter({ entity_id: `lock.x${ch}` }), JSON.stringify(ch)).toBe(true);
+      expect(payloadHasControlCharacter({ a: [{ b: `${ch}x` }] }), JSON.stringify(ch)).toBe(true);
+      expect(payloadHasControlCharacter({ [`${ch}lock.x`]: 1 }), JSON.stringify(ch)).toBe(true);
+    }
+    expect(payloadHasControlCharacter({ entity_id: "light.x", name: "Küche – Licht", n: 3 })).toBe(false);
   });
 
   test("a light alone never needs the cars", () => {

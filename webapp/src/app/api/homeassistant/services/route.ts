@@ -52,9 +52,17 @@ function targetEntityIdsValid(serviceData: unknown): boolean {
  * (lib/vehicles/control-guard.ts). Only the session's family's cars are read.
  * `null` = the call may go; otherwise the response to send instead.
  */
-async function refuseVehicleCommand(familyId: string, payload: Record<string, unknown>): Promise<NextResponse | null> {
-  const verdict = await checkVehicleCommand(familyId, payload);
+async function refuseVehicleCommand(
+  familyId: string,
+  domain: string,
+  payload: Record<string, unknown>,
+): Promise<NextResponse | null> {
+  const verdict = await checkVehicleCommand(familyId, domain, payload);
   if (verdict.ok) return null;
+  // A control character anywhere: no screen sends one, and Home Assistant
+  // strips some from entity ids, which would spell the car's lock past the
+  // check. Malformed, like a bad entity id.
+  if (verdict.reason === "invalid") return NextResponse.json({ error: "invalid service data" }, { status: 400 });
   // Not knowing whether the car allows it is not permission.
   if (verdict.reason === "unavailable") return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
   return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
@@ -114,7 +122,7 @@ export async function POST(request: NextRequest) {
       payload.entity_id = entity_id;
     }
 
-    const refused = await refuseVehicleCommand(auth.session.familyId, payload);
+    const refused = await refuseVehicleCommand(auth.session.familyId, domain, payload);
     if (refused) return refused;
 
     // Get Home Assistant settings (with secrets merged in) from the database

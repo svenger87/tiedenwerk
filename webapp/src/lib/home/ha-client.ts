@@ -21,7 +21,7 @@
 import { getMergedSetting } from "@/lib/integration-secrets";
 import { homeAssistantBase } from "@/lib/integration-energy";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
-import { HomeUnavailable, HomeUpstreamError, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
+import { HomeUnavailable, HomeUpstreamError, UnsafeServiceCall, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
 import { checkVehicleCommand, type GuardVehicleRow } from "@/lib/vehicles/control-guard";
 // A cycle, deliberately: the snapshot takes its connection rule and request
 // from this module, and `getHaStates` reads the snapshot. Neither touches the
@@ -238,10 +238,11 @@ export async function callHaService(
   // assistant's action reaches Home Assistant (run at once, or confirmed
   // later) passes it. Throws before anything is sent.
   const body = { ...data, entity_id: entityId };
-  const verdict = await checkVehicleCommand(familyId, body, io.loadVehicles);
+  const verdict = await checkVehicleCommand(familyId, domain, body, io.loadVehicles);
   if (!verdict.ok) {
     if (verdict.reason === "control_off") throw new VehicleControlOff(verdict.nickname);
-    throw new VehicleControlUnknown();
+    if (verdict.reason === "unavailable") throw new VehicleControlUnknown();
+    throw new UnsafeServiceCall();
   }
   const { base, token } = await haConnection(familyId, io);
   const doFetch = io.fetch ?? fetch;

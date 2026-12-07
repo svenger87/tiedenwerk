@@ -40,7 +40,7 @@ export const liveHomeDeps: HomeDeps = {
     return { requestId: id, expiresAt, ran };
   },
   familyHasPin: (familyId) => familyHasPin(familyId),
-  checkVehicleCommand: (familyId, payload) => checkVehicleCommand(familyId, payload),
+  checkVehicleCommand: (familyId, domain, payload) => checkVehicleCommand(familyId, domain, payload),
   confirmationBudget: liveConfirmationBudget,
   recordAction: (record) =>
     recordHomeAction(
