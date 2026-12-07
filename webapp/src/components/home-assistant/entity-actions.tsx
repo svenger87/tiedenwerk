@@ -2397,9 +2397,10 @@ function UnavailableNotice() {
  * Returns `null` — no separator, no heading — for a read-only domain and for
  * any entity whose gates all came back false.
  *
- * Whatever it does render goes inside {@link DangerousActionGate}, which is
- * where the confirmations of RFC-008 §6 live: one dialog, consulted by service
- * name, in front of every control the domain components put on screen.
+ * Whatever it does render goes inside {@link DangerousActionGate}, which puts
+ * every control the domain components draw through the surface's runner:
+ * where the confirmations of RFC-008 §6 live, one dialog per surface,
+ * consulted by service name.
  */
 export function EntityActions({
   entity,
@@ -2408,7 +2409,7 @@ export function EntityActions({
 }: DomainProps & {
   displayName?: string;
   /** The surface's runner (`useEntityAction().run`); see {@link DangerousActionGate}. */
-  run?: SurfaceRun;
+  run: SurfaceRun;
 }) {
   const domain = entity.entity_id.split(".")[0];
 
