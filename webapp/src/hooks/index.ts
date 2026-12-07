@@ -259,6 +259,8 @@ export {
   useAlarmControl,
   useActivateScene,
 } from "./use-home-assistant";
+// One Home Assistant poll per family, and selectors over it
+export { HA_STATES_POLL_MS, useHaStates, useEntity, useEntities } from "./use-ha-states";
 
 // Presence Sensor Hook
 export { usePresence } from "./use-presence";

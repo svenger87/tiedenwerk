@@ -107,7 +107,7 @@ test.describe("the media widget", () => {
   // than whatever Accept-Language the container/engine happens to negotiate.
   test.use({ locale: "en-US" });
   // page.route does not beat the service worker. Once it has activated, about
-  // a second after load, it answers /api/homeassistant/states itself and the
+  // a second after load, it answers /api/homeassistant/family-states itself and the
   // real mock (a player that IS playing) reaches the page: WebKit trace of CI
   // run 41315221119 shows the stub at 01.5 s, then "playing" at 02.5 s.
   test.use({ serviceWorkers: "block" });
@@ -149,7 +149,7 @@ test.describe("the media widget", () => {
   test("is absent when nothing is playing", async ({ page }) => {
     await establishSession(page, FAMILY_CODE, DEVICE_NAME);
     let hits = 0;
-    await page.route((u) => u.pathname === "/api/homeassistant/states", (r) => {
+    await page.route((u) => u.pathname === "/api/homeassistant/family-states", (r) => {
       hits++;
       return r.fulfill({ json: entity("idle", 16385) });
     });
@@ -167,7 +167,7 @@ test.describe("the media widget", () => {
   // "never wired up at all".
   test("is present when something is playing", async ({ page }) => {
     await establishSession(page, FAMILY_CODE, DEVICE_NAME);
-    await page.route((u) => u.pathname === "/api/homeassistant/states", (r) =>
+    await page.route((u) => u.pathname === "/api/homeassistant/family-states", (r) =>
       r.fulfill({ json: entity("playing", 16385) }),
     );
     await page.goto("/");
@@ -178,7 +178,7 @@ test.describe("the media widget", () => {
   test("draws only the controls the device claims", async ({ page }) => {
     await establishSession(page, FAMILY_CODE, DEVICE_NAME);
     // PLAY|PAUSE only: transport, but no next, no volume, no sources.
-    await page.route((u) => u.pathname === "/api/homeassistant/states", (r) =>
+    await page.route((u) => u.pathname === "/api/homeassistant/family-states", (r) =>
       r.fulfill({ json: entity("playing", 16385) }),
     );
     await page.goto("/media");

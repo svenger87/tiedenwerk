@@ -24,7 +24,8 @@ const SRC = join(__dirname, "..", "src");
 const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8");
 const page = read("app", "home-automation", "page.tsx");
 const route = read("app", "api", "homeassistant", "states", "route.ts");
-const hook = read("hooks", "use-home-assistant.ts");
+// Every reader of entity states is a selector over the family's one poll.
+const hook = read("hooks", "use-ha-states.ts");
 const messages = (locale: string) =>
   JSON.parse(readFileSync(join(__dirname, "..", "messages", `${locale}.json`), "utf8")).homeAutomation;
 
@@ -70,11 +71,12 @@ test.describe("B4: a token Home Assistant refuses", () => {
   });
 
   test("the hook throws a recognisable error for it, and stops polling", () => {
-    const fn = slice(hook, "export function useHomeAssistantEntityStates(");
-    expect(fn).not.toMatch(/status === 401\) return \[\]/);
-    expect(fn).toContain('if (failure === "not_configured") return [];');
-    expect(fn).toContain('if (failure === "token_rejected") throw new HaTokenRejectedError();');
-    expect(fn).toMatch(/refetchInterval: \(query\) =>\s*isHaTokenRejected\(query\.state\.error\) \? false/);
+    const fetcher = slice(hook, "async function fetchHaStates(");
+    expect(fetcher).not.toMatch(/status === 401\) return/);
+    expect(fetcher).toContain('if (failure === "not_configured") return NOTHING;');
+    expect(fetcher).toContain('if (failure === "token_rejected") throw new HaTokenRejectedError();');
+    const query = slice(hook, "function useHaStatesQuery<");
+    expect(query).toMatch(/refetchInterval: \(query\) =>\s*\(isHaTokenRejected\(query\.state\.error\) \? false/);
   });
 
   test("what each answer means", () => {

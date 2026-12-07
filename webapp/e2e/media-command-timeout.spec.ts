@@ -35,7 +35,7 @@ test.describe("a device that is slow to confirm", () => {
     const entityId = `media_player.slow_${suffix}`;
     const nickname = `probe-slow-${suffix}`;
 
-    await page.route("**/api/homeassistant/states**", (r) =>
+    await page.route("**/api/homeassistant/family-states**", (r) =>
       r.fulfill({
         status: 200,
         contentType: "application/json",

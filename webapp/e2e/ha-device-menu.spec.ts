@@ -142,9 +142,9 @@ test.describe("the Home screen's device menu", () => {
       if (url.startsWith("/api/settings")) return json({ value: settings });
       if (url.startsWith("/api/rooms")) return json({ rooms: ROOMS });
       if (url.startsWith("/api/catalogue")) return json({ items: CATALOGUE });
-      if (url.startsWith("/api/homeassistant/states")) {
-        const wanted = new URL(url, "http://x").searchParams.get("entity_ids")?.split(",") ?? [];
-        return json({ entities: STATES.filter((s) => wanted.includes(s.entity_id)) });
+      // The family's one poll: every entity its screens use.
+      if (url.startsWith("/api/homeassistant/family-states")) {
+        return json({ entities: STATES, fetchedAt: "2026-12-07T10:00:05.000Z" });
       }
       if (url.startsWith("/api/homeassistant/services")) {
         calls.push(JSON.parse(String(init?.body)) as Call);

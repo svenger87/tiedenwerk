@@ -498,10 +498,11 @@ test.describe("the automation page, control by control", () => {
       can produce it — the seeded Home Assistant URL is `.invalid`.
     */
     let stateRequests = 0;
-    await page.route(/\/api\/homeassistant\/states/, async (route) => {
+    await page.route(/\/api\/homeassistant\/(family-)?states/, async (route) => {
       stateRequests += 1;
+      // The family's poll names no ids: it answers every entity the family uses.
       const asked =
-        new URL(route.request().url()).searchParams.get("entity_ids")?.split(",") ?? [];
+        new URL(route.request().url()).searchParams.get("entity_ids")?.split(",") ?? [...stubbed.keys()];
       await route.fulfill({
         status: 200,
         headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -688,9 +689,10 @@ async function stubbedHouse(
   const serviceCalls: Record<string, unknown>[] = [];
   let stateRequests = 0;
 
-  await page.route(/\/api\/homeassistant\/states/, async (route) => {
+  await page.route(/\/api\/homeassistant\/(family-)?states/, async (route) => {
     stateRequests += 1;
-    const asked = new URL(route.request().url()).searchParams.get("entity_ids")?.split(",") ?? [];
+    // The family's poll names no ids: it answers every entity the family uses.
+    const asked = new URL(route.request().url()).searchParams.get("entity_ids")?.split(",") ?? [...states.keys()];
     await route.fulfill({
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
