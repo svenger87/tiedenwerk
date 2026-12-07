@@ -167,12 +167,17 @@ test.describe("EntityTile", () => {
       }),
       "cover.blind",
     );
-    expect(controls().map((el) => el.textContent?.trim())).toEqual([
+    // Stop is a square 44 px icon button, named by its aria-label: Open and
+    // Close keep the row's width for their words.
+    expect(controls().map((el) => el.textContent?.trim() || el.getAttribute("aria-label"))).toEqual([
       en.homeAutomation.open,
       en.homeAutomation.entityDetail.stopButton,
       en.homeAutomation.close,
     ]);
-    await click(button(en.homeAutomation.entityDetail.stopButton)!);
+    const stop = labelled(en.homeAutomation.entityDetail.stopButton)!;
+    expect(stop.textContent?.trim()).toBe("");
+    expect(stop.className).toContain("shrink-0");
+    await click(stop);
     expect(calls).toEqual([{ domain: "cover", service: "stop_cover", entity_id: "cover.blind" }]);
     expect(opened).toBe(0);
   });

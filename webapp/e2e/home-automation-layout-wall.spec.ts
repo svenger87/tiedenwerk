@@ -65,8 +65,10 @@ const ROOMS = [
 ];
 
 const STATES = ROOMS.flatMap((r) => r.entities);
+/** Names worth reading in full: two words that do not fit one line of a narrow tile. */
+const NAMES: Record<string, string> = { "light.wall_kitchen_counter": "Counter lights" };
 /** The tile's name: the entity id's last part, so the spec can find it again. */
-const nameOf = (entityId: string) => entityId.split(".")[1].replace(/_/g, "-");
+const nameOf = (entityId: string) => NAMES[entityId] ?? entityId.split(".")[1].replace(/_/g, "-");
 
 async function stub(page: Page, familyId: () => string): Promise<{ states: () => number }> {
   let states = 0;
@@ -125,6 +127,22 @@ const tile = (page: Page, entityId: string): Locator =>
   page.locator(
     `xpath=//p[normalize-space(.)="${nameOf(entityId)}"]/ancestor::div[contains(@class,"rounded-2xl")][1]`,
   );
+
+/** Whether an element's text is cut off: clipped, ellipsed or hidden. */
+const cut = (el: Locator) =>
+  el.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return box.width < 4 || node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+  });
+
+/** The alpha of the veil Radix lays behind a dialog (the dialog's previous sibling). */
+const overlayAlpha = (dialog: Locator) =>
+  dialog.evaluate((node) => {
+    const veil = node.previousElementSibling as HTMLElement | null;
+    const colour = veil ? getComputedStyle(veil).backgroundColor : "";
+    const parts = colour.match(/[\d.]+/g)?.map(Number) ?? [];
+    return parts.length === 4 ? parts[3] : parts.length === 3 ? 1 : -1;
+  });
 
 async function leftEdges(page: Page): Promise<number[]> {
   const boxes = await roomCards(page).evaluateAll((els) =>
@@ -188,11 +206,21 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   await expect(tile(page, "number.wall_living_boost").getByText("40 min", { exact: true })).toHaveCount(1);
 
   // The detail panel docks to the right edge, full height, headed by the room.
-  await page.getByRole("button", { name: nameOf("sensor.wall_kitchen_temp"), exact: true }).click();
+  await page.getByRole("button", { name: nameOf("climate.wall_living"), exact: true }).click();
   const panel = page.getByRole("dialog");
   await expect(panel).toBeVisible();
-  await expect(panel.getByText("Wall kitchen", { exact: true })).toBeVisible();
-  await expect(panel.getByText("sensor.wall_kitchen_temp", { exact: true })).toBeAttached();
+  await expect(panel.getByText("Wall living room", { exact: true })).toBeVisible();
+  await expect(panel.getByText("climate.wall_living", { exact: true })).toBeAttached();
+  // The panel's icon is the tile's: side by side, they describe the device alike.
+  const glyph = (scope: Locator) =>
+    scope.locator("svg").first().evaluate((svg) =>
+      Array.from(svg.classList).filter((c) => c.startsWith("lucide-")).join(" "),
+    );
+  expect(await glyph(panel.locator("[data-sheet-icon]"))).toBe(
+    await glyph(thermostatTile.locator("[data-tile-icon]")),
+  );
+  // The room stays in view beside the panel: a light veil, not the near-black one.
+  expect(await overlayAlpha(panel)).toBeLessThanOrEqual(0.35);
   await expect
     .poll(async () => {
       const box = await panel.boundingBox();
@@ -207,6 +235,17 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   await page.setViewportSize({ width: 1080, height: 1920 });
   await expect.poll(async () => (await leftEdges(page)).length).toBeGreaterThanOrEqual(2);
   expect(await smallControls(page)).toEqual([]);
+
+  // Two words of a name are read in full, on two lines if need be — not "Counter lig…".
+  const counterName = tile(page, "light.wall_kitchen_counter").getByText("Counter lights", { exact: true });
+  expect(await cut(counterName)).toBe(false);
+  // A blind's Open and Close keep their words in a narrow tile; Stop is its square.
+  const blind = tile(page, "cover.wall_kitchen_blind");
+  for (const word of ["Open", "Close"]) {
+    expect(await cut(blind.getByRole("button", { name: word, exact: true }).locator("[data-label]")), word).toBe(false);
+  }
+  const stopBox = await blind.getByRole("button", { name: "Stop", exact: true }).boundingBox();
+  expect(stopBox && Math.round(stopBox.width)).toBe(44);
 
   // Two tiles to a room card here; a sensor beside a thermostat keeps its own height.
   const thermostat = await tile(page, "climate.wall_living").boundingBox();
@@ -240,6 +279,8 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
       return box && { left: Math.round(box.x), bottom: Math.round(box.y + box.height), width: Math.round(box.width) };
     })
     .toEqual({ left: 0, bottom: 844, width: 390 });
+  // A phone's sheet covers the page, so its veil stays dark.
+  expect(await overlayAlpha(panel)).toBeGreaterThanOrEqual(0.7);
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
 });

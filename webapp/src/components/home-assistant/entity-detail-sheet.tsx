@@ -12,13 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  Power,
-  Lightbulb,
-  Thermometer,
-  Droplets,
-  Zap,
-  Battery,
-  Activity,
   RefreshCw,
   Loader2,
   ArrowRight,
@@ -41,7 +34,7 @@ import {
   personNameFromEntityId,
   timerSecondsLeft,
 } from "@/lib/ha-entity-display";
-import { stateWord } from "@/lib/ha/domains";
+import { iconFor, stateWord } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -148,33 +141,6 @@ interface EntityDetailModalProps {
    * subtitle names the kind of device instead.
    */
   roomName?: string;
-}
-
-// Get icon for entity type
-function getEntityIcon(entityId: string, deviceClass?: string) {
-  const domain = entityId.split(".")[0];
-
-  switch (deviceClass) {
-    case "temperature":
-      return <Thermometer className="size-5" />;
-    case "humidity":
-      return <Droplets className="size-5" />;
-    case "power":
-    case "energy":
-      return <Zap className="size-5" />;
-    case "battery":
-      return <Battery className="size-5" />;
-  }
-
-  switch (domain) {
-    case "light":
-      return <Lightbulb className="size-5" />;
-    case "switch":
-    case "input_boolean":
-      return <Power className="size-5" />;
-    default:
-      return <Activity className="size-5" />;
-  }
 }
 
 // Get color for entity
@@ -346,7 +312,7 @@ function TimerCountdown({ entity }: { entity: HAEntity }) {
 /*
   Device classes the header already spends.
 
-  `getEntityIcon` and `getEntityColor` turn these five into the glyph and the
+  `iconFor` and `getEntityColor` turn these five into the glyph and the
   colour at the top of the sheet, so repeating them as a row underneath says
   nothing new. Every *other* device class earns its row: "Device class: aqi" is
   often how somebody works out what an unfamiliar entity is even measuring.
@@ -444,6 +410,9 @@ export function EntityDetailSheet({
   const deviceClass = entity.attributes.device_class;
   const unit = entity.attributes.unit_of_measurement;
   const color = getEntityColor(entity.entity_id, entity.state, deviceClass);
+  // The tile's own glyph (lib/ha/domains.ts): with the panel docked beside the
+  // tile, a thermostat must not be a thermometer on one and a pulse on the other.
+  const HeaderIcon = iconFor(entity);
 
   /*
     RFC-008 §5.1 — read the state by the shape of the value, not by the domain
@@ -781,6 +750,8 @@ export function EntityDetailSheet({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={`sm:max-w-lg max-h-[85vh] p-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
+        // Docked, the room beside the panel stays readable under a light veil.
+        overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
         /*
           Focus the sheet itself, not its first control. Radix would otherwise
           land on whatever is focusable first — for a date or time entity that
@@ -806,10 +777,12 @@ export function EntityDetailSheet({
               </div>
             ) : (
               <div
+                data-sheet-icon
                 className="p-3 rounded-xl"
                 style={{ backgroundColor: `${color}20`, color }}
               >
-                {getEntityIcon(entity.entity_id, deviceClass)}
+                {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
+                <HeaderIcon className="size-5" strokeWidth={1.75} aria-hidden="true" />
               </div>
             )}
             <div>

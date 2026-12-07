@@ -380,13 +380,16 @@ export function EntityTile({
     <Button
       key={label}
       variant="outline"
+      data-grow={grow || undefined}
       // In a row a button shares the tile's width, down to its 44 px floor; the
       // label is what gives way, never the target.
       className={`${live} min-h-11 min-w-11 ${grow ? "flex-1 overflow-hidden px-2" : ""}`}
       disabled={!canDrive}
       onClick={onClick}
     >
-      {icon}
+      <span data-action-icon className="contents">
+        {icon}
+      </span>
       <span data-label className="truncate">{label}</span>
     </Button>
   );
@@ -501,13 +504,9 @@ export function EntityTile({
       buttons.push(actionButton(t("open"), <ArrowUp className={iconCls} aria-hidden="true" />, () => void send("open", "open_cover"), true));
     }
     if (!unknownFeatures && supportsFeature(attrs, COVER_FEATURE.STOP)) {
+      // A square: Open and Close keep the row's width for their words.
       buttons.push(
-        actionButton(
-          t("entityDetail.stopButton"),
-          <Square className={iconCls} aria-hidden="true" />,
-          () => void send(null, "stop_cover"),
-          true,
-        ),
+        iconButton(t("entityDetail.stopButton"), <Square className={glyph} aria-hidden="true" />, () => void send(null, "stop_cover")),
       );
     }
     if (can(COVER_FEATURE.CLOSE)) {
@@ -639,7 +638,8 @@ export function EntityTile({
       <div className={`pointer-events-none relative flex flex-wrap items-center ${f.gap} ${f.pad}`}>
         {imageUrl ? <Photo src={imageUrl} size={size} /> : <IconCircle icon={Icon} tone={tone} size={size} />}
         <div className="min-w-[5rem] flex-1">
-          <p className={`truncate font-medium ${f.name}`}>{name}</p>
+          {/* Two lines before an ellipsis: "Counter lights" is read whole, not "Counter lig…". */}
+          <p className={`line-clamp-2 break-words font-medium ${f.name}`}>{name}</p>
           {loading ? (
             <Skeleton className="mt-1 h-3 w-16 rounded" />
           ) : (
@@ -664,12 +664,13 @@ export function EntityTile({
         <div
           data-tile-controls
           /*
-            Three buttons in a row (a blind's Open, Stop, Close) under 16rem —
-            a tile two to a room card on the portrait panel — would each get
-            "O." and "S…". There they show their arrows alone; the words stay
-            for screen readers (`sr-only`, so still the button's name).
+            Under 16rem — a tile two to a room card on the portrait panel — a
+            row of labelled buttons (a blind's Open and Close beside its Stop
+            square, a valve's Open and Close) drops the arrows and keeps the
+            words, a little tighter: "Schließen" beside a Stop square needs
+            the 13 px and the narrower padding to fit; "O." helped nobody.
           */
-          className={`pointer-events-none relative flex items-center gap-2 [container-type:inline-size] ${Array.isArray(below) && below.length >= 3 ? "[@container(max-width:16rem)]:[&_[data-label]]:sr-only" : ""} ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
+          className={`pointer-events-none relative flex items-center gap-2 [container-type:inline-size] [@container(max-width:16rem)]:[&_[data-action-icon]]:hidden [@container(max-width:16rem)]:[&>[data-grow]]:px-1 [@container(max-width:16rem)]:[&>[data-grow]]:text-[0.8125rem] ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
           onClick={own}
         >
           {below}
@@ -696,7 +697,7 @@ export function PlainTile({ name, imageUrl, size }: { name: string; imageUrl?: s
             <ImageIcon className={`${f.icon} text-muted-foreground/60`} strokeWidth={1.75} aria-hidden="true" />
           </span>
         )}
-        <p className={`min-w-0 flex-1 truncate font-medium ${f.name}`}>{name}</p>
+        <p className={`line-clamp-2 min-w-0 flex-1 break-words font-medium ${f.name}`}>{name}</p>
       </div>
     </TileFrame>
   );
