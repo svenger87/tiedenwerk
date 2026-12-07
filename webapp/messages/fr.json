@@ -4457,19 +4457,12 @@
     },
     "fab": {
       "loading": "Chargement…",
-      "emptyRoomTitle": "Aucune entité dans cette pièce",
-      "emptyRoomDescription": "Ajoutez des entités dans les paramètres de la pièce.",
-      "manageRoomsAction": "Gérer les pièces",
-      "sectionLights": "Lumières",
-      "sectionSwitches": "Interrupteurs",
-      "sectionSensors": "Capteurs",
-      "sectionStatus": "État",
-      "countOn": "{count} allumé(s)",
-      "allOff": "Tout éteindre",
       "fabAria": "Contrôler les appareils",
       "sheetTitle": "Appareils",
       "lightsOnBadge": "{count, plural, one {# lumière allumée} other {# lumières allumées}}",
-      "allRoomsTab": "Tous"
+      "allRoomsTab": "Tous",
+      "openRoomScreen": "Ouvrir l'écran des pièces",
+      "settingsAria": "Réglages des appareils"
     },
     "cards": {
       "scene": {

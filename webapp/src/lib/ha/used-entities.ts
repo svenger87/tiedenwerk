@@ -23,8 +23,9 @@
  *   - `tesla_config`, the legacy single-car config the screensaver's Tesla
  *     line still reads (hooks/use-screensaver-data.ts).
  *   - `dashboards[].cards[]` and the older `dashboard_cards`, the legacy
- *     dashboards whose light cards the lights button still offers
- *     (components/floating-lights-fab.tsx).
+ *     dashboards. The Home menu (components/floating-lights-fab.tsx) no
+ *     longer offers their light cards — it reads the catalogue alone — so
+ *     these are kept only until nothing else is shown to read them.
  *
  * The designed Home's boxes and the designed screensaver's widgets
  * (`layouts.home` / `layouts.screensaver`, lib/layouts/types.ts) name no

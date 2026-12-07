@@ -1,490 +1,191 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Lightbulb,
-  Loader2,
-  PowerOff,
-  DoorOpen,
-  LayoutGrid,
-  Settings,
-  Power,
-  Thermometer,
-} from "lucide-react";
+import { AlertTriangle, Boxes, Lightbulb, Loader2, Settings, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
-import {
-  useHomeAssistantStatus,
-  useDashboards,
-  useHomeAssistantEntityStates,
-  useLightControl,
-} from "@/hooks";
-import { useRooms } from "@/hooks/use-rooms-table";
-import { useCatalogue } from "@/hooks/use-catalogue";
+import { useHaRooms } from "@/hooks/use-ha-rooms";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { iconFor } from "@/components/home-assistant/room-icon";
-import { isHaConnected } from "@/lib/ha-connection";
-import { roomsWithMenuItems, showsInMenu } from "@/lib/ha-device-menu";
-import { LightControlItem } from "./light-control-item";
-import { SwitchControlItem } from "./switch-control-item";
-import { SensorDisplayItem } from "./sensor-display-item";
-import { BinarySensorDisplayItem } from "./binary-sensor-display-item";
-import type { DashboardCard, HAEntity, RoomEntity, RoomIcon } from "@/types/home-assistant";
-import type { Room, CatalogueItem } from "@/types/database";
+import { EntityTile, RunChip } from "@/components/home-assistant/entity-tile";
+import { RoomStatus } from "@/components/home-assistant/room-status";
+import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
+import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
+import { hasEntity, type CatalogueEntityRow } from "@/lib/ha/room-rows";
+import type { CatalogueItem, Room } from "@/types/database";
+import type { HAEntity } from "@/types/home-assistant";
 
-/** A catalogue row known to have an entity — the shape every domain group
- * below actually needs, narrowed once instead of asserted at each use. */
-type CatalogueItemWithEntity = CatalogueItem & { entity_id: string };
+/** The tab that lists every room, and the one for devices without a room. */
+const ALL = "all";
+const NO_ROOM = "none";
 
-// Room tab component
-const RoomTab = React.memo(function RoomTab({
-  room,
-  isActive,
-  onClick,
-  lightsOn,
-}: {
-  room: Room | { id: "all"; name: string; icon: RoomIcon };
-  isActive: boolean;
-  onClick: () => void;
-  lightsOn: number;
-}) {
-  const Icon = iconFor(room.icon);
+const domainOf = (entityId: string) => entityId.split(".")[0];
 
-  return (
-    <button
-      onClick={onClick}
-      className={`shrink-0 flex flex-col items-center gap-1 px-4 py-2 rounded-xl transition-all ${
-        isActive
-          ? "bg-primary text-primary-foreground"
-          : "bg-muted/50 hover:bg-muted text-muted-foreground"
-      }`}
-    >
-      <div className="relative">
-        {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
-        <Icon className="size-5" />
-        {lightsOn > 0 && (
-          <span className="absolute -top-1 -right-1 size-2 bg-state-light rounded-full" />
-        )}
-      </div>
-      <span className="text-xs font-medium truncate max-w-[60px]">{room.name}</span>
-    </button>
-  );
-});
+/**
+ * The menu's tiles: as many across as fit at 11rem each — one on a 390 px
+ * phone (where two would squeeze a name beside its switch), five on the
+ * 1080 px portrait panel, ten on the 1920 px landscape one — so a wall screen
+ * shows a grid, not a column of rows.
+ */
+const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-3";
 
-/** "No entities in this room", with the way to add some. */
-function EmptyRoom() {
-  const t = useTranslations("homeAutomation.fab");
-  return (
-    <div className="text-center py-8 text-muted-foreground">
-      <LayoutGrid className="size-12 mx-auto mb-4 opacity-30" />
-      <p>{t("emptyRoomTitle")}</p>
-      <p className="text-sm mt-2">
-        {t("emptyRoomDescription")}
-      </p>
-      <Link href="/settings/homeassistant/rooms">
-        <Button variant="outline" size="sm" className="mt-4">
-          <Settings className="size-4 mr-2" />
-          {t("manageRoomsAction")}
-        </Button>
-      </Link>
-    </div>
-  );
-}
-
-// Room content section showing entities by type. `items` is the catalogue's
-// membership for this room (RFC-007 §4) — the FAB no longer owns any
-// membership list of its own.
-const RoomContent = React.memo(function RoomContent({
-  items,
-  entityMap,
-  isLoading,
-  onAllOff,
-  isAllOffPending,
-}: {
-  items: CatalogueItem[];
-  entityMap: Map<string, HAEntity>;
-  isLoading: boolean;
-  onAllOff: (entityIds: string[]) => void;
-  isAllOffPending: boolean;
-}) {
-  const t = useTranslations("homeAutomation.fab");
-
-  // Membership is every catalogue item assigned to this room that has an
-  // entity of a kind this menu shows — independent of whether a state for it
-  // came back, so a room with devices HA hasn't reported on yet still counts
-  // as non-empty rather than showing the "no devices" prompt. A room holding
-  // only a lock or a media player is empty here: there is nothing to list.
-  const memberItems = useMemo(
-    () => items.filter((item): item is CatalogueItemWithEntity => showsInMenu(item.entity_id)),
-    [items]
-  );
-
-  // Group entities by domain in a single pass
-  const { lights, switches, sensors, binarySensors, lightEntityIds, lightsOn, switchesOn } =
-    useMemo(() => {
-      const l: Array<{ item: CatalogueItemWithEntity; entity: HAEntity }> = [];
-      const sw: typeof l = [];
-      const se: typeof l = [];
-      const bs: typeof l = [];
-      const onIds: string[] = [];
-      let lOn = 0;
-      let swOn = 0;
-      for (const item of memberItems) {
-        const entity = entityMap.get(item.entity_id);
-        if (!entity) continue;
-        const domain = entity.domain;
-        if (domain === "light") {
-          l.push({ item, entity });
-          if (entity.state === "on") {
-            onIds.push(item.entity_id);
-            lOn++;
-          }
-        } else if (domain === "switch" || domain === "input_boolean") {
-          sw.push({ item, entity });
-          if (entity.state === "on") swOn++;
-        } else if (domain === "sensor") {
-          se.push({ item, entity });
-        } else if (domain === "binary_sensor") {
-          bs.push({ item, entity });
-        }
-      }
-      return {
-        lights: l,
-        switches: sw,
-        sensors: se,
-        binarySensors: bs,
-        lightEntityIds: onIds,
-        lightsOn: lOn,
-        switchesOn: swOn,
-      };
-    }, [memberItems, entityMap]);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        <span className="ml-2 text-muted-foreground">{t("loading")}</span>
-      </div>
-    );
-  }
-
-  if (memberItems.length === 0) return <EmptyRoom />;
-
-  return (
-    <div className="flex flex-col gap-4 pb-4">
-      {/* Lights Section */}
-      {lights.length > 0 && (
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <Lightbulb className="size-4" />
-              <span>{t("sectionLights")}</span>
-              {lightsOn > 0 && (
-                <Badge variant="outline" className="text-xs">
-                  {t("countOn", { count: lightsOn })}
-                </Badge>
-              )}
-            </div>
-            {lightsOn > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onAllOff(lightEntityIds)}
-                disabled={isAllOffPending}
-                className="h-7 text-xs"
-              >
-                {isAllOffPending ? (
-                  <Loader2 className="size-3 mr-1 animate-spin" />
-                ) : (
-                  <PowerOff className="size-3 mr-1" />
-                )}
-                {t("allOff")}
-              </Button>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            {lights.map(({ item, entity }) => {
-              // Create a fake DashboardCard for compatibility
-              const card: DashboardCard = {
-                id: item.id,
-                entity_id: item.entity_id,
-                display_name: item.name,
-                card_type: "light",
-                position: item.position,
-                size: "medium",
-              };
-              return <LightControlItem key={item.entity_id} card={card} entity={entity} />;
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Switches Section */}
-      {switches.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-2 text-sm font-medium text-muted-foreground">
-            <Power className="size-4" />
-            <span>{t("sectionSwitches")}</span>
-            {switchesOn > 0 && (
-              <Badge variant="outline" className="text-xs">
-                {t("countOn", { count: switchesOn })}
-              </Badge>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            {switches.map(({ item, entity }) => {
-              const roomEntity: RoomEntity = {
-                entity_id: item.entity_id,
-                display_name: item.name,
-                position: item.position,
-              };
-              return (
-                <SwitchControlItem key={item.entity_id} roomEntity={roomEntity} entity={entity} />
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Sensors Section */}
-      {sensors.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-2 text-sm font-medium text-muted-foreground">
-            <Thermometer className="size-4" />
-            <span>{t("sectionSensors")}</span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {sensors.map(({ item, entity }) => {
-              const roomEntity: RoomEntity = {
-                entity_id: item.entity_id,
-                display_name: item.name,
-                position: item.position,
-              };
-              return (
-                <SensorDisplayItem key={item.entity_id} roomEntity={roomEntity} entity={entity} />
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Binary Sensors Section */}
-      {binarySensors.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-2 text-sm font-medium text-muted-foreground">
-            <DoorOpen className="size-4" />
-            <span>{t("sectionStatus")}</span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {binarySensors.map(({ item, entity }) => {
-              const roomEntity: RoomEntity = {
-                entity_id: item.entity_id,
-                display_name: item.name,
-                position: item.position,
-              };
-              return (
-                <BinarySensorDisplayItem
-                  key={item.entity_id}
-                  roomEntity={roomEntity}
-                  entity={entity}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-});
-
-// Legacy content for when no rooms are configured (shows dashboard lights)
-function LegacyLightContent({
-  lightCards,
-  entityMap,
-  onAllOff,
-  isPending,
-  lightsOnCount,
-}: {
-  lightCards: DashboardCard[];
-  entityMap: Map<string, HAEntity>;
-  onAllOff: () => void;
-  isPending: boolean;
-  lightsOnCount: number;
-}) {
-  const t = useTranslations("homeAutomation.fab");
-  return (
-    <div className="flex flex-col gap-3 pb-4">
-      {lightsOnCount > 0 && (
-        <div className="flex justify-end mb-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onAllOff}
-            disabled={isPending}
-            className="gap-2"
-          >
-            {isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <PowerOff className="size-4" />
-            )}
-            {t("allOff")}
-          </Button>
-        </div>
-      )}
-      {lightCards.map((card) => {
-        const entity = entityMap.get(card.entity_id);
-        if (!entity) return null;
-        return <LightControlItem key={card.id} card={card} entity={entity} />;
-      })}
-    </div>
-  );
-}
-
+/**
+ * The Home screen's device menu: the room screen in miniature.
+ *
+ * It reads what the room screen reads (`useHaRooms`): the same rooms, the
+ * same catalogue rows in the same order, the family's one Home Assistant poll.
+ * It draws them with the room screen's own pieces — the tile, the room's
+ * "All off", the favourites row, the detail sheet — so a lamp looks and acts
+ * the same in both places, and every tap goes through this menu's own
+ * `useEntityAction` (the optimism, the one failure toast, the §6 question).
+ *
+ * Order: the favourites first, then a tab for all rooms, one per room with a
+ * device in it, and "No room" for devices filed nowhere — which is where a
+ * catalogue carried over from the old dashboard cards keeps all of them, so a
+ * family with nothing but those opens there instead of on an empty list.
+ *
+ * Shown only when Home Assistant is connected and the catalogue has at least
+ * one row with a device behind it; there is no fallback to the old dashboard
+ * light cards any more.
+ */
 export function FloatingLightsFab() {
   const t = useTranslations("homeAutomation.fab");
   const tHA = useTranslations("homeAutomation");
   const [isOpen, setIsOpen] = useState(false);
-  const [activeRoomId, setActiveRoomId] = useState<string>("all");
+  const ha = useHaRooms();
+  const { rooms, byRoom, unroomed, catalogue, favourites, scenes, allOffSwitches, stateByEntity, isConnected, statesError } = ha;
+  const { run, runMany, displayState, dialog: confirmDialog } = ha.action;
+  const intlLocale = useIntlLocale();
 
-  // Connected the way the room screen means it: an address *and* a token.
-  // An address alone opened a menu that could do nothing.
-  const { data: haStatus } = useHomeAssistantStatus();
-  const isConnected = isHaConnected(haStatus);
-
-  // Rooms, from the table — not the settings blob (RFC-007 §4).
-  const { data: rooms, isLoading: isRoomsLoading } = useRooms();
-  const hasRooms = rooms.length > 0;
-
-  // Membership, from the catalogue's room_id — not a list the FAB owns.
-  // Only `room_id` counts here: the legacy free-text `room` column a device
-  // may carry from the devices screen is not membership until a later task
-  // teaches that screen to write `room_id` too.
-  const { data: catalogueItems, isLoading: isCatalogueLoading } = useCatalogue();
-  const itemsByRoomId = useMemo(() => {
-    const map = new Map<string, CatalogueItem[]>();
-    for (const item of catalogueItems) {
-      if (!item.entity_id || !item.room_id) continue;
-      const list = map.get(item.room_id);
-      if (list) list.push(item);
-      else map.set(item.room_id, [item]);
-    }
-    return map;
-  }, [catalogueItems]);
-
-  // Get all dashboards (for legacy fallback)
-  const { data: dashboards = [] } = useDashboards();
-
-  // Extract light cards from all dashboards (legacy)
-  const lightCards = useMemo(() => {
-    const cards: DashboardCard[] = [];
-    for (const dashboard of dashboards) {
-      if (dashboard.cards) {
-        for (const card of dashboard.cards) {
-          if (card.card_type === "light") {
-            cards.push(card);
-          }
-        }
-      }
-    }
-    return cards;
-  }, [dashboards]);
-
-  // Get all room entity IDs for state fetching
-  const allRoomEntityIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const list of itemsByRoomId.values()) {
-      for (const item of list) ids.add(item.entity_id!);
-    }
-    return Array.from(ids);
-  }, [itemsByRoomId]);
-
-  // Combine entity IDs (rooms + dashboard lights)
-  const allEntityIds = useMemo(() => {
-    const ids = new Set(allRoomEntityIds);
-    lightCards.forEach((card) => ids.add(card.entity_id));
-    return Array.from(ids);
-  }, [allRoomEntityIds, lightCards]);
-
-  // Fetch entity states for all entities
-  const { data: entityStates = [], isLoading: isStatesLoading } = useHomeAssistantEntityStates(
-    allEntityIds,
-    isConnected && allEntityIds.length > 0
+  /** Each device once, as the catalogue names it: the badge counts entities, not rows. */
+  const entityIds = useMemo(
+    () => Array.from(new Set(catalogue.filter(hasEntity).map((item) => item.entity_id))),
+    [catalogue],
   );
-  const isLoading = isRoomsLoading || isCatalogueLoading || isStatesLoading;
 
-  // Create entity map
-  const entityMap = useMemo(() => {
-    const map = new Map<string, HAEntity>();
-    for (const entity of entityStates) {
-      map.set(entity.entity_id, entity);
-    }
-    return map;
-  }, [entityStates]);
-
-  // Count lights on across all rooms
-  const totalLightsOn = useMemo(() => {
-    return entityStates.filter(
-      (e) => e.domain === "light" && e.state === "on"
-    ).length;
-  }, [entityStates]);
-
-  // Light control
-  const { turnOffMany } = useLightControl();
+  /** The rooms with a device in them, in the family's order; an empty room gets no tab. */
+  const roomsWithDevices = useMemo(
+    () => rooms.filter((room) => (byRoom.get(room.id)?.length ?? 0) > 0),
+    [rooms, byRoom],
+  );
 
   /*
-    "All off": one call carrying every light, so a bulb that is unplugged
-    cannot stop the rest of the room the way one call per light did, and a
-    refusal says so. Busy per room (keyed by room id, "legacy" for the
-    dashboard-cards list): one room's button waiting must not grey out
-    every other room's.
+    "All" is there when a room has something; "No room" when a device has no
+    room. A family with only room-less devices therefore has the one tab, and
+    opens on it.
   */
-  const [allOffBusy, setAllOffBusy] = useState<ReadonlySet<string>>(() => new Set());
-  const handleAllOff = async (key: string, entityIds: string[]) => {
-    if (entityIds.length === 0) return;
-    setAllOffBusy((prev) => new Set(prev).add(key));
-    try {
-      await turnOffMany(entityIds);
-    } catch {
-      toast.error(tHA("controlFailed"));
-    } finally {
-      setAllOffBusy((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
-    }
+  const tabIds = useMemo(() => {
+    const ids: string[] = [];
+    if (roomsWithDevices.length > 0) ids.push(ALL, ...roomsWithDevices.map((r) => r.id));
+    if (unroomed.length > 0) ids.push(NO_ROOM);
+    return ids;
+  }, [roomsWithDevices, unroomed]);
+  const [pickedTab, setPickedTab] = useState<string | null>(null);
+  // A room that has since lost its last device (or been deleted) falls back to the first tab.
+  const activeTab = pickedTab && tabIds.includes(pickedTab) ? pickedTab : (tabIds[0] ?? ALL);
+
+  const [detailFor, setDetailFor] = useState<CatalogueEntityRow | null>(null);
+
+  const ready = ha.status === "ready";
+  const disabled = !isConnected || statesError;
+  const runTapTwice = ha.queries.settings.data?.tile_run_tap_twice !== false;
+
+  /** The entity as the tiles show it: this menu's guess in front of the poll. */
+  const shown = (entityId: string): HAEntity | undefined => {
+    const polled = stateByEntity.get(entityId);
+    if (!polled) return undefined;
+    const guess = displayState(entityId);
+    return guess === undefined || guess === polled.state ? polled : { ...polled, state: guess };
   };
 
-  // The "All" tab lists the rooms with something in them this menu shows.
-  const roomsWithItems = useMemo(() => roomsWithMenuItems(rooms, itemsByRoomId), [rooms, itemsByRoomId]);
+  // Lights on across the catalogue, guesses included, so the badge follows "All off" at once.
+  const lightsOn = entityIds.filter((id) => domainOf(id) === "light" && shown(id)?.state === "on").length;
 
-  // Count lights on per room
-  const roomLightsOnCount = useMemo(() => {
-    const counts: Record<string, number> = { all: totalLightsOn };
-    for (const room of rooms) {
-      const items = itemsByRoomId.get(room.id) ?? [];
-      counts[room.id] = items
-        .map((item) => entityMap.get(item.entity_id!))
-        .filter((e) => e?.domain === "light" && e?.state === "on").length;
+  if (!isConnected || entityIds.length === 0) return null;
+
+  /** A room's entities as its tiles show them, each once, for its "All off" and its facts. */
+  const shownEntities = (items: readonly CatalogueEntityRow[]): HAEntity[] => {
+    const out: HAEntity[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (seen.has(item.entity_id)) continue;
+      seen.add(item.entity_id);
+      const entity = shown(item.entity_id);
+      if (entity) out.push(entity);
     }
-    return counts;
-  }, [rooms, itemsByRoomId, entityMap, totalLightsOn]);
+    return out;
+  };
 
-  // Don't render if HA not connected or no lights/rooms configured
-  if (!isConnected || (lightCards.length === 0 && !hasRooms)) {
-    return null;
-  }
+  const renderTile = (item: CatalogueItem) =>
+    hasEntity(item) ? (
+      <EntityTile
+        key={item.id}
+        entityId={item.entity_id}
+        entity={stateByEntity.get(item.entity_id)}
+        displayState={displayState(item.entity_id)}
+        name={item.name}
+        imageUrl={item.image_url}
+        size="compact"
+        loading={false}
+        disabled={disabled}
+        runTapTwice={runTapTwice}
+        onOpen={() => setDetailFor(item)}
+        run={run}
+      />
+    ) : null;
+
+  const section = (key: string, room: Room | null, items: readonly CatalogueEntityRow[]) => (
+    <MenuRoom
+      key={key}
+      id={key}
+      room={room}
+      unroomedLabel={tHA("unroomed")}
+      status={
+        <RoomStatus
+          entities={shownEntities(items)}
+          intlLocale={intlLocale}
+          roomName={room ? room.name : tHA("unroomed")}
+          runMany={runMany}
+          allOffSwitches={allOffSwitches}
+          disabled={disabled}
+        />
+      }
+    >
+      {items.map(renderTile)}
+    </MenuRoom>
+  );
+
+  const tabLabel = (id: string) =>
+    id === ALL ? t("allRoomsTab") : id === NO_ROOM ? tHA("unroomed") : (rooms.find((r) => r.id === id)?.name ?? "");
+
+  const body = (() => {
+    if (activeTab === NO_ROOM) return section(NO_ROOM, null, unroomed);
+    if (activeTab !== ALL) {
+      const room = roomsWithDevices.find((r) => r.id === activeTab);
+      return room ? section(room.id, room, byRoom.get(room.id) ?? []) : null;
+    }
+    return (
+      <>
+        {roomsWithDevices.map((room) => section(room.id, room, byRoom.get(room.id) ?? []))}
+        {unroomed.length > 0 && section(NO_ROOM, null, unroomed)}
+      </>
+    );
+  })();
+
+  const detailEntity: HAEntity | null = detailFor
+    ? (shown(detailFor.entity_id) ?? {
+        // Never reported: it still opens, as `unavailable`, and offers no controls (as on the room screen).
+        entity_id: detailFor.entity_id,
+        domain: domainOf(detailFor.entity_id),
+        name: detailFor.name,
+        state: "unavailable",
+        attributes: {},
+        last_changed: "",
+      })
+    : null;
 
   return (
     <>
@@ -507,7 +208,7 @@ export function FloatingLightsFab() {
       >
         <div className="relative">
           <Lightbulb className="size-6" />
-          {totalLightsOn > 0 && (
+          {lightsOn > 0 && (
             <span className="absolute -top-1 -right-1 size-3 bg-state-light rounded-full border-2 border-primary" />
           )}
         </div>
@@ -522,153 +223,176 @@ export function FloatingLightsFab() {
       >
         <span className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
           <Lightbulb className="size-5" />
-          {totalLightsOn > 0 && (
+          {lightsOn > 0 && (
             <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-primary bg-state-light" />
           )}
         </span>
         <span className="min-w-0 font-medium">{t("fabAria")}</span>
       </button>
 
-      {/* Bottom Sheet */}
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
-        <SheetContent side="bottom" className="h-[80vh] rounded-t-xl p-0" id="lights-control-panel">
-          <div className="flex flex-col h-full">
-            {/* Header */}
-            <SheetHeader className="flex flex-row items-center justify-between p-4 pr-12 border-b shrink-0">
+        {/*
+          A bottom sheet on every screen, the 1920×1080 wall panel included. The
+          room screen's docked side panel is the detail sheet's place there: a
+          menu docked to the same edge would sit under it, hidden whole, the
+          moment a tile is tapped; across the bottom it keeps its tiles in view.
+        */}
+        <SheetContent side="bottom" className="h-[80vh] rounded-t-xl p-0 overflow-hidden" id="lights-control-panel">
+          <div className="flex h-full flex-col">
+            <SheetHeader className="flex shrink-0 flex-row flex-wrap items-center gap-x-3 gap-y-2 space-y-0 border-b p-4 pr-14">
               <SheetTitle className="flex items-center gap-2">
-                <Lightbulb className="size-5" />
+                <Lightbulb className="size-5" aria-hidden="true" />
                 {t("sheetTitle")}
-                {totalLightsOn > 0 && (
-                  <Badge variant="outline" className="ml-2">
-                    {t("lightsOnBadge", { count: totalLightsOn })}
-                  </Badge>
-                )}
               </SheetTitle>
-              <Link href="/settings/homeassistant/rooms">
-                <Button variant="ghost" size="icon" aria-label={tHA("settingsAria")}>
-                  <Settings className="size-4" />
+              {lightsOn > 0 && <Badge variant="outline">{t("lightsOnBadge", { count: lightsOn })}</Badge>}
+              <div className="ml-auto flex items-center gap-1">
+                <Button variant="ghost" className="min-h-11" asChild>
+                  <Link href="/home-automation" onClick={() => setIsOpen(false)}>
+                    {t("openRoomScreen")}
+                  </Link>
                 </Button>
-              </Link>
+                <Button variant="ghost" size="icon" className="size-11" asChild>
+                  <Link href="/settings/catalogue" aria-label={t("settingsAria")} onClick={() => setIsOpen(false)}>
+                    <Settings className="size-5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
             </SheetHeader>
 
-            {/* Room Tabs */}
-            {hasRooms && (
-              <div className="shrink-0 border-b">
-                <ScrollArea className="w-full">
-                  <div className="flex gap-2 p-4">
-                    {/* "All" tab */}
-                    <RoomTab
-                      room={{ id: "all", name: t("allRoomsTab"), icon: "home" }}
-                      isActive={activeRoomId === "all"}
-                      onClick={() => setActiveRoomId("all")}
-                      lightsOn={roomLightsOnCount["all"] || 0}
-                    />
-
-                    {/* Room tabs */}
-                    {rooms.map((room) => (
-                      <RoomTab
-                        key={room.id}
-                        room={room}
-                        isActive={activeRoomId === room.id}
-                        onClick={() => setActiveRoomId(room.id)}
-                        lightsOn={roomLightsOnCount[room.id] || 0}
-                      />
-                    ))}
-                  </div>
-                  <ScrollBar orientation="horizontal" />
-                </ScrollArea>
-              </div>
-            )}
-
-            {/* Content */}
-            <ScrollArea className="flex-1 px-4">
-              {isLoading ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className="size-6 animate-spin text-muted-foreground" />
-                  <span className="ml-2 text-muted-foreground">{t("loading")}</span>
+            <div data-menu-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {ha.status === "error" ? (
+                <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3">
+                  <AlertTriangle className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden="true" />
+                  <p className="min-w-0 flex-1 font-display text-base font-semibold">{tHA("unreachableTitle")}</p>
+                  <Button variant="outline" className="min-h-11" onClick={ha.refetch}>
+                    {tHA("unreachableRetry")}
+                  </Button>
                 </div>
-              ) : hasRooms ? (
-                <div className="py-4">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={activeRoomId}
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -20 }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      {activeRoomId === "all" ? (
-                        // Show all rooms content: only the rooms with
-                        // something in them, and the empty-room note once
-                        // when there are none, not once per empty room.
-                        roomsWithItems.length === 0 ? (
-                          <EmptyRoom />
-                        ) : (
-                        <div className="flex flex-col gap-6">
-                          {roomsWithItems.map((room) => {
-                            const Icon = iconFor(room.icon);
-                            return (
-                              <div key={room.id}>
-                                <div
-                                  className="flex items-center gap-2 mb-3 pb-2 border-b"
-                                  style={{ borderColor: room.color ? `${room.color}30` : undefined }}
-                                >
-                                  <div
-                                    className="p-1.5 rounded"
-                                    style={{
-                                      backgroundColor: room.color ? `${room.color}20` : undefined,
-                                      color: room.color ?? undefined,
-                                    }}
-                                  >
-                                    <Icon className="size-4" />
-                                  </div>
-                                  <span className="font-medium">{room.name}</span>
-                                </div>
-                                <RoomContent
-                                  items={itemsByRoomId.get(room.id) ?? []}
-                                  entityMap={entityMap}
-                                  isLoading={false}
-                                  onAllOff={(ids) => void handleAllOff(room.id, ids)}
-                                  isAllOffPending={allOffBusy.has(room.id)}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                        )
-                      ) : (
-                        <RoomContent
-                          items={itemsByRoomId.get(activeRoomId) ?? []}
-                          entityMap={entityMap}
-                          isLoading={false}
-                          onAllOff={(ids) => void handleAllOff(activeRoomId, ids)}
-                          isAllOffPending={allOffBusy.has(activeRoomId)}
-                        />
-                      )}
-                    </motion.div>
-                  </AnimatePresence>
+              ) : !ready ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground">
+                  <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+                  <span className="ml-2">{t("loading")}</span>
                 </div>
               ) : (
-                // Legacy: show dashboard lights
-                <div className="py-4">
-                  <LegacyLightContent
-                    lightCards={lightCards}
-                    entityMap={entityMap}
-                    onAllOff={() =>
-                      void handleAllOff(
-                        "legacy",
-                        entityStates.filter((e) => e.domain === "light" && e.state === "on").map((e) => e.entity_id),
-                      )
-                    }
-                    isPending={allOffBusy.has("legacy")}
-                    lightsOnCount={totalLightsOn}
+                <div className="flex flex-col gap-5 p-4">
+                  {/* The last reading stays; the tiles go still until the poll answers again. */}
+                  {statesError && (
+                    <div role="alert" className="flex items-center gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3">
+                      <WifiOff className="size-5 shrink-0 text-warning" strokeWidth={1.75} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display text-base font-semibold">
+                          {ha.tokenRejected ? tHA("tokenRejectedTitle") : tHA("unreachableTitle")}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {ha.tokenRejected ? tHA("tokenRejectedBody") : tHA("unreachableBody")}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <FavouritesRow items={favourites} renderTile={renderTile} gridClassName={TILE_GRID} />
+                  <ScenesRow
+                    items={scenes}
+                    renderChip={(item) => (
+                      <RunChip
+                        key={item.id}
+                        entityId={item.entity_id}
+                        entity={stateByEntity.get(item.entity_id)}
+                        displayState={displayState(item.entity_id)}
+                        name={item.name}
+                        loading={false}
+                        disabled={disabled}
+                        run={run}
+                        runTapTwice={runTapTwice}
+                      />
+                    )}
                   />
+
+                  {/* Sticky, so the rooms stay a tap away under a long favourites row. */}
+                  <div
+                    role="tablist"
+                    aria-label={t("sheetTitle")}
+                    className="sticky -top-4 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background px-4 py-2"
+                  >
+                    {tabIds.map((id) => {
+                      const active = id === activeTab;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setPickedTab(id)}
+                          className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            active ? "bg-primary text-primary-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted"
+                          }`}
+                        >
+                          {tabLabel(id)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div data-menu-content role="tabpanel" aria-label={tabLabel(activeTab)} className="flex flex-col gap-6">
+                    {body}
+                  </div>
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* The §6 question, for whichever control in this menu raised it. */}
+      {confirmDialog}
+
+      {detailFor && detailEntity && (
+        <EntityDetailSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setDetailFor(null);
+          }}
+          entity={detailEntity}
+          displayName={detailFor.name}
+          imageUrl={detailFor.image_url ?? undefined}
+          roomName={rooms.find((r) => r.id === detailFor.room_id)?.name}
+        />
+      )}
     </>
+  );
+}
+
+/** A room's heading (its icon, its name, what is on and "All off") over its tiles. */
+function MenuRoom({
+  id,
+  room,
+  unroomedLabel,
+  status,
+  children,
+}: {
+  id: string;
+  room: Room | null;
+  unroomedLabel: string;
+  status: ReactNode;
+  children: ReactNode;
+}) {
+  const Icon = room ? iconFor(room.icon) : Boxes;
+  return (
+    <section data-menu-room={id} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10"
+            style={room?.color ? { backgroundColor: `${room.color}20`, color: room.color } : undefined}
+          >
+            {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
+            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <h3 className="font-display text-base font-medium">{room ? room.name : unroomedLabel}</h3>
+        </div>
+        {status}
+      </div>
+      <div className={TILE_GRID}>{children}</div>
+    </section>
   );
 }

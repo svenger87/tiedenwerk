@@ -38,6 +38,7 @@ import { RoomStatus } from "@/components/home-assistant/room-status";
 import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { isHaTokenRejected } from "@/lib/ha-connection";
+import { hasEntity, type CatalogueEntityRow } from "@/lib/ha/room-rows";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
   the detail sheet's sliders and steppers need the same three exits the tiles
@@ -55,13 +56,6 @@ function readStoredTab(): string | null {
     // No storage (a private window, blocked site data): the devices tab it is.
     return null;
   }
-}
-
-/** A catalogue row narrowed to one that actually has an entity behind it. */
-type WithEntity = CatalogueItem & { entity_id: string };
-
-function hasEntity(item: CatalogueItem): item is WithEntity {
-  return typeof item.entity_id === "string" && item.entity_id.length > 0;
 }
 
 function domainOf(entityId: string): string {
@@ -223,7 +217,7 @@ export default function HausautomationPage() {
    * can never get here — it is a bike or a lawnmower, and there is nothing to
    * open.
    */
-  const [detailFor, setDetailFor] = useState<WithEntity | null>(null);
+  const [detailFor, setDetailFor] = useState<CatalogueEntityRow | null>(null);
 
   /**
    * The entity the sheet reads, with this page's optimistic guess in front of

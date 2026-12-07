@@ -4457,19 +4457,12 @@
     },
     "fab": {
       "loading": "Laden…",
-      "emptyRoomTitle": "Keine Entitäten in diesem Raum",
-      "emptyRoomDescription": "Füge Entitäten in den Raum-Einstellungen hinzu.",
-      "manageRoomsAction": "Räume verwalten",
-      "sectionLights": "Lichter",
-      "sectionSwitches": "Schalter",
-      "sectionSensors": "Sensoren",
-      "sectionStatus": "Status",
-      "countOn": "{count} an",
-      "allOff": "Alle aus",
       "fabAria": "Geräte steuern",
       "sheetTitle": "Geräte",
       "lightsOnBadge": "{count, plural, one {# Licht an} other {# Lichter an}}",
-      "allRoomsTab": "Alle"
+      "allRoomsTab": "Alle",
+      "openRoomScreen": "Raumansicht öffnen",
+      "settingsAria": "Geräte-Einstellungen"
     },
     "cards": {
       "scene": {

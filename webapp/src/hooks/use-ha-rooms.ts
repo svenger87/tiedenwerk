@@ -5,10 +5,10 @@ import { useHomeAssistantEntityStates, useHomeAssistantStatus } from "./use-home
 import { useRooms } from "./use-rooms-table";
 import { useCatalogue } from "./use-catalogue";
 import { useEntityAction } from "./use-entity-action";
-import { allOffSwitchesOf, favouritesOf, scenesOf, type CatalogueEntityRow } from "@/lib/ha/room-rows";
-import { isHaConnected } from "@/lib/ha-connection";
+import { allOffSwitchesOf, favouritesOf, hasEntity, scenesOf, type CatalogueEntityRow } from "@/lib/ha/room-rows";
+import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
 import { POLL_MS } from "@/lib/home-assistant-optimism";
-import type { CatalogueItem, Room } from "@/types/database";
+import type { CatalogueItem } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 
 /**
@@ -30,9 +30,6 @@ import type { HAEntity } from "@/types/home-assistant";
  */
 
 const NO_STATES: HAEntity[] = [];
-
-const hasEntity = (item: CatalogueItem): item is CatalogueEntityRow =>
-  typeof item.entity_id === "string" && item.entity_id.length > 0;
 
 export type HaRoomsStatus = "loading" | "error" | "ready";
 
@@ -139,15 +136,26 @@ export function useHaRooms() {
     "loading" until the rooms, the catalogue and the first poll are in — until
     the poll answers every tile would say "Not reachable" about devices that
     are fine. With Home Assistant not connected, or nothing in the catalogue to
-    ask about, there is no poll to wait for. "error" if any of them failed.
+    ask about, there is no poll to wait for.
+
+    "error" only when a source failed with nothing to show for it
+    (`isLoadingError`). A background poll that fails over a reading we already
+    have keeps the last reading on screen — "ready", with `statesError` for
+    the surface to word it — rather than blanking a wall panel for one missed
+    tick.
   */
   const awaitingStates = isConnected && entityIds.length > 0 && states.isPending;
   const status: HaRoomsStatus =
-    settings.isError || rooms.isError || catalogue.isError || states.isError
+    settings.isLoadingError || rooms.isLoadingError || catalogue.isLoadingError || states.isLoadingError
       ? "error"
       : settings.isLoading || rooms.isLoading || catalogue.isLoading || awaitingStates
         ? "loading"
         : "ready";
+
+  /** The poll's last attempt failed, cached reading or not. */
+  const statesError = isConnected && states.isError;
+  /** …because Home Assistant refused the saved token: only reconnecting in Settings fixes that. */
+  const tokenRejected = statesError && isHaTokenRejected(states.error);
 
   const { refetch: refetchSettings } = settings;
   const { refetch: refetchRooms } = rooms;
@@ -164,7 +172,7 @@ export function useHaRooms() {
   return {
     status,
     isConnected,
-    rooms: rooms.data as Room[],
+    rooms: rooms.data,
     byRoom: grouped.byRoom,
     unroomed: grouped.unroomed,
     /** The same grouping over every row, plain things included: the room screen draws those too. */
@@ -176,6 +184,8 @@ export function useHaRooms() {
     scenes,
     allOffSwitches,
     stateByEntity,
+    statesError,
+    tokenRejected,
     action,
     refetch,
     /** The queries underneath, for a screen that words each failure on its own. */

@@ -41,22 +41,25 @@ function ShortcutRow({
   );
 }
 
+/** The rooms' tile grid: 14rem a tile, as many across as the page has room for. */
+const ROOM_TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-start gap-4";
+
 /** The favourites, in the family's order, as tiles on the rooms' own grid. */
 export function FavouritesRow({
   items,
   renderTile,
+  gridClassName = ROOM_TILE_GRID,
 }: {
   items: readonly CatalogueItem[];
   renderTile(item: CatalogueItem): ReactNode;
+  /** The grid the tiles sit on, where it is not the room screen's (the Home menu's smaller tiles). */
+  gridClassName?: string;
 }) {
   const t = useTranslations("homeAutomation");
   if (items.length === 0) return null;
   return (
     <ShortcutRow kind="favourites" icon={Star} title={t("favourites")}>
-      {/* The rooms' tile grid: 14rem a tile, as many across as the page has room for. */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-start gap-4">
-        {items.map(renderTile)}
-      </div>
+      <div className={gridClassName}>{items.map(renderTile)}</div>
     </ShortcutRow>
   );
 }

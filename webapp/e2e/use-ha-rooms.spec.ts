@@ -264,6 +264,21 @@ test.describe("useHaRooms", () => {
     });
   }
 
+  test("a failed background poll over cached states stays ready and says statesError", async () => {
+    let refetch: (() => void) | undefined;
+    await mount((r) => {
+      refetch = r.refetch;
+      return { status: r.status, statesError: r.statesError, tokenRejected: r.tokenRejected, states: r.stateByEntity.size };
+    });
+    await until(() => seen()["0"]?.status === "ready" && seen()["0"]?.states === 4);
+    expect(seen()["0"]).toEqual({ status: "ready", statesError: false, tokenRejected: false, states: 4 });
+    answers.states = () => json({ error: "boom" }, 502);
+    refetch!();
+    await until(() => seen()["0"]?.statesError === true);
+    // The last reading is still worth showing: a surface words the failure, it does not blank.
+    expect(seen()["0"]).toEqual({ status: "ready", statesError: true, tokenRejected: false, states: 4 });
+  });
+
   test("refetch asks the failed parts again", async () => {
     let fail = true;
     answers.rooms = () => (fail ? json({ error: "boom" }, 500) : json({ rooms: ROOMS }));
