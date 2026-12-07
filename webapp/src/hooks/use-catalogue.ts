@@ -103,6 +103,10 @@ export function useUpdateCatalogueItem() {
       room_id?: string | null;
       image_url?: string;
       position?: number;
+      /** On or off the favourites; the server puts a new favourite at the end. */
+      favourite?: boolean;
+      /** Switches only: the room's "All off" turns this one off too. */
+      all_off?: boolean;
     }): Promise<CatalogueItem> => {
       const r = await fetch(`/api/catalogue/${id}`, {
         method: "PATCH",
@@ -117,6 +121,59 @@ export function useUpdateCatalogueItem() {
       void invalidateHaStates(qc, family?.id);
       return qc.invalidateQueries({ queryKey: [KEY, family?.id] });
     },
+  });
+}
+
+export type CatalogueList = "devices" | "favourites";
+
+/**
+ * The cached list in the order `ids` gives: each named row's `position` (or
+ * `favourite_position`) becomes its index, as the server will write it.
+ * Rows not named keep theirs. Exported for the spec.
+ */
+export function reorderedCatalogue(
+  items: CatalogueItem[],
+  list: CatalogueList,
+  ids: string[],
+): CatalogueItem[] {
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const field = list === "devices" ? "position" : "favourite_position";
+  const next = items.map((item) => (index.has(item.id) ? { ...item, [field]: index.get(item.id)! } : item));
+  // The cache is kept in the order GET returns: position, then name.
+  return list === "devices"
+    ? [...next].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+    : next;
+}
+
+/**
+ * Put the family's devices, or its favourites, in a new order: one request,
+ * rewritten whole on the server or not at all. The cache moves at once so a
+ * dragged row stays where it was dropped, and goes back if the server says no.
+ */
+export function useReorderCatalogue() {
+  const qc = useQueryClient();
+  const { family } = useFamilyStore();
+  const key = [KEY, family?.id];
+  return useMutation({
+    mutationFn: async ({ list, ids }: { list: CatalogueList; ids: string[] }): Promise<{ updated: number }> => {
+      const r = await fetch("/api/catalogue/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ family_id: family!.id, list, ids }),
+      });
+      if (!r.ok) throw new Error(`catalogue reorder: ${r.status}`);
+      return r.json();
+    },
+    onMutate: async ({ list, ids }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<CatalogueItem[]>(key);
+      if (previous) qc.setQueryData<CatalogueItem[]>(key, reorderedCatalogue(previous, list, ids));
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) qc.setQueryData(key, context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
 }
 

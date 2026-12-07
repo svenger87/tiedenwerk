@@ -17,10 +17,13 @@ type CataloguePatchBody = {
   room_id?: string | null;
   image_url?: string | null;
   position?: number;
+  favourite?: boolean;
+  all_off?: boolean;
 };
 
 /**
- * Rename, re-room, re-image or reorder a catalogue item.
+ * Rename, re-room, re-image or reorder a catalogue item, make it a favourite
+ * or take it off the favourites, or tick a switch into the room's "All off".
  *
  * `kind`, `entity_id`, `builtin_key` and `family_id` are deliberately not
  * accepted here. What a row points at is fixed at creation — a PATCH that
@@ -51,7 +54,10 @@ export async function PATCH(
   }
 
   const update: Partial<
-    Pick<CatalogueItem, "name" | "room" | "room_id" | "image_url" | "position">
+    Pick<
+      CatalogueItem,
+      "name" | "room" | "room_id" | "image_url" | "position" | "favourite" | "favourite_position" | "all_off"
+    >
   > = {};
 
   if (payload.name !== undefined) {
@@ -82,6 +88,18 @@ export async function PATCH(
   if (payload.room_id !== undefined && payload.room_id !== null && typeof payload.room_id !== "string") {
     return NextResponse.json({ error: "room_id must be a string or null" }, { status: 400 });
   }
+  if (payload.favourite !== undefined) {
+    if (typeof payload.favourite !== "boolean") {
+      return NextResponse.json({ error: "favourite must be true or false" }, { status: 400 });
+    }
+    update.favourite = payload.favourite;
+  }
+  if (payload.all_off !== undefined) {
+    if (typeof payload.all_off !== "boolean") {
+      return NextResponse.json({ error: "all_off must be true or false" }, { status: 400 });
+    }
+    update.all_off = payload.all_off;
+  }
 
   // Nothing recognized in the body — including a body that named only
   // fields this route ignores (kind, entity_id, family_id, …). An empty
@@ -96,6 +114,46 @@ export async function PATCH(
     // Same 404 for "not yours" as for "doesn't exist", so ids can't be
     // enumerated by watching the status code.
     return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
+  if (update.favourite !== undefined || update.all_off === true) {
+    const { data: current, error: readError } = await db
+      .from("catalogue_items")
+      .select("entity_id, favourite_position")
+      .eq("id", id)
+      .eq("family_id", familyId)
+      .single();
+    if (readError || !current) {
+      await logApiError("catalogue/[id] PATCH read", readError);
+      return apiError("could not save the catalogue item", "internal_error");
+    }
+
+    // Lights are always in "All off"; the tick is for switches only, because
+    // a switch can be the fridge. Anything else ticked would be a promise the
+    // room screen does not keep.
+    if (update.all_off === true && !current.entity_id?.startsWith("switch.")) {
+      return NextResponse.json({ error: "all_off is only for switches" }, { status: 400 });
+    }
+
+    if (update.favourite === false) {
+      update.favourite_position = null;
+    } else if (update.favourite === true && current.favourite_position === null) {
+      // A new favourite goes to the end of the family's list; one that
+      // already is a favourite keeps its place.
+      const { data: last, error: lastError } = await db
+        .from("catalogue_items")
+        .select("favourite_position")
+        .eq("family_id", familyId)
+        .not("favourite_position", "is", null)
+        .order("favourite_position", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (lastError) {
+        await logApiError("catalogue/[id] PATCH favourite", lastError);
+        return apiError("could not save the catalogue item", "internal_error");
+      }
+      update.favourite_position = (last?.favourite_position ?? -1) + 1;
+    }
   }
 
   if (payload.room_id !== undefined) {
