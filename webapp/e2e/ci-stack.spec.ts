@@ -81,6 +81,15 @@ test("the opt-out and WebKit lists name browser specs that exist, each opt-out w
   }
 });
 
+test("every WebKit spec blocks in Chromium as well, and the wall-screen room layout blocks in both engines", () => {
+  // A layout checked only in WebKit, or one that reports in Chromium and never
+  // fails there, is half a guard: each engine has hidden a layout bug the other passed.
+  expect(WEBKIT.filter((n) => !BLOCKING_CHROMIUM.includes(n))).toEqual([]);
+  expect(list("webkit").has("home-automation-layout-wall.spec.ts")).toBe(true);
+  expect(list("chromium").has("home-automation-layout-wall.spec.ts")).toBe(true);
+  expect(extended.has("home-automation-layout-wall.spec.ts")).toBe(false);
+});
+
 test("each quarantined test is in a spec the stack jobs run, says what it showed, and is tracked in #711", () => {
   const inAJob = new Set(CI_LISTS.flatMap((l) => ciList(l, specs)));
   for (const q of QUARANTINE) {
