@@ -5276,6 +5276,8 @@
     "chartTabEnergy": "Énergie",
     "chartLoading": "Chargement des données {period}…",
     "chartNoData": "Pas encore de données pour cette période.",
+    "statsLoadFailed": "Les totaux d'énergie n'ont pas pu être chargés depuis Home Assistant : il n'y a encore rien à additionner.",
+    "historyLoadFailed": "L'historique n'a pas pu être chargé depuis Home Assistant.",
     "chartLineSolar": "Solaire",
     "chartLineConsumption": "Consommation",
     "chartLineGridImport": "Importation réseau",

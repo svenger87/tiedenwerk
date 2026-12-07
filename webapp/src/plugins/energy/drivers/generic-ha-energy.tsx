@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import {
@@ -48,11 +48,14 @@ import {
   useEnergyPeriodStats,
   useHomeAssistantEntities,
 } from "@/hooks";
+import { HISTORY_END_NOW } from "@/hooks/use-home-assistant";
 import { EnergyFlow } from "@/components/home-assistant/energy-flow";
 import { PowerChart } from "@/components/home-assistant/power-chart";
 import { EnergyChart } from "@/components/home-assistant/energy-chart";
 import { BatteryChart } from "@/components/home-assistant/battery-chart";
 import { StatisticsCard, StatisticsGrid } from "@/components/home-assistant/statistics-card";
+import { ErrorState } from "@/components/error-state";
+import { isEnergyConfigured, livePower, livePowerEntityIds } from "@/plugins/energy/live-power";
 import type { EnergyConfig, HAEntity } from "@/types/home-assistant";
 import type { EnergyDriver } from "./types";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
@@ -68,7 +71,7 @@ type ChartType = "power" | "energy";
 function EnergyCard() {
   const t = useTranslations("energy");
   const intlLocale = useIntlLocale();
-  const { data: settings, isLoading: loadingSettings, refetch } = useHomeAssistantStatus();
+  const { data: settings, isLoading: loadingSettings } = useHomeAssistantStatus();
   const energyConfig = useEnergyConfig();
   const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>("today");
   const [chartType, setChartType] = useState<ChartType>("power");
@@ -84,29 +87,18 @@ function EnergyCard() {
   }, [currentDay]);
 
   const isConnected = !!settings?.url && !!settings?.access_token;
-  const isConfigured = !!energyConfig?.solar_power || !!energyConfig?.grid_power;
+  // The navigation asks the same question (plugins/energy/live-power.ts).
+  const isConfigured = isEnergyConfigured(energyConfig);
 
-  // Collect entity IDs for power chart and current values
-  const powerEntityIds = useMemo(() => {
-    if (!energyConfig) return [];
-    return [
-      energyConfig.solar_power,
-      energyConfig.home_consumption,
-      energyConfig.grid_import_power,
-      energyConfig.grid_export_power,
-      energyConfig.battery_power,
-      energyConfig.battery_charge_power,
-      energyConfig.battery_discharge_power,
-      energyConfig.battery_soc,
-      energyConfig.grid_to_battery_power,
-    ].filter((id): id is string => !!id);
-  }, [energyConfig]);
+  // Every live sensor, the combined grid sensor among them.
+  const powerEntityIds = useMemo(() => livePowerEntityIds(energyConfig), [energyConfig]);
 
   // Fetch current power values
   const {
     data: powerEntities = [],
     isLoading: loadingPower,
     isFetching,
+    refetch: refetchPower,
   } = useHomeAssistantEntityStates(powerEntityIds, isConnected && isConfigured);
 
   // Fetch energy statistics for the selected period
@@ -121,36 +113,18 @@ function EnergyCard() {
     [powerEntities]
   );
 
-  const getCurrentValue = useCallback((entityId: string | undefined): number => {
-    if (!entityId) return 0;
-    const entity = entityMap.get(entityId);
-    if (!entity) return 0;
-    const value = parseFloat(entity.state);
-    return isNaN(value) ? 0 : value;
-  }, [entityMap]);
-
-  const solarPower = getCurrentValue(energyConfig?.solar_power);
-  const batterySoc = getCurrentValue(energyConfig?.battery_soc);
-
-  const batteryChargePower = energyConfig?.battery_charge_power
-    ? getCurrentValue(energyConfig.battery_charge_power)
-    : Math.max(getCurrentValue(energyConfig?.battery_power), 0);
-  const batteryDischargePower = energyConfig?.battery_discharge_power
-    ? getCurrentValue(energyConfig.battery_discharge_power)
-    : Math.abs(Math.min(getCurrentValue(energyConfig?.battery_power), 0));
-  const batteryPower = batteryChargePower - batteryDischargePower;
-
-  const gridImportPower = energyConfig?.grid_import_power
-    ? getCurrentValue(energyConfig.grid_import_power)
-    : Math.max(getCurrentValue(energyConfig?.grid_power), 0);
-  const gridExportPower = energyConfig?.grid_export_power
-    ? getCurrentValue(energyConfig.grid_export_power)
-    : Math.abs(Math.min(getCurrentValue(energyConfig?.grid_power), 0));
-  const gridPower = gridImportPower - gridExportPower;
-
-  const gridToBatteryPower = getCurrentValue(energyConfig?.grid_to_battery_power);
-
-  const homePower = Math.max(0, gridImportPower - gridExportPower + solarPower - batteryPower);
+  // Watts, whatever unit each sensor reports; null for a sensor without a
+  // reading (a dash on the page, not a 0). The house figure is its own
+  // sensor when one is configured, the balance of the others otherwise.
+  const live = useMemo(() => livePower(energyConfig, entityMap), [energyConfig, entityMap]);
+  const {
+    solar: solarPower,
+    batterySoc,
+    battery: batteryPower,
+    grid: gridPower,
+    home: homePower,
+    gridToBattery: gridToBatteryPower,
+  } = live;
 
   const solarTotal = periodStats.solarToday;
   const gridImport = periodStats.gridImport;
@@ -197,13 +171,16 @@ function EnergyCard() {
     }
   }, [selectedPeriod, currentDay]);
 
-  const historyEndTime = useMemo(() => {
-    if (selectedPeriod === "today") return undefined;
-    void currentDay;
-    return new Date().toISOString();
-  }, [selectedPeriod, currentDay]);
+  // Today's window is the whole day; a week's or a month's ends at the moment
+  // each fetch is made, so the minute refetch moves it along.
+  const historyEndTime = selectedPeriod === "today" ? undefined : HISTORY_END_NOW;
 
-  const { data: powerHistory = [], isLoading: loadingHistory } = useMultiEntityHistory(
+  const {
+    data: powerHistory = [],
+    isLoading: loadingHistory,
+    isError: powerHistoryFailed,
+    refetch: refetchPowerHistory,
+  } = useMultiEntityHistory(
     powerEntityIds,
     historyStartTime,
     historyEndTime,
@@ -218,7 +195,7 @@ function EnergyCard() {
     return [energyConfig.battery_soc];
   }, [energyConfig]);
 
-  const { data: batteryHistory = [] } = useMultiEntityHistory(
+  const { data: batteryHistory = [], refetch: refetchBatteryHistory } = useMultiEntityHistory(
     batterySocEntityIds,
     historyStartTime,
     historyEndTime,
@@ -239,7 +216,12 @@ function EnergyCard() {
     ].filter((id): id is string => !!id);
   }, [energyConfig]);
 
-  const { data: energyHistory = [], isLoading: loadingEnergyHistory } = useMultiEntityHistory(
+  const {
+    data: energyHistory = [],
+    isLoading: loadingEnergyHistory,
+    isError: energyHistoryFailed,
+    refetch: refetchEnergyHistory,
+  } = useMultiEntityHistory(
     energyEntityIds,
     historyStartTime,
     historyEndTime,
@@ -248,6 +230,21 @@ function EnergyCard() {
       significantChangesOnly: false,
     }
   );
+
+  // The refresh button asks Home Assistant again for what the page shows:
+  // the live states, the totals and the charts. It used to refetch the Home
+  // Assistant settings, which changed nothing on screen.
+  const refresh = () => {
+    void refetchPower();
+    periodStats.refetch();
+    if (powerEntityIds.length > 0) void refetchPowerHistory();
+    if (batterySocEntityIds.length > 0) void refetchBatteryHistory();
+    if (energyEntityIds.length > 0) void refetchEnergyHistory();
+  };
+
+  // Totals that could not be loaded are not zero: the totals, the autarky
+  // and the cost say so, with a retry, instead of "0 kWh" and "Balanced".
+  const statsFailed = periodStats.error !== null;
 
   const periodLabel = selectedPeriod === "today" ? t("periodToday")
     : selectedPeriod === "week" ? t("periodWeek")
@@ -333,7 +330,14 @@ function EnergyCard() {
   // Main dashboard content (no outer <main> or PageHeader — parent page provides those)
   return (
     <div className="flex flex-col gap-6">
-      {/* Quick Stats Bar */}
+      {/* Quick Stats Bar — or, when the totals could not be loaded, saying so */}
+      {statsFailed ? (
+        <ErrorState
+          className="py-6"
+          message={t("statsLoadFailed")}
+          onRetry={() => periodStats.refetch()}
+        />
+      ) : (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -411,6 +415,7 @@ function EnergyCard() {
           );
         })()}
       </motion.div>
+      )}
 
       {/* Energy Flow Visualization + stat column */}
       <motion.div
@@ -445,7 +450,8 @@ function EnergyCard() {
         </Card>
       </motion.div>
 
-      {/* Statistics Cards */}
+      {/* Statistics Cards (not when the totals failed: the error above says so) */}
+      {!statsFailed && (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -509,6 +515,7 @@ function EnergyCard() {
           />
         </StatisticsGrid>
       </motion.div>
+      )}
 
       {/* Charts Section */}
       <motion.div
@@ -546,6 +553,12 @@ function EnergyCard() {
                     <Loader2 className="size-5 mr-2 animate-spin" />
                     {t("chartLoading", { period: periodLabel.toLowerCase() })}
                   </div>
+                ) : powerHistoryFailed ? (
+                  <ErrorState
+                    className="h-[280px] py-0"
+                    message={t("historyLoadFailed")}
+                    onRetry={() => void refetchPowerHistory()}
+                  />
                 ) : powerHistory.length > 0 ? (
                   <PowerChart
                     histories={powerHistory}
@@ -601,6 +614,12 @@ function EnergyCard() {
                     <Loader2 className="size-5 mr-2 animate-spin" />
                     {t("chartLoading", { period: periodLabel.toLowerCase() })}
                   </div>
+                ) : energyHistoryFailed ? (
+                  <ErrorState
+                    className="h-[280px] py-0"
+                    message={t("historyLoadFailed")}
+                    onRetry={() => void refetchEnergyHistory()}
+                  />
                 ) : energyHistory.length > 0 ? (
                   <EnergyChart
                     histories={energyHistory}
@@ -647,9 +666,11 @@ function EnergyCard() {
                 <div className="flex items-center gap-2 mb-3">
                   <Battery className="size-4 text-energy-battery" />
                   <h3 className="text-sm font-medium">{t("batteryHeading")}</h3>
-                  <span className="text-xs text-muted-foreground ml-auto">
-                    {t("batteryCurrent", { soc: batterySoc })}
-                  </span>
+                  {batterySoc !== null && (
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      {t("batteryCurrent", { soc: formatNumber(batterySoc, intlLocale) })}
+                    </span>
+                  )}
                 </div>
                 <BatteryChart
                   history={batteryHistory[0]}
@@ -663,7 +684,7 @@ function EnergyCard() {
       </motion.div>
 
       {/* Battery Insights */}
-      {(gridToBattery > 0 || batteryIn > 0) && (
+      {!statsFailed && (gridToBattery > 0 || batteryIn > 0) && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -719,7 +740,7 @@ function EnergyCard() {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => refetch()}
+          onClick={refresh}
           disabled={isFetching}
           aria-label={t("refreshAria")}
         >
@@ -1453,6 +1474,5 @@ export const genericHaEnergyDriver: EnergyDriver<EnergyConfig> = {
   icon: Zap,
   Card: EnergyCard,
   ConfigForm: EnergyConfigForm,
-  isConfigured: (config) =>
-    Boolean(config?.solar_power || config?.battery_power || config?.grid_import),
+  isConfigured: isEnergyConfigured,
 };

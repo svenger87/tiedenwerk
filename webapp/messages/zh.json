@@ -5276,6 +5276,8 @@
     "chartTabEnergy": "能源",
     "chartLoading": "正在加载 {period} 数据…",
     "chartNoData": "此时段尚无数据。",
+    "statsLoadFailed": "无法从 Home Assistant 加载能源总量，暂时无法统计。",
+    "historyLoadFailed": "无法从 Home Assistant 加载历史记录。",
     "chartLineSolar": "太阳能",
     "chartLineConsumption": "用电量",
     "chartLineGridImport": "电网购入",

@@ -16,12 +16,17 @@ const FLOW_COLOR = {
   home: "hsl(var(--energy-consumption))",
 } as const;
 
+/**
+ * Figures in watts (the state of charge in percent). `null` is a sensor
+ * without a reading: its node shows a dash and carries no flow, rather than
+ * a 0 that reads as a fact.
+ */
 interface EnergyFlowProps {
-  solarPower?: number;
-  batteryPower?: number;
-  batterySoc?: number;
-  gridPower?: number;
-  homePower?: number;
+  solarPower?: number | null;
+  batteryPower?: number | null;
+  batterySoc?: number | null;
+  gridPower?: number | null;
+  homePower?: number | null;
   gridToBatteryPower?: number;
   className?: string;
 }
@@ -90,16 +95,22 @@ function formatPower(power: number, locale: string): string {
 
 // ── Component ────────────────────────────────────────────────────────
 export function EnergyFlow({
-  solarPower = 0,
-  batteryPower = 0,
-  batterySoc = 0,
-  gridPower = 0,
-  homePower = 0,
+  solarPower: solarReading = 0,
+  batteryPower: batteryReading = 0,
+  batterySoc: socReading = 0,
+  gridPower: gridReading = 0,
+  homePower: homeReading = 0,
   gridToBatteryPower,
   className,
 }: EnergyFlowProps) {
   const t = useTranslations("homeAutomation.charts");
   const intlLocale = useIntlLocale();
+  // The flows are drawn from what is known; an unknown figure carries none.
+  const solarPower = solarReading ?? 0;
+  const batteryPower = batteryReading ?? 0;
+  const gridPower = gridReading ?? 0;
+  const homePower = homeReading ?? 0;
+  const NO_READING = "—";
 
   // The dashes march only while the numbers are actually moving. On an
   // always-on kitchen display, perpetual motion in the corner is the kind of
@@ -301,12 +312,16 @@ export function EnergyFlow({
                 className="font-display tabular-nums"
                 fill={badge}
               >
-                {key === "solar" && formatPower(solarPower, intlLocale)}
+                {key === "solar" && (solarReading === null ? NO_READING : formatPower(solarPower, intlLocale))}
                 {key === "battery" &&
-                  `${formatPower(Math.abs(batteryPower), intlLocale)}${batteryPower > 0 ? " ↓" : batteryPower < 0 ? " ↑" : ""}`}
+                  (batteryReading === null
+                    ? NO_READING
+                    : `${formatPower(Math.abs(batteryPower), intlLocale)}${batteryPower > 0 ? " ↓" : batteryPower < 0 ? " ↑" : ""}`)}
                 {key === "grid" &&
-                  `${formatPower(Math.abs(gridPower), intlLocale)}${gridPower > 0 ? " ←" : gridPower < 0 ? " →" : ""}`}
-                {key === "home" && formatPower(homePower, intlLocale)}
+                  (gridReading === null
+                    ? NO_READING
+                    : `${formatPower(Math.abs(gridPower), intlLocale)}${gridPower > 0 ? " ←" : gridPower < 0 ? " →" : ""}`)}
+                {key === "home" && (homeReading === null ? NO_READING : formatPower(homePower, intlLocale))}
               </text>
 
               {/* Battery SoC */}
@@ -319,7 +334,7 @@ export function EnergyFlow({
                   className="tabular-nums"
                   fill="hsl(var(--muted-foreground))"
                 >
-                  {Math.round(batterySoc)}%
+                  {socReading === null ? NO_READING : `${Math.round(socReading)}%`}
                 </text>
               )}
 
