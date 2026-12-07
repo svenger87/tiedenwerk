@@ -18,6 +18,7 @@ import {
   ImageIcon,
   WifiOff,
   Download,
+  Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -49,7 +51,6 @@ import {
   useUpdateCatalogueItem,
   useDeleteCatalogueItem,
   useImportCatalogueRooms,
-  CatalogueDuplicateError,
 } from "@/hooks/use-catalogue";
 import { useRooms } from "@/hooks/use-rooms-table";
 import {
@@ -327,35 +328,94 @@ export default function CataloguePage() {
     }
   }
 
-  // Add-device picker
+  // Add-device picker: tick any number, choose one room for all of them,
+  // add them in one go.
   const [addOpen, setAddOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [addRoomId, setAddRoomId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const catalogueEntityIds = useMemo(
     () => new Set(entityIds),
     [entityIds],
   );
+  const availableEntities = useMemo(
+    () => haEntities.filter((e) => !catalogueEntityIds.has(e.entity_id)),
+    [haEntities, catalogueEntityIds],
+  );
   const filteredEntities = useMemo(() => {
-    const available = haEntities.filter((e) => !catalogueEntityIds.has(e.entity_id));
     const q = filter.trim().toLowerCase();
-    if (!q) return available;
-    return available.filter(
+    if (!q) return availableEntities;
+    return availableEntities.filter(
       (e) => deriveCatalogueName(e).toLowerCase().includes(q) || e.entity_id.toLowerCase().includes(q),
     );
-  }, [haEntities, catalogueEntityIds, filter]);
+  }, [availableEntities, filter]);
+  // Counted from what can still be added, so a ticked entity that has since
+  // landed in the catalogue (another screen, or a duplicate) is not counted.
+  // A ticked one the filter hides still is: it is still going to be added.
+  const tickedEntities = useMemo(
+    () => availableEntities.filter((e) => ticked.has(e.entity_id)),
+    [availableEntities, ticked],
+  );
 
-  async function handleAdd(entity: HAEntity) {
-    try {
-      await addItem.mutateAsync({
-        kind: "ha_entity",
-        entity_id: entity.entity_id,
-        name: deriveCatalogueName(entity),
-      });
-    } catch (err) {
-      if (err instanceof CatalogueDuplicateError) {
-        toast.error(t("duplicate"));
-      } else {
-        toast.error(t("saveFailed"));
+  function closeAdd(open: boolean) {
+    setAddOpen(open);
+    if (!open) {
+      setFilter("");
+      setTicked(new Set());
+      setAddRoomId(null);
+    }
+  }
+
+  function toggleTicked(entityId: string, on: boolean) {
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(entityId);
+      else next.delete(entityId);
+      return next;
+    });
+  }
+
+  async function handleAddSelected() {
+    if (tickedEntities.length === 0 || adding) return;
+    // The chosen room only counts against a known room list, the same rule as
+    // the edit dialog's: while rooms are unknown nothing is sent, and a device
+    // lands under "No room" because nobody picked one, not because of a guess.
+    const roomId =
+      !roomsUnknown && addRoomId !== null && rooms.some((r) => r.id === addRoomId) ? addRoomId : null;
+    setAdding(true);
+    const failed = new Set<string>();
+    // One at a time: the API takes one row per request, and in order means the
+    // devices land in the room in the order they were listed.
+    for (const entity of tickedEntities) {
+      try {
+        await addItem.mutateAsync({
+          kind: "ha_entity",
+          entity_id: entity.entity_id,
+          name: deriveCatalogueName(entity),
+          ...(roomId ? { room_id: roomId } : {}),
+        });
+      } catch {
+        failed.add(entity.entity_id);
       }
+    }
+    setAdding(false);
+    if (failed.size === 0) {
+      closeAdd(false);
+      return;
+    }
+    // What failed stays ticked and the dialog stays open, so trying again is
+    // one press; what went in has left the list on its own.
+    setTicked(failed);
+    toast.error(t("addSomeFailed", { count: failed.size }));
+  }
+
+  const favouriteItem = useUpdateCatalogueItem();
+  async function handleToggleFavourite(item: CatalogueItem) {
+    try {
+      await favouriteItem.mutateAsync({ id: item.id, favourite: !item.favourite });
+    } catch {
+      toast.error(t("saveFailed"));
     }
   }
 
@@ -364,12 +424,17 @@ export default function CataloguePage() {
   const [editName, setEditName] = useState("");
   const [editRoomId, setEditRoomId] = useState<string | null>(null);
   const [editImage, setEditImage] = useState<string | null>(null);
+  const [editAllOff, setEditAllOff] = useState(false);
+  // Lights are always in a room's "All off"; a switch is only when ticked,
+  // and the API refuses the tick on anything else.
+  const editingIsSwitch = editing?.kind === "ha_entity" && !!editing.entity_id?.startsWith("switch.");
 
   function openEdit(item: CatalogueItem) {
     setEditing(item);
     setEditName(item.name);
     setEditRoomId(item.room_id);
     setEditImage(item.image_url);
+    setEditAllOff(item.all_off);
   }
 
   // A `room_id` the currently loaded rooms no longer contain — the FK is
@@ -408,6 +473,7 @@ export default function CataloguePage() {
         // same way `null` would (see route.ts's trim-then-null fallback).
         // The hook's own type is `string`, not `string | null`.
         image_url: editImage ?? "",
+        ...(editingIsSwitch ? { all_off: editAllOff } : {}),
       });
       setEditing(null);
     } catch {
@@ -522,6 +588,7 @@ export default function CataloguePage() {
                 state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
                 t={t}
                 tCommon={tCommon}
+                onToggleFavourite={() => void handleToggleFavourite(item)}
                 onEdit={() => openEdit(item)}
                 onDelete={() => handleDelete(item.id)}
               />
@@ -544,7 +611,8 @@ export default function CataloguePage() {
                         state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
                         t={t}
                         tCommon={tCommon}
-                        onEdit={() => openEdit(item)}
+                        onToggleFavourite={() => void handleToggleFavourite(item)}
+                onEdit={() => openEdit(item)}
                         onDelete={() => handleDelete(item.id)}
                       />
                     ))}
@@ -564,7 +632,8 @@ export default function CataloguePage() {
                       state={item.entity_id ? stateByEntityId.get(item.entity_id) : undefined}
                       t={t}
                       tCommon={tCommon}
-                      onEdit={() => openEdit(item)}
+                      onToggleFavourite={() => void handleToggleFavourite(item)}
+                onEdit={() => openEdit(item)}
                       onDelete={() => handleDelete(item.id)}
                     />
                   ))}
@@ -576,7 +645,7 @@ export default function CataloguePage() {
       </div>
 
       {/* Add device */}
-      <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setFilter(""); }}>
+      <Dialog open={addOpen} onOpenChange={closeAdd}>
         <DialogContent className="flex max-h-[80vh] flex-col">
           <DialogHeader>
             <DialogTitle>{t("addDevice")}</DialogTitle>
@@ -592,20 +661,80 @@ export default function CataloguePage() {
                 placeholder={t("search")}
                 autoFocus
               />
-              <div className="flex flex-1 flex-col gap-1 overflow-y-auto">
-                {filteredEntities.map((entity) => (
-                  <button
-                    key={entity.entity_id}
-                    type="button"
-                    disabled={addItem.isPending}
-                    onClick={() => void handleAdd(entity)}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 disabled:opacity-50"
-                  >
-                    <span className="truncate">{deriveCatalogueName(entity)}</span>
-                    <span className="shrink-0 truncate text-xs text-muted-foreground">{entity.entity_id}</span>
-                  </button>
-                ))}
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+                {filteredEntities.map((entity) => {
+                  const name = deriveCatalogueName(entity);
+                  const isTicked = ticked.has(entity.entity_id);
+                  return (
+                    // The whole row is the checkbox's label: a large target
+                    // on a wall screen, and the device's name is its name.
+                    <label
+                      key={entity.entity_id}
+                      className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 ${
+                        isTicked ? "border-primary bg-primary/[0.06]" : "border-border/60"
+                      } ${adding ? "pointer-events-none opacity-50" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-5 shrink-0 accent-[hsl(var(--primary))]"
+                        checked={isTicked}
+                        disabled={adding}
+                        onChange={(e) => toggleTicked(entity.entity_id, e.target.checked)}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <span className="shrink-0 truncate text-xs text-muted-foreground">{entity.entity_id}</span>
+                    </label>
+                  );
+                })}
               </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="catalogue-add-room">{t("roomPicker")}</Label>
+                {roomsLoading ? (
+                  // Same as the edit dialog: not "No room" before it's known.
+                  <Skeleton className="h-9 w-full rounded-md" />
+                ) : roomsError ? (
+                  // Nothing is sent for the room then: the devices are added
+                  // without one, which is true — nobody chose one.
+                  <p className="text-sm text-muted-foreground">{t("roomsUnavailable")}</p>
+                ) : rooms.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("noRoomsYet")}{" "}
+                    <Link href="/settings/homeassistant/rooms" className="underline underline-offset-2">
+                      {t("noRoomsLink")}
+                    </Link>
+                  </p>
+                ) : (
+                  <Select
+                    value={addRoomId ?? "none"}
+                    onValueChange={(value) => setAddRoomId(value === "none" ? null : value)}
+                    disabled={adding}
+                  >
+                    <SelectTrigger id="catalogue-add-room">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("roomNone")}</SelectItem>
+                      {rooms.map((room) => (
+                        <SelectItem key={room.id} value={room.id}>
+                          {room.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => closeAdd(false)}>
+                  {tCommon("cancel")}
+                </Button>
+                <Button
+                  disabled={tickedEntities.length === 0 || adding || roomsLoading}
+                  onClick={() => void handleAddSelected()}
+                >
+                  {adding && <Loader2 className="mr-2 size-4 animate-spin" />}
+                  {t("addSelected", { count: tickedEntities.length })}
+                </Button>
+              </DialogFooter>
             </>
           )}
         </DialogContent>
@@ -669,6 +798,23 @@ export default function CataloguePage() {
                 </Select>
               )}
             </div>
+            {editingIsSwitch && (
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="catalogue-all-off">{t("allOffLabel")}</Label>
+                  <p id="catalogue-all-off-hint" className="text-xs text-muted-foreground">
+                    {t("allOffHint")}
+                  </p>
+                </div>
+                <Switch
+                  id="catalogue-all-off"
+                  checked={editAllOff}
+                  onCheckedChange={setEditAllOff}
+                  aria-label={t("allOffLabel")}
+                  aria-describedby="catalogue-all-off-hint"
+                />
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label>{t("image")}</Label>
               <DeviceImagePicker
@@ -707,6 +853,7 @@ function DeviceRow({
   state,
   t,
   tCommon,
+  onToggleFavourite,
   onEdit,
   onDelete,
 }: {
@@ -724,6 +871,7 @@ function DeviceRow({
   state: HAEntity | undefined;
   t: ReturnType<typeof useTranslations>;
   tCommon: ReturnType<typeof useTranslations>;
+  onToggleFavourite: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -743,13 +891,31 @@ function DeviceRow({
         {/* A `<div>`, not `<p>`: `roomLabel` is a skeleton (a `<div>`) while
             rooms are still loading, and a block element can't nest inside
             a paragraph without an invalid-HTML console error. */}
-        <div className="truncate text-xs text-muted-foreground">{roomLabel}</div>
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <div className="min-w-0 truncate">{roomLabel}</div>
+          {/* On a phone the state rides under the name: three 44 px buttons
+              beside a badge would leave the name a few letters wide. */}
+          {item.kind === "ha_entity" && (
+            <Badge variant={state ? "secondary" : "neutral"} className="shrink-0 sm:hidden">
+              {state ? state.state : t("unavailable")}
+            </Badge>
+          )}
+        </div>
       </div>
       {item.kind === "ha_entity" && (
-        <Badge variant={state ? "secondary" : "neutral"} className="shrink-0">
+        <Badge variant={state ? "secondary" : "neutral"} className="hidden shrink-0 sm:inline-flex">
           {state ? state.state : t("unavailable")}
         </Badge>
       )}
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onToggleFavourite}
+        aria-pressed={item.favourite}
+        aria-label={t("favourite", { name: item.name })}
+      >
+        <Star className={item.favourite ? "size-4 fill-current text-amber-500" : "size-4"} />
+      </Button>
       <Button variant="ghost" size="icon" onClick={onEdit} aria-label={`${tCommon("edit")} ${item.name}`}>
         <Pencil className="size-4" />
       </Button>
