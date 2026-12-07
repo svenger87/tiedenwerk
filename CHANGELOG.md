@@ -53,6 +53,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Screensaver quotes leave out a few more lines that don't belong on a family wall screen.** Quotes about suicide, French dialogue snippets and two leftover source notes are filtered out in every language.
 - **Door contacts, connection, running and charging sensors say what they mean.** Door and window contacts that Home Assistant reports as "openings" now read Open or Closed instead of On or Off, and connectivity, running, moving, update and battery-charging sensors read Connected, Running, Moving, Update available or Charging. In the device menu on the Home screen, sensors such as air quality, fine dust, wind speed or water are named in your language instead of showing Home Assistant's English technical name.
 - **The energy page counts a combined grid sensor.** A home set up with one grid sensor for both directions read 0 W from the grid and a house figure that was too low; a sensor reporting in kW is now read as kW, and a house-consumption sensor, if you set one, is the house figure.
 - **A sensor that is offline shows a dash on the energy page, not 0,** and when Home Assistant cannot deliver the totals or the history, the page says so and offers to try again, instead of showing 0 kWh, "Balanced" or "no data".

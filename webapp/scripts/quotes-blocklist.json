@@ -44,7 +44,8 @@
    "\\bassholes?\\b",
    "\\bpiss",
    "\\bgoddamn",
-   "\\batheists?\\b"
+   "\\batheists?\\b",
+   "\\bsuicid"
   ],
   "de": [
    "neger",
@@ -80,7 +81,9 @@
    "katholik",
    "protestant",
    "möse",
-   "schweinehund"
+   "schweinehund",
+   "selbstmord",
+   "suizid"
   ],
   "fr": [
    "n[èé]gr(o|e|esse)",
@@ -123,7 +126,9 @@
    "foutu",
    "pisse",
    "catin",
-   "(?<![a-zà-ÿ])races?(?![a-zà-ÿ])"
+   "(?<![a-zà-ÿ])races?(?![a-zà-ÿ])",
+   "\\bsuicid",
+   "\\bse tuer\\b"
   ],
   "zh": [
    "犹太",
@@ -149,7 +154,9 @@
    "婊子",
    "操你",
    "支那",
-   "王八"
+   "王八",
+   "自杀",
+   "自殺"
   ]
  },
  "notes": {
@@ -159,20 +166,25 @@
    "^See also\\b",
    "^Source:",
    "^As quoted in\\b",
-   "^Quoted in\\b"
+   "^Quoted in\\b",
+   "^\\s*[—–]"
   ],
   "de": [
    "^Vergleiche?\\b",
    "^Siehe auch\\b",
    "^Quelle:",
-   "^Zitiert nach\\b"
+   "^Zitiert nach\\b",
+   "^\\s*[—–]",
+   "\\(S\\.\\s*\\d"
   ],
   "fr": [
    "^Selon\\b",
    "^Comparer\\b",
    "^Source\\s*:",
    "^Cité (par|dans)\\b",
-   "^Extrait de\\b"
+   "^Extrait de\\b",
+   "^\\s*[—–]",
+   "^à\\s*:"
   ],
   "zh": [
    "^据",
@@ -190,7 +202,8 @@
    "^翻译",
    "^衍生",
    "^意译",
-   "^变体"
+   "^变体",
+   "p\\.\\s*\\d+"
   ]
  },
  "exclude": {
@@ -453,7 +466,8 @@
    "Fait divers : La route qui tue : Encore un camion fou à Fresnes. Freine ! Freine ! Mais FREINE !!!",
    "Je mettrais plutôt toute l’Europe d’accord que deux femmes.",
    "J'aime mieux la religion de Mahomet. Elle est moins ridicule que la nôtre.",
-   "L'hébéphrénie est caractérisée par de la sottise."
+   "L'hébéphrénie est caractérisée par de la sottise.",
+   "Il est important de comprendre que le fascisme et le nazisme étaient des dictatures socialistes."
   ],
   "zh": [
    "香港演员洪金宝的昵称。",
