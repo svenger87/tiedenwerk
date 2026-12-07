@@ -37,7 +37,6 @@ import { EntityTile, PlainTile, RunChip } from "@/components/home-assistant/enti
 import { RoomStatus } from "@/components/home-assistant/room-status";
 import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { isHaTokenRejected } from "@/lib/ha-connection";
 import { hasEntity, type CatalogueEntityRow } from "@/lib/ha/room-rows";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
@@ -127,13 +126,7 @@ export default function HausautomationPage() {
     }
   };
 
-  const {
-    isFetching: fetchingStates,
-    isPending: statesPending,
-    isError: statesError,
-    error: statesErrorValue,
-    refetch: refetchStates,
-  } = ha.queries.states;
+  const { isFetching: fetchingStates, isPending: statesPending, refetch: refetchStates } = ha.queries.states;
 
   /*
     Nothing heard yet is not "no reading". Until the first poll answers,
@@ -144,12 +137,14 @@ export default function HausautomationPage() {
   const awaitingFirstPoll = loadingSettings || (isConnected && statesPending);
 
   /*
-    Home Assistant answered and refused the saved token: a revoked token, or
-    the user it belonged to removed. Not "unreachable", which asks the
-    household to wait or check the network; this one only goes away by
+    From the hook, as the Home menu reads them. `statesError`: the poll's last
+    attempt failed while Home Assistant is connected, a cached reading or not.
+    `tokenRejected`: it failed because Home Assistant refused the saved token
+    (revoked, or its user removed). Not "unreachable", which asks the
+    household to wait or check the network; that one only goes away by
     reconnecting in Settings.
   */
-  const tokenRejected = isConnected && statesError && isHaTokenRejected(statesErrorValue);
+  const { statesError, tokenRejected } = ha;
 
   /**
    * Every tile's taps (`ha.action`, one runner for this page): the optimistic

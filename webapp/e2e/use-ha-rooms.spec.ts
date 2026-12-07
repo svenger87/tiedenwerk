@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import en from "../messages/en.json";
 import { useFamilyStore } from "../src/stores/family-store";
+import { HA_TOKEN_REJECTED } from "../src/lib/ha-connection";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import type { CatalogueItem, Family, Room } from "../src/types/database";
 import type { HAEntity } from "../src/types/home-assistant";
@@ -277,6 +278,21 @@ test.describe("useHaRooms", () => {
     await until(() => seen()["0"]?.statesError === true);
     // The last reading is still worth showing: a surface words the failure, it does not blank.
     expect(seen()["0"]).toEqual({ status: "ready", statesError: true, tokenRejected: false, states: 4 });
+  });
+
+  test("a token Home Assistant refuses is tokenRejected, and statesError with it", async () => {
+    answers.states = () => json({ error: "Home Assistant refused the token", code: HA_TOKEN_REJECTED }, 502);
+    await mount((r) => ({ statesError: r.statesError, tokenRejected: r.tokenRejected }));
+    await until(() => seen()["0"]?.tokenRejected === true);
+    expect(seen()["0"]).toEqual({ statesError: true, tokenRejected: true });
+  });
+
+  test("a failed poll with Home Assistant not connected is neither", async () => {
+    answers.settings = () => json({ value: null });
+    answers.states = () => json({ error: "boom" }, 502);
+    await mount((r) => ({ status: r.status, statesError: r.statesError, tokenRejected: r.tokenRejected }));
+    await until(() => seen()["0"]?.status === "ready");
+    expect(seen()["0"]).toEqual({ status: "ready", statesError: false, tokenRejected: false });
   });
 
   test("refetch asks the failed parts again", async () => {
