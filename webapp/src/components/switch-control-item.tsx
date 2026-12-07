@@ -2,6 +2,7 @@
 
 import { Power, Loader2, ToggleLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { useCallService } from "@/hooks/use-home-assistant";
 import type { HAEntity, RoomEntity } from "@/types/home-assistant";
@@ -13,6 +14,7 @@ interface SwitchControlItemProps {
 
 export function SwitchControlItem({ roomEntity, entity }: SwitchControlItemProps) {
   const tState = useTranslations("homeAutomation.entityState");
+  const tHA = useTranslations("homeAutomation");
   const { mutateAsync: callService, isPending } = useCallService();
 
   const isOn = entity.state === "on";
@@ -23,11 +25,17 @@ export function SwitchControlItem({ roomEntity, entity }: SwitchControlItemProps
   const handleToggle = async () => {
     if (isUnavailable) return;
 
-    await callService({
-      domain,
-      service: isOn ? "turn_off" : "turn_on",
-      entity_id: entity.entity_id,
-    });
+    try {
+      await callService({
+        domain,
+        service: isOn ? "turn_off" : "turn_on",
+        entity_id: entity.entity_id,
+      });
+    } catch {
+      // The room screen's words for a refused call. The switch reads the
+      // entity, so it is still showing what Home Assistant says.
+      toast.error(tHA("controlFailed"));
+    }
   };
 
   return (

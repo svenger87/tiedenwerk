@@ -31,13 +31,21 @@ export interface DomRender {
 
 const GLOBALS = [
   "window",
+  "self",
   "document",
   "navigator",
   "HTMLElement",
   "HTMLInputElement",
+  "SVGElement",
+  "MutationObserver",
+  "NodeFilter",
+  "HTMLButtonElement",
+  "FocusEvent",
+  "PointerEvent",
   "Element",
   "Node",
   "Event",
+  "CustomEvent",
   "MouseEvent",
   "KeyboardEvent",
   "getComputedStyle",
@@ -68,13 +76,27 @@ export async function domRender(): Promise<DomRender> {
   const saved = new Map<string, PropertyDescriptor | undefined>();
   const values: Record<string, unknown> = {
     window: win,
+    // next/link schedules its prefetch with `self.requestIdleCallback`.
+    self: win,
     document: win.document,
     navigator: win.navigator,
     HTMLElement: win.HTMLElement,
     HTMLInputElement: win.HTMLInputElement,
+    // framer-motion asks `instanceof SVGElement` of every motion element.
+    SVGElement: win.SVGElement,
+    // Radix's focus scope (a dialog, a sheet) watches its content with one.
+    MutationObserver: win.MutationObserver,
+    NodeFilter: win.NodeFilter,
+    HTMLButtonElement: win.HTMLButtonElement,
+    FocusEvent: win.FocusEvent,
+    // jsdom has no PointerEvent; a MouseEvent carries what Radix reads of one.
+    PointerEvent: (win as unknown as { PointerEvent?: unknown }).PointerEvent ?? win.MouseEvent,
     Element: win.Element,
     Node: win.Node,
     Event: win.Event,
+    // Radix dispatches its own events (focus scope, dismissable layer), and
+    // jsdom takes only its own event classes.
+    CustomEvent: win.CustomEvent,
     MouseEvent: win.MouseEvent,
     KeyboardEvent: win.KeyboardEvent,
     getComputedStyle: win.getComputedStyle.bind(win),

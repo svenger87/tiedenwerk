@@ -14,6 +14,7 @@ import {
   Thermometer,
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -32,6 +33,8 @@ import {
 import { useRooms } from "@/hooks/use-rooms-table";
 import { useCatalogue } from "@/hooks/use-catalogue";
 import { iconFor } from "@/components/home-assistant/room-icon";
+import { isHaConnected } from "@/lib/ha-connection";
+import { roomsWithMenuItems, showsInMenu } from "@/lib/ha-device-menu";
 import { LightControlItem } from "./light-control-item";
 import { SwitchControlItem } from "./switch-control-item";
 import { SensorDisplayItem } from "./sensor-display-item";
@@ -78,6 +81,26 @@ const RoomTab = React.memo(function RoomTab({
   );
 });
 
+/** "No entities in this room", with the way to add some. */
+function EmptyRoom() {
+  const t = useTranslations("homeAutomation.fab");
+  return (
+    <div className="text-center py-8 text-muted-foreground">
+      <LayoutGrid className="size-12 mx-auto mb-4 opacity-30" />
+      <p>{t("emptyRoomTitle")}</p>
+      <p className="text-sm mt-2">
+        {t("emptyRoomDescription")}
+      </p>
+      <Link href="/settings/homeassistant/rooms">
+        <Button variant="outline" size="sm" className="mt-4">
+          <Settings className="size-4 mr-2" />
+          {t("manageRoomsAction")}
+        </Button>
+      </Link>
+    </div>
+  );
+}
+
 // Room content section showing entities by type. `items` is the catalogue's
 // membership for this room (RFC-007 §4) — the FAB no longer owns any
 // membership list of its own.
@@ -97,11 +120,12 @@ const RoomContent = React.memo(function RoomContent({
   const t = useTranslations("homeAutomation.fab");
 
   // Membership is every catalogue item assigned to this room that has an
-  // entity to control — independent of whether a state for it came back,
-  // so a room with devices HA hasn't reported on yet still counts as
-  // non-empty rather than showing the "no devices" prompt.
+  // entity of a kind this menu shows — independent of whether a state for it
+  // came back, so a room with devices HA hasn't reported on yet still counts
+  // as non-empty rather than showing the "no devices" prompt. A room holding
+  // only a lock or a media player is empty here: there is nothing to list.
   const memberItems = useMemo(
-    () => items.filter((item): item is CatalogueItemWithEntity => !!item.entity_id),
+    () => items.filter((item): item is CatalogueItemWithEntity => showsInMenu(item.entity_id)),
     [items]
   );
 
@@ -154,23 +178,7 @@ const RoomContent = React.memo(function RoomContent({
     );
   }
 
-  if (memberItems.length === 0) {
-    return (
-      <div className="text-center py-8 text-muted-foreground">
-        <LayoutGrid className="size-12 mx-auto mb-4 opacity-30" />
-        <p>{t("emptyRoomTitle")}</p>
-        <p className="text-sm mt-2">
-          {t("emptyRoomDescription")}
-        </p>
-        <Link href="/settings/homeassistant/rooms">
-          <Button variant="outline" size="sm" className="mt-4">
-            <Settings className="size-4 mr-2" />
-            {t("manageRoomsAction")}
-          </Button>
-        </Link>
-      </div>
-    );
-  }
+  if (memberItems.length === 0) return <EmptyRoom />;
 
   return (
     <div className="flex flex-col gap-4 pb-4">
@@ -349,9 +357,10 @@ export function FloatingLightsFab() {
   const [isOpen, setIsOpen] = useState(false);
   const [activeRoomId, setActiveRoomId] = useState<string>("all");
 
-  // Check if HA is configured
+  // Connected the way the room screen means it: an address *and* a token.
+  // An address alone opened a menu that could do nothing.
   const { data: haStatus } = useHomeAssistantStatus();
-  const isConnected = !!haStatus?.url;
+  const isConnected = isHaConnected(haStatus);
 
   // Rooms, from the table — not the settings blob (RFC-007 §4).
   const { data: rooms, isLoading: isRoomsLoading } = useRooms();
@@ -431,18 +440,34 @@ export function FloatingLightsFab() {
   }, [entityStates]);
 
   // Light control
-  const { turnOff, isPending } = useLightControl();
+  const { turnOffMany } = useLightControl();
 
-  // Handle turning off multiple lights
-  const handleAllOff = async (entityIds?: string[]) => {
-    const lightsToTurnOff = entityIds
-      ? entityIds
-      : entityStates.filter((e) => e.domain === "light" && e.state === "on").map((e) => e.entity_id);
-
-    for (const id of lightsToTurnOff) {
-      await turnOff(id);
+  /*
+    "All off": one call carrying every light, so a bulb that is unplugged
+    cannot stop the rest of the room the way one call per light did, and a
+    refusal says so. Busy per room (keyed by room id, "legacy" for the
+    dashboard-cards list): one room's button waiting must not grey out
+    every other room's.
+  */
+  const [allOffBusy, setAllOffBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const handleAllOff = async (key: string, entityIds: string[]) => {
+    if (entityIds.length === 0) return;
+    setAllOffBusy((prev) => new Set(prev).add(key));
+    try {
+      await turnOffMany(entityIds);
+    } catch {
+      toast.error(tHA("controlFailed"));
+    } finally {
+      setAllOffBusy((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
     }
   };
+
+  // The "All" tab lists the rooms with something in them this menu shows.
+  const roomsWithItems = useMemo(() => roomsWithMenuItems(rooms, itemsByRoomId), [rooms, itemsByRoomId]);
 
   // Count lights on per room
   const roomLightsOnCount = useMemo(() => {
@@ -573,9 +598,14 @@ export function FloatingLightsFab() {
                       transition={{ duration: 0.15 }}
                     >
                       {activeRoomId === "all" ? (
-                        // Show all rooms content
+                        // Show all rooms content: only the rooms with
+                        // something in them, and the empty-room note once
+                        // when there are none, not once per empty room.
+                        roomsWithItems.length === 0 ? (
+                          <EmptyRoom />
+                        ) : (
                         <div className="flex flex-col gap-6">
-                          {rooms.map((room) => {
+                          {roomsWithItems.map((room) => {
                             const Icon = iconFor(room.icon);
                             return (
                               <div key={room.id}>
@@ -598,20 +628,21 @@ export function FloatingLightsFab() {
                                   items={itemsByRoomId.get(room.id) ?? []}
                                   entityMap={entityMap}
                                   isLoading={false}
-                                  onAllOff={handleAllOff}
-                                  isAllOffPending={isPending}
+                                  onAllOff={(ids) => void handleAllOff(room.id, ids)}
+                                  isAllOffPending={allOffBusy.has(room.id)}
                                 />
                               </div>
                             );
                           })}
                         </div>
+                        )
                       ) : (
                         <RoomContent
                           items={itemsByRoomId.get(activeRoomId) ?? []}
                           entityMap={entityMap}
                           isLoading={false}
-                          onAllOff={handleAllOff}
-                          isAllOffPending={isPending}
+                          onAllOff={(ids) => void handleAllOff(activeRoomId, ids)}
+                          isAllOffPending={allOffBusy.has(activeRoomId)}
                         />
                       )}
                     </motion.div>
@@ -623,8 +654,13 @@ export function FloatingLightsFab() {
                   <LegacyLightContent
                     lightCards={lightCards}
                     entityMap={entityMap}
-                    onAllOff={() => handleAllOff()}
-                    isPending={isPending}
+                    onAllOff={() =>
+                      void handleAllOff(
+                        "legacy",
+                        entityStates.filter((e) => e.domain === "light" && e.state === "on").map((e) => e.entity_id),
+                      )
+                    }
+                    isPending={allOffBusy.has("legacy")}
                     lightsOnCount={totalLightsOn}
                   />
                 </div>
