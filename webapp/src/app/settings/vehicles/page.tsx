@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Car, Plus, Pencil, Trash2 } from "lucide-react";
 import { useVehicles, useDeleteVehicle } from "@/hooks/use-vehicles";
 import { getDriver } from "@/plugins/vehicles/drivers/registry";
+import { isVehicleConfigured, normaliseVehicleConfig } from "@/plugins/vehicles/config";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/page-header";
@@ -50,7 +51,7 @@ export default function VehiclesSettingsPage() {
               <div className="flex flex-col gap-3">
                 {vehicles.map((v) => {
                   const driver = getDriver(v.vendor);
-                  const configured = driver?.isConfigured(v.config) ?? false;
+                  const configured = isVehicleConfigured(normaliseVehicleConfig(v.config));
                   const Icon = driver?.icon;
                   return (
                     <div

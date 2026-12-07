@@ -34,7 +34,8 @@ test("scripts and scenes get the run control; the rich domains never pick it up"
   for (const domain of ["media_player", "climate", "vacuum"]) {
     expect(tileControl({ entity_id: `${domain}.x`, state: "idle" }), domain).not.toBe("run");
   }
-  expect(tile()).toContain("const control = tileControl(shown);");
+  // A caller may name another control (a car's: "none" or "power"); otherwise the table's.
+  expect(tile()).toContain("const control = controlOverride ?? tileControl(shown);");
   expect(tile()).toContain('} else if (control === "run") {');
 });
 

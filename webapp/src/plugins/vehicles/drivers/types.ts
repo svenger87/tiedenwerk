@@ -1,7 +1,15 @@
 import type { ComponentType } from "react";
 import type { Vehicle } from "@/types/database";
+import type { VehicleConfig } from "../config";
 
-export interface VehicleDriver<TConfig = unknown> {
+/**
+ * What a vendor still decides: its name and icon in the vendor picker, the
+ * config a new car starts with, the picture shown when the household has
+ * not uploaded one, and a hint for the entity picker. Every car is drawn by
+ * the same card (components/vehicle-card.tsx), so drawing is not a driver's
+ * business any more; `vendor` survives because it is a stored column.
+ */
+export interface VehicleDriver {
   /** Matches `vehicle.vendor` in the DB row. */
   id: Vehicle["vendor"];
 
@@ -9,28 +17,15 @@ export interface VehicleDriver<TConfig = unknown> {
    *  vendor picker in /settings/vehicles/new. */
   displayNameKey: string;
 
-  /** Lucide icon shown in the vendor picker + tab label. */
+  /** Lucide icon shown in the vendor picker. */
   icon: ComponentType<{ className?: string; size?: number }>;
 
   /** Default config blob the new-vehicle flow inserts into the row. */
-  defaultConfig: TConfig;
+  defaultConfig: VehicleConfig;
 
-  /** Renders the vehicle's main card on `/vehicles`. */
-  Card: ComponentType<{ vehicle: Vehicle }>;
+  /** The picture shown when the car has no `image_url`; none = a car icon. */
+  defaultImage?: string;
 
-  /** Compact render for the dashboard widget (image + battery % + charging indicator). */
-  WidgetCard: ComponentType<{ vehicle: Vehicle }>;
-
-  /** Form rendered on `/settings/vehicles/[id]` underneath the
-   *  shared nickname/color inputs. Calls `onConfigChange` on every
-   *  change so the parent settings page can debounce + save. */
-  ConfigForm: ComponentType<{
-    vehicle: Vehicle;
-    onConfigChange: (config: TConfig) => void;
-  }>;
-
-  /** Predicate for "this vehicle's config is complete enough to render
-   *  meaningfully". The Card renders an empty state when this returns
-   *  false; settings list uses this to badge as "needs config". */
-  isConfigured: (config: TConfig) => boolean;
+  /** A word entity ids of this vendor's integration tend to contain, for the picker's suggestions. */
+  entityPrefixGuess?: string;
 }

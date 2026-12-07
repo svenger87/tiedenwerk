@@ -1,196 +1,409 @@
 import { test, expect } from "@playwright/test";
-import { createElement, type ComponentProps, type ComponentType } from "react";
+import { act, createElement, type ComponentProps, type ComponentType } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
 import en from "../messages/en.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
-import { teslaDriver } from "../src/plugins/vehicles/drivers/tesla";
-import { genericEvDriver } from "../src/plugins/vehicles/drivers/generic-ev";
 import { useFamilyStore } from "../src/stores/family-store";
+import { CONTROL_FAILED_TOAST_ID } from "../src/components/home-assistant/dangerous-action-gate";
 import type { Vehicle } from "../src/types/database";
 
 /*
-  The vehicle cards when Home Assistant has nothing to say yet, or nothing
-  at all.
+  One card for every car (plugins/vehicles/components/vehicle-card.tsx).
 
-  - A battery sensor that is unknown read as a red "0%" over an empty bar: a
-    flat battery stated as fact. A lock with no reading read as a red
-    "Unlocked". Both are a dash now, in a neutral colour.
-  - While the states were on their way, the card drew all of that and then
-    changed its mind; it shows its outline instead.
-  - The lock tile was labelled "Doors", next to a second, real "Doors" row.
-  - The refresh button refetched the Home Assistant settings, so the car's
-    values did not move; it asks for the car's states (and charts) again.
-  - Settings called a car "needs config" when it lacked a vehicle-state
-    entity the card never needed.
+  - A Tesla and a generic car with the same entities are the same card.
+  - Unknown is a dash: a battery with no reading is not a red 0 %, a lock
+    with no reading is not "Unlocked".
+  - Charging says when the car will be full, as a clock time, and to what.
+  - The lock, the air conditioning and charging are controls only when the
+    household switched control on for the car; with it off, a tile opens its
+    sheet read-only, so the sheet is not a way round the setting. Unlock asks
+    first; lock, climate and charging do not; a refusal is one toast.
+  - Where the car is, as a place name, and only from a tracker or a person.
+  - The charging cost only with a price entered; no history, no chart.
+  - The card reads the family's one poll.
 */
 
 const FAMILY = "11111111-1111-1111-1111-111111111111";
-// Checked without children, which come as the third argument.
 const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = { locale: "en", messages: en, timeZone: "UTC" };
 const intl = intlProps as ComponentProps<typeof NextIntlClientProvider>;
+const c = en.vehicles.card;
 
-type Entity = { entity_id: string; state: string; attributes: Record<string, unknown> };
+type Entity = { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string };
 const ent = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): Entity => ({
   entity_id,
   state,
   attributes,
+  last_changed: "2026-12-07T10:00:00Z",
 });
 
-const TESLA_CONFIG = {
+const CONFIG = {
   battery_level: "sensor.my_battery",
   battery_range: "sensor.my_range",
-  locked: "lock.my_doors",
+  locked: "lock.my_car",
+  climate_state: "climate.my_car",
+  charge_switch_entity: "switch.my_charger",
   doors: "binary_sensor.my_doors",
   charging_rate: "sensor.my_power",
 };
 
-const vehicle = (vendor: "tesla" | "generic-ev", config: Record<string, unknown>): Vehicle =>
-  ({ id: "v1", family_id: FAMILY, vendor, nickname: "Model Y", color: null, config, image_url: null, position: 0 }) as unknown as Vehicle;
+const vehicle = (vendor: "tesla" | "generic-ev", config: Record<string, unknown>, extra: Partial<Vehicle> = {}): Vehicle =>
+  ({ id: "v1", family_id: FAMILY, vendor, nickname: "Model Y", color: null, config, image_url: null, position: 0, ...extra }) as unknown as Vehicle;
 
-test.describe("vehicle cards", () => {
+test.describe("the vehicle card", () => {
   let dom: DomRender;
   let entities: Entity[];
+  let histories: unknown[];
   let hold: Promise<void> | null;
   let requests: string[];
+  let calls: Array<Record<string, unknown>>;
+  let refuse: { status: number; body: unknown } | null;
+  let toasts: Array<{ message: string; id: unknown }>;
+  let currency: string | null;
+  let client: QueryClient;
+  let Card: ComponentType<{ vehicle: Vehicle }>;
+  let Compact: ComponentType<{ vehicle: Vehicle }>;
   const realFetch = globalThis.fetch;
+  const realError = toast.error;
+  const realNow = Date.now;
 
   test.beforeEach(async () => {
     entities = [];
+    histories = [];
     hold = null;
     requests = [];
+    calls = [];
+    refuse = null;
+    toasts = [];
+    currency = null;
     dom = await domRender();
-    globalThis.fetch = (async (input: string) => {
+    (toast as { error: unknown }).error = (message: unknown, options?: { id?: unknown }) => {
+      toasts.push({ message: String(message), id: options?.id });
+      return 0;
+    };
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       requests.push(url.pathname);
       if (url.pathname === "/api/settings") {
         return Response.json({ value: { url: "http://ha.local", access_token: "token" } });
       }
-      // Since #853 the cards read the family's shared poll: the server answers
-      // with every entity the family uses, each card picks its own.
+      if (url.pathname.endsWith("/settings") && url.pathname.includes("/rest/")) {
+        const row = currency && url.searchParams.get("key") === "eq.currency" ? { value: currency } : null;
+        const single = (new Headers(init?.headers).get("accept") ?? "").includes("object");
+        return Response.json(single ? row : row ? [row] : []);
+      }
       if (url.pathname === "/api/homeassistant/family-states") {
         if (hold) await hold;
         return Response.json({ entities });
       }
-      if (url.pathname === "/api/homeassistant/history") return Response.json({ histories: [] });
+      if (url.pathname === "/api/homeassistant/history") return Response.json({ histories });
+      if (url.pathname === "/api/homeassistant/services") {
+        calls.push(JSON.parse(String(init?.body)));
+        if (refuse) return Response.json(refuse.body, { status: refuse.status });
+        return Response.json({ success: true });
+      }
       return new Response("null", { status: 404 });
     }) as typeof fetch;
     useFamilyStore.setState({ family: { id: FAMILY } as never });
+    // Radix decides at load time whether layout effects run; without a
+    // document then, the sheet's and the confirmation's portals never mount.
+    for (const key of Object.keys(require.cache)) {
+      if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks|plugins)[\\/]/.test(key)) delete require.cache[key];
+    }
+    Card = (require("../src/plugins/vehicles/components/vehicle-card") as typeof import("../src/plugins/vehicles/components/vehicle-card")).VehicleCard;
+    Compact = (require("../src/plugins/vehicles/components/vehicle-compact") as typeof import("../src/plugins/vehicles/components/vehicle-compact")).VehicleCompact;
   });
 
-  test.afterEach(() => {
+  test.afterEach(async () => {
+    await dom.render(null);
+    await dom.wait(10);
     dom.close();
+    client?.clear();
     globalThis.fetch = realFetch;
+    Date.now = realNow;
+    (toast as { error: unknown }).error = realError;
     useFamilyStore.setState({ family: null });
   });
 
-  async function show(Component: ComponentType<{ vehicle: Vehicle }>, v: Vehicle) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  async function show(v: Vehicle, Component: ComponentType<{ vehicle: Vehicle }> = Card) {
+    // A fresh tree each time: rendering over the last one would update it in
+    // place, keeping its queries.
+    await dom.render(null);
+    client?.clear();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     await dom.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(NextIntlClientProvider, intl, createElement(Component, { vehicle: v })),
-      ),
+      createElement(QueryClientProvider, { client }, createElement(NextIntlClientProvider, intl, createElement(Component, { vehicle: v }))),
     );
     await dom.wait(200);
+    if (!hold) await until(() => !doc().querySelector('[data-testid="vehicle-loading"]'));
   }
 
-  const text = () => dom.document.body.textContent ?? "";
+  const until = async (ready: () => boolean, ms = 3_000) => {
+    for (let waited = 0; !ready() && waited < ms; waited += 50) await dom.wait(50);
+  };
+  const doc = () => dom.document;
+  const text = () => doc().body.textContent ?? "";
   const count = (path: string) => requests.filter((p) => p === path).length;
+  const buttons = () => Array.from(doc().querySelectorAll("button"));
+  const buttonNamed = (name: string) =>
+    buttons().find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === name) as HTMLButtonElement | undefined;
+  const switches = () => Array.from(doc().querySelectorAll('[role="switch"]')) as HTMLButtonElement[];
+  const switchNamed = (name: string) => switches().find((s) => s.getAttribute("aria-label") === name);
+  const click = async (el: Element | undefined) => {
+    expect(el, "the element to click").toBeTruthy();
+    await act(async () => {
+      el!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    await dom.wait(100);
+  };
+  const tileOpen = (name: string) => doc().querySelector(`[data-tile-open][aria-label="${name}"]`) ?? undefined;
+  const sheet = () => doc().querySelector('[role="dialog"]');
+  const confirmation = () => doc().querySelector('[role="alertdialog"]');
 
-  test("Tesla card: an unknown battery is a neutral dash, not a red 0%", async () => {
+  const READINGS = () => [
+    ent("sensor.my_battery", "80", { unit_of_measurement: "%" }),
+    ent("sensor.my_range", "402", { unit_of_measurement: "km" }),
+    ent("lock.my_car", "locked"),
+    ent("climate.my_car", "off", { hvac_modes: ["off", "heat_cool"] }),
+    ent("switch.my_charger", "on"),
+    ent("binary_sensor.my_doors", "off", { device_class: "door" }),
+  ];
+
+  test("a Tesla and a generic car with the same entities are the same card", async () => {
+    entities = READINGS();
+    await show(vehicle("tesla", CONFIG, { image_url: "/x.png" }));
+    const tesla = doc().querySelector('[data-testid="vehicle-card"]')?.innerHTML;
+    await show(vehicle("generic-ev", CONFIG, { image_url: "/x.png" }));
+    const generic = doc().querySelector('[data-testid="vehicle-card"]')?.innerHTML;
+    expect(tesla).toBeTruthy();
+    expect(generic).toBe(tesla);
+  });
+
+  test("without a picture, a Tesla gets its stock picture and a generic car a car icon", async () => {
+    entities = READINGS();
+    await show(vehicle("tesla", CONFIG));
+    expect(doc().querySelector("[data-vehicle-picture]")?.getAttribute("data-vehicle-picture")).toBe("image");
+    expect(doc().querySelector("img")?.getAttribute("src")).toBe("/images/tesla-model-y.png");
+    await show(vehicle("generic-ev", CONFIG));
+    expect(doc().querySelector("[data-vehicle-picture]")?.getAttribute("data-vehicle-picture")).toBe("icon");
+  });
+
+  test("an unknown battery is a neutral dash, not a red 0 %", async () => {
     entities = [ent("sensor.my_battery", "unknown"), ent("sensor.my_range", "402", { unit_of_measurement: "km" })];
-    await show(teslaDriver.Card, vehicle("tesla", TESLA_CONFIG));
-    const charge = [...dom.document.querySelectorAll("p.text-4xl")][0];
-    expect(charge?.textContent).toBe("—");
-    expect(charge?.className).not.toContain("text-destructive");
-    expect(text()).not.toMatch(/(^|\D)0%/);
+    await show(vehicle("generic-ev", CONFIG));
+    const battery = doc().querySelector('[data-testid="vehicle-battery"]');
+    expect(battery?.textContent).toBe("—");
+    expect(battery?.className).not.toContain("text-destructive");
+    expect(text()).not.toMatch(/(^|\D)0\s?%/);
   });
 
-  test("Tesla card: a lock with no reading is a dash, labelled as the lock", async () => {
-    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("lock.my_doors", "unavailable")];
-    await show(teslaDriver.Card, vehicle("tesla", TESLA_CONFIG));
-    const lock = dom.document.querySelector('[data-testid="tesla-lock"]');
-    expect(lock, "the lock tile").not.toBeNull();
-    expect(lock!.textContent).toBe("Lock—");
-    expect(lock!.innerHTML).not.toContain("destructive");
-    // "Doors" is the open/closed row, once.
-    expect(text().match(/Doors/g)?.length).toBe(1);
-  });
-
-  test("Tesla card: an unlocked car reads Unlocked, not Open", async () => {
-    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("lock.my_doors", "unlocked")];
-    await show(teslaDriver.Card, vehicle("tesla", TESLA_CONFIG));
-    expect(dom.document.querySelector('[data-testid="tesla-lock"]')!.textContent).toBe("LockUnlocked");
-  });
-
-  test("Tesla card: shows its outline while the states load", async () => {
-    let release!: () => void;
-    hold = new Promise<void>((resolve) => (release = resolve));
-    await show(teslaDriver.Card, vehicle("tesla", TESLA_CONFIG));
-    expect(dom.document.querySelector('[data-testid="vehicle-loading"]')).not.toBeNull();
+  test("a lock with no reading is not Unlocked", async () => {
+    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("lock.my_car", "unavailable")];
+    await show(vehicle("tesla", CONFIG));
     expect(text()).not.toContain("Unlocked");
-    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" })];
-    release();
-    await dom.wait(200);
-    expect(dom.document.querySelector('[data-testid="vehicle-loading"]')).toBeNull();
-    expect(text()).toContain("80");
   });
 
-  test("Tesla card: refresh asks for the car's states and history, not the settings", async () => {
-    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" })];
-    await show(teslaDriver.Card, vehicle("tesla", TESLA_CONFIG));
+  test("charging says when the car will be full and to what", async () => {
+    Date.now = () => Date.parse("2026-12-07T21:10:00Z");
+    entities = [
+      ent("sensor.my_battery", "55", { unit_of_measurement: "%" }),
+      ent("sensor.my_charging", "charging"),
+      ent("sensor.my_power", "11", { unit_of_measurement: "kW" }),
+      ent("sensor.my_full", "2.5", { unit_of_measurement: "h" }),
+      ent("number.my_limit", "80", { unit_of_measurement: "%" }),
+    ];
+    await show(
+      vehicle("generic-ev", {
+        battery_level: "sensor.my_battery",
+        charging_state: "sensor.my_charging",
+        charging_rate: "sensor.my_power",
+        time_to_full_charge: "sensor.my_full",
+        charge_limit: "number.my_limit",
+      }),
+    );
+    // Each phrase is held together with no-break spaces, so it does not wrap mid-phrase.
+    expect(doc().querySelector('[data-testid="vehicle-charging"]')?.textContent?.replace(/\u00a0/g, " ")).toBe("Full at 23:40 · to 80 %");
+  });
+
+  test("control off: no Lock, no Unlock, no switch, and the lock's sheet offers no Unlock", async () => {
+    entities = READINGS();
+    entities[2] = ent("lock.my_car", "locked");
+    await show(vehicle("tesla", CONFIG));
+    expect(buttonNamed("Lock")).toBeUndefined();
+    expect(buttonNamed("Unlock")).toBeUndefined();
+    expect(switches()).toEqual([]);
+    await click(tileOpen(c.lock));
+    expect(sheet(), "the lock's sheet").not.toBeNull();
+    expect(sheet()!.textContent).not.toContain("Unlock");
+    expect(Array.from(sheet()!.querySelectorAll("button")).some((b) => b.textContent?.trim() === "Unlock")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  test("control off: the air conditioning's sheet has no climate controls either", async () => {
+    entities = READINGS();
+    await show(vehicle("tesla", CONFIG));
+    await click(tileOpen(c.climate));
+    expect(sheet()).not.toBeNull();
+    expect(sheet()!.querySelectorAll('[role="switch"], [role="combobox"], [role="slider"], [role="radio"]').length).toBe(0);
+    // No mode to pick: the thermostat's own mode words appear on no control.
+    const modeWords = new Set([en.homeAutomation.hvacMode.heat_cool, en.homeAutomation.hvacMode.off]);
+    const controls = Array.from(sheet()!.querySelectorAll("button, [role='tab'], [role='option']"));
+    expect(controls.filter((b) => modeWords.has(b.textContent?.trim() ?? "")).map((b) => b.textContent)).toEqual([]);
+  });
+
+  test("control on: Unlock asks first, and confirming sends one lock.unlock", async () => {
+    entities = READINGS();
+    await show(vehicle("tesla", { ...CONFIG, allow_control: true }));
+    await click(buttonNamed("Unlock"));
+    expect(confirmation(), "the confirmation").not.toBeNull();
+    expect(calls).toEqual([]);
+    const confirm = Array.from(confirmation()!.querySelectorAll("button")).find((b) => b.textContent?.trim() !== "Cancel");
+    await click(confirm);
+    await dom.wait(100);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ domain: "lock", service: "unlock", entity_id: "lock.my_car" });
+  });
+
+  test("control on: Lock goes without a question", async () => {
+    entities = READINGS();
+    entities[2] = ent("lock.my_car", "unlocked");
+    await show(vehicle("tesla", { ...CONFIG, allow_control: true }));
+    await click(buttonNamed("Lock"));
+    expect(confirmation()).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ domain: "lock", service: "lock", entity_id: "lock.my_car" });
+  });
+
+  test("control on: the air conditioning's switch sends climate.turn_on", async () => {
+    entities = READINGS();
+    await show(vehicle("generic-ev", { ...CONFIG, allow_control: true }));
+    await click(switchNamed(c.climate));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ domain: "climate", service: "turn_on", entity_id: "climate.my_car" });
+  });
+
+  test("control on: the air conditioning running reads on, and its switch sends climate.turn_off", async () => {
+    entities = READINGS();
+    entities[3] = ent("climate.my_car", "heat_cool", { hvac_modes: ["off", "heat_cool"] });
+    await show(vehicle("generic-ev", { ...CONFIG, allow_control: true }));
+    expect(switchNamed(c.climate)?.getAttribute("aria-checked")).toBe("true");
+    await click(switchNamed(c.climate));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ domain: "climate", service: "turn_off", entity_id: "climate.my_car" });
+  });
+
+  test("control on: the charging switch sends switch.turn_off", async () => {
+    entities = READINGS();
+    await show(vehicle("generic-ev", { ...CONFIG, allow_control: true }));
+    await click(switchNamed(c.chargingSwitch));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ domain: "switch", service: "turn_off", entity_id: "switch.my_charger" });
+  });
+
+  test("a refused call is exactly one toast, under the one failure id, naming the car", async () => {
+    entities = READINGS();
+    refuse = { status: 403, body: { error: "VEHICLE_CONTROL_OFF", vehicle: "Model Y" } };
+    await show(vehicle("generic-ev", { ...CONFIG, allow_control: true }));
+    await click(switchNamed(c.chargingSwitch));
+    expect(toasts).toEqual([{ message: en.homeAutomation.controlFailedVehicleOff.replace("{name}", "Model Y"), id: CONTROL_FAILED_TOAST_ID }]);
+  });
+
+  test("a lock that is a binary_sensor stays a reading with control on", async () => {
+    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("binary_sensor.my_lock", "off", { device_class: "lock" })];
+    await show(vehicle("tesla", { battery_level: "sensor.my_battery", locked: "binary_sensor.my_lock", allow_control: true }));
+    expect(buttonNamed("Lock")).toBeUndefined();
+    expect(buttonNamed("Unlock")).toBeUndefined();
+    await click(tileOpen(c.lock));
+    expect(sheet()).not.toBeNull();
+    expect(Array.from(sheet()!.querySelectorAll("button")).some((b) => /^(Lock|Unlock)$/.test(b.textContent?.trim() ?? ""))).toBe(false);
+  });
+
+  test("a tracker's zone is shown as Home Assistant names it", async () => {
+    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("device_tracker.my_car", "Arbeit")];
+    await show(vehicle("generic-ev", { battery_level: "sensor.my_battery", location: "device_tracker.my_car" }));
+    expect(text()).toContain(c.location);
+    expect(text()).toContain("Arbeit");
+  });
+
+  test("a sensor in the location slot shows no location row and no digits", async () => {
+    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("sensor.my_car_location", "52.52,13.40")];
+    await show(vehicle("generic-ev", { battery_level: "sensor.my_battery", location: "sensor.my_car_location" }));
+    expect(text()).not.toContain(c.location);
+    expect(text()).not.toContain("52.52");
+    expect(text()).not.toContain("13.40");
+  });
+
+  test("no price entered, no cost; a price, the cost in the family's currency, or the car's own", async () => {
+    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" }), ent("sensor.my_added", "10", { unit_of_measurement: "kWh" })];
+    const config = { battery_level: "sensor.my_battery", charge_energy_added: "sensor.my_added" };
+    await show(vehicle("generic-ev", config));
+    await until(() => text().includes(c.statSessionEnergy));
+    expect(text()).toContain(c.statSessionEnergy);
+    expect(text()).not.toContain(c.statSessionCost);
+    // The family's currency: EUR until the household picks another.
+    await show(vehicle("generic-ev", { ...config, cost_per_kwh: 0.3 }));
+    await until(() => text().includes(c.statSessionCost));
+    expect(text()).toContain(new Intl.NumberFormat("en", { style: "currency", currency: "EUR" }).format(3));
+    await show(vehicle("generic-ev", { ...config, cost_per_kwh: 0.3, currency: "CHF" }));
+    await until(() => text().includes(c.statSessionCost));
+    expect(text()).toContain(new Intl.NumberFormat("en", { style: "currency", currency: "CHF" }).format(3));
+  });
+
+  test("no history, no chart section; with history, the chart is there", async () => {
+    entities = READINGS();
+    await show(vehicle("generic-ev", CONFIG));
+    await until(() => count("/api/homeassistant/history") >= 2 && !!doc().querySelector('[data-testid="vehicle-tiles"]'));
+    await dom.wait(200);
+    expect(doc().querySelector('[data-testid="vehicle-history"]')).toBeNull();
+    histories = [{ entity_id: "sensor.my_battery", history: [{ state: 60, timestamp: "2026-12-07T08:00:00Z" }] }];
+    await show(vehicle("generic-ev", CONFIG));
+    await until(() => !!doc().querySelector('[data-testid="vehicle-history"]'));
+    expect(doc().querySelector('[data-testid="vehicle-history"]')).not.toBeNull();
+  });
+
+  test("the card reads the family's one poll", async () => {
+    entities = READINGS();
+    await show(vehicle("tesla", CONFIG));
+    const keys = client.getQueryCache().getAll().map((q) => q.queryKey);
+    const stateKeys = keys.filter((k) => typeof k[0] === "string" && /entit|states/.test(k[0] as string));
+    expect(stateKeys).toEqual([["ha-states", FAMILY]]);
+  });
+
+  test("refresh asks for the states and the history again, not the settings", async () => {
+    entities = READINGS();
+    histories = [{ entity_id: "sensor.my_battery", history: [{ state: 60, timestamp: "2026-12-07T08:00:00Z" }] }];
+    await show(vehicle("tesla", CONFIG));
     const before = {
       states: count("/api/homeassistant/family-states"),
       history: count("/api/homeassistant/history"),
       settings: count("/api/settings"),
     };
     expect(before.states).toBeGreaterThan(0);
-    const button = dom.document.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
-    expect(button).not.toBeNull();
-    await dom.wait(0);
-    button!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    await click(buttonNamed(c.refresh));
     await dom.wait(200);
-    expect(count("/api/homeassistant/family-states")).toBe(before.states + 1);
+    expect(count("/api/homeassistant/family-states")).toBeGreaterThan(before.states);
     expect(count("/api/homeassistant/history")).toBeGreaterThan(before.history);
     expect(count("/api/settings")).toBe(before.settings);
   });
 
-  test("Tesla widget card: an unknown battery is a neutral dash", async () => {
-    entities = [ent("sensor.my_battery", "unavailable")];
-    await show(teslaDriver.WidgetCard, vehicle("tesla", TESLA_CONFIG));
-    const charge = dom.document.querySelector("p.text-3xl");
-    expect(charge?.textContent).toBe("—");
-    expect(charge?.className).not.toContain("text-destructive");
-  });
-
-  test("generic card: an unknown battery is a neutral dash, and it shows its outline while loading", async () => {
+  test("shows its outline while the states load", async () => {
     let release!: () => void;
     hold = new Promise<void>((resolve) => (release = resolve));
-    entities = [ent("sensor.my_battery", "unknown")];
-    await show(genericEvDriver.Card, vehicle("generic-ev", { battery_level: "sensor.my_battery" }));
-    expect(dom.document.querySelector('[data-testid="vehicle-loading"]')).not.toBeNull();
+    await show(vehicle("tesla", CONFIG));
+    expect(doc().querySelector('[data-testid="vehicle-loading"]')).not.toBeNull();
+    entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" })];
     release();
     await dom.wait(200);
-    const charge = dom.document.querySelector("p.text-4xl");
-    expect(charge?.textContent).toBe("—");
-    expect(charge?.className).not.toContain("text-destructive");
+    expect(doc().querySelector('[data-testid="vehicle-loading"]')).toBeNull();
+    expect(doc().querySelector('[data-testid="vehicle-battery"]')?.textContent).toBe("80%");
   });
 
-  test("generic widget card: an unknown battery is a neutral dash", async () => {
-    entities = [ent("sensor.my_battery", "unknown")];
-    await show(genericEvDriver.WidgetCard, vehicle("generic-ev", { battery_level: "sensor.my_battery" }));
-    const charge = dom.document.querySelector("p.text-3xl");
-    expect(charge?.textContent).toBe("—");
-    expect(charge?.className).not.toContain("text-destructive");
+  test("the compact car: an unknown battery is a neutral dash", async () => {
+    entities = [ent("sensor.my_battery", "unavailable")];
+    await show(vehicle("generic-ev", CONFIG), Compact);
+    const battery = doc().querySelector('[data-testid="vehicle-compact-battery"]');
+    expect(battery?.textContent).toBe("—");
+    expect(battery?.className).not.toContain("text-destructive");
   });
-});
-
-test("Tesla: settings and the card agree on what configured means", () => {
-  // The card renders with a battery entity alone; settings used to want the
-  // vehicle-state entity too and badged a working car "needs config".
-  expect(teslaDriver.isConfigured({ battery_level: "sensor.my_battery" })).toBe(true);
-  expect(teslaDriver.isConfigured({ state: "sensor.my_state" })).toBe(false);
-  expect(teslaDriver.isConfigured({})).toBe(false);
 });

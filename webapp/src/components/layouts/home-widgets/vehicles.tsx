@@ -60,7 +60,7 @@ const STEPS = [
  */
 export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
   const t = useTranslations("dashboard.pluginDiscover");
-  const tGeneric = useTranslations("vehicles.drivers.generic-ev");
+  const tGeneric = useTranslations("vehicles.card");
   const intlLocale = useIntlLocale();
   const enabled = useIsPluginEnabled("vehicles");
   const { data: vehicles = [] } = useVehicles();

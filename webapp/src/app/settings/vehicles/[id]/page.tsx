@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { useVehicle, useSaveVehicle, useDeleteVehicle } from "@/hooks/use-vehicles";
 import { useVehicleImageUpload } from "@/hooks/use-vehicle-image-upload";
 import { getDriver } from "@/plugins/vehicles/drivers/registry";
+import { TeslaConfigForm } from "@/plugins/vehicles/components/tesla-config-form";
+import { GenericEvConfigForm } from "@/plugins/vehicles/components/generic-ev-config-form";
 import type { Json, Vehicle } from "@/types/database";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,7 +114,8 @@ export default function EditVehiclePage({
     router.replace("/settings/vehicles");
   }
 
-  const ConfigForm = driver.ConfigForm;
+  // One form per vendor until the one settings form for every car lands.
+  const ConfigForm = driver.id === "tesla" ? TeslaConfigForm : GenericEvConfigForm;
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
