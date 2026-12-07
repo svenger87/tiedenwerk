@@ -1,7 +1,7 @@
 # Famous-quotes banks — source and licence
 
-This folder holds one bank per language the app speaks, 2,000 quotes
-each, all from **Wikiquote**, © its contributors and licensed under
+This folder holds one bank per language the app speaks, up to 2,000
+quotes each, all from **Wikiquote**, © its contributors and licensed under
 **CC BY-SA 4.0** (<https://creativecommons.org/licenses/by-sa/4.0/>):
 
 - `bank.json` — English, from the English Wikiquote, <https://en.wikiquote.org>
@@ -69,8 +69,11 @@ Each bank is `{"quotes": [[quote, author], [quote, author, work],
 ...]}`. Regenerate all four with `scripts/build-quotes-bank.py`,
 which reads the four Wikiquote dumps from
 <https://dumps.wikimedia.org/> (`<lang>wikiquote/latest/`); the banks
-shipped here come from the snapshots of 1–2 December 2026. A rerun
-against the same dumps reproduces the banks byte for byte.
+shipped here come from the snapshots of 1–2 December 2026. The filters
+added on 7 December 2026 (suicide, dialogue dashes, page references)
+were applied to the shipped banks by removing lines, not by a rebuild,
+so each bank holds slightly under 2,000; a rerun against the same
+dumps refills them to 2,000 and is byte-for-byte reproducible again.
 
 ## Licence
 
