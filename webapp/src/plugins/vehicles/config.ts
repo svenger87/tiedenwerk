@@ -96,11 +96,13 @@ export function vehicleControls(config: VehicleConfig): VehicleControl[] {
  * The same set decides which entities of the car's own Home Assistant
  * device(s) are refused (`vehicleRefusingCommand` with the entity registry):
  * a car integration puts its horn button, sentry switch, charge-port cover,
- * seat-heater selects, defrost, media player and firmware `update` on the
- * car's device whether the config names them or not. Every Home Assistant
- * domain that acts on a device is here, except:
+ * seat-heater selects, defrost and firmware `update` on the car's device
+ * whether the config names them or not. Every Home Assistant domain that acts
+ * on a device is here, except:
  * - `light`: a light never waits on the cars (no car integration exposes
  *   one; a call to a light never reads the cars);
+ * - `media_player`, `fan`, `vacuum`: no car integration we know acts on the
+ *   car through one, and every volume or vacuum tap would read the cars;
  * - `scene`, `script`, `automation`: the household's own definitions, an
  *   accepted gap (owner, 2026-12-07), never on a device;
  * - `counter`, `timer`, `input_datetime`: helpers, never on a device;
@@ -109,8 +111,8 @@ export function vehicleControls(config: VehicleConfig): VehicleControl[] {
 const COMMANDABLE_DOMAINS: ReadonlySet<string> = new Set([
   "lock", "climate", "switch", "input_boolean", "cover", "number", "button", "select",
   "input_number", "input_select", "input_button",
-  "update", "text", "input_text", "siren", "valve", "water_heater", "humidifier", "fan",
-  "vacuum", "lawn_mower", "media_player", "remote", "alarm_control_panel",
+  "update", "text", "input_text", "siren", "valve", "water_heater", "humidifier",
+  "lawn_mower", "remote", "alarm_control_panel",
   "date", "time", "datetime",
 ]);
 
@@ -275,20 +277,28 @@ export function vehicleCommandRefused(reach: ServiceCallReach, controls: Readonl
 export type EntityDevices = ReadonlyMap<string, string>;
 
 /**
- * Config keys whose entity is often not the car's own: a location read off a
- * phone's tracker or a person, an outside temperature from the house's own
- * weather station. Their device is not taken for the car's.
+ * The config keys whose entity is the car's own, so its Home Assistant device
+ * is the car: the body (lock, climate, doors, windows, trunk, frunk), the
+ * tyres, the odometer and the range. Charging readings and the charge switch
+ * often sit on a wallbox, evcc's loadpoint, a Shelly or the inverter; the
+ * temperatures and the location on the house's sensors, a phone or a person.
+ * Their device is never taken for the car's — the entity itself stays guarded
+ * (`vehicleControlEntityIds`) — so a wallbox's current limit or evcc's mode
+ * goes while the car's control is off. The battery is the car's own only on a
+ * Tesla; a generic car's battery level may come from a wallbox or evcc.
  */
-const NOT_THE_CARS_DEVICE: ReadonlySet<string> = new Set(["location", "outside_temperature"]);
+const CAR_DEVICE_KEYS = [
+  "locked", "climate_state", "doors", "windows", "trunk", "frunk",
+  "tire_pressure_fl", "tire_pressure_fr", "tire_pressure_rl", "tire_pressure_rr",
+  "odometer", "battery_range",
+] as const satisfies readonly (keyof VehicleConfig)[];
 
-/** The Home Assistant devices this car's configured entities belong to. */
-export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<string> {
+/** The Home Assistant devices this car's own entities belong to (`CAR_DEVICE_KEYS`). */
+export function vehicleDeviceIds(config: unknown, devices: EntityDevices, vendor?: unknown): Set<string> {
   const normalised = normaliseVehicleConfig(config);
   const out = new Set<string>();
-  const named = [
-    ...VEHICLE_ENTITY_KEYS.filter((k) => !NOT_THE_CARS_DEVICE.has(k)).map((k) => normalised[k]),
-    normalised.range,
-  ];
+  const named: unknown[] = CAR_DEVICE_KEYS.map((k) => normalised[k]);
+  if (vendor === "tesla") named.push(normalised.battery_level);
   for (const value of named) {
     if (typeof value !== "string") continue;
     const device = devices.get(canonical(value));
@@ -308,7 +318,7 @@ export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<s
  * the config names are guarded: never everything opened, never everything
  * blocked.
  */
-export function vehicleRefusingCommand<T extends { config?: unknown }>(
+export function vehicleRefusingCommand<T extends { config?: unknown; vendor?: unknown }>(
   reach: ServiceCallReach,
   vehicles: readonly T[],
   devices?: EntityDevices | null,
@@ -321,7 +331,7 @@ export function vehicleRefusingCommand<T extends { config?: unknown }>(
   if (targets.length === 0) return null;
   for (const row of vehicles) {
     if (normaliseVehicleConfig(row?.config).allow_control === true) continue;
-    const own = vehicleDeviceIds(row?.config, devices);
+    const own = vehicleDeviceIds(row?.config, devices, row?.vendor);
     if (own.size === 0) continue;
     if (targets.some((id) => own.has(devices.get(id) ?? ""))) return row;
   }

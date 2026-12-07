@@ -59,6 +59,18 @@ const REGISTRY = [
   { entity_id: "button.doorbell_chime", device_id: "dev-doorbell" },
   { entity_id: "switch.garden_pump", device_id: "dev-garden" },
   { entity_id: "light.kitchen", device_id: "dev-kitchen" },
+  // A wall connector: its charge switch and power sensor are in the car's
+  // config, its current limit is not.
+  { entity_id: "switch.wallbox_charging", device_id: "dev-wallbox" },
+  { entity_id: "sensor.wallbox_power", device_id: "dev-wallbox" },
+  { entity_id: "number.wallbox_current", device_id: "dev-wallbox" },
+  // evcc's loadpoint: the charging power in the config, the mode select beside it.
+  { entity_id: "sensor.evcc_charge_power", device_id: "dev-evcc" },
+  { entity_id: "select.evcc_loadpoint_mode", device_id: "dev-evcc" },
+  // The house's climate sensors and a weather station.
+  { entity_id: "sensor.garage_temperature", device_id: "dev-garage" },
+  { entity_id: "switch.garage_fan", device_id: "dev-garage" },
+  { entity_id: "media_player.kitchen", device_id: "dev-kitchen-speaker" },
   { entity_id: "switch.no_device", device_id: null },
 ];
 
@@ -73,7 +85,6 @@ const CAR_DEVICE_CALLS: Array<[string, string]> = [
   ["select", "select.model_y_seat_heater_left"],
   ["switch", "switch.model_y_defrost"],
   ["update", "update.model_y_software"],
-  ["media_player", "media_player.model_y_media"],
 ];
 
 function vehiclesLoader(rows: GuardVehicleRow[]) {
@@ -193,6 +204,78 @@ test.describe("checkVehicleCommand and the car's device", () => {
       reason: "control_off",
       nickname: "Pump car",
     });
+  });
+});
+
+test.describe("only the car's own entities make a device the car's", () => {
+  const WALLBOX_CAR = {
+    ...CAR,
+    charge_switch_entity: "switch.wallbox_charging",
+    charger_power: "sensor.evcc_charge_power",
+    charging_rate: "sensor.wallbox_power",
+    inside_temperature: "sensor.garage_temperature",
+  };
+
+  test("a wallbox's current limit goes with control off, the charge switch it carries is refused", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: WALLBOX_CAR }]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "number", { entity_id: "number.wallbox_current", value: 16 }, cars.load, devices.load)).toEqual({ ok: true });
+    expect(await checkVehicleCommand(FAMILY, "switch", { entity_id: "switch.wallbox_charging" }, cars.load, devices.load)).toEqual({
+      ok: false,
+      reason: "control_off",
+      nickname: "Model Y",
+    });
+  });
+
+  test("evcc's mode select next to the charging power goes", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: WALLBOX_CAR }]);
+    const devices = devicesLoader(registryMap());
+    expect(
+      await checkVehicleCommand(FAMILY, "select", { entity_id: "select.evcc_loadpoint_mode", option: "pv" }, cars.load, devices.load),
+    ).toEqual({ ok: true });
+  });
+
+  test("an inside temperature read off the garage does not make the garage the car's", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: WALLBOX_CAR }]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "switch", { entity_id: "switch.garage_fan" }, cars.load, devices.load)).toEqual({ ok: true });
+  });
+
+  test("the car's horn, on the device of its lock, is still refused", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: WALLBOX_CAR }]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, cars.load, devices.load)).toEqual({
+      ok: false,
+      reason: "control_off",
+      nickname: "Model Y",
+    });
+  });
+
+  test("the battery's device is the car's only for a Tesla", async () => {
+    const batteryOnly = { battery_level: "sensor.model_y_battery" };
+    const devices = devicesLoader(registryMap());
+    const tesla = vehiclesLoader([{ nickname: "Model Y", vendor: "tesla", config: batteryOnly }]);
+    expect((await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, tesla.load, devices.load)).ok).toBe(false);
+    const generic = vehiclesLoader([{ nickname: "Model Y", vendor: "generic-ev", config: batteryOnly }]);
+    expect(await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, generic.load, devices.load)).toEqual({ ok: true });
+  });
+
+  test("a speaker's volume never reads the cars or the registry", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: CAR }]);
+    const devices = devicesLoader(new Error("must not be asked"));
+    expect(
+      await checkVehicleCommand(FAMILY, "media_player", { entity_id: "media_player.kitchen", volume_level: 0.3 }, cars.load, devices.load),
+    ).toEqual({ ok: true });
+    expect(cars.asked).toEqual([]);
+    expect(devices.asked).toEqual([]);
+  });
+
+  test("fans and vacuums never read the cars", async () => {
+    const cars = vehiclesLoader([{ nickname: "Model Y", config: CAR }]);
+    const devices = devicesLoader(new Error("must not be asked"));
+    expect(await checkVehicleCommand(FAMILY, "fan", { entity_id: "fan.bedroom", percentage: 40 }, cars.load, devices.load)).toEqual({ ok: true });
+    expect(await checkVehicleCommand(FAMILY, "vacuum", { entity_id: "vacuum.robbie" }, cars.load, devices.load)).toEqual({ ok: true });
+    expect(cars.asked).toEqual([]);
   });
 });
 
