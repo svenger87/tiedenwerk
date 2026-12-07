@@ -293,6 +293,9 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
           // one refetches the rows, so open screens follow a sync or a region
           // change. A delete carries no key, so it refetches too.
           const key = ((payload.new as Record<string, unknown>)?.key ?? null) as string | null;
+          if (key === null || key === SETTINGS_KEYS.homeAssistant) {
+            batch.invalidateQueries({ queryKey: ["ha-states", family.id] });
+          }
           if (key === null || key === SETTINGS_KEYS.schoolHolidaySync || key === SETTINGS_KEYS.holidayRegion) {
             batch.invalidateQueries({
               queryKey: queryKeys.schoolHolidays(family.id),
@@ -344,9 +347,14 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
           break;
         case "vehicles":
           batch.invalidateQueries({ queryKey: ["vehicles"] });
+          // Which entities the family's poll answers follows these rows (and
+          // the catalogue's, and the Home Assistant setting's): a car, a
+          // player or a device added on another screen is asked for now.
+          batch.invalidateQueries({ queryKey: ["ha-states", family.id] });
           break;
         case "media_players":
           batch.invalidateQueries({ queryKey: ["media-players", family.id] });
+          batch.invalidateQueries({ queryKey: ["ha-states", family.id] });
           break;
         case "push_subscriptions":
           batch.invalidateQueries({
@@ -377,6 +385,7 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
           batch.invalidateQueries({
             queryKey: ["catalogue", family.id],
           });
+          batch.invalidateQueries({ queryKey: ["ha-states", family.id] });
           break;
         case "rooms":
           batch.invalidateQueries({

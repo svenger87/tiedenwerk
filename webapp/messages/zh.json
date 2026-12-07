@@ -4428,7 +4428,7 @@
     "unlock": "解锁",
     "open": "打开",
     "close": "关闭",
-    "autoRefreshNote": "每 15 秒自动刷新",
+    "autoRefreshNote": "每 {seconds} 秒自动刷新",
     "toastCreateFailed": "创建仪表盘失败",
     "toastUpdateFailed": "更新仪表盘失败",
     "toastDeleteFailed": "删除仪表盘失败",

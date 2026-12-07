@@ -3,6 +3,7 @@ import { getMergedSetting } from "@/lib/integration-secrets";
 import type { HomeAssistantSettings, HAServiceCall } from "@/types/home-assistant";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
+import { invalidateSnapshot } from "@/lib/ha/snapshot";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -26,6 +27,8 @@ export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
 
+  // The family whose Home Assistant the call was sent to, once it was sent.
+  let sentFor: string | null = null;
   try {
     const body = await request.json();
     const { family_id, domain, service, entity_id, service_data } = body as HAServiceCall & { family_id: string };
@@ -85,6 +88,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Call Home Assistant service
+    sentFor = family_id;
     const response = await fetch(
       `${haSettings.url}/api/services/${encodeURIComponent(domain)}/${encodeURIComponent(service)}`,
       {
@@ -107,6 +111,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The call changed something: the family's snapshot of the states no
+    // longer says so, and the screen that made the call polls next.
+    invalidateSnapshot(family_id);
+
     // Service calls return the new states of affected entities
     const result = await response.json();
 
@@ -128,6 +136,8 @@ export async function POST(request: NextRequest) {
       So: 202, which `response.ok` accepts, leaving that machinery to decide.
     */
     if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      // Delivered, and quite possibly carried out: the snapshot may be stale.
+      if (sentFor) invalidateSnapshot(sentFor);
       console.warn(
         `Home Assistant did not confirm the service call within ${SERVICE_CALL_TIMEOUT_MS}ms; ` +
           `it was delivered, and the next poll decides what happened`,

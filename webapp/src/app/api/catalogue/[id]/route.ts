@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import type { CatalogueItem } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -157,5 +158,6 @@ export async function DELETE(
     await logApiError("catalogue/[id] DELETE", error);
     return apiError("could not delete the catalogue item", "internal_error");
   }
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ ok: true });
 }

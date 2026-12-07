@@ -4,7 +4,8 @@ import { familyTimeZone } from "@/lib/family-time";
 import { readFamilyWeather } from "@/lib/integration-weather";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import type { SignalHome, SignalWeather } from "./types";
-import { jsonObject } from "@/lib/db/json";
+import { getSnapshot } from "@/lib/ha/snapshot";
+import type { HaIo } from "@/lib/home/ha-client";
 
 /**
  * The two signals that come from outside Tiedenwerk.
@@ -16,11 +17,16 @@ import { jsonObject } from "@/lib/db/json";
  * dangerous one.
  *
  * Both return undefined rather than throwing, and both are bounded by a
- * timeout. Eight of the ten shipped rules use neither, so a household with no
+ * timeout: the weather call by EXTERNAL_TIMEOUT_MS below, Home Assistant by
+ * the shared snapshot's request, which ha-client bounds with HA_TIMEOUT_MS
+ * (10 s). Eight of the ten shipped rules use neither, so a household with no
  * weather key and no Home Assistant must lose nothing at all.
  */
 
-/** Short. The evaluation runs on a schedule; nothing is waiting on the answer. */
+/**
+ * The weather call's bound. Short: the evaluation runs on a schedule and
+ * nothing is waiting on the answer. Home Assistant is not bounded by this.
+ */
 const EXTERNAL_TIMEOUT_MS = 6000;
 
 async function readSetting<T>(familyId: string, key: string): Promise<T | null> {
@@ -33,31 +39,6 @@ async function readSetting<T>(familyId: string, key: string): Promise<T | null> 
       .eq("key", key)
       .maybeSingle();
     return (data?.value ?? null) as T | null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The Home Assistant token is NOT in the `home_assistant` setting.
- *
- * That setting holds the url and the dashboards; the token lives in
- * `integration_secrets`, which is revoked from the browser roles and reachable
- * only with the service role. Reading the token from the settings row — the
- * obvious guess — returns undefined and produces an adapter that silently
- * never authenticates.
- */
-async function readSecret(familyId: string, key: string, field: string): Promise<string | null> {
-  try {
-    const db = createAdminClient();
-    const { data } = await db
-      .from("integration_secrets")
-      .select("value")
-      .eq("family_id", familyId)
-      .eq("key", key)
-      .maybeSingle();
-    const value = jsonObject(data?.value)?.[field];
-    return typeof value === "string" && value.length > 0 ? value : null;
   } catch {
     return null;
   }
@@ -104,39 +85,33 @@ function numberOrNull(value: unknown): number | null {
 /**
  * Home Assistant's current states, narrowed to what a rule can use.
  *
+ * Read from the family's shared snapshot (lib/ha/snapshot.ts), the one the
+ * screens and the assistant read too, so the attention run costs Home
+ * Assistant no request of its own while a screen is polling. The address and
+ * token come the way every other reader gets them (ha-client's
+ * `haConnection`: the setting with its secret merged back in).
+ *
  * A full /api/states on a real installation is hundreds of entities and a
  * megabyte of attributes; only the on/off ones are of any use to a rule about
  * doors and windows, and carrying the rest would be copied into every item's
- * evidence. Narrowed here rather than in the rule so the size is bounded
- * before it reaches memory.
+ * evidence. Narrowed here rather than in the rule so what reaches the rules
+ * stays small. Undefined, never a throw, when Home Assistant is not
+ * connected, refused the token or did not answer.
+ *
+ * `io` exists for the specs; the attention run passes nothing.
  */
-export async function fetchHome(familyId: string): Promise<SignalHome | undefined> {
-  const settings = await readSetting<{ url?: string }>(familyId, "home_assistant");
-  const url = settings?.url?.replace(/\/+$/, "");
-  if (!url) return undefined;
-
-  const token = await readSecret(familyId, "home_assistant", "access_token");
-  if (!token) return undefined;
-
+export async function fetchHome(familyId: string, io: HaIo = {}): Promise<SignalHome | undefined> {
   try {
-    const response = await fetch(`${url}/api/states`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS),
-      cache: "no-store",
-    });
-    if (!response.ok) return undefined;
-
-    const body = await response.json();
-    if (!Array.isArray(body)) return undefined;
+    const snapshot = await getSnapshot(familyId, io);
+    if (snapshot.tokenRejected) return undefined;
 
     const states: Record<string, string> = {};
     const deviceClasses: Record<string, string> = {};
-    for (const entity of body) {
-      const id = entity?.entity_id;
-      if (typeof id !== "string") continue;
+    for (const entity of snapshot.states) {
+      const id = entity.entity_id;
       if (!id.startsWith("binary_sensor.") && !id.startsWith("input_boolean.")) continue;
-      if (typeof entity.state === "string") states[id] = entity.state;
-      const deviceClass = entity?.attributes?.device_class;
+      states[id] = entity.state;
+      const deviceClass = entity.attributes.device_class;
       if (typeof deviceClass === "string") deviceClasses[id] = deviceClass;
     }
     return { states, deviceClasses };

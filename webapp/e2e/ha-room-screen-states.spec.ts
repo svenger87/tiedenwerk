@@ -24,7 +24,8 @@ const SRC = join(__dirname, "..", "src");
 const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8");
 const page = read("app", "home-automation", "page.tsx");
 const route = read("app", "api", "homeassistant", "states", "route.ts");
-const hook = read("hooks", "use-home-assistant.ts");
+// Every reader of entity states is a selector over the family's one poll.
+const hook = read("hooks", "use-ha-states.ts");
 const messages = (locale: string) =>
   JSON.parse(readFileSync(join(__dirname, "..", "messages", `${locale}.json`), "utf8")).homeAutomation;
 
@@ -58,19 +59,24 @@ test.describe("B3: tiles while the first poll is on its way", () => {
 test.describe("B4: a token Home Assistant refuses", () => {
   test("the states route says so instead of passing the 401 through", () => {
     expect(route).toContain('import { HA_TOKEN_REJECTED } from "@/lib/ha-connection"');
-    const branch = route.slice(route.indexOf("if (response.status === 401)"));
+    // The route reads the family's shared snapshot (lib/ha/snapshot.ts),
+    // where Home Assistant's 401 or 403 is `tokenRejected`.
+    const branch = route.slice(route.indexOf("if (snapshot.tokenRejected)"));
     expect(branch).toContain("code: HA_TOKEN_REJECTED");
     expect(branch.slice(0, 300)).toContain("status: 502");
-    // Nothing else of HA's status is passed through as a bare 401 any more.
-    expect(route).toContain("{ status: response.status }");
+    // Home Assistant's own status is not passed through at all any more, so
+    // the only 401s are the route's own: no session match, nothing configured.
+    expect(route).not.toContain("response.status");
+    expect(route.match(/status: 401/g)).toHaveLength(3);
   });
 
   test("the hook throws a recognisable error for it, and stops polling", () => {
-    const fn = slice(hook, "export function useHomeAssistantEntityStates(");
-    expect(fn).not.toMatch(/status === 401\) return \[\]/);
-    expect(fn).toContain('if (failure === "not_configured") return [];');
-    expect(fn).toContain('if (failure === "token_rejected") throw new HaTokenRejectedError();');
-    expect(fn).toMatch(/refetchInterval: \(query\) =>\s*isHaTokenRejected\(query\.state\.error\) \? false/);
+    const fetcher = slice(hook, "async function fetchHaStates(");
+    expect(fetcher).not.toMatch(/status === 401\) return/);
+    expect(fetcher).toContain('if (failure === "not_configured") return NOTHING;');
+    expect(fetcher).toContain('if (failure === "token_rejected") throw new HaTokenRejectedError();');
+    const query = slice(hook, "function useHaStatesQuery<");
+    expect(query).toMatch(/refetchInterval: \(query\) =>\s*\(isHaTokenRejected\(query\.state\.error\) \? false/);
   });
 
   test("what each answer means", () => {

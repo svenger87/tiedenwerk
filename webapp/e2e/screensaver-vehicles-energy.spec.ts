@@ -72,10 +72,11 @@ test.describe("screensaver car and energy boxes", () => {
         return Response.json({ value: stub.settings });
       }
       if (url.pathname === "/api/vehicles") return Response.json({ vehicles: stub.vehicles });
-      if (url.pathname === "/api/homeassistant/states") {
-        const ids = (url.searchParams.get("entity_ids") ?? "").split(",");
-        stateRequests.push(...ids);
-        return Response.json({ entities: stub.entities.filter((e) => ids.includes(e.entity_id)) });
+      // Since #853 the screensaver reads the family's shared poll: the server
+      // answers with every entity the family uses, and the box picks its own.
+      if (url.pathname === "/api/homeassistant/family-states") {
+        stateRequests.push(url.pathname);
+        return Response.json({ entities: stub.entities });
       }
       return new Response("null", { status: 404 });
     }) as typeof fetch;
@@ -150,8 +151,7 @@ test.describe("screensaver car and energy boxes", () => {
     expect(cars, "no hardcoded name").not.toContain("Tesla");
     expect(cars, "the leftover tesla_config is not read").not.toContain("12%");
     expect(cars).not.toContain("Van");
-    expect(stateRequests).not.toContain("sensor.old_tesla_battery");
-    expect(stateRequests).not.toContain("sensor.van_battery");
+    expect(stateRequests.length, "the boxes read the shared poll").toBeGreaterThan(0);
   });
 
   test("a car switched off for the screensaver is not shown, whatever tesla_config says", async () => {

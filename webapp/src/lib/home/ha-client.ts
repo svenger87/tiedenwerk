@@ -22,6 +22,10 @@ import { getMergedSetting } from "@/lib/integration-secrets";
 import { homeAssistantBase } from "@/lib/integration-energy";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
 import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
+// A cycle, deliberately: the snapshot takes its connection rule and request
+// from this module, and `getHaStates` reads the snapshot. Neither touches the
+// other while the modules load.
+import { getSnapshot, invalidateSnapshot } from "@/lib/ha/snapshot";
 
 export interface HaState {
   entity_id: string;
@@ -29,6 +33,8 @@ export interface HaState {
   attributes: Record<string, unknown>;
   /** When the state or an attribute last changed, as Home Assistant reports it. */
   last_updated?: string;
+  /** When the state itself last changed (attributes not counted); the screens show it. */
+  last_changed?: string;
 }
 
 export interface HaIo {
@@ -114,20 +120,30 @@ export async function readJsonAtMost(response: Response, maxBytes: number): Prom
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-function toState(item: unknown): HaState | null {
+/** One `/api/states` item as an `HaState`, or null when it is not one. */
+export function toState(item: unknown): HaState | null {
   if (!isPlainObject(item)) return null;
-  const { entity_id: id, state, attributes, last_updated: lastUpdated } = item;
+  const { entity_id: id, state, attributes, last_updated: lastUpdated, last_changed: lastChanged } = item;
   if (typeof id !== "string" || typeof state !== "string") return null;
   const out: HaState = { entity_id: id, state, attributes: isPlainObject(attributes) ? attributes : {} };
   if (typeof lastUpdated === "string") out.last_updated = lastUpdated;
+  if (typeof lastChanged === "string") out.last_changed = lastChanged;
   return out;
 }
 
 async function haGet(familyId: string, url: (base: URL) => URL, io: HaIo): Promise<Response> {
   const { base, token } = await haConnection(familyId, io);
-  const doFetch = io.fetch ?? fetch;
+  return haFetch(url(base), token, io.fetch ?? fetch);
+}
+
+/**
+ * One GET to Home Assistant with the hardening every read needs: token in a
+ * header only, `redirect: "error"`, the 10 s timeout, no caching. A network
+ * failure or timeout is `HomeUpstreamError`; the status is the caller's to read.
+ */
+export async function haFetch(url: URL, token: string, doFetch: typeof fetch = fetch): Promise<Response> {
   try {
-    return await doFetch(url(base), {
+    return await doFetch(url, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(HA_TIMEOUT_MS),
       cache: "no-store",
@@ -169,35 +185,25 @@ export async function getHaState(familyId: string, entityId: string, io: HaIo = 
 }
 
 /**
- * The current state of the given entities, from one `GET /api/states` —
- * the same request the screens make, filtered here so nothing outside
+ * The current state of the given entities, from the family's shared snapshot
+ * of `GET /api/states` (lib/ha/snapshot.ts, at most 5 s old) — the same list
+ * every other server reader uses, filtered here so nothing outside
  * `entityIds` leaves this function. An entity Home Assistant does not report
  * is simply absent from the map. For listing the catalogue; one device is
  * read with `getHaState`. The answer is read up to HA_STATES_MAX_BYTES.
  *
  * Throws `HomeUnavailable` (not connected) or `HomeUpstreamError` (asked and
- * no usable answer).
+ * no usable answer; a refused token is "returned 401", as it always was).
  */
 export async function getHaStates(familyId: string, entityIds: readonly string[], io: HaIo = {}): Promise<Map<string, HaState>> {
-  const response = await haGet(familyId, haStatesUrl, io);
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new HomeUpstreamError(`Home Assistant returned ${response.status}`);
-  }
-  let body: unknown;
-  try {
-    body = await readJsonAtMost(response, HA_STATES_MAX_BYTES);
-  } catch (err) {
-    if (err instanceof HomeUpstreamError) throw err;
-    throw new HomeUpstreamError("Home Assistant returned an unexpected answer");
-  }
-  if (!Array.isArray(body)) throw new HomeUpstreamError("Home Assistant returned an unexpected answer");
+  const snapshot = await getSnapshot(familyId, io);
+  if (snapshot.tokenRejected) throw new HomeUpstreamError("Home Assistant returned 401");
 
+  // The snapshot is shared: read from it, never write to it.
   const wanted = new Set(entityIds);
   const found = new Map<string, HaState>();
-  for (const item of body) {
-    const state = toState(item);
-    if (state && wanted.has(state.entity_id)) found.set(state.entity_id, state);
+  for (const state of snapshot.states) {
+    if (wanted.has(state.entity_id)) found.set(state.entity_id, state);
   }
   // In the order asked for, not Home Assistant's.
   return new Map(entityIds.filter((id) => found.has(id)).map((id) => [id, found.get(id)!]));
@@ -211,6 +217,10 @@ export async function getHaStates(familyId: string, entityIds: readonly string[]
  * Throws `HomeUnavailable` before any request when Home Assistant is not
  * connected. A network failure or timeout is `{ ok: false, status: 0 }`: the
  * action may or may not have happened, which the caller has to say.
+ *
+ * A call Home Assistant accepted drops the family's snapshot, so the next
+ * read (the assistant checking what it just did) asks again rather than
+ * answering the state from before the action.
  */
 export async function callHaService(
   familyId: string,
@@ -233,6 +243,7 @@ export async function callHaService(
     });
     // The answer (the changed states) is not needed and not passed on.
     await response.body?.cancel().catch(() => undefined);
+    if (response.ok) invalidateSnapshot(familyId);
     return { ok: response.ok, status: response.status };
   } catch {
     return { ok: false, status: 0 };

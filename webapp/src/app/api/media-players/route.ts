@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import type { MediaPlayerInsert } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { familyIdFrom } from "@/lib/family-scope";
 
 export const dynamic = "force-dynamic";
@@ -79,5 +80,6 @@ export async function POST(request: NextRequest) {
     await logApiError("media-players POST", error);
     return apiError("could not add the media player", "internal_error");
   }
+  invalidateUsedEntities(familyId);
   return NextResponse.json({ player: data });
 }

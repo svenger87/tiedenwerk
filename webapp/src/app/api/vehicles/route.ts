@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import type { VehicleInsert } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 
 export const dynamic = "force-dynamic";
 
@@ -90,5 +91,6 @@ export async function POST(request: NextRequest) {
     return apiError("could not add the vehicle", "internal_error");
   }
 
+  invalidateUsedEntities(body.family_id);
   return NextResponse.json({ vehicle: data }, { status: 201 });
 }

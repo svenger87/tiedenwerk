@@ -40,7 +40,7 @@ test.describe("browsing a player's library", () => {
     const entityId = `media_player.probe_tv_${suffix}`;
 
     // Apple TV mask: includes BROWSE_MEDIA (131072) and PLAY_MEDIA (512).
-    await page.route("**/api/homeassistant/states**", (r) =>
+    await page.route("**/api/homeassistant/family-states**", (r) =>
       r.fulfill({
         status: 200,
         contentType: "application/json",

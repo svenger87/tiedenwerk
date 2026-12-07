@@ -4428,7 +4428,7 @@
     "unlock": "Aufschließen",
     "open": "Öffnen",
     "close": "Schließen",
-    "autoRefreshNote": "Automatische Aktualisierung alle 15 Sekunden",
+    "autoRefreshNote": "Automatische Aktualisierung alle {seconds} Sekunden",
     "toastCreateFailed": "Dashboard konnte nicht erstellt werden",
     "toastUpdateFailed": "Dashboard konnte nicht aktualisiert werden",
     "toastDeleteFailed": "Dashboard konnte nicht gelöscht werden",

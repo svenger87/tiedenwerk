@@ -17,7 +17,7 @@ import type {
 } from "@/types/home-assistant";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { requestErrorFrom } from "@/lib/user-error";
-import { HaTokenRejectedError, isHaTokenRejected, statesFailure } from "@/lib/ha-connection";
+import { useEntitiesQuery } from "./use-ha-states";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -235,6 +235,10 @@ export function useSaveHomeAssistantSettings() {
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ["home-assistant-config", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entities", family?.id] });
+      // A reconnect starts the shared poll again, if a refused token stopped it.
+      // Also how an energy, Tesla or dashboard change reaches it: those save
+      // through here, and the entities they name join the family's poll.
+      queryClient.invalidateQueries({ queryKey: ["ha-states", family?.id] });
       // Waited for: the save is not over until the settings on screen are the
       // saved ones, or a second quick edit would start from the old list and
       // undo the first.
@@ -311,66 +315,17 @@ export function useHomeAssistantEntities(domain?: string, isConnected?: boolean)
   });
 }
 
-// Hook to fetch specific entities by ID
+// Hook to read specific entities by ID: a selector over the family's one
+// shared poll (useHaStates). Same signature and result shape as when each
+// caller ran its own query, so its callers did not change.
 export function useHomeAssistantEntityStates(
   entityIds: string[],
   isConnected?: boolean,
+  // This reader's own rate (default HA_STATES_POLL_MS). The shared query is
+  // asked at the fastest rate among the readers on screen, once per tick.
   refetchIntervalMs?: number,
 ) {
-  const { family } = useFamilyStore();
-
-  return useQuery({
-    queryKey: ["home-assistant-entity-states", family?.id, entityIds],
-    queryFn: async (): Promise<HAEntity[]> => {
-      if (!family?.id || entityIds.length === 0) return [];
-
-      try {
-        const params = new URLSearchParams({
-          family_id: family.id,
-          entity_ids: entityIds.join(","),
-        });
-
-        const response = await fetch(`/api/homeassistant/states?${params}`);
-        if (!response.ok) {
-          const failure = statesFailure(response.status, await response.json().catch(() => null));
-          if (failure === "not_configured") return [];
-          // Home Assistant answered and refused the saved token. Not "no
-          // readings" (that is what the 401 → [] above used to make of it,
-          // and the whole house read "Not reachable" with no word why), and
-          // not "unreachable" either: the fix is to reconnect in Settings.
-          if (failure === "token_rejected") throw new HaTokenRejectedError();
-          throw new Error("Failed to fetch entity states");
-        }
-        const data = await response.json();
-        return data.entities;
-      } catch (error) {
-        // Deliberately rethrown. This used to log and return [], which makes an
-        // unreachable Home Assistant indistinguishable from one that simply has
-        // no entities: `isError` stayed false and every consumer saw a
-        // successful empty result. That is the same failure-reads-as-empty
-        // shape as the dashboard's (audit KB-05), and it is why /home-automation
-        // could show five "unavailable" cards while never saying why (KB-51).
-        //
-        // Callers already default the data to [] at the destructuring site, so
-        // rendering is unaffected — they simply gain the ability to know.
-        console.warn("[HomeAssistant] Entity states fetch error:", error);
-        throw error instanceof Error ? error : new Error("Failed to fetch entity states");
-      }
-    },
-    enabled: !!family?.id && entityIds.length > 0 && isConnected !== false,
-    retry: false,
-    staleTime: 15000,
-    // An explicit rate (RFC-003 §2.3) wins; otherwise keep the existing
-    // default so every caller that doesn't pass one behaves exactly as
-    // before this parameter existed.
-    //
-    // A refused token stops the polling: asking again with the same token
-    // gets the same answer, and Home Assistant counts every refusal towards
-    // banning the address that keeps sending it. Retry or reconnecting starts
-    // it again.
-    refetchInterval: (query) =>
-      isHaTokenRejected(query.state.error) ? false : (refetchIntervalMs ?? (isConnected ? 30000 : false)), // 30 seconds - reduced for performance
-  });
+  return useEntitiesQuery(entityIds, entityIds.length > 0 && isConnected !== false, refetchIntervalMs);
 }
 
 // ============================================================================
@@ -963,6 +918,7 @@ export function useCallService() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entities", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entity-states", family?.id] });
+      queryClient.invalidateQueries({ queryKey: ["ha-states", family?.id] });
     },
   });
 }

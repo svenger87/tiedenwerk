@@ -4428,7 +4428,7 @@
     "unlock": "Unlock",
     "open": "Open",
     "close": "Close",
-    "autoRefreshNote": "Refreshing automatically every 15 seconds",
+    "autoRefreshNote": "Refreshing automatically every {seconds} seconds",
     "toastCreateFailed": "Failed to create dashboard",
     "toastUpdateFailed": "Failed to update dashboard",
     "toastDeleteFailed": "Failed to delete dashboard",
