@@ -66,10 +66,11 @@ test.describe("vehicle cards", () => {
       if (url.pathname === "/api/settings") {
         return Response.json({ value: { url: "http://ha.local", access_token: "token" } });
       }
-      if (url.pathname === "/api/homeassistant/states") {
+      // Since #853 the cards read the family's shared poll: the server answers
+      // with every entity the family uses, each card picks its own.
+      if (url.pathname === "/api/homeassistant/family-states") {
         if (hold) await hold;
-        const ids = (url.searchParams.get("entity_ids") ?? "").split(",");
-        return Response.json({ entities: entities.filter((e) => ids.includes(e.entity_id)) });
+        return Response.json({ entities });
       }
       if (url.pathname === "/api/homeassistant/history") return Response.json({ histories: [] });
       return new Response("null", { status: 404 });
@@ -141,7 +142,7 @@ test.describe("vehicle cards", () => {
     entities = [ent("sensor.my_battery", "80", { unit_of_measurement: "%" })];
     await show(teslaDriver.Card, vehicle("tesla", TESLA_CONFIG));
     const before = {
-      states: count("/api/homeassistant/states"),
+      states: count("/api/homeassistant/family-states"),
       history: count("/api/homeassistant/history"),
       settings: count("/api/settings"),
     };
@@ -151,7 +152,7 @@ test.describe("vehicle cards", () => {
     await dom.wait(0);
     button!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
     await dom.wait(200);
-    expect(count("/api/homeassistant/states")).toBe(before.states + 1);
+    expect(count("/api/homeassistant/family-states")).toBe(before.states + 1);
     expect(count("/api/homeassistant/history")).toBeGreaterThan(before.history);
     expect(count("/api/settings")).toBe(before.settings);
   });

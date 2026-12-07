@@ -68,9 +68,10 @@ test.describe("energy page", () => {
       if (url.pathname === "/api/settings") {
         return Response.json({ value: { url: "http://ha.local", access_token: "token", energy_config: config } });
       }
-      if (url.pathname === "/api/homeassistant/states") {
-        const ids = (url.searchParams.get("entity_ids") ?? "").split(",");
-        return Response.json({ entities: entities.filter((e) => ids.includes(e.entity_id)) });
+      // Since #853 the page reads the family's shared poll: the server answers
+      // with every entity the family uses (energy config included), the page picks its own.
+      if (url.pathname === "/api/homeassistant/family-states") {
+        return Response.json({ entities });
       }
       if (url.pathname === "/api/homeassistant/history") {
         if (fail.history) return Response.json({ error: "down" }, { status: 502 });
@@ -105,8 +106,7 @@ test.describe("energy page", () => {
     config = { solar_power: "sensor.solar", grid_power: "sensor.grid", battery_soc: "sensor.soc", battery_power: "sensor.bat" };
     entities = [ent("sensor.solar", "unavailable"), ent("sensor.grid", "3.2", "kW"), ent("sensor.soc", "64", "%"), ent("sensor.bat", "0", "W")];
     await show();
-    const states = requests.filter((r) => r.path === "/api/homeassistant/states");
-    expect(states[0]?.params.get("entity_ids")?.split(",")).toContain("sensor.grid");
+    expect(requests.some((r) => r.path === "/api/homeassistant/family-states"), "the page reads the shared poll").toBe(true);
     const flow = flowText();
     expect(flow).toContain("3.2 kW ←");
     expect(flow).toContain("Solar—");
@@ -135,7 +135,7 @@ test.describe("energy page", () => {
     entities = [ent("sensor.solar", "1000", "W")];
     await show();
     const before = {
-      states: count("/api/homeassistant/states"),
+      states: count("/api/homeassistant/family-states"),
       statistics: count("/api/homeassistant/statistics"),
       history: count("/api/homeassistant/history"),
       settings: count("/api/settings"),
@@ -144,7 +144,7 @@ test.describe("energy page", () => {
     expect(button).not.toBeNull();
     button!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
     await dom.wait(200);
-    expect(count("/api/homeassistant/states")).toBe(before.states + 1);
+    expect(count("/api/homeassistant/family-states")).toBe(before.states + 1);
     expect(count("/api/homeassistant/statistics")).toBe(before.statistics + 1);
     expect(count("/api/homeassistant/history")).toBeGreaterThan(before.history);
     expect(count("/api/settings")).toBe(before.settings);
