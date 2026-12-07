@@ -11,7 +11,6 @@ import type {
   HAServiceCall,
   HAServiceCallMany,
   EnergyConfig,
-  TeslaConfig,
   EntityHistory,
   StatisticsPeriod,
   HaDashboardChoice,
@@ -737,27 +736,6 @@ export function useSaveEnergyConfig() {
   return useMutation({
     mutationFn: async (config: EnergyConfig) => {
       await saveSettings({ energy_config: config });
-    },
-  });
-}
-
-// ============================================================================
-// Tesla Configuration Hooks
-// ============================================================================
-
-// Hook to get Tesla configuration
-export function useTeslaConfig() {
-  const { data: status } = useHomeAssistantStatus();
-  return status?.tesla_config;
-}
-
-// Hook to save Tesla configuration
-export function useSaveTeslaConfig() {
-  const { mutateAsync: saveSettings } = useSaveHomeAssistantSettings();
-
-  return useMutation({
-    mutationFn: async (config: TeslaConfig) => {
-      await saveSettings({ tesla_config: config });
     },
   });
 }

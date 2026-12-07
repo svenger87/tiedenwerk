@@ -169,3 +169,36 @@ export function readVehicle(
     vehicleState: readState(at(config?.state)),
   };
 }
+
+/**
+ * How full the battery is, as a colour: green above 60 %, amber above 20 %,
+ * red below — and neutral when there is no reading.
+ *
+ * Every card used to read `battery?.value ?? 0` and colour that, so a car
+ * whose battery sensor was unavailable showed a red "0%" over an empty bar: a
+ * flat battery, stated as fact, where there was no reading at all.
+ */
+export type BatteryTone = "good" | "mid" | "low" | "unknown";
+
+export function batteryTone(battery: Reading | null): BatteryTone {
+  if (!battery) return "unknown";
+  if (battery.value > 60) return "good";
+  if (battery.value > 20) return "mid";
+  return "low";
+}
+
+/** The text colour for a tone. Spelt out in full so Tailwind finds the classes. */
+export const BATTERY_TEXT: Record<BatteryTone, string> = {
+  good: "text-success",
+  mid: "text-warning",
+  low: "text-destructive",
+  unknown: "text-muted-foreground",
+};
+
+/** The fill colour of the charge bar for a tone. */
+export const BATTERY_FILL: Record<BatteryTone, string> = {
+  good: "bg-success",
+  mid: "bg-warning",
+  low: "bg-destructive",
+  unknown: "bg-muted-foreground/30",
+};

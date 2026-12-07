@@ -7,7 +7,7 @@ import { DesignedScreensaver } from "@/components/layouts/designed-screensaver";
 import { useActiveLayout } from "@/hooks/use-active-layout";
 import type { PreviewLayout } from "@/lib/screensaver-gate";
 import { ScreensaverDataProvider, useScreensaverDataValue } from "@/components/layouts/screensaver-data-context";
-import { BirthdayRow, EnergyRows, EventRow, NewsCard, SaverMoreLine, SectionLabel, TeslaRows, useEventWhen, useNewsTime } from "@/components/screensaver-rows";
+import { BirthdayRow, EnergyRows, EventRow, NewsCard, SaverMoreLine, SectionLabel, VehicleRows, useEventWhen, useNewsTime } from "@/components/screensaver-rows";
 import { useMoreLabel } from "@/components/layouts/saver-widgets/shared";
 import { saverListMaxCut, saverListPlan } from "@/lib/screensaver-fit";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type CSSProperties } from "react";
@@ -157,8 +157,8 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
   const {
     hours, minutes, nightNow, formattedDate, soon, weather,
     upcomingEvents, upcomingBirthdays, news,
-    showEnergyWidget, showTeslaWidget, solarPower, batterySoc, gridPower,
-    teslaBattery, teslaRange, teslaChargingRate,
+    showEnergyWidget, showVehiclesWidget, solarPower, batterySoc, gridPower,
+    screensaverVehicles,
     photoUrls, photoIndex: currentPhotoIndex, currentPhotoKey, previousPhotoKey,
     currentBlobUrl, previousBlobUrl, currentAspect, previousAspect, currentPhotoMetadata, currentPhotoDateLabel,
   } = data;
@@ -671,7 +671,7 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
 
         {/*
           Top right, one column: the weather (with the forecast strip when it is
-          on, #282) and under it the energy and Tesla widget. They used to sit at
+          on, #282) and under it the energy and vehicles widget. They used to sit at
           fixed offsets from the top, which a taller weather block would run into.
         */}
         <div
@@ -687,8 +687,8 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
           </div>
         )}
 
-        {/* Energy + Tesla widget (if either enabled) */}
-        {(showEnergyWidget || showTeslaWidget) && (
+        {/* Energy + vehicles widget (if either enabled) */}
+        {(showEnergyWidget || showVehiclesWidget) && (
           <div
             className="screensaver-slide-down"
             style={{ animationDelay: "0.9s" }}
@@ -698,13 +698,13 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
                 <EnergyRows solarPower={solarPower} batterySoc={batterySoc} gridPower={gridPower} scale="normal" />
               )}
 
-              {/* Divider between energy and Tesla */}
-              {showEnergyWidget && showTeslaWidget && (
+              {/* Divider between energy and the cars */}
+              {showEnergyWidget && showVehiclesWidget && (
                 <div className="border-t panel-fg-border-soft" />
               )}
 
-              {showTeslaWidget && (
-                <TeslaRows teslaBattery={teslaBattery} teslaRange={teslaRange} teslaChargingRate={teslaChargingRate} scale="normal" />
+              {showVehiclesWidget && (
+                <VehicleRows screensaverVehicles={screensaverVehicles} scale="normal" />
               )}
             </div>
           </div>

@@ -239,8 +239,6 @@ export {
   useEnergyConfig,
   useSaveEnergyConfig,
   // Tesla Config
-  useTeslaConfig,
-  useSaveTeslaConfig,
   // History & Statistics
   useEntityHistory,
   useMultiEntityHistory,

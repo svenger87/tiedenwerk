@@ -58,7 +58,14 @@ import {
   PRESSURE_UNITS,
   type PressureUnit,
 } from "@/plugins/vehicles/entity-read";
-import { readVehicle, vehicleEntityIds } from "@/plugins/vehicles/readings";
+import {
+  readVehicle,
+  vehicleEntityIds,
+  batteryTone,
+  BATTERY_TEXT,
+  BATTERY_FILL,
+} from "@/plugins/vehicles/readings";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EntitySelector } from "@/plugins/vehicles/components/entity-selector";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -112,6 +119,16 @@ export interface TeslaConfig {
 }
 
 
+/**
+ * Is this car set up enough to show? The battery entity is the one thing every
+ * view of a car reads. The card and the settings list used to answer this
+ * differently (the list also wanted the vehicle-state entity), so Settings
+ * said "needs config" about a car /vehicles showed perfectly well.
+ */
+export function isTeslaConfigured(config: TeslaConfig | null | undefined): boolean {
+  return Boolean(config?.battery_level);
+}
+
 // ---------------------------------------------------------------------------
 // TeslaCard
 // ---------------------------------------------------------------------------
@@ -148,7 +165,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
   const tBinary = useTranslations("tesla.binaryState");
   const tLocation = useTranslations("tesla.location");
   const intlLocale = useIntlLocale();
-  const { data: settings, isLoading: loadingSettings, refetch } =
+  const { data: settings, isLoading: loadingSettings } =
     useHomeAssistantStatus();
   const teslaConfig = vehicle.config as TeslaConfig;
   const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>("today");
@@ -163,8 +180,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
   }, [currentDay]);
 
   const isConnected = !!settings?.url && !!settings?.access_token;
-  const isConfigured =
-    Object.keys(teslaConfig).length > 0 && !!teslaConfig.battery_level;
+  const isConfigured = isTeslaConfigured(teslaConfig);
 
   // The list of ids and the reads below come from the same key list, so a new
   // field cannot be rendered without also being fetched.
@@ -174,6 +190,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
     data: entities = [],
     isLoading: loadingEntities,
     isFetching,
+    refetch: refetchStates,
   } = useHomeAssistantEntityStates(entityIds, isConnected && isConfigured);
 
   const entityMap = useMemo(
@@ -186,10 +203,11 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
   // with enum sensors, binary sensors and other vendors' capitalisation.
   const r = useMemo(() => readVehicle(teslaConfig, entityMap), [teslaConfig, entityMap]);
 
-  const batteryLevel = r.battery?.value ?? 0;
+  // No reading is no reading: a dash in a neutral colour, not a red 0 %.
+  const batteryLevel = r.battery?.value ?? null;
+  const tone = batteryTone(r.battery);
   const timeToFull = r.minutesToFull;
   const isCharging = r.charging;
-  const isLocked = r.locked === true;
   const isOnline = r.online === true;
 
   const locationState = r.locationState ?? "unknown";
@@ -220,18 +238,8 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
   };
   const tyreUnit = tyres.fl?.unit ?? tyres.fr?.unit ?? tyres.rl?.unit ?? tyres.rr?.unit ?? null;
 
-  const batteryColor =
-    batteryLevel > 60
-      ? "text-success"
-      : batteryLevel > 20
-      ? "text-warning"
-      : "text-destructive";
-  const batteryBg =
-    batteryLevel > 60
-      ? "bg-success"
-      : batteryLevel > 20
-      ? "bg-warning"
-      : "bg-destructive";
+  const batteryColor = BATTERY_TEXT[tone];
+  const batteryBg = BATTERY_FILL[tone];
 
   const formatTimeToFull = (minutes: number): string => {
     if (minutes <= 0) return "";
@@ -291,8 +299,11 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
     return new Date().toISOString();
   }, [selectedPeriod, currentDay]);
 
-  const { data: chartHistory = [], isLoading: loadingHistory } =
-    useMultiEntityHistory(chartEntityIds, historyStartTime, historyEndTime, {
+  const {
+    data: chartHistory = [],
+    isLoading: loadingHistory,
+    refetch: refetchChartHistory,
+  } = useMultiEntityHistory(chartEntityIds, historyStartTime, historyEndTime, {
       enabled: isConnected && isConfigured && chartEntityIds.length > 0,
       significantChangesOnly: false,
     });
@@ -302,7 +313,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
     return [teslaConfig.battery_level];
   }, [teslaConfig]);
 
-  const { data: socHistory = [] } = useMultiEntityHistory(
+  const { data: socHistory = [], refetch: refetchSocHistory } = useMultiEntityHistory(
     socEntityIds,
     historyStartTime,
     historyEndTime,
@@ -319,8 +330,14 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
       ? t("periodWeek")
       : t("periodMonth");
 
-  // Suppress unused variable warning — loadingEntities is used implicitly
-  void loadingEntities;
+  // The refresh button asks Home Assistant again: the car's states and the
+  // charts. It used to refetch the Home Assistant settings, which changed
+  // nothing on screen.
+  const refresh = () => {
+    void refetchStates();
+    if (chartEntityIds.length > 0) void refetchChartHistory();
+    if (socEntityIds.length > 0) void refetchSocHistory();
+  };
 
   if (loadingSettings) {
     return (
@@ -381,6 +398,31 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
     );
   }
 
+  // The car's states are on their way: the card's shape, not a card of
+  // zeros and "Unlocked" that a moment later turns into the real values.
+  if (loadingEntities) {
+    return (
+      <div className="flex flex-col gap-6" data-testid="vehicle-loading" aria-busy="true">
+        <Card>
+          <div className="p-6 flex flex-col gap-6">
+            <Skeleton className="h-[170px] w-full max-w-[400px] mx-auto rounded-xl" />
+            <div className="flex items-end justify-between">
+              <Skeleton className="h-10 w-20" />
+              <Skeleton className="h-6 w-24" />
+              <Skeleton className="h-8 w-20" />
+            </div>
+            <Skeleton className="h-2 w-full rounded-full" />
+          </div>
+        </Card>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[68px] rounded-xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {/* Online badge + refresh */}
@@ -404,7 +446,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => refetch()}
+          onClick={refresh}
           disabled={isFetching}
           aria-label={t("refreshAria")}
         >
@@ -431,8 +473,10 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
             <div className="flex items-end justify-between mb-4">
               <div>
                 <p className={`text-4xl font-bold ${batteryColor}`}>
-                  {Math.round(batteryLevel)}
-                  <span className="text-lg text-muted-foreground">%</span>
+                  {batteryLevel === null ? "—" : Math.round(batteryLevel)}
+                  {batteryLevel !== null && (
+                    <span className="text-lg text-muted-foreground">%</span>
+                  )}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
                   {t("chargeLevelLabel")}
@@ -479,7 +523,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
             <div className="relative h-2 bg-muted rounded-full overflow-hidden">
               <div
                 className={`absolute inset-y-0 left-0 ${batteryBg} rounded-full transition-all duration-500`}
-                style={{ width: `${Math.min(100, batteryLevel)}%` }}
+                style={{ width: `${Math.min(100, batteryLevel ?? 0)}%` }}
               />
               {r.chargeLimit != null && r.chargeLimit.value > 0 && (
                 <div
@@ -505,26 +549,41 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
         transition={{ delay: 0.1 }}
         className="grid grid-cols-2 md:grid-cols-4 gap-3"
       >
+        {/* The lock, labelled as the lock: "Doors" is the open/closed row
+            below. A lock with no reading is a dash, not a red "Unlocked". */}
         <div
+          data-testid="tesla-lock"
           className={`flex items-center gap-3 p-3 rounded-xl ${
-            isLocked
+            r.locked === null
+              ? "bg-muted/30 border border-border/40"
+              : r.locked
               ? "bg-success/10 border border-success/20"
               : "bg-destructive/10 border border-destructive/20"
           }`}
         >
-          {isLocked ? (
-            <Lock className="size-5 text-success" />
-          ) : (
+          {r.locked === false ? (
             <Unlock className="size-5 text-destructive" />
+          ) : (
+            <Lock
+              className={`size-5 ${r.locked ? "text-success" : "text-muted-foreground"}`}
+            />
           )}
           <div>
-            <p className="text-xs text-muted-foreground">{t("doorsLabel")}</p>
+            <p className="text-xs text-muted-foreground">{t("lockLabel")}</p>
             <p
               className={`text-lg font-semibold ${
-                isLocked ? "text-success" : "text-destructive"
+                r.locked === null
+                  ? "text-muted-foreground"
+                  : r.locked
+                  ? "text-success"
+                  : "text-destructive"
               }`}
             >
-              {isLocked ? t("lockedState") : t("unlockedState")}
+              {r.locked === null
+                ? "—"
+                : r.locked
+                ? tBinary("locked")
+                : tBinary("unlocked")}
             </p>
           </div>
         </div>
@@ -706,7 +765,11 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
           {teslaConfig?.charge_energy_added && (
             <StatisticsCard
               title={t("statSessionCost")}
-              value={(r.energyAdded?.value ?? 0) * (teslaConfig.cost_per_kwh ?? DEFAULT_KWH_PRICE)}
+              value={
+                r.energyAdded
+                  ? r.energyAdded.value * (teslaConfig.cost_per_kwh ?? DEFAULT_KWH_PRICE)
+                  : "—"
+              }
               unit={teslaConfig.currency || "€"}
               format="currency"
               icon={<Battery className="size-4" />}
@@ -716,7 +779,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
           {teslaConfig?.charge_limit && (
             <StatisticsCard
               title={t("statChargeLimit")}
-              value={r.chargeLimit ? Math.round(r.chargeLimit.value) : 0}
+              value={r.chargeLimit ? Math.round(r.chargeLimit.value) : "—"}
               format="percentage"
               icon={<Battery className="size-4" />}
               color="battery"
@@ -790,7 +853,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
                   <Battery className="size-4 text-energy-battery" />
                   <h3 className="text-sm font-medium">{t("batteryHeading")}</h3>
                   <span className="text-xs text-muted-foreground ml-auto">
-                    {t("batteryCurrent", { soc: Math.round(batteryLevel) })}
+                    {t("batteryCurrent", { soc: batteryLevel === null ? "—" : Math.round(batteryLevel) })}
                   </span>
                 </div>
                 <BatteryChart
@@ -844,15 +907,8 @@ export function TeslaWidgetCard({ vehicle }: { vehicle: Vehicle }) {
   );
 
   const r = useMemo(() => readVehicle(config, entityMap), [config, entityMap]);
-  const batteryLevel = r.battery?.value ?? 0;
   const isCharging = r.charging;
-
-  const batteryColor =
-    batteryLevel > 60
-      ? "text-success"
-      : batteryLevel > 20
-        ? "text-warning"
-        : "text-destructive";
+  const batteryColor = BATTERY_TEXT[batteryTone(r.battery)];
 
   if (!haConnected) {
     return (
@@ -884,8 +940,8 @@ export function TeslaWidgetCard({ vehicle }: { vehicle: Vehicle }) {
       <div className="flex items-end justify-between">
         <div>
           <p className={`text-3xl font-bold ${batteryColor}`}>
-            {Math.round(batteryLevel)}
-            <span className="text-base text-muted-foreground">%</span>
+            {r.battery ? Math.round(r.battery.value) : "—"}
+            {r.battery && <span className="text-base text-muted-foreground">%</span>}
           </p>
           <p className="text-xs text-muted-foreground">{vehicle.nickname}</p>
         </div>
@@ -1566,5 +1622,5 @@ export const teslaDriver: VehicleDriver<TeslaConfig> = {
   Card: TeslaCard,
   WidgetCard: TeslaWidgetCard,
   ConfigForm: TeslaConfigForm,
-  isConfigured: (c) => Boolean(c.battery_level && c.state),
+  isConfigured: isTeslaConfigured,
 };

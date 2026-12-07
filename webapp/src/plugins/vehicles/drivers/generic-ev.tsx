@@ -37,11 +37,21 @@ import {
   useHomeAssistantEntityStates,
 } from "@/hooks";
 import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import type { Vehicle } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 import type { VehicleDriver } from "./types";
 import { formatReading, READING_DIGITS } from "../entity-read";
-import { readVehicle, vehicleEntityIds, type VehicleEntityConfig } from "../readings";
+import {
+  readVehicle,
+  vehicleEntityIds,
+  batteryTone,
+  BATTERY_TEXT,
+  BATTERY_FILL,
+  type VehicleEntityConfig,
+} from "../readings";
 import { EntitySelector } from "../components/entity-selector";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -56,6 +66,8 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
 export interface GenericEvConfig extends VehicleEntityConfig {
   /** @deprecated Use `battery_range`. Still read, for configs written before 1.8. */
   range?: string;
+  /** Show this car on the screensaver (plugins/vehicles/screensaver.ts). */
+  show_on_screensaver?: boolean;
 }
 
 /** Fold the legacy key into the shared shape. */
@@ -67,7 +79,7 @@ function normalise(config: GenericEvConfig | undefined): VehicleEntityConfig {
 function useVehicle(config: GenericEvConfig | undefined, enabled: boolean) {
   const normalised = useMemo(() => normalise(config), [config]);
   const entityIds = useMemo(() => vehicleEntityIds(normalised), [normalised]);
-  const { data: entities = [] } = useHomeAssistantEntityStates(
+  const { data: entities = [], isLoading } = useHomeAssistantEntityStates(
     entityIds,
     enabled && entityIds.length > 0,
   );
@@ -79,7 +91,7 @@ function useVehicle(config: GenericEvConfig | undefined, enabled: boolean) {
     () => readVehicle(normalised, entityMap),
     [normalised, entityMap],
   );
-  return { readings, entityIds };
+  return { readings, entityIds, isLoading };
 }
 
 function GenericEvCard({ vehicle }: { vehicle: Vehicle }) {
@@ -89,7 +101,7 @@ function GenericEvCard({ vehicle }: { vehicle: Vehicle }) {
   const config = vehicle.config as GenericEvConfig;
   const { data: ha } = useHomeAssistantStatus();
   const haConnected = Boolean(ha?.url && ha?.access_token);
-  const { readings: r, entityIds } = useVehicle(config, haConnected);
+  const { readings: r, entityIds, isLoading } = useVehicle(config, haConnected);
 
   const fmt = (reading: Parameters<typeof formatReading>[0], digits: number) =>
     formatReading(reading, { digits, locale: intlLocale });
@@ -101,11 +113,26 @@ function GenericEvCard({ vehicle }: { vehicle: Vehicle }) {
     return <Card className="p-6 text-muted-foreground">{t("notConfigured")}</Card>;
   }
 
+  // The car's states are on their way: its shape, not a card of dashes.
+  if (isLoading) {
+    return (
+      <Card className="p-6 space-y-4" data-testid="vehicle-loading" aria-busy="true">
+        <Skeleton className="h-7 w-40" />
+        <div className="grid grid-cols-3 gap-4 items-end">
+          <Skeleton className="h-10 w-20" />
+          <Skeleton className="h-6 w-24 mx-auto" />
+          <Skeleton className="h-8 w-20 ml-auto" />
+        </div>
+        <Skeleton className="h-2 w-full rounded-full" />
+      </Card>
+    );
+  }
+
+  // No reading is a dash in a neutral colour, not a red, empty battery.
   const battery = r.battery?.value ?? 0;
-  const batteryColor =
-    battery > 60 ? "text-success" : battery > 20 ? "text-warning" : "text-destructive";
-  const batteryBg =
-    battery > 60 ? "bg-success" : battery > 20 ? "bg-warning" : "bg-destructive";
+  const tone = batteryTone(r.battery);
+  const batteryColor = BATTERY_TEXT[tone];
+  const batteryBg = BATTERY_FILL[tone];
 
   const hours = Math.floor(r.minutesToFull / 60);
   const mins = r.minutesToFull % 60;
@@ -236,7 +263,7 @@ function GenericEvCard({ vehicle }: { vehicle: Vehicle }) {
             {config.locked && (
               <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/50">
                 <span className="flex items-center gap-2 text-muted-foreground">
-                  {r.locked ? <Lock className="size-4" /> : <Unlock className="size-4" />}
+                  {r.locked === false ? <Unlock className="size-4" /> : <Lock className="size-4" />}
                   {t("lockLabel")}
                 </span>
                 <span className="font-semibold">
@@ -321,9 +348,7 @@ function GenericEvWidgetCard({ vehicle }: { vehicle: Vehicle }) {
     );
   }
 
-  const battery = r.battery?.value ?? 0;
-  const batteryColor =
-    battery > 60 ? "text-success" : battery > 20 ? "text-warning" : "text-destructive";
+  const batteryColor = BATTERY_TEXT[batteryTone(r.battery)];
 
   return (
     <Card className="p-4">
@@ -342,7 +367,7 @@ function GenericEvWidgetCard({ vehicle }: { vehicle: Vehicle }) {
         <div>
           <p className={`text-3xl font-bold ${batteryColor}`}>
             {r.battery ? Math.round(r.battery.value) : "—"}
-            <span className="text-base text-muted-foreground">%</span>
+            {r.battery && <span className="text-base text-muted-foreground">%</span>}
           </p>
           <p className="text-xs text-muted-foreground">{vehicle.nickname}</p>
         </div>
@@ -456,6 +481,19 @@ function GenericEvConfigForm({
           />
         );
       })}
+      <div className="flex items-center justify-between gap-4 pt-2">
+        <div>
+          <Label htmlFor={`show-on-screensaver-${vehicle.id}`} className="font-medium">
+            {t("showOnScreensaver")}
+          </Label>
+          <p className="text-xs text-muted-foreground">{t("showOnScreensaverDescription")}</p>
+        </div>
+        <Switch
+          id={`show-on-screensaver-${vehicle.id}`}
+          checked={config.show_on_screensaver ?? false}
+          onCheckedChange={(v) => onConfigChange({ ...config, show_on_screensaver: v })}
+        />
+      </div>
     </div>
   );
 }

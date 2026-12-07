@@ -185,7 +185,8 @@
       "energyBattery": "Battery",
       "energyGridImport": "Grid import",
       "energyGridExport": "Grid export",
-      "teslaCharging": "Charging"
+      "energyGrid": "Grid",
+      "vehicleCharging": "{name} charging"
     },
     "pwa": {
       "updateTitle": "Update available",
@@ -232,7 +233,7 @@
         "weatherNow": "Weather: no weather service is set up on this Tiedenwerk server – no setting in the app can change that",
         "forecast": "Forecast: no weather service is set up on this Tiedenwerk server – no setting in the app can change that",
         "energy": "Energy: turn on the screensaver display under Settings → Energy",
-        "vehicles": "Tesla: turn on “Show on screensaver” under Settings → Tesla",
+        "vehicles": "Vehicles: turn on “Show on screensaver” for a car under Settings → Vehicles",
         "photoCount": "Photos: choose a photo source under Settings → Photos",
         "photoInfo": "Photo information: turn it on under Settings → Screensaver"
       },
@@ -5362,8 +5363,7 @@
     "standbyLabel": "Standby",
     "chargeLimitLabel": "Charge limit: {percent}%",
     "doorsLabel": "Doors",
-    "lockedState": "Locked",
-    "unlockedState": "Open",
+    "lockLabel": "Lock",
     "windowsLabel": "Windows",
     "tempInside": "Inside",
     "tempOutside": "Outside",
@@ -5438,6 +5438,8 @@
         "trunkLabel": "Boot",
         "odometerLabel": "Odometer",
         "locationLabel": "Location",
+        "showOnScreensaver": "Show on screensaver",
+        "showOnScreensaverDescription": "Show this car's charge and range on the screensaver",
         "section": {
           "entities": "Entities",
           "entitiesHint": "Pick the Home Assistant entities for this car. Everything is optional — the card shows what you fill in. Suggestions narrow to this car once the first entity is chosen."

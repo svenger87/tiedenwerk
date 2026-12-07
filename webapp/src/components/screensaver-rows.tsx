@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { Fragment, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { format } from "date-fns";
 import { Battery, Cake, Calendar, Car, GraduationCap, MapPin, Sun, Zap, type LucideIcon } from "lucide-react";
@@ -14,6 +14,7 @@ import { useToday } from "@/hooks/use-today";
 import { LIST_MORE_CLASS } from "@/components/layouts/list-box";
 import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatNumber } from "@/i18n/format-number";
+import { formatReading, READING_DIGITS } from "@/plugins/vehicles/entity-read";
 
 /**
  * The rows the screensaver lists, drawn by the built-in screensaver and by the
@@ -344,6 +345,9 @@ function Stat({
 const watts = (w: number, locale: string) =>
   w >= 1000 ? `${formatNumber(w / 1000, locale, 1)} kW` : `${formatNumber(Math.round(w), locale)} W`;
 
+/** What a sensor without a reading shows: a dash, never "NaN W". */
+const NO_READING = "—";
+
 /** The house's solar power, battery and grid figures (the screensaver's energy card). */
 export function EnergyRows({
   solarPower,
@@ -353,19 +357,22 @@ export function EnergyRows({
 }: Pick<ScreensaverData, "solarPower" | "batterySoc" | "gridPower"> & { scale: Exclude<RowScale, "large"> }) {
   const t = useTranslations("components.screensaver");
   const intlLocale = useIntlLocale();
+  // A configured sensor that has no reading keeps its row, with a dash and
+  // without the import/export colour it cannot know.
+  const gridKnown = typeof gridPower === "number";
   return (
     <>
       {/* Solar Power */}
       {solarPower !== null && (
         <Stat icon={Sun} tint="bg-energy-solar/20" color="text-energy-solar" label={t("energySolar")} scale={scale}>
-          {watts(solarPower, intlLocale)}
+          {typeof solarPower === "number" ? watts(solarPower, intlLocale) : NO_READING}
         </Stat>
       )}
 
       {/* Battery SOC */}
       {batterySoc !== null && (
         <Stat icon={Battery} tint="bg-energy-battery/20" color="text-energy-battery" label={t("energyBattery")} scale={scale}>
-          {Math.round(batterySoc)}%
+          {typeof batterySoc === "number" ? `${Math.round(batterySoc)}%` : NO_READING}
         </Stat>
       )}
 
@@ -373,44 +380,49 @@ export function EnergyRows({
       {gridPower !== null && (
         <Stat
           icon={Zap}
-          tint={gridPower > 0 ? "bg-destructive/20" : "bg-success/20"}
-          color={gridPower > 0 ? "text-destructive" : "text-success"}
-          label={gridPower > 0 ? t("energyGridImport") : t("energyGridExport")}
+          tint={!gridKnown ? "panel-fg-fill" : gridPower > 0 ? "bg-destructive/20" : "bg-success/20"}
+          color={!gridKnown ? "panel-fg-60" : gridPower > 0 ? "text-destructive" : "text-success"}
+          label={!gridKnown ? t("energyGrid") : gridPower > 0 ? t("energyGridImport") : t("energyGridExport")}
           scale={scale}
         >
-          {watts(Math.abs(gridPower), intlLocale)}
+          {gridKnown ? watts(Math.abs(gridPower), intlLocale) : NO_READING}
         </Stat>
       )}
     </>
   );
 }
 
-/** The car's charge, range and charging power (the screensaver's Tesla figures). */
-export function TeslaRows({
-  teslaBattery,
-  teslaRange,
-  teslaChargingRate,
+/**
+ * Each car switched on for the screensaver: its charge and range under its own
+ * name, in the units its entities report, and its charging power while it
+ * charges.
+ */
+export function VehicleRows({
+  screensaverVehicles,
   scale,
-}: Pick<ScreensaverData, "teslaBattery" | "teslaRange" | "teslaChargingRate"> & { scale: Exclude<RowScale, "large"> }) {
+}: Pick<ScreensaverData, "screensaverVehicles"> & { scale: Exclude<RowScale, "large"> }) {
   const t = useTranslations("components.screensaver");
   const intlLocale = useIntlLocale();
   const box = scale === "box";
   return (
     <>
-      {/* Tesla Battery */}
-      {teslaBattery !== null && (
-        <Stat icon={Car} tint="bg-blue-500/20" color="text-blue-400" label="Tesla" scale={scale}>
-          {Math.round(teslaBattery)}%
-          {teslaRange !== null && <span className={`panel-fg-50 ${box ? "text-[0.75em] ml-[0.4em]" : "text-xs ml-1.5"}`}>· {Math.round(teslaRange)} km</span>}
-        </Stat>
-      )}
-
-      {/* Tesla Charging */}
-      {teslaChargingRate !== null && teslaChargingRate > 0 && (
-        <Stat icon={Zap} tint="bg-energy-grid/20" color="text-energy-grid" label={t("teslaCharging")} scale={scale}>
-          {formatNumber(teslaChargingRate, intlLocale, 1)} kW
-        </Stat>
-      )}
+      {screensaverVehicles.map((car) => (
+        <Fragment key={car.id}>
+          <Stat icon={Car} tint="bg-blue-500/20" color="text-blue-400" label={car.nickname} scale={scale}>
+            {formatReading(car.battery, { digits: READING_DIGITS.percent, locale: intlLocale })}
+            {car.range && (
+              <span className={`panel-fg-50 ${box ? "text-[0.75em] ml-[0.4em]" : "text-xs ml-1.5"}`}>
+                · {formatReading(car.range, { digits: READING_DIGITS.distance, locale: intlLocale })}
+              </span>
+            )}
+          </Stat>
+          {car.charging && car.power && (
+            <Stat icon={Zap} tint="bg-energy-grid/20" color="text-energy-grid" label={t("vehicleCharging", { name: car.nickname })} scale={scale}>
+              {formatReading(car.power, { digits: READING_DIGITS.power, locale: intlLocale })}
+            </Stat>
+          )}
+        </Fragment>
+      ))}
     </>
   );
 }
