@@ -4,13 +4,7 @@ import type { HomeAssistantSettings, HAServiceCall } from "@/types/home-assistan
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
-import { createAdminClient } from "@/lib/db/server";
-import {
-  mayReachVehicleControl,
-  serviceCallReach,
-  vehicleCommandRefused,
-  vehicleControlEntityIds,
-} from "@/plugins/vehicles/config";
+import { checkVehicleCommand } from "@/lib/vehicles/control-guard";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -49,31 +43,21 @@ function targetEntityIdsValid(serviceData: unknown): boolean {
   return true;
 }
 
-/** Large enough for any household; bounds the read of the family's cars. */
-const MAX_VEHICLES = 1000;
-
 /**
- * A car's lock, climate and charge switch take commands only while the
- * household has switched control on for that car (`allow_control`, for every
- * screen of the family). The screens hide the buttons while it is off; this
- * is what makes that hold for a screen that sends the command anyway. Only the
- * session's family's cars are read. `null` = the call may go; otherwise the
- * response to send instead.
+ * A car's lock, climate, charge switch and other commandable entities take
+ * commands only while the household has switched control on for that car
+ * (`allow_control`, for every screen of the family and the assistant). The
+ * screens hide the buttons while it is off; this is what makes that hold for
+ * a screen that sends the command anyway. The check is the assistant's too
+ * (lib/vehicles/control-guard.ts). Only the session's family's cars are read.
+ * `null` = the call may go; otherwise the response to send instead.
  */
 async function refuseVehicleCommand(familyId: string, payload: Record<string, unknown>): Promise<NextResponse | null> {
-  const reach = serviceCallReach(payload);
-  if (!mayReachVehicleControl(reach)) return null;
-  const { data, error } = await createAdminClient()
-    .from("vehicles")
-    .select("config")
-    .eq("family_id", familyId)
-    .limit(MAX_VEHICLES);
+  const verdict = await checkVehicleCommand(familyId, payload);
+  if (verdict.ok) return null;
   // Not knowing whether the car allows it is not permission.
-  if (error) return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
-  if (vehicleCommandRefused(reach, vehicleControlEntityIds(data ?? []))) {
-    return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
-  }
-  return null;
+  if (verdict.reason === "unavailable") return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
+  return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
 }
 
 export async function POST(request: NextRequest) {

@@ -216,3 +216,14 @@ export function vehicleCommandRefused(reach: ServiceCallReach, controls: Readonl
   if (reach.ids.some((id) => controls.get(id) === false)) return true;
   return reach.broad && Array.from(controls.values()).some((allowed) => !allowed);
 }
+
+/**
+ * The car that refuses this call (`vehicleCommandRefused`, one car at a
+ * time), so the refusal can say which; null when none does.
+ */
+export function vehicleRefusingCommand<T extends { config?: unknown }>(reach: ServiceCallReach, vehicles: readonly T[]): T | null {
+  for (const row of vehicles) {
+    if (vehicleCommandRefused(reach, vehicleControlEntityIds([row]))) return row;
+  }
+  return null;
+}

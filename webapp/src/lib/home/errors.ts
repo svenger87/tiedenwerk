@@ -32,3 +32,22 @@ export class CatalogueUnavailable extends Error {
     this.name = "CatalogueUnavailable";
   }
 }
+
+/**
+ * The command would reach a car whose control from the screens and the
+ * assistant is off (lib/vehicles/control-guard.ts). Nothing was sent.
+ */
+export class VehicleControlOff extends Error {
+  constructor(public readonly nickname: string | null = null) {
+    super("Control of this car from the screens and the assistant is off");
+    this.name = "VehicleControlOff";
+  }
+}
+
+/** Whether the command would reach a car with control off could not be told: the cars could not be read. */
+export class VehicleControlUnknown extends Error {
+  constructor(message = "The family's cars could not be read") {
+    super(message);
+    this.name = "VehicleControlUnknown";
+  }
+}
