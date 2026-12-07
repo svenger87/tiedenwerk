@@ -4,6 +4,13 @@ import type { HomeAssistantSettings, HAServiceCall } from "@/types/home-assistan
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
+import { createAdminClient } from "@/lib/db/server";
+import {
+  mayReachVehicleControl,
+  serviceCallTargets,
+  vehicleCommandRefused,
+  vehicleControlEntityIds,
+} from "@/plugins/vehicles/config";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -22,6 +29,33 @@ import { invalidateSnapshot } from "@/lib/ha/snapshot";
  * the handler open.
  */
 const SERVICE_CALL_TIMEOUT_MS = 30_000;
+
+/** Large enough for any household; bounds the read of the family's cars. */
+const MAX_VEHICLES = 1000;
+
+/**
+ * A car's lock, climate and charge switch take commands only while the
+ * household has switched control on for that car (`allow_control`, for every
+ * screen of the family). The screens hide the buttons while it is off; this
+ * is what makes that hold for a screen that sends the command anyway. Only the
+ * session's family's cars are read. `null` = the call may go; otherwise the
+ * response to send instead.
+ */
+async function refuseVehicleCommand(familyId: string, payload: Record<string, unknown>): Promise<NextResponse | null> {
+  const targets = serviceCallTargets(payload);
+  if (!mayReachVehicleControl(targets)) return null;
+  const { data, error } = await createAdminClient()
+    .from("vehicles")
+    .select("config")
+    .eq("family_id", familyId)
+    .limit(MAX_VEHICLES);
+  // Not knowing whether the car allows it is not permission.
+  if (error) return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
+  if (vehicleCommandRefused(targets, vehicleControlEntityIds(data ?? []))) {
+    return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
+  }
+  return null;
+}
 
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
@@ -64,6 +98,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "invalid entity_id" }, { status: 400 });
     }
 
+    // Build service call payload
+    const payload: Record<string, unknown> = { ...service_data };
+    if (entity_id) {
+      payload.entity_id = entity_id;
+    }
+
+    const refused = await refuseVehicleCommand(auth.session.familyId, payload);
+    if (refused) return refused;
+
     // Get Home Assistant settings (with secrets merged in) from the database
     const haSettings = await getMergedSetting<HomeAssistantSettings>(family_id, "home_assistant");
 
@@ -79,12 +122,6 @@ export async function POST(request: NextRequest) {
         { error: "Home Assistant URL or access token not configured" },
         { status: 401 }
       );
-    }
-
-    // Build service call payload
-    const payload: Record<string, unknown> = { ...service_data };
-    if (entity_id) {
-      payload.entity_id = entity_id;
     }
 
     // Call Home Assistant service

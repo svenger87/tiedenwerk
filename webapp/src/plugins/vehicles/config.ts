@@ -101,3 +101,55 @@ export function vehicleControlEntityIds(vehicles: readonly { config?: unknown }[
   }
   return map;
 }
+
+/** The domains a car's control entity can be in (see `controllable`). */
+const CONTROL_DOMAINS: ReadonlySet<string> = new Set(["lock", "climate", "switch", "input_boolean"]);
+
+/** Home Assistant's targets that name no entity, but can reach one. */
+const BROAD_TARGETS = ["area_id", "device_id", "floor_id", "label_id"] as const;
+
+export interface ServiceCallTargets {
+  /** Every entity id the call names, at the top or under `target`. */
+  entityIds: string[];
+  /**
+   * The call reaches entities it does not name: `entity_id: "all"`, an area, a
+   * device, a floor, a label, or an entity_id that is not a string or a list
+   * of strings. Whether a car is among them cannot be told here.
+   */
+  broad: boolean;
+}
+
+/** What a service call's payload (`service_data` with `entity_id` merged in) is aimed at. */
+export function serviceCallTargets(payload: Record<string, unknown>): ServiceCallTargets {
+  const entityIds: string[] = [];
+  let broad = false;
+  const read = (scope: unknown) => {
+    if (typeof scope !== "object" || scope === null) return;
+    const s = scope as Record<string, unknown>;
+    const ids = s.entity_id;
+    if (typeof ids === "string") entityIds.push(...ids.split(",").map((id) => id.trim()));
+    else if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) entityIds.push(...ids);
+    else if (ids !== undefined && ids !== null) broad = true;
+    if (BROAD_TARGETS.some((key) => s[key] !== undefined && s[key] !== null)) broad = true;
+  };
+  read(payload);
+  read(payload.target);
+  if (entityIds.some((id) => id.toLowerCase() === "all")) broad = true;
+  return { entityIds, broad };
+}
+
+/** Does this call need the family's cars read to decide it? Only when it could reach a control entity. */
+export function mayReachVehicleControl(targets: ServiceCallTargets): boolean {
+  return targets.broad || targets.entityIds.some((id) => CONTROL_DOMAINS.has(id.split(".", 1)[0]));
+}
+
+/**
+ * Is a call with these targets refused, given the family's cars
+ * (`vehicleControlEntityIds`)? Refused when it names a control entity of a car
+ * with control off, or reaches entities it does not name while any car of
+ * the family has control off.
+ */
+export function vehicleCommandRefused(targets: ServiceCallTargets, controls: ReadonlyMap<string, boolean>): boolean {
+  if (targets.entityIds.some((id) => controls.get(id) === false)) return true;
+  return targets.broad && Array.from(controls.values()).some((allowed) => !allowed);
+}
