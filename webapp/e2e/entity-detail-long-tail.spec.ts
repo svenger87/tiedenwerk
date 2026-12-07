@@ -465,18 +465,19 @@ test.describe("the state a household reads", () => {
     expect(isSecretText("text", { mode: "text" })).toBe(false);
     expect(isSecretText("sensor", secret)).toBe(false);
     expect(longTailStateWord("input_text", "hunter2", secret)).toEqual({ key: "entityDetail.hiddenValue" });
-    // Both surfaces ask: the tile prints `state` too.
-    const page = codeOnly(readFileSync(join(root, "src/app/home-automation/page.tsx"), "utf8"));
-    expect(page).toContain('if (isSecretText(domain, entity?.attributes)) return tDetail("hiddenValue")');
+    // Both surfaces ask: the room screen's tile prints `state` too.
+    const tile = codeOnly(readFileSync(join(root, "src/components/home-assistant/entity-tile.tsx"), "utf8"));
+    expect(tile).toContain('if (isSecretText(domain, entity?.attributes)) return { text: tDetail("hiddenValue")');
     expect(component("TextActions")).toContain("if (isSecretText(domain, attrs)) return null;");
   });
 
   test("the sheet asks the long-tail table for any domain it has no case for", () => {
     // Through the domain table, which falls back to the long-tail table.
     expect(sheetSource).toContain("stateWord({");
-    const page = codeOnly(readFileSync(join(root, "src/app/home-automation/page.tsx"), "utf8"));
-    expect(page).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
-    expect(page).toContain("t(word.key");
+    // The room screen's tile, likewise (components/home-assistant/entity-tile.tsx).
+    const tile = codeOnly(readFileSync(join(root, "src/components/home-assistant/entity-tile.tsx"), "utf8"));
+    expect(tile).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(tile).toContain("t(word.key");
   });
 });
 

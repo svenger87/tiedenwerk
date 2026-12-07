@@ -248,6 +248,10 @@ const pageSource = codeOnly(
 );
 
 // The room screen's tile machinery, moved out of page.tsx for the shared tile.
+const tileSource = codeOnly(
+  readFileSync(join(__dirname, "../src/components/home-assistant/entity-tile.tsx"), "utf8"),
+);
+
 const actionHookSource = codeOnly(
   readFileSync(join(__dirname, "../src/hooks/use-entity-action.ts"), "utf8"),
 );
@@ -620,8 +624,8 @@ test.describe("a binary sensor says what it is reporting", () => {
     expect(tile).toContain("binarySensorStateKey(deviceClass, entity.state)");
     // The sheet and the room screen's tile reach it through `stateWord`.
     expect(sheet).toContain("stateWord({");
-    expect(pageSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
-    expect(pageSource).toContain("t(word.key");
+    expect(tileSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(tileSource).toContain("t(word.key");
     for (const source of [sheet, tile]) {
       // …and neither keeps a private copy of the switch.
       expect(source).not.toContain('"doorOpen"');
@@ -768,7 +772,7 @@ test.describe("a scene nobody has activated — RFC-008 R1", () => {
 
     // And the three gates read the shared one.
     for (const path of [
-      "src/app/home-automation/page.tsx",
+      "src/components/home-assistant/entity-tile.tsx",
       "src/components/home-assistant/entity-actions.tsx",
       "src/components/home-assistant/entity-detail-sheet.tsx",
     ]) {
@@ -805,7 +809,7 @@ test.describe("a scene nobody has activated — RFC-008 R1", () => {
       expect(restingUnknownCopyKey(domain), domain).toBe("noValueYet");
     }
     // Both surfaces ask for it rather than writing a key of their own.
-    expect(pageSource).toContain("restingUnknownCopyKey(domain)");
+    expect(tileSource).toContain("restingUnknownCopyKey(domain)");
     expect(sheetSource).toContain("restingUnknownCopyKey(domain)");
   });
 
@@ -1056,6 +1060,7 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     */
     expect(actionsSource.match(/useCallService/g) ?? [], "entity-actions").toHaveLength(0);
     expect(pageSource.match(/useCallService/g) ?? [], "page.tsx").toHaveLength(0);
+    expect(tileSource.match(/useCallService/g) ?? [], "entity-tile").toHaveLength(0);
     expect(actionHookSource.match(/useCallService/g) ?? [], "use-entity-action").toHaveLength(0);
     expect(gateSource.match(/useCallService\(\)/g) ?? []).toHaveLength(1);
     // With the entity's attributes since the gas valve: its row applies to
@@ -1081,10 +1086,16 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     expect(pageSource).toContain("{confirmDialog}");
     // `run` states the service. The §6 row sends the descriptor itself; the
     // harmless ones may still delegate to their hook.
-    expect(pageSource).toMatch(/service: "unlock", entity_id: entityId \},\s*\n\s*item\.name\s*\n\s*\)/);
-    expect(pageSource, "unlock still delegates to a hook").not.toContain("unlock(entityId)");
-    for (const service of ["lock", "unlock", "open_cover", "close_cover"]) {
-      expect(pageSource, service).toContain(`service: "${service}"`);
+    expect(pageSource).toContain("run={run}");
+    // The tile sends every descriptor itself, with no convenience hook for any
+    // of them, so the call confirmed and the call sent are one object.
+    expect(tileSource).toContain(
+      "void run(entityId, expected, { domain: serviceDomain, service, entity_id: entityId }, name);",
+    );
+    expect(tileSource, "unlock still delegates to a hook").not.toContain("unlock(entityId)");
+    expect(tileSource).not.toMatch(/use(Toggle|Lock|Cover)(Entity|Control)/);
+    for (const service of ["lock", "unlock", "open_cover", "close_cover", "stop_cover"]) {
+      expect(tileSource, service).toContain(`"${service}")`);
     }
   });
 

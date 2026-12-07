@@ -47,12 +47,14 @@ test.describe("B3: tiles while the first poll is on its way", () => {
   });
 
   test("a loading tile shows a placeholder, not \"Not reachable\"", () => {
-    const tile = slice(page, "function DeviceTile(");
-    expect(tile).toMatch(/loading:\s*boolean/);
+    // The tile moved to components/home-assistant/entity-tile.tsx; its
+    // rendered behaviour is in entity-tile.spec.ts, this pins the shape.
+    const tile = slice(read("components", "home-assistant", "entity-tile.tsx"), "export function EntityTile(");
+    expect(read("components", "home-assistant", "entity-tile.tsx")).toMatch(/loading:\s*boolean/);
     // The reading line is a skeleton while loading; the label (which is
     // "Not reachable" for an undefined state) is only printed otherwise.
-    expect(tile).toMatch(/loading \? \(\s*<Skeleton[^>]*\/>\s*\) : \(/);
-    expect(tile).toContain("aria-busy={(loading && !!entityId) || undefined}");
+    expect(tile).toMatch(/\{loading \? \(\s*<Skeleton[^>]*\/>\s*\) : \(/);
+    expect(tile).toContain("busy={loading}");
   });
 });
 

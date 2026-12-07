@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { DANGEROUS_ACTIONS, dangerousAction } from "../src/lib/ha-dangerous-actions";
+import { tileControl } from "../src/lib/ha/domains";
 import { codeOnly } from "./source-helpers";
 
 /**
@@ -15,6 +16,8 @@ import { codeOnly } from "./source-helpers";
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
 const page = () => codeOnly(read("src/app/home-automation/page.tsx"));
+// The tile itself, since it moved out of the page.
+const tile = () => codeOnly(read("src/components/home-assistant/entity-tile.tsx"));
 
 test("running a script or a scene is not a confirmed action, so the tile's tap fires at once", () => {
   for (const domain of ["script", "scene"]) {
@@ -23,27 +26,30 @@ test("running a script or a scene is not a confirmed action, so the tile's tap f
   }
 });
 
-test("scripts and scenes get the run control; the rich domains stay sheet-only", () => {
-  const src = page();
-  expect(src).toContain('const RUN_DOMAINS = new Set(["script", "scene"]);');
-  expect(src).toContain('if (RUN_DOMAINS.has(domain)) return "run";');
-  // Asked after the sheet-only domains, so a media player can never pick it up.
-  expect(src.indexOf("SHEET_ONLY_DOMAINS.has(domain)) return null;")).toBeLessThan(src.indexOf('if (RUN_DOMAINS.has(domain)) return "run";'));
+test("scripts and scenes get the run control; the rich domains never pick it up", () => {
+  // The domain table decides (lib/ha/domains.ts), and the tile asks it.
+  for (const domain of ["script", "scene"]) {
+    expect(tileControl({ entity_id: `${domain}.x`, state: "off" }), domain).toBe("run");
+  }
+  for (const domain of ["media_player", "climate", "vacuum"]) {
+    expect(tileControl({ entity_id: `${domain}.x`, state: "idle" }), domain).not.toBe("run");
+  }
+  expect(tile()).toContain("const control = tileControl(shown);");
+  expect(tile()).toContain('} else if (control === "run") {');
 });
 
 test("the run button calls turn_on for the tile's own entity, through the page's runner", () => {
-  const src = page();
-  expect(src).toMatch(
-    /onRun=\{\(entityId\) =>\s*run\(\s*entityId,\s*null,\s*\{ domain: domainOf\(entityId\), service: "turn_on", entity_id: entityId \},\s*item\.name\s*\)/,
-  );
+  expect(page()).toContain("run={run}");
   // The runner reports whether the call went out, and the button waits for it.
   expect(codeOnly(read("src/hooks/use-entity-action.ts"))).toContain("return fired;");
-  expect(src).toContain("const fired = await onRun(id);");
+  expect(tile()).toContain(
+    'const fired = await run(entityId, null, { domain, service: "turn_on", entity_id: entityId }, name);',
+  );
 });
 
 test("the button is a sibling of the tile's details button, live only with a reading, and answers on itself", () => {
-  const src = page();
-  expect(src).toContain('{entityId && inlineControl === "run" && (');
+  const src = tile();
+  expect(src).toContain('} else if (control === "run") {');
   expect(src).toContain('disabled={!canDrive || runPhase === "sending"}');
   expect(src).toContain('aria-busy={runPhase === "sending"}');
   expect(src).toMatch(/runPhase === "sending" \?\s*\(\s*<Loader2/);
@@ -54,15 +60,16 @@ test("the button is a sibling of the tile's details button, live only with a rea
 });
 
 test("by default a first tap only arms the button for a moment and a second runs it; the household can switch that off", () => {
-  const src = page();
-  expect(src).toContain("const RUN_ARM_MS = 3_000;");
-  // Missing means on.
-  expect(src).toContain("const runTapTwice = settings?.tile_run_tap_twice !== false;");
-  expect(src).toContain("runTapTwice={runTapTwice}");
+  const src = tile();
+  expect(src).toContain("export const RUN_ARM_MS = 3_000;");
+  // Missing means on, on the page and on the tile alike.
+  expect(page()).toContain("const runTapTwice = settings?.tile_run_tap_twice !== false;");
+  expect(page()).toContain("runTapTwice={runTapTwice}");
+  expect(src).toContain("runTapTwice = true,");
   expect(src).toMatch(
-    /if \(runTapTwice && runPhase !== "armed"\) \{\s*setRunPhase\("armed"\);\s*doneTimer\.current = setTimeout\(\(\) => setRunPhase\("idle"\), RUN_ARM_MS\);\s*return;\s*\}\s*void runNow\(id\);/,
+    /if \(runTapTwice && runPhase !== "armed"\) \{\s*setRunPhase\("armed"\);\s*doneTimer\.current = setTimeout\(\(\) => setRunPhase\("idle"\), RUN_ARM_MS\);\s*return;\s*\}\s*void runNow\(\);/,
   );
-  expect(src).toContain("onClick={() => tapRun(entityId)}");
+  expect(src).toContain("onClick={tapRun}");
   // Armed, the button stands out.
   expect(src).toContain('variant={runPhase === "armed" ? "default" : "outline"}');
   const settings = codeOnly(read("src/app/settings/homeassistant/page.tsx"));
