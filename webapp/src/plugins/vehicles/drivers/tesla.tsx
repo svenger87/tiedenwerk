@@ -68,6 +68,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { EntitySelector } from "@/plugins/vehicles/components/entity-selector";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { HISTORY_END_NOW } from "@/hooks/use-home-assistant";
 
 // ---------------------------------------------------------------------------
 // TeslaConfig — canonical definition lives here; re-exported from
@@ -293,11 +294,9 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
     }
   }, [selectedPeriod, currentDay]);
 
-  const historyEndTime = useMemo(() => {
-    if (selectedPeriod === "today") return undefined;
-    void currentDay;
-    return new Date().toISOString();
-  }, [selectedPeriod, currentDay]);
+  // Today's window is the whole day; a week's or a month's ends at the moment
+  // each fetch is made, so the minute refetch moves it along.
+  const historyEndTime = selectedPeriod === "today" ? undefined : HISTORY_END_NOW;
 
   const {
     data: chartHistory = [],

@@ -5276,6 +5276,8 @@
     "chartTabEnergy": "Energie",
     "chartLoading": "{period} Daten werden geladen…",
     "chartNoData": "Noch keine Daten für diesen Zeitraum.",
+    "statsLoadFailed": "Die Energiesummen konnten nicht aus Home Assistant geladen werden, deshalb gibt es noch nichts zusammenzurechnen.",
+    "historyLoadFailed": "Der Verlauf konnte nicht aus Home Assistant geladen werden.",
     "chartLineSolar": "Solar",
     "chartLineConsumption": "Verbrauch",
     "chartLineGridImport": "Netzbezug",

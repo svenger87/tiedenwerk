@@ -779,7 +779,39 @@ export function useEntityHistory(
   });
 }
 
-// Hook to fetch history for multiple entities
+/**
+ * The end of a history window that is "now": the moment each request is made.
+ *
+ * A query that refetches every minute then asks for the minute that just
+ * passed as well. The week and month charts used to compute their end once,
+ * when the day or the tab changed, and put the timestamp in the query: every
+ * refetch after that asked for the same window again, and the chart stood
+ * still until midnight. As the end of the query key this is a constant, so
+ * it stays one query whose window moves.
+ */
+export const HISTORY_END_NOW = "now";
+
+/** The query string of a history request. */
+export function historyParams(
+  familyId: string,
+  entityIds: readonly string[],
+  startTime: string,
+  endTime: string | undefined,
+  significantChangesOnly: boolean | undefined,
+  now: Date = new Date(),
+): URLSearchParams {
+  const params = new URLSearchParams({
+    family_id: familyId,
+    entity_ids: entityIds.join(","),
+    start_time: startTime,
+  });
+  const end = endTime === HISTORY_END_NOW ? now.toISOString() : endTime;
+  if (end) params.append("end_time", end);
+  if (significantChangesOnly) params.append("significant_changes_only", "true");
+  return params;
+}
+
+// Hook to fetch history for multiple entities. `endTime` may be HISTORY_END_NOW.
 export function useMultiEntityHistory(
   entityIds: string[],
   startTime: string,
@@ -793,13 +825,7 @@ export function useMultiEntityHistory(
     queryFn: async (): Promise<EntityHistory[]> => {
       if (!family?.id || entityIds.length === 0) return [];
 
-      const params = new URLSearchParams({
-        family_id: family.id,
-        entity_ids: entityIds.join(","),
-        start_time: startTime,
-      });
-      if (endTime) params.append("end_time", endTime);
-      if (options?.significantChangesOnly) params.append("significant_changes_only", "true");
+      const params = historyParams(family.id, entityIds, startTime, endTime, options?.significantChangesOnly);
 
       const response = await fetch(`/api/homeassistant/history?${params}`);
       if (!response.ok) {
@@ -1246,6 +1272,8 @@ export interface EnergyDailyStats {
   gridToBattery: number;  // Energy loaded into battery from grid (kWh)
   isLoading: boolean;
   error: Error | null;
+  /** Ask Home Assistant again (the energy page's refresh button). */
+  refetch: () => void;
 }
 
 // Hook to get energy values for a specific period (today, week, month)
@@ -1300,7 +1328,7 @@ export function useEnergyPeriodStats(
       ].filter((id): id is string => !!id)
     : [];
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, period, startTime],
     queryFn: async (): Promise<Record<string, number>> => {
       if (!family?.id || entityIds.length === 0) return {};
@@ -1349,6 +1377,7 @@ export function useEnergyPeriodStats(
     gridToBattery: config?.grid_to_battery_energy && data ? (data[config.grid_to_battery_energy] ?? 0) : 0,
     isLoading,
     error: error as Error | null,
+    refetch: () => void refetch(),
   };
 }
 
@@ -1386,7 +1415,7 @@ export function useEnergyDailyStats(config: EnergyConfig | undefined): EnergyDai
       ].filter((id): id is string => !!id)
     : [];
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["home-assistant-energy-daily-stats", family?.id, entityIds, startTime],
     queryFn: async (): Promise<Record<string, number>> => {
       if (!family?.id || entityIds.length === 0) return {};
@@ -1432,5 +1461,6 @@ export function useEnergyDailyStats(config: EnergyConfig | undefined): EnergyDai
     gridToBattery: config?.grid_to_battery_energy && data ? (data[config.grid_to_battery_energy] ?? 0) : 0,
     isLoading,
     error: error as Error | null,
+    refetch: () => void refetch(),
   };
 }
