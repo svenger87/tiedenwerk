@@ -6,7 +6,7 @@ import { HA_TOKEN_REJECTED } from "@/lib/ha-connection";
 import { getSnapshot, type Snapshot } from "@/lib/ha/snapshot";
 import { usedEntityIds, UsedEntitiesUnavailable } from "@/lib/ha/used-entities";
 import type { HaState } from "@/lib/home/ha-client";
-import { HomeUpstreamError } from "@/lib/home/errors";
+import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
 import { logApiError } from "@/lib/api-error";
 import { screenAttributes } from "@/lib/ha/strip-placing";
 
@@ -72,6 +72,11 @@ export async function GET(request: NextRequest) {
       usedEntityIds(familyId, { settings: haSettings }),
     ]);
   } catch (err) {
+    // Not connected after all (an address that is not http(s), or settings
+    // that could not be read): the not-configured answer above, not a fault.
+    if (err instanceof HomeUnavailable) {
+      return NextResponse.json({ error: "Home Assistant not configured" }, { status: 401 });
+    }
     await logApiError("homeassistant/family-states", err);
     if (err instanceof HomeUpstreamError) {
       return NextResponse.json({ error: "Failed to fetch entities from Home Assistant" }, { status: 502 });

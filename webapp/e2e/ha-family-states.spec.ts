@@ -263,6 +263,15 @@ test.describe("the route", () => {
     expect(body.entities.find((e) => e.entity_id === "light.kitchen")?.attributes).toEqual({ friendly_name: "Kitchen", brightness: 200 });
   });
 
+  test("an unusable saved address is the not-configured 401, not a 500", async () => {
+    used("light.kitchen");
+    rows.settings = [{ family_id: STUB_FAMILY, key: "home_assistant", value: { url: "ftp://ha.family-states.invalid", access_token: "long-lived-token" } }];
+    const res = await get();
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as { error: string }).error).toMatch(/not configured/);
+    expect(upstream).toEqual([]);
+  });
+
   test("a refused token is 502 ha_token_rejected", async () => {
     used("light.kitchen");
     haAnswer = () => new Response("unauthorized", { status: 401 });
