@@ -247,6 +247,11 @@ const pageSource = codeOnly(
   readFileSync(join(__dirname, "../src/app/home-automation/page.tsx"), "utf8"),
 );
 
+// The room screen's tile machinery, moved out of page.tsx for the shared tile.
+const actionHookSource = codeOnly(
+  readFileSync(join(__dirname, "../src/hooks/use-entity-action.ts"), "utf8"),
+);
+
 const sheetSource = codeOnly(
   readFileSync(
     join(__dirname, "../src/components/home-assistant/entity-detail-sheet.tsx"),
@@ -844,8 +849,10 @@ test.describe("a call Home Assistant refused", () => {
       case, so a guess kept would be a state nobody agreed to — and the toast
       belongs to the runner, so the page must no longer raise a second one.
     */
-    expect(pageSource).toMatch(/const fired = await runGuarded\(call, via, displayName\);\s*\n\s*if \(!fired\) forget\(entityId\);/);
+    expect(actionHookSource).toMatch(/const fired = await runGuarded\(call, via, displayName\);\s*\n\s*if \(!fired\) forget\(entityId\);/);
     expect(pageSource, "the page raises its own duplicate failure toast")
+      .not.toContain('toast.error(t("controlFailed"))');
+    expect(actionHookSource, "the tile hook raises its own duplicate failure toast")
       .not.toContain('toast.error(t("controlFailed"))');
     expect(gateSource).toContain('toast.error(t("controlFailed"))');
   });
@@ -915,7 +922,7 @@ test.describe("the optimistic settle — one rule, two surfaces", () => {
 
   test("both surfaces import it rather than defining their own", () => {
     for (const path of [
-      "../src/app/home-automation/page.tsx",
+      "../src/hooks/use-entity-action.ts",
       "../src/components/home-assistant/entity-actions.tsx",
     ]) {
       const source = readFileSync(join(__dirname, path), "utf8");
@@ -1049,6 +1056,7 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     */
     expect(actionsSource.match(/useCallService/g) ?? [], "entity-actions").toHaveLength(0);
     expect(pageSource.match(/useCallService/g) ?? [], "page.tsx").toHaveLength(0);
+    expect(actionHookSource.match(/useCallService/g) ?? [], "use-entity-action").toHaveLength(0);
     expect(gateSource.match(/useCallService\(\)/g) ?? []).toHaveLength(1);
     // With the entity's attributes since the gas valve: its row applies to
     // `device_class: gas` only.
@@ -1068,7 +1076,8 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
       round, so this pins the shape: one runner for the page, no convenience
       hook for a §6 row, and no bare thunk anywhere.
     */
-    expect(pageSource).toContain("useDangerousActionRunner()");
+    expect(actionHookSource).toContain("useDangerousActionRunner()");
+    expect(pageSource).toContain("useEntityAction(stateByEntity)");
     expect(pageSource).toContain("{confirmDialog}");
     // `run` states the service. The §6 row sends the descriptor itself; the
     // harmless ones may still delegate to their hook.

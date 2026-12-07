@@ -37,7 +37,7 @@ test("the run button calls turn_on for the tile's own entity, through the page's
     /onRun=\{\(entityId\) =>\s*run\(\s*entityId,\s*null,\s*\{ domain: domainOf\(entityId\), service: "turn_on", entity_id: entityId \},\s*item\.name\s*\)/,
   );
   // The runner reports whether the call went out, and the button waits for it.
-  expect(src).toContain("return fired;");
+  expect(codeOnly(read("src/hooks/use-entity-action.ts"))).toContain("return fired;");
   expect(src).toContain("const fired = await onRun(id);");
 });
 

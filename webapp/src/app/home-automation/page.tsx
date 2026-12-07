@@ -49,21 +49,20 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
-import { useDangerousActionRunner } from "@/components/home-assistant/dangerous-action-gate";
 import { isRestingUnknown, isSecretText, restingUnknownCopyKey } from "@/lib/ha-entity-display";
 import { stateWord } from "@/lib/ha/domains";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBrowserValue } from "@/hooks/use-browser-value";
-import { dangerousAction } from "@/lib/ha-dangerous-actions";
+import { NO_READING, useEntityAction } from "@/hooks/use-entity-action";
 import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
   the detail sheet's sliders and steppers need the same three exits the tiles
   have, and two copies of the number would drift.
 */
-import { OPTIMISTIC_SETTLE_MS, POLL_MS } from "@/lib/home-assistant-optimism";
+import { POLL_MS } from "@/lib/home-assistant-optimism";
 import type { CatalogueItem, Room } from "@/types/database";
-import type { CameraConfig, HAEntity, HAServiceCall } from "@/types/home-assistant";
+import type { CameraConfig, HAEntity } from "@/types/home-assistant";
 
 /** Domains whose tile is a plain on/off switch. */
 const TOGGLE_DOMAINS = new Set(["light", "switch", "input_boolean", "fan"]);
@@ -122,9 +121,6 @@ function inlineControlFor(domain: string | null): "toggle" | "lock" | "cover" | 
   if (RUN_DOMAINS.has(domain)) return "run";
   return null;
 }
-
-/** States that mean "Home Assistant has no reading for this right now". */
-const NO_READING = new Set(["unavailable", "unknown", ""]);
 
 /**
  * Is there a reading we can act against?
@@ -275,162 +271,16 @@ export default function HausautomationPage() {
     [entities]
   );
 
-  // ── Optimism ────────────────────────────────────────────────────────────
   /**
-   * A tile flips the moment it is tapped, then reconciles.
-   *
-   * Three exits, the same three the detail sheet's `usePendingNumber` has: the
-   * source moves, the call fails, or `OPTIMISTIC_SETTLE_MS` passes without
-   * either. Fewer than three is a way of being confidently wrong for as long as
-   * the panel is on.
-   *
-   * `seen` is what the poll said when the guess was made, and it is what makes
-   * the first exit correct. "Clear when the poll agrees with the guess" is not
-   * the same rule and is subtly weaker: tap Unlock on a tile, then Lock from
-   * that entity's own detail sheet. Home Assistant unlocks and re-locks inside
-   * one poll interval, so the next reading is `locked` — equal to neither the
-   * guess nor, under an equality rule, anything that clears it. The tile then
-   * says "Unlocked" for the full timeout about a door that is shut.
-   *
-   * Which is why `seen` carries `last_changed` and not only the state. Home
-   * Assistant moves that timestamp on every state change, so a device that went
-   * away and came back is distinguishable from one that never moved — and "the
-   * device never moved" is precisely the case the settle exists for. Comparing
-   * states alone cannot tell those two apart.
+   * Every tile's taps: the optimistic flip and its three exits, the §6
+   * confirmation and the failure toast — `hooks/use-entity-action.ts`.
+   * `confirmDialog` is that confirmation, rendered once for the page.
    */
-  const [optimistic, setOptimistic] = useState<
-    Record<string, { expected: string; seen: { state?: string; changedAt?: string } }>
-  >({});
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-
-  const forget = useCallback((entityId: string) => {
-    const timer = timers.current[entityId];
-    if (timer) {
-      clearTimeout(timer);
-      delete timers.current[entityId];
-    }
-    setOptimistic((prev) => {
-      if (!(entityId in prev)) return prev;
-      const next = { ...prev };
-      delete next[entityId];
-      return next;
-    });
-  }, []);
-
-  const expectState = useCallback(
-    (entityId: string, expected: string, seen: { state?: string; changedAt?: string }) => {
-      setOptimistic((prev) => ({ ...prev, [entityId]: { expected, seen } }));
-      if (timers.current[entityId]) clearTimeout(timers.current[entityId]);
-      timers.current[entityId] = setTimeout(() => forget(entityId), OPTIMISTIC_SETTLE_MS);
-    },
-    [forget]
-  );
-
-  // Reconcile against the poll: an entity whose reading has moved at all — to
-  // what we asked for, to something else, or away and back again — no longer
-  // needs a guess in front of it.
-  useEffect(() => {
-    const settled = entities
-      .filter((e) => {
-        const guess = optimistic[e.entity_id];
-        if (guess === undefined) return false;
-        return e.state !== guess.seen.state || e.last_changed !== guess.seen.changedAt;
-      })
-      .map((e) => e.entity_id);
-    if (settled.length === 0) return;
-    settled.forEach(forget);
-  }, [entities, optimistic, forget]);
-
-  // Nothing should keep firing after the page is gone.
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      Object.values(pending).forEach(clearTimeout);
-    };
-  }, []);
+  const { run, displayState, dialog: confirmDialog } = useEntityAction(stateByEntity);
 
   const { toggle } = useToggleEntity();
   const { lock } = useLockControl();
   const { open: openCover, close: closeCover } = useCoverControl();
-
-
-  /**
-   * The §6 confirmation, on the tiles as well as in the sheet.
-   *
-   * One runner for the whole page rather than one per tile: the dialog is a
-   * modal and only one question can be on screen anyway. Before this, the
-   * sheet's Unlock asked and the tile's Unlock — the same service, half an inch
-   * to the left — did not, so the confirmation only guarded the longer route.
-   * `run` below goes through it, which is why no control on this page calls a
-   * hook directly any more.
-   */
-  const { run: runGuarded, dialog: confirmDialog } = useDangerousActionRunner();
-
-  /**
-   * Drive one control.
-   *
-   * `expected` is the state the tile should show while we wait for the poll
-   * to agree — or `null` for an action whose result is not a state we can
-   * name in advance.
-   *
-   * `call` is the service descriptor, not a thunk: it is what the §6 lookup
-   * reads, and stating it is the only way to call anything. `via` is the
-   * convenience hook where one exists — except for a service §6 names, which
-   * sends the descriptor itself so that the call confirmed and the call sent
-   * are one object.
-   *
-   * A refusal *and* a dismissal both come back `false`, and both drop the
-   * guess: nothing was sent in the second case, so keeping it would be showing
-   * a state nobody agreed to. The failure toast belongs to the runner, so there
-   * is not a second one here.
-   *
-   * **A question on screen is not a decision.** For an action §6 confirms, the
-   * guess waits for the answer. Flipping the tile the moment the button is
-   * pressed would put "Unlocked" under a dialog still asking whether to unlock
-   * — the panel answering on the household's behalf, and reading wrong for as
-   * long as they think about it. Everything else keeps the immediate flip,
-   * because there is nothing to wait for.
-   *
-   * `seen` is still read *before* the call, not after: it is the reading the
-   * guess is being measured against, and by the time a confirmed call returns
-   * the poll may already have moved.
-   */
-  const run = useCallback(
-    async (
-      entityId: string,
-      expected: string | null,
-      call: HAServiceCall,
-      displayName: string,
-      via?: () => Promise<void>
-    ): Promise<boolean> => {
-      const polled = stateByEntity.get(entityId);
-      const seen = { state: polled?.state, changedAt: polled?.last_changed };
-      const asksFirst = dangerousAction(call) !== undefined;
-      if (expected !== null && !asksFirst) expectState(entityId, expected, seen);
-      const fired = await runGuarded(call, via, displayName);
-      if (!fired) forget(entityId);
-      else if (expected !== null && asksFirst) expectState(entityId, expected, seen);
-      // Whether it went out: the run button's tick waits for this.
-      return fired;
-    },
-    [expectState, forget, runGuarded, stateByEntity]
-  );
-
-  /**
-   * The state a tile shows: the guess if we are holding one, otherwise the
-   * poll, otherwise nothing at all. `undefined` means "we do not know", which
-   * is what the page renders as "Not reachable" — never as "off".
-   */
-  const displayState = useCallback(
-    (entityId: string): string | undefined => {
-      const guess = optimistic[entityId];
-      if (guess !== undefined) return guess.expected;
-      const entity = stateByEntity.get(entityId);
-      if (!entity || NO_READING.has(entity.state)) return undefined;
-      return entity.state;
-    },
-    [optimistic, stateByEntity]
-  );
 
   /** Human wording for a raw Home Assistant state, per domain. */
   const labelFor = useCallback(
@@ -567,9 +417,11 @@ export default function HausautomationPage() {
         last_changed: "",
       };
     }
-    const guess = optimistic[detailFor.entity_id];
-    return guess === undefined ? polled : { ...polled, state: guess.expected };
-  }, [detailFor, stateByEntity, optimistic]);
+    // The guess wins over the poll, as on the tile; with no guess the poll
+    // stands as it is, `unavailable` and all — the sheet gates on that itself.
+    const shown = displayState(detailFor.entity_id);
+    return shown === undefined || shown === polled.state ? polled : { ...polled, state: shown };
+  }, [detailFor, stateByEntity, displayState]);
 
   const renderTile = (item: CatalogueItem) => (
     <DeviceTile
@@ -963,7 +815,7 @@ export default function HausautomationPage() {
       */}
       {/*
         The §6 question, for whichever tile control raised it. One dialog for
-        the whole page — see `useDangerousActionRunner` above.
+        the whole page — see `useEntityAction` above.
       */}
       {confirmDialog}
 
