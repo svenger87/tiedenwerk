@@ -68,15 +68,15 @@ test.describe("service calls", () => {
   });
 
   test("a list of entity ids is accepted", async () => {
-    const res = await serviceCall({ domain: "media_player", service: "join", entity_id: ["media_player.a", "media_player.b_2"] });
+    const res = await serviceCall({ domain: "media_player", service: "media_pause", entity_id: ["media_player.a", "media_player.b_2"] });
     expect(res.status).toBe(200);
-    expect(upstream).toEqual([`${HA}/api/services/media_player/join`]);
+    expect(upstream).toEqual([`${HA}/api/services/media_player/media_pause`]);
   });
 
   test("a service call without an entity id is accepted", async () => {
-    const res = await serviceCall({ domain: "script", service: "good_night" });
+    const res = await serviceCall({ domain: "script", service: "turn_on" });
     expect(res.status).toBe(200);
-    expect(upstream).toEqual([`${HA}/api/services/script/good_night`]);
+    expect(upstream).toEqual([`${HA}/api/services/script/turn_on`]);
   });
 
   const refused: Array<[string, Record<string, unknown>]> = [

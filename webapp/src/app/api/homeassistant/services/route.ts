@@ -5,6 +5,7 @@ import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { checkVehicleCommand } from "@/lib/vehicles/control-guard";
+import { screenMayCall } from "@/lib/ha/allowed-services";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -106,6 +107,15 @@ export async function POST(request: NextRequest) {
     // camera route uses. Checked before the settings are even read.
     if (!isHaIdentifier(domain) || !isHaIdentifier(service)) {
       return NextResponse.json({ error: "invalid domain or service" }, { status: 400 });
+    }
+    // Only the services the screens' own controls send (lib/ha/allowed-services.ts).
+    // The car guard below reads the entities a call names; a call can reach
+    // the car without naming one (a sentence for the conversation agent, an
+    // integration's service addressed by VIN, a shell command, a scene captured
+    // and replayed), so everything else stops here, before Home Assistant is
+    // contacted and before the cars are read.
+    if (!screenMayCall(domain, service)) {
+      return NextResponse.json({ error: "SERVICE_NOT_ALLOWED" }, { status: 403 });
     }
     if (entity_id !== undefined && entity_id !== null && !isEntityIdList(entity_id)) {
       return NextResponse.json({ error: "invalid entity_id" }, { status: 400 });

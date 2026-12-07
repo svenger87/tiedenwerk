@@ -91,7 +91,7 @@ test.describe("a car with control off", () => {
   test("its climate and its charge switch are refused too", async () => {
     await expectRefused(await serviceCall({ domain: "climate", service: "turn_on", entity_id: "climate.model_y_climate" }));
     await expectRefused(await serviceCall({ domain: "switch", service: "turn_on", entity_id: "switch.model_y_charger" }));
-    await expectRefused(await serviceCall({ domain: "homeassistant", service: "toggle", entity_id: "switch.model_y_charger" }));
+    await expectRefused(await serviceCall({ domain: "homeassistant", service: "turn_on", entity_id: "switch.model_y_charger" }));
   });
 
   test("a list mixing a light and the car's lock is refused", async () => {
@@ -126,19 +126,22 @@ test.describe("a car with control off", () => {
     expect(upstream).toEqual([]);
   });
 
+  // scene.apply and scene.create never get this far: no screen sends them, so
+  // the route refuses them first (ha-services-allowlist.spec.ts). The scan is
+  // still held to finding the car under any key of a call that is allowed.
   test("entity ids under any other key are found too", async () => {
     await expectRefused(
-      await serviceCall({ domain: "scene", service: "apply", service_data: { entities: { "lock.model_y_lock": "unlocked" } } }),
+      await serviceCall({ domain: "scene", service: "turn_on", service_data: { entities: { "lock.model_y_lock": "unlocked" } } }),
     );
     await expectRefused(
       await serviceCall({
-        domain: "scene",
-        service: "create",
+        domain: "script",
+        service: "turn_on",
         service_data: { scene_id: "x", entities: { "LOCK.Model_Y_Lock": { state: "unlocked" } } },
       }),
     );
     await expectRefused(
-      await serviceCall({ domain: "scene", service: "create", service_data: { scene_id: "y", snapshot_entities: ["switch.model_y_charger"] } }),
+      await serviceCall({ domain: "scene", service: "turn_on", service_data: { scene_id: "y", snapshot_entities: ["switch.model_y_charger"] } }),
     );
     await expectRefused(
       await serviceCall({ domain: "script", service: "turn_on", service_data: { variables: { target: { entity_id: "climate.model_y_climate" } } } }),
@@ -150,9 +153,9 @@ test.describe("a car with control off", () => {
 
   test("a control character anywhere in the call is refused before anything is read or sent", async () => {
     const bodies: Record<string, unknown>[] = [
-      { domain: "group", service: "set", service_data: { object_id: "g", entities: "\u001clock.model_y_lock" } },
+      { domain: "light", service: "turn_on", service_data: { object_id: "g", entities: "\u001clock.model_y_lock" } },
       { domain: "lock", service: "unlock", service_data: { entities: "lock.model_y_lock\u001f" } },
-      { domain: "scene", service: "apply", service_data: { entities: { "\u0085lock.model_y_lock": "unlocked" } } },
+      { domain: "scene", service: "turn_on", service_data: { entities: { "\u0085lock.model_y_lock": "unlocked" } } },
       { domain: "script", service: "turn_on", service_data: { variables: { which: "light.x,\u001flock.model_y_lock" } } },
       { domain: "light", service: "turn_on", entity_id: "light.x", service_data: { effect: "Rainbow\u0000" } },
     ];
@@ -165,11 +168,15 @@ test.describe("a car with control off", () => {
   });
 
   test("the group domain is refused whole: a group could be made to hold the car", async () => {
+    // No screen sends a group service: the allowlist refuses it before the car
+    // guard's own refusal of the domain (which the assistant's path relies on).
     const res = await serviceCall({ domain: "group", service: "set", service_data: { object_id: "g", entities: "lock.model_y_lock" } });
     expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "SERVICE_NOT_ALLOWED" });
     expect(upstream).toEqual([]);
     expect((await serviceCall({ domain: "group", service: "reload" })).status).toBe(403);
     expect(upstream).toEqual([]);
+    expect(vehicleQueries).toEqual([]);
   });
 
   test("a command to a group is refused while a car has control off: its members cannot be seen", async () => {
