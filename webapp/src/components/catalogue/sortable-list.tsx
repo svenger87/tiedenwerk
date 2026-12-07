@@ -117,7 +117,7 @@ export function SortableList<T extends { id: string }>({
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <div role="list" aria-label={label} className="flex flex-col gap-2">
           {shown.map((item) => (
-            <SortableRow key={item.id} id={item.id} name={itemName(item)}>
+            <SortableRow key={item.id} id={item.id} name={itemName(item)} list={label}>
               {(handle) => renderItem(item, handle)}
             </SortableRow>
           ))}
@@ -130,10 +130,13 @@ export function SortableList<T extends { id: string }>({
 function SortableRow({
   id,
   name,
+  list,
   children,
 }: {
   id: string;
   name: string;
+  /** The list's own name: a favourite has a grip under Favourites and another in its room. */
+  list: string;
   children(handle: ReactNode): ReactNode;
 }) {
   const t = useTranslations("catalogue.reorder");
@@ -148,7 +151,7 @@ function SortableRow({
       {...listeners}
       // A <button> already is one; dnd-kit's role="button" would only repeat it.
       role={undefined}
-      aria-label={t("move", { name })}
+      aria-label={t("move", { name, list })}
       // touch-none: without it a finger's move scrolls the page, the browser
       // cancels the pointer, and the row drops back where it began.
       className="flex size-11 shrink-0 touch-none cursor-grab items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"

@@ -5130,6 +5130,8 @@
     "dashboardMixedContent": "Tiedenwerk ist über https:// geöffnet, die Adresse von Home Assistant beginnt aber mit http://, deshalb zeigt der Browser es hier nicht an. Hinterlege in den Einstellungen eine https://-Adresse für den Browser.",
     "dashboardSettingsLink": "Einstellungen öffnen",
     "tapAgain": "Nochmal tippen",
+    "favourites": "Favoriten",
+    "scenes": "Szenen",
     "dashboardPageSubtitle": "Aus Home Assistant",
     "dashboardPageMissing": "Dieses Dashboard ist nicht mehr in Tiedenwerk. Vielleicht wurde es unter Einstellungen → Home Assistant entfernt.",
     "dashboardPageOpenAutomation": "Hausautomation öffnen",
@@ -5219,7 +5221,7 @@
     "favouritesTitle": "Favoriten",
     "favouritesHint": "Zum Sortieren am Griff ziehen.",
     "reorder": {
-      "move": "{name} verschieben",
+      "move": "{name} in {list} verschieben",
       "roleDescription": "verschiebbar",
       "instructions": "Leertaste oder Eingabe zum Aufnehmen. Mit den Pfeiltasten verschieben, mit Leertaste oder Eingabe ablegen, mit Escape abbrechen.",
       "pickedUp": "{name} aufgenommen. Platz {position} von {count}.",

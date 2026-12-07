@@ -65,6 +65,15 @@ const ROOMS = [
 ];
 
 const STATES = ROOMS.flatMap((r) => r.entities);
+/**
+ * The family's favourites, in their order: three that are also in their
+ * rooms (the row is a shortcut, not a move) and one Home Assistant no longer
+ * reports. None of them is a tile the checks below look up by name, which
+ * would then find two.
+ */
+const FAVOURITES = ["lock.wall_front_door", "light.wall_living_lamp", "switch.wall_office_fan", "switch.wall_gone"];
+/** A favourite Home Assistant no longer reports: it still shows, as "Not reachable". */
+const GONE = { id: "wall-gone", entity_id: "switch.wall_gone", name: "gone-plug", room_id: "wall-r4" };
 /** Names worth reading in full: two words that do not fit one line of a narrow tile. */
 const NAMES: Record<string, string> = { "light.wall_kitchen_counter": "Counter lights" };
 /** The tile's name: the entity id's last part, so the spec can find it again. */
@@ -111,8 +120,23 @@ async function stub(page: Page, familyId: () => string): Promise<{ states: () =>
             room_id: r.id,
             image_url: null,
             position: i,
+            favourite: FAVOURITES.includes(e.entity_id),
+            favourite_position: FAVOURITES.includes(e.entity_id) ? FAVOURITES.indexOf(e.entity_id) : null,
+            all_off: false,
           })),
-        ),
+        ).concat({
+          id: GONE.id,
+          family_id: familyId(),
+          kind: "ha_entity",
+          entity_id: GONE.entity_id,
+          name: GONE.name,
+          room_id: GONE.room_id,
+          image_url: null,
+          position: 5,
+          favourite: true,
+          favourite_position: FAVOURITES.indexOf(GONE.entity_id),
+          all_off: false,
+        }),
       }),
     }),
   );
@@ -120,7 +144,45 @@ async function stub(page: Page, familyId: () => string): Promise<{ states: () =>
 }
 
 /** The room cards, in the order the page draws them. */
-const roomCards = (page: Page) => page.locator("#main-content section");
+const roomCards = (page: Page) => page.locator("#main-content section[data-room-card]");
+/** The favourites row and the scenes row above the rooms. */
+const shortcutRow = (page: Page, kind: "favourites" | "scenes") => page.locator(`#main-content [data-ha-row="${kind}"]`);
+
+/**
+ * The two rows on top: full width, above the first room, every favourite a
+ * tile in the family's order with the unreported one saying so, every scene
+ * and script a chip a fingertip tall, nothing cut off or past the edge.
+ */
+async function checkShortcutRows(page: Page, width: number) {
+  const favourites = shortcutRow(page, "favourites");
+  const scenes = shortcutRow(page, "scenes");
+  await expect(favourites).toBeVisible();
+  await expect(scenes).toBeVisible();
+  const names = await favourites.locator("[data-tile] p.font-medium.line-clamp-2").allTextContents();
+  expect(names).toEqual([...FAVOURITES.slice(0, 3).map(nameOf), GONE.name]);
+  await expect(favourites.locator("[data-tile]").filter({ hasText: GONE.name })).toContainText("Not reachable");
+  const chips = scenes.locator("[data-run-chip]");
+  await expect(chips).toHaveText(["wall-evening", "wall-goodnight"]);
+  const [favBox, scenesBox, firstRoom] = await Promise.all([
+    favourites.boundingBox(),
+    scenes.boundingBox(),
+    roomCards(page).first().boundingBox(),
+  ]);
+  expect(favBox && scenesBox && firstRoom).toBeTruthy();
+  // Favourites, then scenes, then the rooms.
+  expect(favBox!.y + favBox!.height).toBeLessThanOrEqual(scenesBox!.y + 1);
+  expect(scenesBox!.y + scenesBox!.height).toBeLessThanOrEqual(firstRoom!.y + 1);
+  // Full width: as wide as the page's content, the rooms' grid included.
+  for (const box of [favBox!, scenesBox!]) {
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.width).toBeGreaterThan(width - 2 * 64 - 2);
+  }
+  for (const box of await chips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))) {
+    expect(box.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(box.right).toBeLessThanOrEqual(width);
+  }
+  expect(await cut(chips.first())).toBe(false);
+}
 
 /** One device's tile: the nearest `rounded-2xl` box around its name. */
 const tile = (page: Page, entityId: string): Locator =>
@@ -197,6 +259,7 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   expect((await leftEdges(page)).length).toBeGreaterThanOrEqual(3);
   expect(await widest(page)).toBeLessThanOrEqual(1920 / 2);
   expect(await smallControls(page)).toEqual([]);
+  await checkShortcutRows(page, 1920);
 
   // Each figure once on the thermostat: the stepper shows the target, the line the room.
   const thermostatTile = tile(page, "climate.wall_living");
@@ -265,6 +328,7 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await leftEdges(page)).length).toBe(1);
   expect(await smallControls(page)).toEqual([]);
+  await checkShortcutRows(page, 390);
 
   const kitchen = roomCards(page).filter({ has: page.getByRole("heading", { level: 2, name: "Wall kitchen" }) });
   const allOff = kitchen.getByRole("button", { name: /Wall kitchen/ });

@@ -5130,6 +5130,8 @@
     "dashboardMixedContent": "Tiedenwerk is open on https://, but Home Assistant's address starts with http://, so the browser won't show it here. Set an https:// address for the browser in the settings.",
     "dashboardSettingsLink": "Open the settings",
     "tapAgain": "Tap again",
+    "favourites": "Favourites",
+    "scenes": "Scenes",
     "dashboardPageSubtitle": "From Home Assistant",
     "dashboardPageMissing": "This dashboard isn't in Tiedenwerk any more. It may have been removed under Settings → Home Assistant.",
     "dashboardPageOpenAutomation": "Open Home automation",
@@ -5219,7 +5221,7 @@
     "favouritesTitle": "Favourites",
     "favouritesHint": "Drag a grip to put them in the order you want.",
     "reorder": {
-      "move": "Move {name}",
+      "move": "Move {name} in {list}",
       "roleDescription": "movable",
       "instructions": "Press Space or Enter to pick it up. Use the arrow keys to move it, Space or Enter to put it down, Escape to cancel.",
       "pickedUp": "Picked up {name}. Place {position} of {count}.",

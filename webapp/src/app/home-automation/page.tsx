@@ -37,8 +37,10 @@ import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { useEntityAction } from "@/hooks/use-entity-action";
-import { EntityTile, PlainTile } from "@/components/home-assistant/entity-tile";
+import { EntityTile, PlainTile, RunChip } from "@/components/home-assistant/entity-tile";
 import { RoomStatus } from "@/components/home-assistant/room-status";
+import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
+import { allOffSwitchesOf, favouritesOf, scenesOf } from "@/lib/ha/room-rows";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
 /*
@@ -249,6 +251,17 @@ export default function HausautomationPage() {
    */
   const roomsUnknown = roomsLoading || roomsError;
 
+  /*
+    The two rows above the rooms (components/home-assistant/room-shortcuts.tsx):
+    the favourites in the family's order, and every scene and script, in the
+    rooms' order once that is known. Both are shortcuts — each device stays in
+    its room as well.
+  */
+  const favourites = useMemo(() => favouritesOf(catalogue), [catalogue]);
+  const scenes = useMemo(() => scenesOf(catalogue, roomsUnknown ? [] : rooms), [catalogue, rooms, roomsUnknown]);
+  /** The switches the family ticked into "All off" (Settings → Devices); no switch is in it otherwise. */
+  const allOffSwitches = useMemo(() => allOffSwitchesOf(catalogue), [catalogue]);
+
   // ── Detail sheet ────────────────────────────────────────────────────────
   /**
    * The catalogue row whose sheet is open, or `null`.
@@ -321,6 +334,29 @@ export default function HausautomationPage() {
     ) : (
       <PlainTile key={item.id} name={item.name} imageUrl={item.image_url} size="regular" />
     );
+
+  /** The favourites row, then the scenes row: nothing when either is empty. */
+  const shortcuts = (
+    <>
+      <FavouritesRow items={favourites} renderTile={renderTile} />
+      <ScenesRow
+        items={scenes}
+        renderChip={(item) => (
+          <RunChip
+            key={item.id}
+            entityId={item.entity_id}
+            entity={stateByEntity.get(item.entity_id)}
+            displayState={displayState(item.entity_id)}
+            name={item.name}
+            loading={awaitingFirstPoll}
+            disabled={!isConnected || statesError}
+            run={run}
+            runTapTwice={runTapTwice}
+          />
+        )}
+      />
+    </>
+  );
 
   const header = (
     <PageHeader
@@ -541,83 +577,89 @@ export default function HausautomationPage() {
               variant: "default",
             }}
           />
-        ) : roomsUnknown ? (
-          <div className="flex flex-col gap-3">
-            {roomsLoading && <Skeleton className="h-5 w-32 rounded-md" />}
-            {/*
-              The devices are all here and all true; only the grouping is
-              missing, so this is a banner above them rather than a takeover.
-              It needs the retry its two neighbours have precisely because
-              this screen is the wall panel: nothing refocuses a window that
-              is never touched, so without a button a transient /api/rooms
-              500 leaves the whole house as one flat list until somebody
-              walks over and reloads the browser.
-            */}
-            {roomsError && (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3"
-              >
-                <AlertTriangle className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden="true" />
-                <p className="min-w-0 flex-1 font-display text-base font-semibold">
-                  {t("roomsUnavailable")}
-                </p>
-                <Button variant="outline" onClick={() => void refetchRooms()}>
-                  {t("unreachableRetry")}
-                </Button>
+        ) : (
+          <>
+            {shortcuts}
+            {roomsUnknown ? (
+              <div className="flex flex-col gap-3">
+                {roomsLoading && <Skeleton className="h-5 w-32 rounded-md" />}
+                {/*
+                  The devices are all here and all true; only the grouping is
+                  missing, so this is a banner above them rather than a takeover.
+                  It needs the retry its two neighbours have precisely because
+                  this screen is the wall panel: nothing refocuses a window that
+                  is never touched, so without a button a transient /api/rooms
+                  500 leaves the whole house as one flat list until somebody
+                  walks over and reloads the browser.
+                */}
+                {roomsError && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3"
+                  >
+                    <AlertTriangle className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden="true" />
+                    <p className="min-w-0 flex-1 font-display text-base font-semibold">
+                      {t("roomsUnavailable")}
+                    </p>
+                    <Button variant="outline" onClick={() => void refetchRooms()}>
+                      {t("unreachableRetry")}
+                    </Button>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start gap-4">
+                  {catalogue.map(renderTile)}
+                </div>
+              </div>
+            ) : (
+              <div className={ROOM_GRID}>
+                {rooms.map((room) => {
+                  const items = grouped.byRoom.get(room.id) ?? [];
+                  const roomCameras = camerasByRoom.get(room.id) ?? [];
+                  // A heading with nothing under it tells a wall panel nothing.
+                  if (items.length === 0 && roomCameras.length === 0) return null;
+                  return (
+                    <RoomGroup
+                      key={room.id}
+                      room={room}
+                      status={
+                        items.length > 0 && !awaitingFirstPoll ? (
+                          <RoomStatus
+                            entities={shownEntities(items)}
+                            intlLocale={intlLocale}
+                            roomName={room.name}
+                            runMany={runMany}
+                            allOffSwitches={allOffSwitches}
+                            disabled={!isConnected || statesError}
+                          />
+                        ) : undefined
+                      }
+                      feed={
+                        roomCameras.length > 0 ? (
+                          /*
+                            Inside the room's card, so never wider than the card.
+                            Below `lg` the room is the page's width and two feeds
+                            sit side by side; from `lg` the card is a column of a
+                            few hundred pixels and they stack.
+                          */
+                          <div className="w-full lg:[&>.grid]:grid-cols-1">
+                            <CameraGrid cameras={roomCameras} columns={roomCameras.length === 1 ? 1 : 2} />
+                          </div>
+                        ) : undefined
+                      }
+                    >
+                      {items.length > 0 ? items.map(renderTile) : null}
+                    </RoomGroup>
+                  );
+                })}
+
+                {grouped.unroomed.length > 0 && (
+                  <RoomGroup room={null} unroomedLabel={t("unroomed")}>
+                    {grouped.unroomed.map(renderTile)}
+                  </RoomGroup>
+                )}
               </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start gap-4">
-              {catalogue.map(renderTile)}
-            </div>
-          </div>
-        ) : (
-          <div className={ROOM_GRID}>
-            {rooms.map((room) => {
-              const items = grouped.byRoom.get(room.id) ?? [];
-              const roomCameras = camerasByRoom.get(room.id) ?? [];
-              // A heading with nothing under it tells a wall panel nothing.
-              if (items.length === 0 && roomCameras.length === 0) return null;
-              return (
-                <RoomGroup
-                  key={room.id}
-                  room={room}
-                  status={
-                    items.length > 0 && !awaitingFirstPoll ? (
-                      <RoomStatus
-                        entities={shownEntities(items)}
-                        intlLocale={intlLocale}
-                        roomName={room.name}
-                        runMany={runMany}
-                        disabled={!isConnected || statesError}
-                      />
-                    ) : undefined
-                  }
-                  feed={
-                    roomCameras.length > 0 ? (
-                      /*
-                        Inside the room's card, so never wider than the card.
-                        Below `lg` the room is the page's width and two feeds
-                        sit side by side; from `lg` the card is a column of a
-                        few hundred pixels and they stack.
-                      */
-                      <div className="w-full lg:[&>.grid]:grid-cols-1">
-                        <CameraGrid cameras={roomCameras} columns={roomCameras.length === 1 ? 1 : 2} />
-                      </div>
-                    ) : undefined
-                  }
-                >
-                  {items.length > 0 ? items.map(renderTile) : null}
-                </RoomGroup>
-              );
-            })}
-
-            {grouped.unroomed.length > 0 && (
-              <RoomGroup room={null} unroomedLabel={t("unroomed")}>
-                {grouped.unroomed.map(renderTile)}
-              </RoomGroup>
-            )}
-          </div>
+          </>
         )}
 
         {catalogue.length > 0 && isConnected && !statesError && (
@@ -692,6 +734,7 @@ function RoomGroup({
   const Icon = room ? iconFor(room.icon) : Boxes;
   return (
     <motion.section
+      data-room-card
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col gap-3"

@@ -67,6 +67,7 @@ import type { CatalogueItem } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { SortableList } from "@/components/catalogue/sortable-list";
+import { favouritesOf } from "@/lib/ha/room-rows";
 import { cn } from "@/lib/utils";
 
 /**
@@ -558,18 +559,8 @@ export default function CataloguePage() {
     return { byRoom, unroomed };
   }, [catalogue, rooms]);
 
-  /** Every favourite, in the family's chosen order (a missing place last). */
-  const favourites = useMemo(
-    () =>
-      catalogue
-        .filter((item) => item.favourite)
-        .sort(
-          (a, b) =>
-            (a.favourite_position ?? Number.MAX_SAFE_INTEGER) - (b.favourite_position ?? Number.MAX_SAFE_INTEGER) ||
-            a.name.localeCompare(b.name),
-        ),
-    [catalogue],
-  );
+  /** Every favourite, in the family's chosen order (a missing place last) — the room screen's own rule. */
+  const favourites = useMemo(() => favouritesOf(catalogue), [catalogue]);
   const roomNameById = useMemo(() => new Map(rooms.map((r) => [r.id, r.name])), [rooms]);
 
   /** One row, with or without a grip; the same everywhere it is listed. */
@@ -596,7 +587,8 @@ export default function CataloguePage() {
       items={items}
       itemName={(item) => item.name}
       onReorder={(ids) => handleReorder("devices", ids)}
-      renderItem={(item, handle) => deviceRow(item, label, handle)}
+      // The heading above names the room; the row does not say it again.
+      renderItem={(item, handle) => deviceRow(item, null, handle)}
     />
   );
 
@@ -950,7 +942,7 @@ function DeviceRow({
    * page that decides a device's room. A skeleton, not text, while the
    * caller doesn't know the answer yet (rooms still loading) — showing
    * "No room" before that is known is the same lie as the picker's, just
-   * one row lower.
+   * one row lower. `null` under a room's own heading, which already says it.
    */
   roomLabel: ReactNode;
   state: HAEntity | undefined;
@@ -988,16 +980,26 @@ function DeviceRow({
         {/* A `<div>`, not `<p>`: `roomLabel` is a skeleton (a `<div>`) while
             rooms are still loading, and a block element can't nest inside
             a paragraph without an invalid-HTML console error. */}
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <div className="min-w-0 truncate">{roomLabel}</div>
-          {/* On a phone the state rides under the name: three 44 px buttons
-              beside a badge would leave the name a few letters wide. */}
-          {item.kind === "ha_entity" && (
-            <Badge variant={state ? "secondary" : "neutral"} className="shrink-0 sm:hidden">
-              {state ? state.state : t("unavailable")}
-            </Badge>
-          )}
-        </div>
+        {/* Wraps rather than cuts: under Favourites a room's name is read
+            whole, and the badge drops to a line below it on a phone. */}
+        {(roomLabel != null || item.kind === "ha_entity") && (
+          <div
+            data-room-line
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground",
+              roomLabel == null && "sm:hidden",
+            )}
+          >
+            {roomLabel != null && <div className="min-w-0 break-words">{roomLabel}</div>}
+            {/* On a phone the state rides under the name: three 44 px buttons
+                beside a badge would leave the name a few letters wide. */}
+            {item.kind === "ha_entity" && (
+              <Badge variant={state ? "secondary" : "neutral"} className="shrink-0 sm:hidden">
+                {state ? state.state : t("unavailable")}
+              </Badge>
+            )}
+          </div>
+        )}
       </div>
       {item.kind === "ha_entity" && (
         <Badge variant={state ? "secondary" : "neutral"} className="hidden shrink-0 sm:inline-flex">

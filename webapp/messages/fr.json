@@ -5130,6 +5130,8 @@
     "dashboardMixedContent": "Tiedenwerk est ouvert en https://, mais l'adresse de Home Assistant commence par http://, donc le navigateur ne l'affiche pas ici. Indiquez une adresse https:// pour le navigateur dans les réglages.",
     "dashboardSettingsLink": "Ouvrir les réglages",
     "tapAgain": "Touchez encore",
+    "favourites": "Favoris",
+    "scenes": "Scènes",
     "dashboardPageSubtitle": "Depuis Home Assistant",
     "dashboardPageMissing": "Ce tableau de bord n'est plus dans Tiedenwerk. Il a peut-être été retiré dans Paramètres → Home Assistant.",
     "dashboardPageOpenAutomation": "Ouvrir Domotique",
@@ -5219,7 +5221,7 @@
     "favouritesTitle": "Favoris",
     "favouritesHint": "Faites glisser la poignée pour les ranger dans l’ordre voulu.",
     "reorder": {
-      "move": "Déplacer {name}",
+      "move": "Déplacer {name} dans {list}",
       "roleDescription": "déplaçable",
       "instructions": "Appuyez sur Espace ou Entrée pour le prendre. Déplacez-le avec les flèches, posez-le avec Espace ou Entrée, Échap pour annuler.",
       "pickedUp": "{name} pris. Place {position} sur {count}.",

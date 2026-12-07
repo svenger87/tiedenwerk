@@ -192,6 +192,61 @@ function TileFrame({
   );
 }
 
+/**
+ * The run button's answer, on the button itself and at once: a spinner while
+ * the call is on its way, a tick for a moment once Home Assistant has it, and
+ * back to ready. A refused call goes back to ready (the runner's toast says
+ * why). Unless the household turned it off, a first tap only arms it ("Tap
+ * again") for RUN_ARM_MS, so a stray tap on a wall display can't open a gate.
+ *
+ * One state machine for the tile's run and press buttons and the room
+ * screen's scene chips, so a chip and the tile of the same scene behave alike.
+ */
+function useRunControl({
+  entityId,
+  domain,
+  name,
+  run,
+  runTapTwice,
+}: {
+  entityId: string;
+  domain: string;
+  name: string;
+  run: EntityAction["run"];
+  runTapTwice: boolean;
+}) {
+  const [runPhase, setRunPhase] = useState<"idle" | "armed" | "sending" | "done">("idle");
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (doneTimer.current) clearTimeout(doneTimer.current);
+  }, []);
+  // A button's `press` shares the run button's spinner and tick; it never arms,
+  // because §6 already asks before a button is pressed.
+  const runNow = async (service = "turn_on") => {
+    if (runPhase === "sending") return;
+    setRunPhase("sending");
+    const fired = await run(entityId, null, { domain, service, entity_id: entityId }, name);
+    if (doneTimer.current) clearTimeout(doneTimer.current);
+    if (!fired) {
+      setRunPhase("idle");
+      return;
+    }
+    setRunPhase("done");
+    doneTimer.current = setTimeout(() => setRunPhase("idle"), RUN_DONE_MS);
+  };
+  const tapRun = () => {
+    if (runPhase === "sending") return;
+    if (doneTimer.current) clearTimeout(doneTimer.current);
+    if (runTapTwice && runPhase !== "armed") {
+      setRunPhase("armed");
+      doneTimer.current = setTimeout(() => setRunPhase("idle"), RUN_ARM_MS);
+      return;
+    }
+    void runNow();
+  };
+  return { runPhase, runNow, tapRun };
+}
+
 export interface EntityTileProps {
   entityId: string;
   /** The poll's reading, or undefined when the poll does not carry this entity. */
@@ -322,42 +377,7 @@ export function EntityTile({
     return { text: unit ? `${displayState} ${unit}` : displayState, value: true };
   })();
 
-  /*
-    The run button answers on the button itself, at once: a spinner while the
-    call is on its way, a tick for a moment once Home Assistant has it, and back
-    to ready. A refused call goes back to ready (the runner's toast says why).
-    Unless the household turned it off, a first tap only arms it ("Tap again")
-    for RUN_ARM_MS, so a stray tap on a wall display can't open a gate.
-  */
-  const [runPhase, setRunPhase] = useState<"idle" | "armed" | "sending" | "done">("idle");
-  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-  }, []);
-  // A button's `press` shares the run button's spinner and tick; it never arms,
-  // because §6 already asks before a button is pressed.
-  const runNow = async (service = "turn_on") => {
-    if (runPhase === "sending") return;
-    setRunPhase("sending");
-    const fired = await run(entityId, null, { domain, service, entity_id: entityId }, name);
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-    if (!fired) {
-      setRunPhase("idle");
-      return;
-    }
-    setRunPhase("done");
-    doneTimer.current = setTimeout(() => setRunPhase("idle"), RUN_DONE_MS);
-  };
-  const tapRun = () => {
-    if (runPhase === "sending") return;
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-    if (runTapTwice && runPhase !== "armed") {
-      setRunPhase("armed");
-      doneTimer.current = setTimeout(() => setRunPhase("idle"), RUN_ARM_MS);
-      return;
-    }
-    void runNow();
-  };
+  const { runPhase, runNow, tapRun } = useRunControl({ entityId, domain, name, run, runTapTwice });
 
   /*
     Every control states the service it calls, because that descriptor is what
@@ -682,6 +702,61 @@ export function EntityTile({
         </div>
       )}
     </TileFrame>
+  );
+}
+
+/**
+ * A scene or a script as a chip, for the row of them at the top of the room
+ * screen: its name and the tile's own run control — the same second tap, the
+ * same spinner and tick — in a pill a fingertip tall. Nothing to open; the
+ * tile in its room still opens the sheet.
+ */
+export function RunChip({
+  entityId,
+  entity,
+  displayState,
+  name,
+  loading,
+  run,
+  disabled = false,
+  runTapTwice = true,
+}: {
+  entityId: string;
+  entity: HAEntity | undefined;
+  displayState: string | undefined;
+  name: string;
+  /** Home Assistant has not answered yet. */
+  loading: boolean;
+  run: EntityAction["run"];
+  disabled?: boolean;
+  runTapTwice?: boolean;
+}) {
+  const t = useTranslations("homeAutomation");
+  const domain = domainOf(entityId);
+  const { runPhase, tapRun } = useRunControl({ entityId, domain, name, run, runTapTwice });
+  // The tile's gate: reachable, and Home Assistant reporting this scene at all.
+  const canDrive = !disabled && !loading && hasReading(domain, displayState ?? entity?.state);
+  const iconCls = "size-4 shrink-0";
+  return (
+    <Button
+      data-run-chip
+      variant={runPhase === "armed" ? "default" : "outline"}
+      className="min-h-11 max-w-full rounded-full px-4"
+      disabled={!canDrive || runPhase === "sending"}
+      aria-busy={runPhase === "sending"}
+      // A chip that cannot run says why to a pointer and a screen reader alike.
+      title={!canDrive && !loading ? t("unavailable") : undefined}
+      onClick={tapRun}
+    >
+      {runPhase === "sending" ? (
+        <Loader2 className={`${iconCls} animate-spin`} aria-hidden="true" />
+      ) : runPhase === "done" ? (
+        <Check className={iconCls} aria-hidden="true" />
+      ) : (
+        <Play className={iconCls} aria-hidden="true" />
+      )}
+      <span className="truncate">{runPhase === "armed" ? t("tapAgain") : name}</span>
+    </Button>
   );
 }
 

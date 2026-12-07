@@ -5130,6 +5130,8 @@
     "dashboardMixedContent": "Tiedenwerk 通过 https:// 打开，但 Home Assistant 的地址以 http:// 开头，因此浏览器不会在此处显示它。在设置中为浏览器设置一个 https:// 地址。",
     "dashboardSettingsLink": "打开设置",
     "tapAgain": "再点一次",
+    "favourites": "收藏",
+    "scenes": "场景",
     "dashboardPageSubtitle": "来自 Home Assistant",
     "dashboardPageMissing": "此仪表盘已不在 Tiedenwerk 中。它可能已在 设置 → Home Assistant 中被移除。",
     "dashboardPageOpenAutomation": "打开家居自动化",
@@ -5219,7 +5221,7 @@
     "favouritesTitle": "收藏",
     "favouritesHint": "拖动手柄即可调整顺序。",
     "reorder": {
-      "move": "移动{name}",
+      "move": "在{list}中移动{name}",
       "roleDescription": "可移动",
       "instructions": "按空格键或回车键拿起，用方向键移动，再按空格键或回车键放下，按 Esc 取消。",
       "pickedUp": "已拿起{name}。第 {position} 位，共 {count} 位。",

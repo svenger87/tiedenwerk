@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
+import fr from "../messages/fr.json";
+import zh from "../messages/zh.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
 
 /*
@@ -81,8 +83,9 @@ test.describe("SortableList", () => {
       ),
     );
 
-  const grip = (name: string, messages: typeof en = en) => {
-    const label = messages.catalogue.reorder.move.replace("{name}", name);
+  /** A row's grip, named for the row and the list it is in: a favourite is in two. */
+  const grip = (name: string, list: string, messages: typeof en = en) => {
+    const label = messages.catalogue.reorder.move.replace("{name}", name).replace("{list}", list);
     const el = dom.document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
     if (!el) throw new Error(`no grip named "${label}"`);
     return el;
@@ -103,7 +106,7 @@ test.describe("SortableList", () => {
 
   test("each grip is a 44 px button named for its device", async () => {
     await render(list("Kitchen", items("Alpha", "Beta"), () => {}));
-    const g = grip("Alpha");
+    const g = grip("Alpha", "Kitchen");
     expect(g.tagName).toBe("BUTTON");
     expect(g.getAttribute("type")).toBe("button");
     expect(g.className).toMatch(/\bsize-11\b/);
@@ -111,10 +114,22 @@ test.describe("SortableList", () => {
     expect(g.className).toMatch(/\btouch-none\b/);
   });
 
+  test("the same device in two lists has a grip for each, and each says which list", async () => {
+    await render([
+      list("Favourites", items("Alpha"), () => {}),
+      list("Kitchen", items("Alpha", "Beta"), () => {}),
+    ]);
+    expect(grip("Alpha", "Favourites")).not.toBe(grip("Alpha", "Kitchen"));
+    for (const [locale, messages] of Object.entries({ en, de, fr, zh })) {
+      expect(messages.catalogue.reorder.move, locale).toContain("{name}");
+      expect(messages.catalogue.reorder.move, locale).toContain("{list}");
+    }
+  });
+
   test("Space, ArrowDown, Space moves a row down one and hands over the list's whole new order", async () => {
     const calls: string[][] = [];
     await render(list("Kitchen", items("Alpha", "Beta", "Gamma"), (ids) => void calls.push(ids)));
-    const g = grip("Alpha");
+    const g = grip("Alpha", "Kitchen");
     g.focus();
     await key(g, "Space", " ");
     await key(g, "ArrowDown", "ArrowDown");
@@ -129,7 +144,7 @@ test.describe("SortableList", () => {
       list("Kitchen", items("Alpha", "Beta", "Gamma"), (ids) => void kitchen.push(ids)),
       list("Hall", items("Delta", "Epsilon"), (ids) => void hall.push(ids)),
     ]);
-    const g = grip("Gamma");
+    const g = grip("Gamma", "Kitchen");
     g.focus();
     await key(g, "Space", " ");
     await key(g, "ArrowUp", "ArrowUp");
@@ -141,7 +156,7 @@ test.describe("SortableList", () => {
   test("Escape puts it back and sends nothing", async () => {
     const calls: string[][] = [];
     await render(list("Kitchen", items("Alpha", "Beta"), (ids) => void calls.push(ids)));
-    const g = grip("Alpha");
+    const g = grip("Alpha", "Kitchen");
     g.focus();
     await key(g, "Space", " ");
     await key(g, "ArrowDown", "ArrowDown");
@@ -152,7 +167,7 @@ test.describe("SortableList", () => {
   test("a drop where it began sends nothing", async () => {
     const calls: string[][] = [];
     await render(list("Kitchen", items("Alpha", "Beta"), (ids) => void calls.push(ids)));
-    const g = grip("Alpha");
+    const g = grip("Alpha", "Kitchen");
     g.focus();
     await key(g, "Space", " ");
     await key(g, "Space", " ");
@@ -164,7 +179,7 @@ test.describe("SortableList", () => {
     await render(
       list("Kitchen", items("Alpha", "Beta", "Gamma"), () => new Promise<void>((r) => (settle = r))),
     );
-    const g = grip("Alpha");
+    const g = grip("Alpha", "Kitchen");
     g.focus();
     await key(g, "Space", " ");
     await key(g, "ArrowDown", "ArrowDown");
@@ -179,7 +194,7 @@ test.describe("SortableList", () => {
 
   test("picking up and dropping is announced, in the household's language", async () => {
     await render(list("Küche", items("Alpha", "Beta"), () => {}), de as unknown as typeof en);
-    const g = grip("Alpha", de as unknown as typeof en);
+    const g = grip("Alpha", "Küche", de as unknown as typeof en);
     g.focus();
     await key(g, "Space", " ");
     const r = de.catalogue.reorder;
@@ -207,8 +222,19 @@ test.describe("the catalogue settings page", () => {
   });
 
   test("favourites are listed by their own position, and a failed reorder says so", () => {
-    expect(page).toMatch(/favourite_position/);
+    // The room screen's own ordering rule (lib/ha/room-rows.ts), not a copy of it.
+    expect(page).toMatch(/favouritesOf\(catalogue\)/);
     expect(page).toMatch(/useReorderCatalogue\(\)/);
     expect(page).toMatch(/toast\.error\(t\("reorder\.failed"\)\)/);
+  });
+
+  test("a row under its room's heading does not name the room again; a favourite's room line wraps rather than cuts", () => {
+    // In a room's list the heading names the room; the row says only its own state.
+    expect(page).toMatch(/renderItem=\{\(item, handle\) => deviceRow\(item, null, handle\)\}/);
+    // Under Favourites the room is said, and on a phone it wraps with the
+    // badge dropping below it, instead of "Küc…" beside the badge.
+    expect(page).toMatch(/renderItem=\{\(item, handle\) => deviceRow\(item, favouriteRoomLabel\(item\), handle\)\}/);
+    expect(page).toMatch(/data-room-line[\s\S]{0,80}?\bflex-wrap\b/);
+    expect(page).not.toMatch(/<div className="min-w-0 truncate">\{roomLabel\}<\/div>/);
   });
 });
