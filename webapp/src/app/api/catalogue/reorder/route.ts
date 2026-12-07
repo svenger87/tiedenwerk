@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { isUuid } from "@/lib/uuid";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,6 @@ type List = (typeof LISTS)[number];
 
 /** More rows than any household catalogues; a bound on what one request may name. */
 const IDS_MAX = 1000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ReorderBody = { family_id?: string; list?: unknown; ids?: unknown };
 
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     !Array.isArray(ids) ||
     ids.length === 0 ||
     ids.length > IDS_MAX ||
-    !ids.every((id): id is string => typeof id === "string" && UUID.test(id))
+    !ids.every(isUuid)
   ) {
     return NextResponse.json({ error: `ids must be 1-${IDS_MAX} row ids` }, { status: 400 });
   }
