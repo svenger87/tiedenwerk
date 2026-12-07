@@ -196,6 +196,12 @@ const BROWSE_CONTENT_TYPES: ReadonlySet<string> = new Set([
   "tvshow",
   "url",
   "video",
+  // MediaClass names radio, Plex, Apple TV and Frontier Silicon browse use as the type
+  "station",
+  "clip",
+  "mixed",
+  "photo",
+  "podcast_episode",
   // MediaClass names some browse results use as the type
   "directory",
   "tv_show",
@@ -214,7 +220,7 @@ const BROWSE_CONTENT_TYPES: ReadonlySet<string> = new Set([
  * recording) carries its MIME type as the content type; HLS and DASH streams
  * an application type.
  */
-const BROWSE_MIME_TYPE = /^(?:(?:audio|video|image)\/[a-z0-9][a-z0-9.+-]*|application\/(?:x-mpegurl|vnd\.apple\.mpegurl|dash\+xml))$/;
+const BROWSE_MIME_TYPE = /^(?:(?:audio|video|image)\/[a-z0-9][a-z0-9.+-]*|application\/(?:x-mpegurl|vnd\.apple\.mpegurl|dash\+xml|ogg))$/;
 
 /** Spotify's browse prefixes its types (`spotify://playlist`, `spotify://track`). */
 const SPOTIFY_TYPE = /^spotify:\/\/[a-z_]+$/;
@@ -227,8 +233,12 @@ const MAX_CONTENT_ID = 4096;
 
 const PLAY_MEDIA_FIELDS = ["media_content_id", "media_content_type"] as const;
 
-/** Is this a content type a browse result carries? */
+/**
+ * Is this a content type a browse result carries? The empty string is one:
+ * HEOS browse nodes carry `""`, and no Alexa command channel reads it.
+ */
 export function isBrowseContentType(type: string): boolean {
+  if (type === "") return true;
   const lower = type.toLowerCase();
   return BROWSE_CONTENT_TYPES.has(lower) || BROWSE_MIME_TYPE.test(lower) || SPOTIFY_TYPE.test(lower);
 }
@@ -236,8 +246,8 @@ export function isBrowseContentType(type: string): boolean {
 /**
  * May a screen send media_player.play_media with this service_data? Only what
  * the browse view hands over: exactly `media_content_id` and
- * `media_content_type`, both non-empty strings, the type one a browse result
- * carries (`isBrowseContentType`), and not text-to-speech (the browse view
+ * `media_content_type`, both strings, the id non-empty, the type one a browse
+ * result carries (possibly empty) (`isBrowseContentType`), and not text-to-speech (the browse view
  * never builds a message).
  */
 export function screenMayPlayMedia(serviceData: unknown): boolean {

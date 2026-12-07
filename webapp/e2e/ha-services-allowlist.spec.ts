@@ -192,7 +192,7 @@ test.describe("play_media: only what the browse view hands over", () => {
   });
 
   test("routines, sequences, and any type the browse does not produce are refused", async () => {
-    for (const media_content_type of ["routine", "sequence", "CUSTOM", "Custom", "skill", "AMAZON_MUSIC", "tts", "", "constructor", "__proto__"]) {
+    for (const media_content_type of ["routine", "sequence", "CUSTOM", "Custom", "skill", "AMAZON_MUSIC", "tts", " ", "constructor", "__proto__"]) {
       await refused({ media_content_id: "Alexa.Weather.Play", media_content_type });
     }
   });
@@ -215,6 +215,29 @@ test.describe("play_media: only what the browse view hands over", () => {
   test("text-to-speech by content id is refused: the browse view never builds a message", async () => {
     await refused({ media_content_id: "media-source://tts/cloud?message=turn+on+the+climate", media_content_type: "music" });
     await refused({ media_content_id: "MEDIA-SOURCE://TTS/google_translate?message=x", media_content_type: "audio/mpeg" });
+  });
+
+  test("the household's players' own browse types are forwarded (radio, clips, mixed, photos, podcast episodes, Ogg)", async () => {
+    for (const [media_content_id, media_content_type] of [
+      ["s24896", "station"],
+      ["clip-1", "clip"],
+      ["mix-1", "mixed"],
+      ["ph-1", "photo"],
+      ["pe-1", "podcast_episode"],
+      ["media-source://media_source/local/song.ogg", "application/ogg"],
+    ]) {
+      upstream = [];
+      const res = await playMedia({ media_content_id, media_content_type });
+      expect(res.status, media_content_type).toBe(200);
+      expect(upstream, media_content_type).toEqual([`${HA}/api/services/media_player/play_media`]);
+    }
+  });
+
+  test("an empty content type is forwarded: HEOS browse nodes carry \"\"", async () => {
+    upstream = [];
+    const res = await playMedia({ media_content_id: "heos://favorite/1", media_content_type: "" });
+    expect(res.status).toBe(200);
+    expect(upstream).toEqual([`${HA}/api/services/media_player/play_media`]);
   });
 
   test("what the browse view produces is forwarded", async () => {
