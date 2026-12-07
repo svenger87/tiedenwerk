@@ -164,6 +164,19 @@ test.describe("a car with control off", () => {
     expect(vehicleQueries).toEqual([]);
   });
 
+  test("the group domain is refused whole: a group could be made to hold the car", async () => {
+    const res = await serviceCall({ domain: "group", service: "set", service_data: { object_id: "g", entities: "lock.model_y_lock" } });
+    expect(res.status).toBe(403);
+    expect(upstream).toEqual([]);
+    expect((await serviceCall({ domain: "group", service: "reload" })).status).toBe(403);
+    expect(upstream).toEqual([]);
+  });
+
+  test("a command to a group is refused while a car has control off: its members cannot be seen", async () => {
+    await expectRefused(await serviceCall({ domain: "lock", service: "unlock", entity_id: "group.garage" }));
+    await expectRefused(await serviceCall({ domain: "homeassistant", service: "turn_on", entity_id: ["light.x", "group.garage"] }));
+  });
+
   test("the trunk and the charge limit are the car's too", async () => {
     await expectRefused(await serviceCall({ domain: "cover", service: "open_cover", entity_id: "cover.model_y_trunk" }));
     await expectRefused(
@@ -183,6 +196,20 @@ test("with control on, the unlock is forwarded", async () => {
   const res = await serviceCall({ domain: "lock", service: "unlock", entity_id: "lock.model_y_lock" });
   expect(res.status).toBe(200);
   expect(upstream).toEqual([`${HA}/api/services/lock/unlock`]);
+});
+
+test("with every car's control on, a command to a group is forwarded", async () => {
+  vehicles.push({ family_id: STUB_FAMILY, config: { ...CAR, allow_control: true } });
+  const res = await serviceCall({ domain: "lock", service: "unlock", entity_id: "group.garage" });
+  expect(res.status).toBe(200);
+  expect(upstream).toEqual([`${HA}/api/services/lock/unlock`]);
+});
+
+test("the group domain stays refused with control on", async () => {
+  vehicles.push({ family_id: STUB_FAMILY, config: { ...CAR, allow_control: true } });
+  const res = await serviceCall({ domain: "group", service: "set", service_data: { object_id: "g", entities: "light.x" } });
+  expect(res.status).toBe(403);
+  expect(upstream).toEqual([]);
 });
 
 test("a car configured with capitals is matched as Home Assistant reads it", async () => {

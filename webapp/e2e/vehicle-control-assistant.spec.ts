@@ -67,6 +67,14 @@ test.describe("checkVehicleCommand", () => {
     expect(asked).toEqual([]);
   });
 
+  test("the group domain is refused, and a group target while a car has control off", async () => {
+    const { load } = loader([{ nickname: "Model Y", config: CAR }]);
+    expect(await checkVehicleCommand(FAMILY, "group", { entity_id: "group.g" }, load)).toEqual({ ok: false, reason: "group" });
+    expect(await checkVehicleCommand(FAMILY, "lock", { entity_id: "group.g" }, load)).toEqual({ ok: false, reason: "control_off", nickname: "Model Y" });
+    const on = loader([{ nickname: "Model Y", config: { ...CAR, allow_control: true } }]);
+    expect(await checkVehicleCommand(FAMILY, "lock", { entity_id: "group.g" }, on.load)).toEqual({ ok: true });
+  });
+
   test("the same lowercasing and deep scan as the screens' route", async () => {
     const { load } = loader([{ nickname: "Model Y", config: CAR }]);
     expect((await checkVehicleCommand(FAMILY, "climate", { entity_id: "light.x", entities: { "LOCK.Model_Y_Lock": "unlocked" } }, load)).ok).toBe(false);
@@ -110,6 +118,7 @@ test.describe("callHaService, which every assistant action goes through", () => 
   test("a control character in the data: nothing is sent, the cars are not read", async () => {
     const { io, fetches, cars } = stubIo([{ nickname: "Model Y", config: CAR }]);
     await expect(callHaService(FAMILY, "media_player", "select_source", "media_player.tv", { source: "\u001clock.model_y_lock" }, io)).rejects.toBeInstanceOf(UnsafeServiceCall);
+    await expect(callHaService(FAMILY, "group", "set", "group.g", {}, io)).rejects.toBeInstanceOf(UnsafeServiceCall);
     expect(fetches).toEqual([]);
     expect(cars.asked).toEqual([]);
   });

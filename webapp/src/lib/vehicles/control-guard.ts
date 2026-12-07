@@ -32,7 +32,18 @@ export type VehicleCommandVerdict =
   /** The family's cars could not be read, so whether it may go is not known. */
   | { ok: false; reason: "unavailable" }
   /** A control character somewhere in the payload: never sent, the cars are not read. */
-  | { ok: false; reason: "invalid" };
+  | { ok: false; reason: "invalid" }
+  /** A service of the `group` domain: never sent (see GROUP_DOMAIN). */
+  | { ok: false; reason: "group" };
+
+/**
+ * The `group` domain's services (group.set, group.remove, group.reload) are
+ * refused whole, from the screens and the assistant. Home Assistant expands an
+ * old-style group on its own side, so `group.set` can make a group hold the
+ * car's lock under a name the guard cannot connect to the car, and a later
+ * command to the group reaches it. No screen calls them.
+ */
+const GROUP_DOMAIN = "group";
 
 /** Large enough for any household; bounds the read. */
 const MAX_VEHICLES = 1000;
@@ -60,6 +71,7 @@ export async function checkVehicleCommand(
   load: (familyId: string) => Promise<GuardVehicleRow[]> = loadFamilyVehicles,
 ): Promise<VehicleCommandVerdict> {
   if (payloadHasControlCharacter(payload)) return { ok: false, reason: "invalid" };
+  if (domain.trim().toLowerCase() === GROUP_DOMAIN) return { ok: false, reason: "group" };
   const reach = serviceCallReach(payload);
   if (!mayReachVehicleControl(reach)) return { ok: true };
   let vehicles: GuardVehicleRow[];

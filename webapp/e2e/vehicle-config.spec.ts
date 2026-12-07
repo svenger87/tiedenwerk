@@ -181,6 +181,12 @@ test.describe("what a service call reaches", () => {
     expect(payloadHasControlCharacter({ entity_id: "light.x", name: "Küche – Licht", n: 3 })).toBe(false);
   });
 
+  test("an old-style group may hold the car, so it reaches unnamed entities", () => {
+    expect(serviceCallReach({ entity_id: "group.garage" }).broad).toBe(true);
+    expect(serviceCallReach({ entity_id: ["light.a", "Group.X"] }).broad).toBe(true);
+    expect(mayReachVehicleControl(serviceCallReach({ entity_id: "group.garage" }))).toBe(true);
+  });
+
   test("a light alone never needs the cars", () => {
     expect(mayReachVehicleControl(serviceCallReach({ entity_id: ["light.a", "light.b"], brightness: 80 }))).toBe(false);
   });

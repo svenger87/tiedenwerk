@@ -130,6 +130,9 @@ const UNSAFE_CALL = (): HomeResult =>
 function vehicleVerdictAnswer(verdict: Exclude<VehicleCommandVerdict, { ok: true }>): HomeResult {
   if (verdict.reason === "control_off") return vehicleControlOff(verdict.nickname);
   if (verdict.reason === "unavailable") return VEHICLE_CONTROL_UNKNOWN();
+  if (verdict.reason === "group") {
+    return fail(403, "forbidden", "Group services are not run for an assistant. Nothing was done.", { reason: "not_allowed" });
+  }
   return UNSAFE_CALL();
 }
 

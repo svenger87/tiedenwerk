@@ -186,7 +186,7 @@ export interface ServiceCallReach {
   ids: string[];
   /**
    * The call reaches entities it does not name: `entity_id: "all"`, an area,
-   * a device, a floor or a label. Whether a car is among them cannot be told.
+   * a device, a floor, a label, or an old-style `group.*`. Whether a car is among them cannot be told.
    */
   broad: boolean;
 }
@@ -221,6 +221,10 @@ export function serviceCallReach(payload: unknown): ServiceCallReach {
   };
   walk(payload, 0);
   if (ids.includes("all")) broad = true;
+  // An old-style group (`group.*`) is expanded by Home Assistant itself: a
+  // command to it reaches its members, which cannot be seen from here, so it
+  // counts as reaching unnamed entities, like an area.
+  if (ids.some((id) => domainOf(id) === "group")) broad = true;
   return { ids, broad };
 }
 

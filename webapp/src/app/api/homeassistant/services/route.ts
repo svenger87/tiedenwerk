@@ -63,6 +63,8 @@ async function refuseVehicleCommand(
   // strips some from entity ids, which would spell the car's lock past the
   // check. Malformed, like a bad entity id.
   if (verdict.reason === "invalid") return NextResponse.json({ error: "invalid service data" }, { status: 400 });
+  // The group domain is refused whole (lib/vehicles/control-guard.ts).
+  if (verdict.reason === "group") return NextResponse.json({ error: "GROUP_SERVICES_REFUSED" }, { status: 403 });
   // Not knowing whether the car allows it is not permission.
   if (verdict.reason === "unavailable") return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
   return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
