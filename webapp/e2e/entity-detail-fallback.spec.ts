@@ -252,6 +252,11 @@ const tileSource = codeOnly(
   readFileSync(join(__dirname, "../src/components/home-assistant/entity-tile.tsx"), "utf8"),
 );
 
+// The room screen's rooms, states and runner (one per caller), shared with the Home menu.
+const roomsHookSource = codeOnly(
+  readFileSync(join(__dirname, "../src/hooks/use-ha-rooms.ts"), "utf8"),
+);
+
 const actionHookSource = codeOnly(
   readFileSync(join(__dirname, "../src/hooks/use-entity-action.ts"), "utf8"),
 );
@@ -1060,6 +1065,7 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     */
     expect(actionsSource.match(/useCallService/g) ?? [], "entity-actions").toHaveLength(0);
     expect(pageSource.match(/useCallService/g) ?? [], "page.tsx").toHaveLength(0);
+    expect(roomsHookSource.match(/useCallService/g) ?? [], "use-ha-rooms").toHaveLength(0);
     expect(tileSource.match(/useCallService/g) ?? [], "entity-tile").toHaveLength(0);
     expect(actionHookSource.match(/useCallService/g) ?? [], "use-entity-action").toHaveLength(0);
     expect(gateSource.match(/useCallService\(\)/g) ?? []).toHaveLength(1);
@@ -1082,7 +1088,8 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
       hook for a §6 row, and no bare thunk anywhere.
     */
     expect(actionHookSource).toContain("useDangerousActionRunner()");
-    expect(pageSource).toContain("useEntityAction(stateByEntity)");
+    expect(roomsHookSource).toContain("useEntityAction(stateByEntity)");
+    expect(pageSource).toContain("const { run, runMany, displayState, dialog: confirmDialog } = ha.action;");
     expect(pageSource).toContain("{confirmDialog}");
     // `run` states the service. The §6 row sends the descriptor itself; the
     // harmless ones may still delegate to their hook.

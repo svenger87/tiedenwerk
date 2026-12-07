@@ -20,13 +20,10 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { HaDashboardFrame } from "@/components/home-assistant/ha-dashboard-frame";
 import { DEVICES_TAB, TAB_STORAGE_KEY, devicesTabLabel, embedBaseUrl, embeddedDashboards, pickTab } from "@/lib/ha-embed";
 import {
-  useHomeAssistantStatus,
-  useHomeAssistantEntityStates,
   useKeyboardShortcuts,
   useSwipeNavigation,
 } from "@/hooks";
-import { useRooms } from "@/hooks/use-rooms-table";
-import { useCatalogue } from "@/hooks/use-catalogue";
+import { useHaRooms } from "@/hooks/use-ha-rooms";
 import { useCameras } from "@/hooks/use-cameras";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { CameraGrid } from "@/components/camera-viewer";
@@ -36,13 +33,11 @@ import { EmptyState } from "@/components/empty-state";
 import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { useBrowserValue } from "@/hooks/use-browser-value";
-import { useEntityAction } from "@/hooks/use-entity-action";
 import { EntityTile, PlainTile, RunChip } from "@/components/home-assistant/entity-tile";
 import { RoomStatus } from "@/components/home-assistant/room-status";
 import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
-import { allOffSwitchesOf, favouritesOf, scenesOf } from "@/lib/ha/room-rows";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { isHaConnected, isHaTokenRejected } from "@/lib/ha-connection";
+import { isHaTokenRejected } from "@/lib/ha-connection";
 /*
   The optimistic-settle rule now lives in `lib/home-assistant-optimism.ts`:
   the detail sheet's sliders and steppers need the same three exits the tiles
@@ -79,40 +74,42 @@ export default function HausautomationPage() {
   const router = useRouter();
   const t = useTranslations("homeAutomation");
 
+  /**
+   * The rooms, the devices in them, the favourites and scenes, the states and
+   * the runner every tap goes through: `hooks/use-ha-rooms.ts`, which the
+   * Home screen's device menu reads as well. What stays here is this screen's
+   * own: the dashboard tabs, the cameras, the detail sheet and the wording of
+   * each failure.
+   */
+  const ha = useHaRooms();
   const {
     data: settings,
     isLoading: loadingSettings,
     isError: settingsError,
     refetch: refetchSettings,
-  } = useHomeAssistantStatus();
+  } = ha.queries.settings;
   const {
-    data: rooms,
     isLoading: roomsLoading,
     isError: roomsError,
     refetch: refetchRooms,
-  } = useRooms();
+  } = ha.queries.rooms;
   const {
-    data: catalogue,
     isLoading: catalogueLoading,
     isError: catalogueError,
     refetch: refetchCatalogue,
-  } = useCatalogue();
+  } = ha.queries.catalogue;
+  const { rooms, catalogue, isConnected, stateByEntity, roomsUnknown, favourites, scenes, allOffSwitches } = ha;
   const { cameras, isLoading: camerasLoading } = useCameras();
   const camerasEnabled = useIsPluginEnabled("cameras");
 
-  /**
-   * "Configured", not "answering". The same derivation the page has always
-   * used; kept because it is the only thing that distinguishes "nobody has
-   * set Home Assistant up" from "it is set up and currently down", and those
-   * two have different next actions for the household.
-   *
-   * It is false in a third case too — the settings query failed — which is
-   * why `settingsError` is read separately below. Falsy here means "we cannot
-   * drive anything", which is true either way; it does *not* license the page
-   * to tell somebody they have not connected Home Assistant when the honest
-   * answer is that we could not find out.
-   */
-  const isConnected = isHaConnected(settings);
+  /*
+    `isConnected` is "configured", not "answering", and it is false as well
+    when the settings query failed — which is why `settingsError` is read
+    separately below. Falsy means "we cannot drive anything", which is true
+    either way; it does *not* license the page to tell somebody they have not
+    connected Home Assistant when the honest answer is that we could not find
+    out.
+  */
   // Scripts and scenes on the tiles want a second tap unless the household switched that off.
   const runTapTwice = settings?.tile_run_tap_twice !== false;
 
@@ -136,34 +133,19 @@ export default function HausautomationPage() {
     }
   };
 
-  /**
-   * Every entity we need a state for, deduped and stable.
-   *
-   * `entityIds` is part of the query key, so an array rebuilt every render
-   * would refetch every render. Catalogue rows without an `entity_id` are
-   * excluded deliberately: the catalogue holds things that are not smart
-   * devices, and asking Home Assistant about them would be asking about
-   * nothing.
-   */
-  const entityIds = useMemo(
-    () => Array.from(new Set(catalogue.filter(hasEntity).map((i) => i.entity_id))).sort(),
-    [catalogue]
-  );
-
   const {
-    data: entities = [],
     isFetching: fetchingStates,
     isPending: statesPending,
     isError: statesError,
     error: statesErrorValue,
     refetch: refetchStates,
-  } = useHomeAssistantEntityStates(entityIds, isConnected, POLL_MS);
+  } = ha.queries.states;
 
   /*
     Nothing heard yet is not "no reading". Until the first poll answers,
-    `entities` is the [] default, and every tile would say "Not reachable"
-    about devices that are fine. The settings come first (the poll cannot
-    start without them), so their loading counts as well.
+    there are no states, and every tile would say "Not reachable" about
+    devices that are fine. The settings come first (the poll cannot start
+    without them), so their loading counts as well.
   */
   const awaitingFirstPoll = loadingSettings || (isConnected && statesPending);
 
@@ -175,17 +157,13 @@ export default function HausautomationPage() {
   */
   const tokenRejected = isConnected && statesError && isHaTokenRejected(statesErrorValue);
 
-  const stateByEntity = useMemo(
-    () => new Map(entities.map((e) => [e.entity_id, e])),
-    [entities]
-  );
-
   /**
-   * Every tile's taps: the optimistic flip and its three exits, the §6
-   * confirmation and the failure toast — `hooks/use-entity-action.ts`.
-   * `confirmDialog` is that confirmation, rendered once for the page.
+   * Every tile's taps (`ha.action`, one runner for this page): the optimistic
+   * flip and its three exits, the §6 confirmation and the failure toast —
+   * `hooks/use-entity-action.ts`. `confirmDialog` is that confirmation,
+   * rendered once for the page.
    */
-  const { run, runMany, displayState, dialog: confirmDialog } = useEntityAction(stateByEntity);
+  const { run, runMany, displayState, dialog: confirmDialog } = ha.action;
   const intlLocale = useIntlLocale();
 
   /**
@@ -208,25 +186,11 @@ export default function HausautomationPage() {
   };
 
   /**
-   * Grouped by `room_id`, never by the legacy free-text `room` column.
-   * `rooms` already arrives ordered by position then name, so iterating it
-   * directly gives the household's own order for free — do not re-sort.
-   *
-   * A `room_id` pointing at a room that no longer exists (the FK is
-   * `ON DELETE SET NULL`, so it shouldn't, but it is asserted rather than
-   * assumed) falls into the same "no room" bucket as a null one instead of
-   * vanishing from the page.
+   * Every row by room, plain things (a bike, a lawnmower) included, each room
+   * in its own order; a row whose room is gone is in `unroomed`
+   * (`useHaRooms`).
    */
-  const grouped = useMemo(() => {
-    const byRoom = new Map<string, CatalogueItem[]>();
-    for (const room of rooms) byRoom.set(room.id, []);
-    const unroomed: CatalogueItem[] = [];
-    for (const item of catalogue) {
-      if (item.room_id && byRoom.has(item.room_id)) byRoom.get(item.room_id)!.push(item);
-      else unroomed.push(item);
-    }
-    return { byRoom, unroomed };
-  }, [catalogue, rooms]);
+  const grouped = ha.rows;
 
   /**
    * Camera feeds filed under a room, keyed like `grouped.byRoom` -- see
@@ -242,25 +206,12 @@ export default function HausautomationPage() {
     [cameras, camerasEnabled, rooms],
   );
 
-  /**
-   * Which room a device is in is unknown while the rooms query is in flight
-   * or after it failed. Grouping anyway would file every roomed device under
-   * "No room" — the wrong-while-loading bug this branch has already paid for
-   * twice on the devices screen. Devices still render (nothing about *them*
-   * is unknown), just flat and without committing to a heading.
-   */
-  const roomsUnknown = roomsLoading || roomsError;
-
   /*
-    The two rows above the rooms (components/home-assistant/room-shortcuts.tsx):
-    the favourites in the family's order, and every scene and script, in the
-    rooms' order once that is known. Both are shortcuts — each device stays in
-    its room as well.
+    `roomsUnknown` (useHaRooms): which room a device is in is unknown while
+    the rooms query is in flight or after it failed. Devices still render
+    (nothing about *them* is unknown), just flat and without committing to a
+    heading.
   */
-  const favourites = useMemo(() => favouritesOf(catalogue), [catalogue]);
-  const scenes = useMemo(() => scenesOf(catalogue, roomsUnknown ? [] : rooms), [catalogue, rooms, roomsUnknown]);
-  /** The switches the family ticked into "All off" (Settings → Devices); no switch is in it otherwise. */
-  const allOffSwitches = useMemo(() => allOffSwitchesOf(catalogue), [catalogue]);
 
   // ── Detail sheet ────────────────────────────────────────────────────────
   /**
@@ -685,7 +636,7 @@ export default function HausautomationPage() {
       */}
       {/*
         The §6 question, for whichever tile control raised it. One dialog for
-        the whole page — see `useEntityAction` above.
+        the whole page — see `ha.action` above.
       */}
       {confirmDialog}
 
