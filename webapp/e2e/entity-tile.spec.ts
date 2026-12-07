@@ -1,9 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { act, createElement, type ComponentProps, type ReactNode } from "react";
+import { act, createElement, Fragment, type ComponentProps, type ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import en from "../messages/en.json";
-import { COVER_FEATURE } from "../src/lib/ha-features";
+import { COVER_FEATURE, MEDIA_PLAYER_FEATURE, VALVE_FEATURE } from "../src/lib/ha-features";
+import { useFamilyStore } from "../src/stores/family-store";
+import type { Family } from "../src/types/database";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import type { HAEntity, HAServiceCall } from "../src/types/home-assistant";
 
@@ -111,12 +113,15 @@ test.describe("EntityTile", () => {
   const tile = () => dom.document.querySelector<HTMLElement>("[data-tile]")!;
   /** Every control on the tile: everything pressable except the tile's own open button. */
   const controls = () =>
-    Array.from(tile().querySelectorAll<HTMLElement>("button, [role='switch']")).filter(
+    Array.from(tile().querySelectorAll<HTMLElement>("button, [role='switch'], select")).filter(
       (el) => !el.hasAttribute("data-tile-open"),
     );
   const button = (text: string) =>
     controls().find((el) => el.textContent?.trim() === text) as HTMLButtonElement | undefined;
   const click = (el: HTMLElement) => act(async () => el.click());
+  const labelled = (label: string) =>
+    controls().find((el) => el.getAttribute("aria-label") === label) as HTMLButtonElement | undefined;
+  const tl = en.homeAutomation.tile;
 
   test("a lit lamp: switch on, active tone, its brightness on the value line", async () => {
     await mount(entity("light.desk", "on", { brightness: 153 }), "light.desk");
@@ -233,6 +238,13 @@ test.describe("EntityTile", () => {
       entity("lock.back", "jammed"),
       entity("cover.blind", "open", { supported_features: 15 }),
       entity("scene.evening", "2026-12-07T09:00:00Z"),
+      entity("climate.hall", "heat", { temperature: 20 }),
+      entity("media_player.radio", "playing", { supported_features: MEDIA_PLAYER_FEATURE.PAUSE }),
+      entity("button.doorbell", "unknown"),
+      entity("number.boost", "4", { mode: "box", min: 0, max: 10, step: 2 }),
+      entity("select.mode", "eco", { options: ["eco", "boost"] }),
+      entity("valve.garden", "closed", { supported_features: VALVE_FEATURE.OPEN | VALVE_FEATURE.CLOSE }),
+      entity("siren.hall", "off"),
     ];
     for (const e of all) {
       await mount(e, e.entity_id);
@@ -244,6 +256,195 @@ test.describe("EntityTile", () => {
         const target = el.closest<HTMLElement>("[class*='min-h-11']");
         expect(target && tile().contains(target) && target !== tile(), `${e.entity_id} ${name}`).toBe(true);
       }
+    }
+  });
+
+  test("a thermostat at its maximum: Warmer is disabled, Cooler sends half a degree less", async () => {
+    await mount(
+      entity("climate.hall", "heat", { temperature: 21, target_temp_step: 0.5, max_temp: 21, min_temp: 7 }),
+      "climate.hall",
+    );
+    expect(labelled(tl.warmer)!.disabled).toBe(true);
+    expect(tile().textContent).toContain("21°");
+    await click(labelled(tl.cooler)!);
+    expect(calls).toEqual([
+      { domain: "climate", service: "set_temperature", entity_id: "climate.hall", service_data: { temperature: 20.5 } },
+    ]);
+    expect(opened).toBe(0);
+  });
+
+  test("a thermostat steps from what it was last sent, not from the stale reading", async () => {
+    await mount(entity("climate.hall", "heat", { temperature: 20 }), "climate.hall");
+    await click(labelled(tl.warmer)!);
+    await click(labelled(tl.warmer)!);
+    expect(calls.map((c) => c.service_data)).toEqual([{ temperature: 20.5 }, { temperature: 21 }]);
+  });
+
+  test("a Fahrenheit thermostat without a step moves one degree", async () => {
+    await mount(entity("climate.den", "heat", { temperature: 68, unit_of_measurement: "°F" }), "climate.den");
+    await click(labelled(tl.warmer)!);
+    expect(calls[0].service_data).toEqual({ temperature: 69 });
+  });
+
+  test("a Celsius thermostat without a step moves half a degree", async () => {
+    await mount(entity("climate.den", "heat", { temperature: 20 }), "climate.den");
+    await click(labelled(tl.cooler)!);
+    expect(calls[0].service_data).toEqual({ temperature: 19.5 });
+  });
+
+  test("a range thermostat has no ± on the tile", async () => {
+    await mount(
+      entity("climate.hall", "heat_cool", { temperature: null, target_temp_low: 19, target_temp_high: 24 }),
+      "climate.hall",
+    );
+    expect(labelled(tl.warmer)).toBeUndefined();
+    expect(labelled(tl.cooler)).toBeUndefined();
+    expect(controls()).toHaveLength(0);
+  });
+
+  test("a playing player offers Pause, which sends media_play_pause", async () => {
+    await mount(
+      entity("media_player.radio", "playing", { supported_features: MEDIA_PLAYER_FEATURE.PAUSE }),
+      "media_player.radio",
+    );
+    expect(labelled(tl.play)).toBeUndefined();
+    await click(labelled(tl.pause)!);
+    expect(calls).toEqual([{ domain: "media_player", service: "media_play_pause", entity_id: "media_player.radio" }]);
+  });
+
+  test("a paused player offers Play", async () => {
+    await mount(
+      entity("media_player.radio", "paused", { supported_features: MEDIA_PLAYER_FEATURE.PLAY }),
+      "media_player.radio",
+    );
+    expect(labelled(tl.pause)).toBeUndefined();
+    await click(labelled(tl.play)!);
+    expect(calls).toEqual([{ domain: "media_player", service: "media_play_pause", entity_id: "media_player.radio" }]);
+  });
+
+  test("a scene not in the poll at all has its run button disabled", async () => {
+    await mount(undefined, "scene.evening");
+    expect(controls().length).toBeGreaterThan(0);
+    expect(controls().every((el) => el.hasAttribute("disabled"))).toBe(true);
+  });
+
+  test("a button press goes through the runner as button.press", async () => {
+    await mount(entity("input_button.bell", "unknown"), "input_button.bell");
+    await click(labelled(tl.press)!);
+    expect(calls).toEqual([{ domain: "input_button", service: "press", entity_id: "input_button.bell" }]);
+  });
+
+  test("a stepper number at its maximum: Increase is disabled, Decrease sends one step less", async () => {
+    await mount(entity("number.boost", "10", { mode: "box", min: 0, max: 10, step: 2 }), "number.boost");
+    expect(labelled(tl.increase)!.disabled).toBe(true);
+    await click(labelled(tl.decrease)!);
+    expect(calls).toEqual([
+      { domain: "number", service: "set_value", entity_id: "number.boost", service_data: { value: 8 } },
+    ]);
+  });
+
+  test("a slider number stays in the sheet", async () => {
+    await mount(entity("input_number.vol", "4", { mode: "slider", min: 0, max: 10 }), "input_number.vol");
+    expect(controls()).toHaveLength(0);
+  });
+
+  test("a list: choosing an option sends select_option with it", async () => {
+    await mount(entity("input_select.mode", "eco", { options: ["eco", "boost", "away"] }), "input_select.mode");
+    const select = labelled(tl.choose) as unknown as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.value).toBe("eco");
+    await act(async () => {
+      select.value = "boost";
+      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    expect(calls).toEqual([
+      { domain: "input_select", service: "select_option", entity_id: "input_select.mode", service_data: { option: "boost" } },
+    ]);
+    expect(opened).toBe(0);
+  });
+
+  test("a valve opens and closes by its feature bits", async () => {
+    await mount(
+      entity("valve.garden", "closed", { supported_features: VALVE_FEATURE.OPEN | VALVE_FEATURE.CLOSE }),
+      "valve.garden",
+    );
+    await click(button(en.homeAutomation.open)!);
+    expect(calls).toEqual([{ domain: "valve", service: "open_valve", entity_id: "valve.garden" }]);
+  });
+
+  test("a siren toggles on the tile", async () => {
+    await mount(entity("siren.hall", "off"), "siren.hall");
+    await click(tile().querySelector<HTMLElement>("[role='switch']")!);
+    expect(calls).toEqual([{ domain: "siren", service: "turn_on", entity_id: "siren.hall" }]);
+  });
+
+  test("an automation has nothing on the tile to switch it off by accident", async () => {
+    await mount(entity("automation.night", "on"), "automation.night");
+    expect(controls()).toHaveLength(0);
+  });
+
+  test("an unreachable device has every control disabled", async () => {
+    const all = [
+      entity("climate.hall", "unavailable", { temperature: 20 }),
+      entity("media_player.radio", "unavailable", { supported_features: MEDIA_PLAYER_FEATURE.PAUSE }),
+      entity("button.doorbell", "unavailable"),
+      entity("number.boost", "unavailable", { mode: "box", min: 0, max: 10, step: 2 }),
+      entity("select.mode", "unavailable", { options: ["eco", "boost"] }),
+      entity("valve.garden", "unavailable", { supported_features: VALVE_FEATURE.OPEN | VALVE_FEATURE.CLOSE }),
+      entity("siren.hall", "unavailable"),
+      // R1's resting `unknown` is drivable; `unavailable` never is.
+      entity("scene.evening", "unavailable"),
+    ];
+    for (const e of all) {
+      await mount(e, e.entity_id);
+      const list = controls();
+      expect(list.length, e.entity_id).toBeGreaterThan(0);
+      for (const el of list) expect(el.hasAttribute("disabled"), `${e.entity_id} ${el.outerHTML.slice(0, 80)}`).toBe(true);
+    }
+  });
+
+  test("with Home Assistant out of reach every new control is disabled too", async () => {
+    await mount(entity("select.mode", "eco", { options: ["eco"] }), "select.mode", { disabled: true });
+    expect(controls().every((el) => el.hasAttribute("disabled"))).toBe(true);
+  });
+
+  test("a cover whose features are not known yet shows Open and Close, disabled", async () => {
+    await mount(entity("cover.blind", "unavailable"), "cover.blind");
+    expect(controls().map((el) => el.textContent?.trim())).toEqual([en.homeAutomation.open, en.homeAutomation.close]);
+    expect(controls().every((el) => el.hasAttribute("disabled"))).toBe(true);
+    await mount(undefined, "cover.blind", { loading: true });
+    expect(controls().map((el) => el.textContent?.trim())).toEqual([en.homeAutomation.open, en.homeAutomation.close]);
+    expect(controls().every((el) => el.hasAttribute("disabled"))).toBe(true);
+  });
+
+  test("a tap between or below the controls reaches the tile: wrappers ignore the pointer, controls take it", async () => {
+    const all = [
+      entity("light.desk", "on"),
+      entity("cover.blind", "open", { supported_features: 15 }),
+      entity("climate.hall", "heat", { temperature: 20 }),
+      entity("select.mode", "eco", { options: ["eco", "boost"] }),
+    ];
+    for (const e of all) {
+      await mount(e, e.entity_id);
+      const wrappers = Array.from(tile().querySelectorAll<HTMLElement>("[data-tile-controls]"));
+      expect(wrappers.length, e.entity_id).toBeGreaterThan(0);
+      for (const w of wrappers) {
+        expect(w.className, e.entity_id).toContain("pointer-events-none");
+        expect(w.className, e.entity_id).not.toContain("pointer-events-auto");
+      }
+      for (const el of controls()) {
+        const live = el.closest<HTMLElement>(".pointer-events-auto");
+        const wrapper = el.closest<HTMLElement>("[data-tile-controls]");
+        expect(live && wrapper && wrapper.contains(live) && live !== wrapper, `${e.entity_id} control`).toBe(true);
+      }
+    }
+  });
+
+  test("buttons in a group keep a 44 px floor instead of shrinking away", async () => {
+    await mount(entity("cover.blind", "open", { supported_features: 15 }), "cover.blind");
+    for (const el of controls()) {
+      expect(el.className).toContain("min-w-11");
+      expect(el.className).not.toContain("min-w-0");
     }
   });
 
@@ -274,5 +475,102 @@ test.describe("EntityTile", () => {
     expect(tile().textContent).toContain("Solar now");
     expect(tile().textContent).toContain("2.4 kW");
     expect(tile().querySelector("button")).toBeNull();
+  });
+});
+
+/*
+  The §6 gate, with the real runner rather than the stub: a button's meaning
+  is unknown to the panel, so the tile's Press asks first, and a Cancel sends
+  nothing at all.
+*/
+test.describe("EntityTile with the real runner", () => {
+  let dom: DomRender;
+  let client: QueryClient;
+  let posted: HAServiceCall[];
+  const realFetch = globalThis.fetch;
+  const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = {
+    locale: "en",
+    messages: en,
+    timeZone: "UTC",
+  };
+
+  test.beforeEach(async () => {
+    posted = [];
+    useFamilyStore.setState({ family: { id: "fam-entity-tile", name: "Test" } as Family });
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
+      const url = String(input);
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+      if (url.startsWith("/api/homeassistant/services")) {
+        posted.push(JSON.parse(String(init?.body)) as HAServiceCall);
+        return json({ success: true });
+      }
+      return json({ error: "not stubbed" }, 404);
+    }) as typeof fetch;
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    dom = await domRender();
+    for (const key of Object.keys(require.cache)) {
+      if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
+    }
+  });
+
+  test.afterEach(async () => {
+    await dom.render(null);
+    await dom.wait(10);
+    dom.close();
+    client.clear();
+    globalThis.fetch = realFetch;
+    useFamilyStore.setState({ family: null });
+  });
+
+  test("a button asks first, and Cancel sends nothing", async () => {
+    const { EntityTile } = require("../src/components/home-assistant/entity-tile") as Tiles;
+    const { useEntityAction } = require("../src/hooks/use-entity-action") as typeof import("../src/hooks/use-entity-action");
+    const bell = entity("button.garage", "unknown");
+    const states = new Map([[bell.entity_id, bell]]);
+    function Host() {
+      const action = useEntityAction(states);
+      return createElement(
+        Fragment,
+        null,
+        createElement(EntityTile, {
+          entityId: bell.entity_id,
+          entity: bell,
+          displayState: action.displayState(bell.entity_id),
+          name: "Garage",
+          size: "regular",
+          loading: false,
+          onOpen: () => {},
+          run: action.run,
+        }),
+        action.dialog,
+      );
+    }
+    await dom.render(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          NextIntlClientProvider,
+          intlProps as ComponentProps<typeof NextIntlClientProvider>,
+          createElement(Host),
+        ),
+      ),
+    );
+    const press = Array.from(dom.document.querySelectorAll<HTMLButtonElement>("[data-tile] button")).find(
+      (b) => b.getAttribute("aria-label") === en.homeAutomation.tile.press,
+    )!;
+    expect(press, "the tile has a Press control").toBeDefined();
+    await act(async () => press.click());
+    const dialogButton = (text: string) =>
+      Array.from(dom.document.querySelectorAll('[role="alertdialog"] button')).find(
+        (b) => b.textContent?.trim() === text,
+      ) as HTMLButtonElement | undefined;
+    for (let waited = 0; !dialogButton(en.common.cancel) && waited < 2_000; waited += 25) await dom.wait(25);
+    expect(dialogButton(en.common.cancel), "the confirmation is up").toBeDefined();
+    expect(posted).toEqual([]);
+    await act(async () => dialogButton(en.common.cancel)!.click());
+    await dom.wait(50);
+    expect(posted).toEqual([]);
   });
 });

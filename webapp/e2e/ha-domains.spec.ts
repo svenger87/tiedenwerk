@@ -174,14 +174,56 @@ test.describe("tileControl", () => {
     expect(tileControl(e("cover.x", "open", { supported_features: 0 }))).toBe("none");
     expect(tileControl(e("cover.x", "open", { supported_features: 3 }))).toBe("cover");
   });
+  test("a cover whose features are not known yet still gets its buttons (shown disabled by the tile)", () => {
+    // Loading, or unavailable with the attributes stripped: no bit to read.
+    expect(tileControl(e("cover.x", "unavailable", {}))).toBe("cover");
+    expect(tileControl({ entity_id: "cover.x", state: "unavailable" })).toBe("cover");
+  });
   test("the rest of the domains", () => {
     expect(tileControl(e("light.x", "on"))).toBe("toggle");
     expect(tileControl(e("lock.x", "locked"))).toBe("lock");
     expect(tileControl(e("scene.x", "unknown"))).toBe("run");
     expect(tileControl(e("button.x", "unknown"))).toBe("press");
-    expect(tileControl(e("climate.x", "heat"))).toBe("climate");
-    expect(tileControl(e("media_player.x", "idle"))).toBe("media");
+    expect(tileControl(e("input_button.x", "unknown"))).toBe("press");
+    expect(tileControl(e("climate.x", "heat", { temperature: 21 }))).toBe("climate");
     expect(tileControl(e("sensor.x", "1"))).toBe("none");
+  });
+  test("an automation has no tile control: a stray tap must not switch one off", () => {
+    expect(tileControl(e("automation.x", "on"))).toBe("none");
+  });
+  test("humidifier and siren toggle; camera stays sheet-only", () => {
+    expect(tileControl(e("humidifier.x", "on"))).toBe("toggle");
+    expect(tileControl(e("siren.x", "off"))).toBe("toggle");
+    expect(tileControl(e("camera.x", "idle"))).toBe("none");
+  });
+  test("a thermostat with one target gets ±; a range thermostat or one without a target does not", () => {
+    expect(tileControl(e("climate.x", "heat", { supported_features: 1 }))).toBe("climate");
+    expect(
+      tileControl(e("climate.x", "heat_cool", { temperature: null, target_temp_low: 19, target_temp_high: 24 })),
+    ).toBe("none");
+    expect(tileControl(e("climate.x", "off", {}))).toBe("none");
+  });
+  test("a player gets play/pause only with the PAUSE or PLAY feature", () => {
+    expect(tileControl(e("media_player.x", "playing", { supported_features: 1 }))).toBe("media");
+    expect(tileControl(e("media_player.x", "paused", { supported_features: 16384 }))).toBe("media");
+    expect(tileControl(e("media_player.x", "idle", { supported_features: 4 }))).toBe("none");
+    expect(tileControl(e("media_player.x", "idle"))).toBe("none");
+  });
+  test("a number steps on the tile only where the sheet would step it", () => {
+    expect(tileControl(e("number.x", "4", { mode: "box", min: 0, max: 10, step: 2 }))).toBe("number");
+    expect(tileControl(e("input_number.x", "4", { mode: "box" }))).toBe("number");
+    expect(tileControl(e("number.x", "4", { mode: "slider", min: 0, max: 10 }))).toBe("none");
+    expect(tileControl(e("number.x", "4", { mode: "auto", min: 0, max: 100 }))).toBe("none");
+  });
+  test("a list gets a picker only when it has options", () => {
+    expect(tileControl(e("select.x", "a", { options: ["a", "b"] }))).toBe("select");
+    expect(tileControl(e("input_select.x", "a", { options: ["a"] }))).toBe("select");
+    expect(tileControl(e("select.x", "a", { options: [] }))).toBe("none");
+    expect(tileControl(e("select.x", "a"))).toBe("none");
+  });
+  test("a valve gets Open/Close only by its feature bits", () => {
+    expect(tileControl(e("valve.x", "closed", { supported_features: 3 }))).toBe("valve");
+    expect(tileControl(e("valve.x", "closed", { supported_features: 4 }))).toBe("none");
   });
 });
 

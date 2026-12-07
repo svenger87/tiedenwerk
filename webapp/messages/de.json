@@ -5165,6 +5165,16 @@
       "recording": "Nimmt auf",
       "streaming": "Überträgt",
       "idle": "Bereit"
+    },
+    "tile": {
+      "warmer": "Wärmer",
+      "cooler": "Kühler",
+      "play": "Abspielen",
+      "pause": "Pause",
+      "press": "Drücken",
+      "increase": "Erhöhen",
+      "decrease": "Verringern",
+      "choose": "Auswählen"
     }
   },
   "catalogue": {

@@ -1090,12 +1090,20 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
     // The tile sends every descriptor itself, with no convenience hook for any
     // of them, so the call confirmed and the call sent are one object.
     expect(tileSource).toContain(
-      "void run(entityId, expected, { domain: serviceDomain, service, entity_id: entityId }, name);",
+      "run(entityId, expected, { domain, service, entity_id: entityId, ...(data && { service_data: data }) }, name);",
     );
     expect(tileSource, "unlock still delegates to a hook").not.toContain("unlock(entityId)");
     expect(tileSource).not.toMatch(/use(Toggle|Lock|Cover)(Entity|Control)/);
-    for (const service of ["lock", "unlock", "open_cover", "close_cover", "stop_cover"]) {
-      expect(tileSource, service).toContain(`"${service}")`);
+    // The sends themselves, guess and service together. A bare `"unlock")` was
+    // matched by the button's own label, `t("unlock")`, and so pinned nothing.
+    for (const send of [
+      'send("locked", "lock")',
+      'send("unlocked", "unlock")',
+      'send("open", "open_cover")',
+      'send("closed", "close_cover")',
+      'send(null, "stop_cover")',
+    ]) {
+      expect(tileSource, send).toContain(send);
     }
   });
 

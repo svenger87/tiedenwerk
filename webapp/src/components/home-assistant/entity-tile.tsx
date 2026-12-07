@@ -6,11 +6,16 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronDown,
+  CircleDot,
   ImageIcon,
   Loader2,
   Lock,
   LockOpen,
+  Minus,
+  Pause,
   Play,
+  Plus,
   Square,
   type LucideIcon,
 } from "lucide-react";
@@ -18,9 +23,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { usePendingNumber } from "@/components/home-assistant/entity-actions";
+import { formatNumber } from "@/i18n/format-number";
 import { NO_READING, type EntityAction } from "@/hooks/use-entity-action";
 import { isRestingUnknown, isSecretText, restingUnknownCopyKey } from "@/lib/ha-entity-display";
-import { COVER_FEATURE, supportsFeature } from "@/lib/ha-features";
+import { COVER_FEATURE, VALVE_FEATURE, optionList, supportsFeature } from "@/lib/ha-features";
 import {
   TONE_TOKEN,
   domainOf,
@@ -63,8 +70,43 @@ export type TileSize = "regular" | "compact";
  * see {@link isRestingUnknown}. `unavailable` is exempt from nothing.
  */
 function hasReading(domain: string, state: string | undefined): boolean {
+  // Not in the poll at all is out of reach for every domain, R1's included.
+  if (state === undefined) return false;
   if (isRestingUnknown(domain, state)) return true;
-  return state !== undefined && !NO_READING.has(state);
+  return !NO_READING.has(state);
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** How many decimals a step has: 0.5 → 1, 2 → 0. Keeps 0.1 + 0.2 off the wire. */
+function decimalsOf(step: number): number {
+  const text = String(step);
+  const dot = text.indexOf(".");
+  return dot === -1 ? 0 : text.length - dot - 1;
+}
+
+/** `value + direction * step`, clamped to the range and rounded to the step's decimals. */
+function stepWithin(value: number, direction: 1 | -1, step: number, min: number, max: number): number {
+  const scale = 10 ** decimalsOf(step);
+  return Math.round(Math.min(Math.max(value + direction * step, min), max) * scale) / scale;
+}
+
+/**
+ * Is this thermostat in Fahrenheit?
+ *
+ * A climate entity's state carries no unit; Home Assistant's own frontend
+ * takes it from the instance's unit system. Some integrations do attach one,
+ * and those win. Otherwise the range says it: Home Assistant's default
+ * Celsius range is 7–35, its Fahrenheit one 45–95, and no room thermostat in
+ * Celsius goes past 60.
+ */
+function isFahrenheit(attrs: Record<string, unknown> | undefined): boolean {
+  const unit = attrs?.unit_of_measurement ?? attrs?.temperature_unit;
+  if (typeof unit === "string") return unit.includes("F");
+  const max = finiteNumber(attrs?.max_temp);
+  return max !== undefined && max > 60;
 }
 
 /** The tile's frame and paddings, per size. Kept in one place so both tiles match. */
@@ -212,7 +254,13 @@ export function EntityTile({
    * Every control on this tile is gated on the same thing: Home Assistant is
    * reachable *and* is currently reporting a state for this device.
    */
-  const canDrive = !disabled && hasReading(domain, displayState);
+  /*
+    The guess first, then the poll's own state. Not `displayState` alone: it
+    folds `unknown` and `unavailable` into one undefined, and R1 needs them
+    apart — a button nobody has pressed yet is drivable, one Home Assistant
+    cannot reach is not.
+  */
+  const canDrive = !disabled && hasReading(domain, displayState ?? entity?.state);
 
   const line = ((): { text: string; value: boolean } => {
     if (displayState === undefined) {
@@ -262,10 +310,12 @@ export function EntityTile({
   useEffect(() => () => {
     if (doneTimer.current) clearTimeout(doneTimer.current);
   }, []);
-  const runNow = async () => {
+  // A button's `press` shares the run button's spinner and tick; it never arms,
+  // because §6 already asks before a button is pressed.
+  const runNow = async (service = "turn_on") => {
     if (runPhase === "sending") return;
     setRunPhase("sending");
-    const fired = await run(entityId, null, { domain, service: "turn_on", entity_id: entityId }, name);
+    const fired = await run(entityId, null, { domain, service, entity_id: entityId }, name);
     if (doneTimer.current) clearTimeout(doneTimer.current);
     if (!fired) {
       setRunPhase("idle");
@@ -289,36 +339,83 @@ export function EntityTile({
     Every control states the service it calls, because that descriptor is what
     the §6 lookup reads; `unlock` is one §6 names, so the runner asks first.
   */
-  const send = (expected: string | null, service: string, serviceDomain = domain) =>
-    void run(entityId, expected, { domain: serviceDomain, service, entity_id: entityId }, name);
+  const send = (expected: string | null, service: string, data?: Record<string, unknown>) =>
+    run(entityId, expected, { domain, service, entity_id: entityId, ...(data && { service_data: data }) }, name);
+
+  /*
+    The thermostat's target, stepped from what was last sent rather than from
+    the reading: `set_temperature` returns long before the device reports back,
+    so three quick taps on a 20° thermostat would otherwise send 20.5 three
+    times. Its state is the mode, so the runner's guess cannot carry this.
+  */
+  const attrs = entity?.attributes;
+  const [target, setTarget] = usePendingNumber(control === "climate" ? finiteNumber(attrs?.temperature) : undefined);
+
+  /**
+   * Every control's own pointer and click: the wrappers around them ignore the
+   * pointer, so a tap between two buttons or below them opens the tile, and a
+   * tap on a control is kept from it.
+   */
+  const live = "pointer-events-auto";
 
   const actionButton = (label: string, icon: ReactNode, onClick: () => void, grow: boolean) => (
     <Button
       key={label}
       variant="outline"
-      // In a row of three a button shares the tile's width: it may shrink, and
-      // keeps its 44 px height.
-      className={`min-h-11 ${grow ? "min-w-0 flex-1 px-2" : ""}`}
+      // In a row a button shares the tile's width, down to its 44 px floor; the
+      // label is what gives way, never the target.
+      className={`${live} min-h-11 min-w-11 ${grow ? "flex-1 overflow-hidden px-2" : ""}`}
       disabled={!canDrive}
       onClick={onClick}
     >
       {icon}
-      {label}
+      <span className="truncate">{label}</span>
     </Button>
   );
-  const iconCls = "mr-1.5 size-4";
+  /** A square 44 px button with only an icon; its name is its aria-label. */
+  const iconButton = (label: string, icon: ReactNode, onClick: () => void, enabled = true) => (
+    <Button
+      key={label}
+      variant="outline"
+      size="icon"
+      className={`${live} min-h-11 min-w-11 shrink-0`}
+      aria-label={label}
+      disabled={!canDrive || !enabled}
+      onClick={onClick}
+    >
+      {icon}
+    </Button>
+  );
+  const iconCls = "mr-1.5 size-4 shrink-0";
+  const glyph = "size-5";
+
+  /** − value + : a thermostat's target or a stepper number's value. */
+  const stepper = (
+    lower: string,
+    raise: string,
+    shownValue: string,
+    canLower: boolean,
+    canRaise: boolean,
+    onStep: (direction: 1 | -1) => void,
+  ) => [
+    iconButton(lower, <Minus className={glyph} aria-hidden="true" />, () => onStep(-1), canLower),
+    <span key="value" className="min-w-0 flex-1 truncate text-center text-base font-semibold tabular-nums">
+      {shownValue}
+    </span>,
+    iconButton(raise, <Plus className={glyph} aria-hidden="true" />, () => onStep(1), canRaise),
+  ];
 
   let inline: ReactNode = null;
   let below: ReactNode = null;
 
   if (control === "toggle") {
     inline = (
-      <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+      <label className={`${live} flex min-h-11 min-w-11 cursor-pointer items-center justify-center`}>
         <Switch
           checked={displayState === "on"}
           disabled={!canDrive}
           onCheckedChange={() =>
-            send(displayState === "on" ? "off" : "on", displayState === "on" ? "turn_off" : "turn_on")
+            void send(displayState === "on" ? "off" : "on", displayState === "on" ? "turn_off" : "turn_on")
           }
           aria-label={name}
         />
@@ -328,7 +425,7 @@ export function EntityTile({
     inline = (
       <Button
         variant={runPhase === "armed" ? "default" : "outline"}
-        className="min-h-11"
+        className={`${live} min-h-11`}
         disabled={!canDrive || runPhase === "sending"}
         aria-busy={runPhase === "sending"}
         onClick={tapRun}
@@ -343,41 +440,161 @@ export function EntityTile({
         {runPhase === "armed" ? t("tapAgain") : t("entityDetail.activateButton")}
       </Button>
     );
+  } else if (control === "press") {
+    // Written out rather than through `iconButton`: its handler touches the
+    // run timer, and only a JSX handler is plainly not read during render.
+    inline = (
+      <Button
+        variant="outline"
+        size="icon"
+        className={`${live} min-h-11 min-w-11 shrink-0`}
+        aria-label={t("tile.press")}
+        aria-busy={runPhase === "sending"}
+        disabled={!canDrive || runPhase === "sending"}
+        onClick={() => void runNow("press")}
+      >
+        {runPhase === "sending" ? (
+          <Loader2 className={`${glyph} animate-spin`} aria-hidden="true" />
+        ) : runPhase === "done" ? (
+          <Check className={glyph} aria-hidden="true" />
+        ) : (
+          <CircleDot className={glyph} aria-hidden="true" />
+        )}
+      </Button>
+    );
   } else if (control === "lock") {
     // The one action the state calls for; both while it is in no plain state (jammed, no reading).
     const offerLock = displayState !== "locked" && displayState !== "locking";
     const offerUnlock = displayState !== "unlocked" && displayState !== "unlocking" && displayState !== "open";
-    const lockBtn = actionButton(t("lock"), <Lock className={iconCls} aria-hidden="true" />, () => send("locked", "lock"), offerUnlock);
+    const lockBtn = actionButton(t("lock"), <Lock className={iconCls} aria-hidden="true" />, () => void send("locked", "lock"), offerUnlock);
     const unlockBtn = actionButton(
       t("unlock"),
       <LockOpen className={iconCls} aria-hidden="true" />,
-      () => send("unlocked", "unlock"),
+      () => void send("unlocked", "unlock"),
       offerLock,
     );
     if (offerLock && offerUnlock) below = [lockBtn, unlockBtn];
     else inline = offerLock ? lockBtn : unlockBtn;
   } else if (control === "cover") {
-    const attrs = entity?.attributes;
+    // No feature list at all (loading, stripped attributes): Open and Close,
+    // which `canDrive` then holds disabled.
+    const unknownFeatures = attrs?.supported_features === undefined;
+    const can = (bit: number) => unknownFeatures || supportsFeature(attrs, bit);
     const buttons: ReactNode[] = [];
-    if (supportsFeature(attrs, COVER_FEATURE.OPEN)) {
-      buttons.push(actionButton(t("open"), <ArrowUp className={iconCls} aria-hidden="true" />, () => send("open", "open_cover"), true));
+    if (can(COVER_FEATURE.OPEN)) {
+      buttons.push(actionButton(t("open"), <ArrowUp className={iconCls} aria-hidden="true" />, () => void send("open", "open_cover"), true));
     }
-    if (supportsFeature(attrs, COVER_FEATURE.STOP)) {
+    if (!unknownFeatures && supportsFeature(attrs, COVER_FEATURE.STOP)) {
       buttons.push(
         actionButton(
           t("entityDetail.stopButton"),
           <Square className={iconCls} aria-hidden="true" />,
-          () => send(null, "stop_cover"),
+          () => void send(null, "stop_cover"),
           true,
         ),
       );
     }
-    if (supportsFeature(attrs, COVER_FEATURE.CLOSE)) {
-      buttons.push(actionButton(t("close"), <ArrowDown className={iconCls} aria-hidden="true" />, () => send("closed", "close_cover"), true));
+    if (can(COVER_FEATURE.CLOSE)) {
+      buttons.push(actionButton(t("close"), <ArrowDown className={iconCls} aria-hidden="true" />, () => void send("closed", "close_cover"), true));
     }
     below = buttons;
+  } else if (control === "valve") {
+    // A gas valve's Open asks first: `valve.open_valve` is a §6 row.
+    const buttons: ReactNode[] = [];
+    if (supportsFeature(attrs, VALVE_FEATURE.OPEN)) {
+      buttons.push(actionButton(t("open"), <ArrowUp className={iconCls} aria-hidden="true" />, () => void send("open", "open_valve"), true));
+    }
+    if (supportsFeature(attrs, VALVE_FEATURE.CLOSE)) {
+      buttons.push(actionButton(t("close"), <ArrowDown className={iconCls} aria-hidden="true" />, () => void send("closed", "close_valve"), true));
+    }
+    below = buttons;
+  } else if (control === "media") {
+    // Its state, not a guess about what the button did: Pause while it plays.
+    const playing = displayState === "playing";
+    inline = iconButton(
+      playing ? t("tile.pause") : t("tile.play"),
+      playing ? <Pause className={glyph} aria-hidden="true" /> : <Play className={glyph} aria-hidden="true" />,
+      () =>
+        void send(
+          playing ? "paused" : displayState === "paused" ? "playing" : null,
+          "media_play_pause",
+        ),
+    );
+  } else if (control === "climate") {
+    const fahrenheit = isFahrenheit(attrs);
+    const step = finiteNumber(attrs?.target_temp_step) ?? (fahrenheit ? 1 : 0.5);
+    const min = finiteNumber(attrs?.min_temp) ?? (fahrenheit ? 45 : 7);
+    const max = finiteNumber(attrs?.max_temp) ?? (fahrenheit ? 95 : 35);
+    below = stepper(
+      t("tile.cooler"),
+      t("tile.warmer"),
+      target === undefined
+        ? "–"
+        : `${target.toLocaleString(intlLocale, { maximumFractionDigits: decimalsOf(step) })}°`,
+      target !== undefined && target > min,
+      target !== undefined && target < max,
+      (direction) => {
+        if (target === undefined) return;
+        const next = stepWithin(target, direction, step, min, max);
+        setTarget(next);
+        // Refused: back to the thermostat's own setpoint, not a target it will never reach.
+        void send(null, "set_temperature", { temperature: next }).then((fired) => {
+          if (!fired) setTarget(null);
+        });
+      },
+    );
+  } else if (control === "number") {
+    const min = finiteNumber(attrs?.min) ?? 0;
+    const max = finiteNumber(attrs?.max) ?? 100;
+    const rawStep = finiteNumber(attrs?.step);
+    const step = rawStep && rawStep > 0 ? rawStep : 1;
+    // The state is the value, so the runner's guess carries a quick second tap.
+    const parsed = displayState === undefined ? NaN : Number(displayState);
+    const current = Number.isFinite(parsed) ? parsed : undefined;
+    const unit = typeof attrs?.unit_of_measurement === "string" ? ` ${attrs.unit_of_measurement}` : "";
+    below = stepper(
+      t("tile.decrease"),
+      t("tile.increase"),
+      current === undefined ? "–" : `${formatNumber(current, intlLocale, decimalsOf(step))}${unit}`,
+      current === undefined || current > min,
+      current === undefined || current < max,
+      (direction) => {
+        // A number that has never been set (RFC-008 R1) steps from its minimum.
+        const next = stepWithin(current ?? min, direction, step, min, max);
+        void send(String(next), "set_value", { value: next });
+      },
+    );
+  } else if (control === "select") {
+    const options = optionList(attrs?.options);
+    const current = displayState ?? "";
+    below = (
+      <div className={`${live} relative min-w-0 flex-1`}>
+        <select
+          aria-label={t("tile.choose")}
+          value={current}
+          disabled={!canDrive}
+          onChange={(e) => void send(e.target.value, "select_option", { option: e.target.value })}
+          className="min-h-11 w-full appearance-none truncate rounded-md border border-input bg-background py-2 pl-3 pr-9 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {/* A state outside the list (or none yet) is shown as it is, not as the first option. */}
+          {!options.includes(current) && (
+            <option value={current} disabled>
+              {current || "–"}
+            </option>
+          )}
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </div>
+    );
   }
-  // climate, media, press, number and select: the sheet has them; the tile gains them next.
 
   const f = FRAME[size];
   const Icon = iconFor(shown);
@@ -400,14 +617,15 @@ export function EntityTile({
           )}
         </div>
         {inline && (
-          <div className="pointer-events-auto shrink-0" onClick={own}>
+          <div data-tile-controls className="pointer-events-none shrink-0" onClick={own}>
             {inline}
           </div>
         )}
       </div>
       {below && (
         <div
-          className={`pointer-events-auto relative flex items-center gap-2 ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
+          data-tile-controls
+          className={`pointer-events-none relative flex items-center gap-2 ${size === "compact" ? "px-3 pb-3" : "px-4 pb-4"}`}
           onClick={own}
         >
           {below}

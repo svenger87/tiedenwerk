@@ -5165,6 +5165,16 @@
       "recording": "录制中",
       "streaming": "直播中",
       "idle": "空闲"
+    },
+    "tile": {
+      "warmer": "调高温度",
+      "cooler": "调低温度",
+      "play": "播放",
+      "pause": "暂停",
+      "press": "按下",
+      "increase": "增加",
+      "decrease": "减少",
+      "choose": "选择"
     }
   },
   "catalogue": {

@@ -5165,6 +5165,16 @@
       "recording": "Recording",
       "streaming": "Streaming",
       "idle": "Idle"
+    },
+    "tile": {
+      "warmer": "Warmer",
+      "cooler": "Cooler",
+      "play": "Play",
+      "pause": "Pause",
+      "press": "Press",
+      "increase": "Increase",
+      "decrease": "Decrease",
+      "choose": "Choose"
     }
   },
   "catalogue": {

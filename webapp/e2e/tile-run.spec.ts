@@ -42,9 +42,11 @@ test("the run button calls turn_on for the tile's own entity, through the page's
   expect(page()).toContain("run={run}");
   // The runner reports whether the call went out, and the button waits for it.
   expect(codeOnly(read("src/hooks/use-entity-action.ts"))).toContain("return fired;");
-  expect(tile()).toContain(
-    'const fired = await run(entityId, null, { domain, service: "turn_on", entity_id: entityId }, name);',
-  );
+  // The run button and a button's Press share one sender; the run button's
+  // service is its default.
+  expect(tile()).toContain('const runNow = async (service = "turn_on") => {');
+  expect(tile()).toContain("const fired = await run(entityId, null, { domain, service, entity_id: entityId }, name);");
+  expect(tile()).toContain("onClick={tapRun}");
 });
 
 test("the button is a sibling of the tile's details button, live only with a reading, and answers on itself", () => {
