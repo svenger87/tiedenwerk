@@ -265,7 +265,12 @@ test.describe("the favourites and scenes rows", () => {
     await act(async () => chip("Evening")!.click());
     await dom.wait(10);
     expect(calls).toEqual([]);
-    expect(chip(en.homeAutomation.tapAgain), "armed").toBeDefined();
+    const armed = chip(en.homeAutomation.tapAgain);
+    expect(armed, "armed").toBeDefined();
+    // Armed, it still says which scene: the name stays in its accessible name,
+    // which begins with the words on screen (WCAG 2.5.3).
+    expect(armed!.getAttribute("aria-label")).toBe("Tap again: Evening");
+    expect(armed!.getAttribute("aria-label")!.startsWith(armed!.textContent!.trim())).toBe(true);
     await act(async () => chip(en.homeAutomation.tapAgain)!.click());
     await dom.wait(20);
     expect(sent()).toEqual([{ domain: "scene", service: "turn_on", entity_id: "scene.evening" }]);
@@ -283,8 +288,31 @@ test.describe("the favourites and scenes rows", () => {
     expect(chip("Lost scene")?.disabled).toBe(true);
   });
 
-  test("both headings exist in every language", () => {
+  test("a long name on a tile breaks at a syllable, with the mid-word break kept only as the fallback", async () => {
+    await mount(ITEMS, STATES);
+    const names = Array.from(section("favourites")!.querySelectorAll("[data-tile]")).map((t) => t.querySelector("p")!);
+    expect(names.length).toBe(3);
+    for (const p of names) {
+      expect(p.className, p.textContent ?? "").toMatch(/\bhyphens-auto\b/);
+      expect(p.className, p.textContent ?? "").toMatch(/\bbreak-words\b/);
+    }
+    const { PlainTile } = require("../src/components/home-assistant/entity-tile") as typeof import("../src/components/home-assistant/entity-tile");
+    await dom.render(createElement(PlainTile, { name: "Lastenfahrradanhänger", size: "regular" }));
+    const plain = dom.document.querySelector("p.font-medium");
+    expect(plain?.className).toMatch(/\bhyphens-auto\b/);
+    expect(plain?.className).toMatch(/\bbreak-words\b/);
+  });
+
+  test("an idle chip is named by its scene alone", async () => {
+    await mount(ITEMS, STATES);
+    expect(chip("Evening")!.getAttribute("aria-label")).toBeNull();
+  });
+
+  test("both headings, and the armed chip's name, exist in every language", () => {
     for (const [locale, messages] of Object.entries({ en, de, fr, zh })) {
+      const named = messages.homeAutomation.tapAgainNamed;
+      expect(named.startsWith(messages.homeAutomation.tapAgain), locale).toBe(true);
+      expect(named, locale).toContain("{name}");
       expect(typeof messages.homeAutomation.favourites, locale).toBe("string");
       expect(typeof messages.homeAutomation.scenes, locale).toBe("string");
     }

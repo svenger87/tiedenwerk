@@ -59,7 +59,8 @@ export function RoomStatus({
   const showAllOff = anythingOn && !disabled;
   if (!anythingOn && temperature === null && openCount === 0 && !motion) return null;
 
-  // One call per domain, both at once: a refused one puts back only its own tiles.
+  // One call per domain, both at once: a refused one puts back only its own
+  // tiles, and two refusals share one toast (the runner's fixed toast id).
   const allOff = () => {
     if (lightsOn.length > 0) {
       void runMany(lightsOn, "off", { domain: "light", service: "turn_off", entity_id: lightsOn }, roomName);
@@ -104,7 +105,12 @@ export function RoomStatus({
         <Button
           variant="outline"
           className="ml-auto min-h-11 shrink-0"
-          aria-label={t("allOffLabel", { room: roomName })}
+          aria-label={t("allOffLabel", {
+            what: switchesOn.length === 0 ? "lights" : lightsOn.length === 0 ? "switches" : "both",
+            lights: lightsOn.length,
+            switches: switchesOn.length,
+            room: roomName,
+          })}
           onClick={allOff}
         >
           {t("allOff")}

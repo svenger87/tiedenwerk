@@ -5130,6 +5130,7 @@
     "dashboardMixedContent": "Tiedenwerk est ouvert en https://, mais l'adresse de Home Assistant commence par http://, donc le navigateur ne l'affiche pas ici. Indiquez une adresse https:// pour le navigateur dans les réglages.",
     "dashboardSettingsLink": "Ouvrir les réglages",
     "tapAgain": "Touchez encore",
+    "tapAgainNamed": "Touchez encore : {name}",
     "favourites": "Favoris",
     "scenes": "Scènes",
     "dashboardPageSubtitle": "Depuis Home Assistant",
@@ -5181,7 +5182,7 @@
       "open": "{count, plural, one {# ouvert} other {# ouverts}}",
       "motion": "Mouvement",
       "allOff": "Tout éteindre",
-      "allOffLabel": "Tout éteindre — {room}"
+      "allOffLabel": "Tout éteindre : éteint {what, select, lights {{lights, plural, one {# lumière} other {# lumières}}} switches {{switches, plural, one {# interrupteur} other {# interrupteurs}}} other {{lights, plural, one {# lumière} other {# lumières}} et {switches, plural, one {# interrupteur} other {# interrupteurs}}}} dans {room}"
     }
   },
   "catalogue": {

@@ -5130,6 +5130,7 @@
     "dashboardMixedContent": "Tiedenwerk 通过 https:// 打开，但 Home Assistant 的地址以 http:// 开头，因此浏览器不会在此处显示它。在设置中为浏览器设置一个 https:// 地址。",
     "dashboardSettingsLink": "打开设置",
     "tapAgain": "再点一次",
+    "tapAgainNamed": "再点一次：{name}",
     "favourites": "收藏",
     "scenes": "场景",
     "dashboardPageSubtitle": "来自 Home Assistant",
@@ -5181,7 +5182,7 @@
       "open": "{count, plural, other {# 处开着}}",
       "motion": "有人活动",
       "allOff": "全部关闭",
-      "allOffLabel": "全部关闭 — {room}"
+      "allOffLabel": "全部关闭：关闭{room}的{what, select, lights {{lights, plural, other {# 盏灯}}} switches {{switches, plural, other {# 个开关}}} other {{lights, plural, other {# 盏灯}}和{switches, plural, other {# 个开关}}}}"
     }
   },
   "catalogue": {

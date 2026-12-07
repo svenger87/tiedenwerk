@@ -858,7 +858,7 @@ test.describe("a call Home Assistant refused", () => {
       .not.toContain('toast.error(t("controlFailed"))');
     expect(actionHookSource, "the tile hook raises its own duplicate failure toast")
       .not.toContain('toast.error(t("controlFailed"))');
-    expect(gateSource).toContain('toast.error(t("controlFailed"))');
+    expect(gateSource).toContain('toast.error(t("controlFailed"), { id: CONTROL_FAILED_TOAST_ID })');
   });
 });
 

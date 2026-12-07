@@ -5130,6 +5130,7 @@
     "dashboardMixedContent": "Tiedenwerk ist über https:// geöffnet, die Adresse von Home Assistant beginnt aber mit http://, deshalb zeigt der Browser es hier nicht an. Hinterlege in den Einstellungen eine https://-Adresse für den Browser.",
     "dashboardSettingsLink": "Einstellungen öffnen",
     "tapAgain": "Nochmal tippen",
+    "tapAgainNamed": "Nochmal tippen: {name}",
     "favourites": "Favoriten",
     "scenes": "Szenen",
     "dashboardPageSubtitle": "Aus Home Assistant",
@@ -5181,7 +5182,7 @@
       "open": "{count, plural, one {# offen} other {# offen}}",
       "motion": "Bewegung",
       "allOff": "Alle aus",
-      "allOffLabel": "Alle aus — {room}"
+      "allOffLabel": "Alle aus: schaltet {what, select, lights {{lights, plural, one {# Licht} other {# Lichter}}} switches {{switches, plural, one {# Schalter} other {# Schalter}}} other {{lights, plural, one {# Licht} other {# Lichter}} und {switches, plural, one {# Schalter} other {# Schalter}}}} aus – {room}"
     }
   },
   "catalogue": {

@@ -665,7 +665,7 @@ export function EntityTile({
         {imageUrl ? <Photo src={imageUrl} size={size} /> : <IconCircle icon={Icon} tone={tone} size={size} />}
         <div className="min-w-[5rem] flex-1">
           {/* Two lines before an ellipsis: "Counter lights" is read whole, not "Counter lig…". */}
-          <p className={`line-clamp-2 break-words font-medium ${f.name}`}>{name}</p>
+          <p className={`line-clamp-2 break-words hyphens-auto font-medium ${f.name}`}>{name}</p>
           {loading ? (
             <Skeleton className="mt-1 h-3 w-16 rounded" />
           ) : (
@@ -746,6 +746,9 @@ export function RunChip({
       aria-busy={runPhase === "sending"}
       // A chip that cannot run says why to a pointer and a screen reader alike.
       title={!canDrive && !loading ? t("unavailable") : undefined}
+      // Armed, the words on it are "Tap again"; the name it read a moment ago
+      // stays in what a screen reader announces, after the visible words.
+      aria-label={runPhase === "armed" ? t("tapAgainNamed", { name }) : undefined}
       onClick={tapRun}
     >
       {runPhase === "sending" ? (
@@ -777,7 +780,7 @@ export function PlainTile({ name, imageUrl, size }: { name: string; imageUrl?: s
             <ImageIcon className={`${f.icon} text-muted-foreground/60`} strokeWidth={1.75} aria-hidden="true" />
           </span>
         )}
-        <p className={`line-clamp-2 min-w-0 flex-1 break-words font-medium ${f.name}`}>{name}</p>
+        <p className={`line-clamp-2 min-w-0 flex-1 break-words hyphens-auto font-medium ${f.name}`}>{name}</p>
       </div>
     </TileFrame>
   );

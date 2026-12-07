@@ -5130,6 +5130,7 @@
     "dashboardMixedContent": "Tiedenwerk is open on https://, but Home Assistant's address starts with http://, so the browser won't show it here. Set an https:// address for the browser in the settings.",
     "dashboardSettingsLink": "Open the settings",
     "tapAgain": "Tap again",
+    "tapAgainNamed": "Tap again: {name}",
     "favourites": "Favourites",
     "scenes": "Scenes",
     "dashboardPageSubtitle": "From Home Assistant",
@@ -5181,7 +5182,7 @@
       "open": "{count, plural, one {# open} other {# open}}",
       "motion": "Motion",
       "allOff": "All off",
-      "allOffLabel": "All off — {room}"
+      "allOffLabel": "All off: turns off {what, select, lights {{lights, plural, one {# light} other {# lights}}} switches {{switches, plural, one {# switch} other {# switches}}} other {{lights, plural, one {# light} other {# lights}} and {switches, plural, one {# switch} other {# switches}}}} in {room}"
     }
   },
   "catalogue": {

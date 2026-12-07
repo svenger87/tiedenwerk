@@ -308,6 +308,58 @@ test.describe("the routes", () => {
     expect((await sort(home, { family_id: other.family, list: "devices", ids: [foreignItem] })).status).toBe(401);
   });
 
+  /*
+    Two screens reorder the same list at the same moment. Each request is one
+    statement that takes the family's row locks in id order, so the second
+    waits for the first and then writes its whole order: both answer 200 and
+    the list ends up exactly one of the two, never a mix of both and never two
+    rows on one place. Without the ordered lock the two UPDATEs lock rows in
+    their own array order and deadlock (40P01, a 500). Several rounds, because
+    one pair of requests may simply not overlap.
+  */
+  test("two screens reorder one room at once: both 200, and the room is one of the two orders", async () => {
+    test.setTimeout(60_000);
+    const room = (await db.from("rooms").insert({ family_id: home.family, name: "Race" }).select("id").single()).data.id;
+    const race: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const res = await add(home, `switch.race_${i}`, { room_id: room });
+      expect(res.status, await res.clone().text()).toBe(201);
+      race.push((await res.json()).item.id);
+    }
+    for (let round = 0; round < 12; round++) {
+      const a = [...race].sort(() => Math.random() - 0.5);
+      const b = [...a].reverse();
+      const [ra, rb] = await Promise.all([
+        sort(home, { family_id: home.family, list: "devices", ids: a }),
+        sort(home, { family_id: home.family, list: "devices", ids: b }),
+      ]);
+      expect([ra.status, rb.status], `round ${round}: ${await ra.clone().text()} ${await rb.clone().text()}`).toEqual([200, 200]);
+      const rows = (await db.from("catalogue_items").select("id, position").eq("room_id", room).order("position")).data as Array<{ id: string; position: number }>;
+      expect(rows.map((r) => r.position), `round ${round}`).toEqual(race.map((_, i) => i));
+      expect([a, b], `round ${round}`).toContainEqual(rows.map((r) => r.id));
+    }
+  });
+
+  test("two screens reorder the favourites at once: both 200, and the list is one of the two orders", async () => {
+    test.setTimeout(60_000);
+    const extra = (await db.from("catalogue_items").select("id").eq("family_id", home.family).like("entity_id", "switch.race_%")).data as Array<{ id: string }>;
+    for (const { id } of extra) expect((await patch(home, id, { favourite: true })).status).toBe(200);
+    const favs = ((await db.from("catalogue_items").select("id").eq("family_id", home.family).eq("favourite", true)).data as Array<{ id: string }>).map((r) => r.id);
+    expect(favs.length).toBeGreaterThanOrEqual(8);
+    for (let round = 0; round < 12; round++) {
+      const a = [...favs].sort(() => Math.random() - 0.5);
+      const b = [...a].reverse();
+      const [ra, rb] = await Promise.all([
+        sort(home, { family_id: home.family, list: "favourites", ids: a }),
+        sort(home, { family_id: home.family, list: "favourites", ids: b }),
+      ]);
+      expect([ra.status, rb.status], `round ${round}: ${await ra.clone().text()} ${await rb.clone().text()}`).toEqual([200, 200]);
+      const rows = (await db.from("catalogue_items").select("id, favourite_position").eq("family_id", home.family).eq("favourite", true).order("favourite_position")).data as Array<{ id: string; favourite_position: number }>;
+      expect(rows.map((r) => r.favourite_position), `round ${round}`).toEqual(favs.map((_, i) => i));
+      expect([a, b], `round ${round}`).toContainEqual(rows.map((r) => r.id));
+    }
+  });
+
   test("POST with another family's room_id is refused and adds nothing", async () => {
     const res = await add(home, "switch.lamp", { room_id: foreignRoom });
     // 404, as PATCH answers a foreign room_id: the same as a room that does
