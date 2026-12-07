@@ -240,6 +240,29 @@ test.describe("the route", () => {
     expect(light?.attributes).toEqual({ friendly_name: "Kitchen", brightness: 200 });
   });
 
+  test("whatever an integration calls a position, none of it reaches the screen", async () => {
+    // Shapes real integrations send: the iOS app's Title Case, custom
+    // lat/lon, altitudes and headings, a nested position, a "lat,lon" string.
+    const odd = [
+      { entity_id: "sensor.ios_geocoded", attributes: { friendly_name: "iPhone", Location: [52.1, 7.3], Locality: "Town" } },
+      { entity_id: "sensor.titlecase", attributes: { friendly_name: "T", Latitude: 52.1, Longitude: 7.3 } },
+      { entity_id: "sensor.short", attributes: { friendly_name: "S", lat: 52.1, lon: 7.3 } },
+      { entity_id: "sensor.flight", attributes: { friendly_name: "F", altitude: 52.1, vertical_accuracy: 7.3, speed: 7.3 } },
+      { entity_id: "sensor.nested", attributes: { friendly_name: "N", position: { lat: 52.1, lon: 7.3 } } },
+      { entity_id: "sensor.route", attributes: { friendly_name: "R", origin: "52.5,13.4" } },
+    ].map((e) => ({ ...e, state: "x", last_changed: "2026-12-07T06:30:00Z" }));
+    haAnswer = () => Response.json([...STATES, ...odd]);
+    used("light.kitchen", ...odd.map((e) => e.entity_id));
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { entities: Array<{ entity_id: string; attributes: Record<string, unknown> }> };
+    expect(body.entities).toHaveLength(odd.length + 1);
+    const text = JSON.stringify(body);
+    for (const n of ["52.1", "52.5", "7.3", "13.4"]) expect(text, n).not.toContain(n);
+    expect(body.entities.find((e) => e.entity_id === "sensor.ios_geocoded")?.attributes).toEqual({ friendly_name: "iPhone", Locality: "Town" });
+    expect(body.entities.find((e) => e.entity_id === "light.kitchen")?.attributes).toEqual({ friendly_name: "Kitchen", brightness: 200 });
+  });
+
   test("a refused token is 502 ha_token_rejected", async () => {
     used("light.kitchen");
     haAnswer = () => new Response("unauthorized", { status: 401 });

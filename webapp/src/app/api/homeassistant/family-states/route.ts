@@ -8,35 +8,15 @@ import { usedEntityIds, UsedEntitiesUnavailable } from "@/lib/ha/used-entities";
 import type { HaState } from "@/lib/home/ha-client";
 import { HomeUpstreamError } from "@/lib/home/errors";
 import { logApiError } from "@/lib/api-error";
+import { screenAttributes } from "@/lib/ha/strip-placing";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Domains whose attributes are about where someone or something is: a
- * person, a tracker, a zone (zone.home is the house's own position) and a
- * geo_location event. Only the state and the name are passed on.
- */
-const PLACING_DOMAINS = new Set(["person", "device_tracker", "zone", "geo_location"]);
-
-/**
- * Attribute keys that carry a position in any other domain: the catalogue
- * takes any entity id, and e.g. a phone's `sensor.*_geocoded_location` has
- * `location: [lat, lon]`. Dropped from every entity.
- */
-const PLACING_KEYS = new Set(["latitude", "longitude", "gps_accuracy", "location"]);
-
-function withoutPlacingKeys(attributes: Record<string, unknown>): Record<string, unknown> {
-  if (!Object.keys(attributes).some((k) => PLACING_KEYS.has(k))) return attributes;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(attributes)) if (!PLACING_KEYS.has(k)) out[k] = v;
-  return out;
-}
-
-/**
  * A state as the screens read it — the states route's mapping. A person, a
  * tracker, a zone or a geo_location keeps its name and nothing else; every
- * other entity loses its placing keys. No coordinates leave the server on a
- * screen's poll.
+ * other entity loses whatever places it (lib/ha/strip-placing.ts). No
+ * coordinates leave the server on a screen's poll.
  */
 function toEntity(state: HaState): HAEntity {
   const domain = state.entity_id.split(".")[0];
@@ -45,11 +25,7 @@ function toEntity(state: HaState): HAEntity {
     typeof friendlyName === "string" && friendlyName
       ? friendlyName
       : (state.entity_id.split(".")[1] ?? "").replace(/_/g, " ");
-  const attributes: HAEntity["attributes"] = PLACING_DOMAINS.has(domain)
-    ? typeof friendlyName === "string"
-      ? { friendly_name: friendlyName }
-      : {}
-    : (withoutPlacingKeys(state.attributes) as HAEntity["attributes"]);
+  const attributes = screenAttributes(domain, state.attributes) as HAEntity["attributes"];
   return {
     entity_id: state.entity_id,
     domain,
