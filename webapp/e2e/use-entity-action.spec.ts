@@ -43,6 +43,8 @@ test.describe("useEntityAction", () => {
   let calls: HAServiceCall[];
   let serviceStatus: number;
   let failures: string[];
+  let failureIds: unknown[];
+  let refusal: { status: number; body: unknown } | null;
   let settles: Array<() => void>;
   let action: Action;
   let Probe: (props: { states: ReadonlyMap<string, HAEntity> }) => ReactNode;
@@ -59,10 +61,13 @@ test.describe("useEntityAction", () => {
     calls = [];
     serviceStatus = 200;
     failures = [];
+    failureIds = [];
+    refusal = null;
     settles = [];
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
-    (toast as { error: unknown }).error = (message: unknown) => {
+    (toast as { error: unknown }).error = (message: unknown, options?: { id?: unknown }) => {
       failures.push(String(message));
+      failureIds.push(options?.id);
       return 0;
     };
     globalThis.fetch = (async (input: string, init?: RequestInit) => {
@@ -71,6 +76,7 @@ test.describe("useEntityAction", () => {
         new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
       if (url.startsWith("/api/homeassistant/services")) {
         calls.push(JSON.parse(String(init?.body)) as HAServiceCall);
+        if (refusal) return json(refusal.body, refusal.status);
         return serviceStatus === 200
           ? json({ success: true })
           : json({ error: `Service call failed: ${serviceStatus}` }, serviceStatus);
@@ -291,6 +297,41 @@ test.describe("useEntityAction", () => {
     expect(await fired).toBe(true);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject(allOff);
+  });
+
+  test.describe("a refusal says why, in the one failure toast", () => {
+    const refuse = async (body: unknown) => {
+      refusal = { status: 403, body };
+      await mount(statesOf(entity("light.a", "off")));
+      let fired: boolean | undefined;
+      await act(async () => {
+        fired = await action.run("light.a", "on", turnOn, "Lamp");
+      });
+      expect(fired).toBe(false);
+      expect(failureIds).toEqual(["ha-control-failed"]);
+      return failures;
+    };
+
+    test("a car with control off is named, with where to switch it on", async () => {
+      expect(await refuse({ error: "VEHICLE_CONTROL_OFF", vehicle: "Model Y" })).toEqual([
+        en.homeAutomation.controlFailedVehicleOff.replace("{name}", "Model Y"),
+      ]);
+      expect(failures[0]).toContain("Model Y");
+    });
+
+    test("a car the server did not name is 'this car'", async () => {
+      expect(await refuse({ error: "VEHICLE_CONTROL_OFF" })).toEqual([en.homeAutomation.controlFailedVehicleOffUnnamed]);
+    });
+
+    for (const code of ["SERVICE_NOT_ALLOWED", "GROUP_SERVICES_REFUSED"]) {
+      test(`${code} is a plain "screens can't send that"`, async () => {
+        expect(await refuse({ error: code })).toEqual([en.homeAutomation.controlFailedNotAllowed]);
+      });
+    }
+
+    test("anything else keeps the general words", async () => {
+      expect(await refuse({ error: "Forbidden" })).toEqual([failedWords]);
+    });
   });
 
   test("runMany refused: every guess goes and the toast says so once", async () => {

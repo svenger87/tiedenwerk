@@ -513,7 +513,8 @@ test.describe("the screens' route and the assistant, end to end", () => {
   test("the horn on the car's device is refused with control off, nothing reaches Home Assistant", async () => {
     const res = await press("button.model_y_honk_horn");
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "VEHICLE_CONTROL_OFF" });
+    // The car is named, so the screen's toast can say which one to switch on.
+    expect(await res.json()).toEqual({ error: "VEHICLE_CONTROL_OFF", vehicle: "Model Y" });
     expect(upstream).toEqual([]);
     expect(ha.registryReads).toBe(1);
     const update = await press("update.model_y_software", "update", "install");

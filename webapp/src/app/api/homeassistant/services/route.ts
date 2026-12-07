@@ -68,7 +68,12 @@ async function refuseVehicleCommand(
   if (verdict.reason === "group") return NextResponse.json({ error: "GROUP_SERVICES_REFUSED" }, { status: 403 });
   // Not knowing whether the car allows it is not permission.
   if (verdict.reason === "unavailable") return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
-  return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
+  // The car is named (its nickname, the family's own word for it), so the
+  // screen can say which car's settings to look in.
+  return NextResponse.json(
+    verdict.nickname ? { error: "VEHICLE_CONTROL_OFF", vehicle: verdict.nickname } : { error: "VEHICLE_CONTROL_OFF" },
+    { status: 403 },
+  );
 }
 
 export async function POST(request: NextRequest) {

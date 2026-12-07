@@ -862,7 +862,9 @@ test.describe("a call Home Assistant refused", () => {
       .not.toContain('toast.error(t("controlFailed"))');
     expect(actionHookSource, "the tile hook raises its own duplicate failure toast")
       .not.toContain('toast.error(t("controlFailed"))');
-    expect(gateSource).toContain('toast.error(t("controlFailed"), { id: CONTROL_FAILED_TOAST_ID })');
+    // The words follow the reason (controlFailedCopy); the id is always the one.
+    expect(gateSource).toContain("toast.error(t(copy.key, copy.values), { id: CONTROL_FAILED_TOAST_ID })");
+    expect(gateSource).toContain("const copy = controlFailedCopy(error);");
   });
 });
 

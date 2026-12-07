@@ -35,6 +35,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useCallService } from "@/hooks";
 import { dangerousAction, type DangerousAction } from "@/lib/ha-dangerous-actions";
 import { expectedStateOf } from "@/lib/ha/domains";
+import { controlFailedCopy } from "@/lib/ha/service-error";
 import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";
 
 /**
@@ -116,10 +117,13 @@ export function useDangerousActionRunner(defaults?: {
       try {
         await (via ? via() : callService(call));
         return true;
-      } catch {
+      } catch (error) {
         // One id for every refusal: a room's All off sends the lights and the
         // switches as two calls, and two refusals are one toast, not a stack.
-        toast.error(t("controlFailed"), { id: CONTROL_FAILED_TOAST_ID });
+        // A refusal the server explained says why: a car whose control is off
+        // (and which), or a command no screen may send.
+        const copy = controlFailedCopy(error);
+        toast.error(t(copy.key, copy.values), { id: CONTROL_FAILED_TOAST_ID });
         return false;
       }
     },
