@@ -21,9 +21,12 @@ type ReorderBody = { family_id?: string; list?: unknown; ids?: unknown };
  * Body `{ list: "devices" | "favourites", ids }`: each id's `position` (or
  * `favourite_position`) becomes its index in `ids`. One statement in the
  * database (`catalogue_reorder`, migrations/124_catalogue_favourites.sql), so
- * the list is rewritten whole or not at all. The whole request is refused
- * with 400 when any id is not one of this family's rows, or, for favourites,
- * not a favourite; another family's id gets the same answer as an unknown one.
+ * the list is rewritten whole or not at all. The list must be complete:
+ * every favourite of the family, or every device of one room (devices with
+ * no room are one group). The whole request is refused with 400 when any id
+ * is not one of this family's rows, a favourite is missing or a row is not
+ * one, or the devices span two rooms or leave one of the room's out; another
+ * family's id gets the same answer as an unknown one.
  */
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);

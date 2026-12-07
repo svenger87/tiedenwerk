@@ -28,6 +28,23 @@ ALTER TABLE public.catalogue_items
 ALTER TABLE public.catalogue_items
   ADD COLUMN IF NOT EXISTS all_off BOOLEAN NOT NULL DEFAULT false;
 
+-- A favourite always has a place on the list, and only a favourite has one.
+-- The API keeps the two in step; this keeps a hand edit or a later route from
+-- leaving a favourite nowhere on the list. Every existing row has the defaults
+-- (false, NULL), so the constraint is valid as it is added.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'catalogue_items_favourite_position'
+       AND conrelid = 'public.catalogue_items'::regclass
+  ) THEN
+    ALTER TABLE public.catalogue_items
+      ADD CONSTRAINT catalogue_items_favourite_position
+      CHECK (favourite = (favourite_position IS NOT NULL));
+  END IF;
+END $$;
+
 -- Rewrite one list's order in one statement.
 --
 -- POST /api/catalogue/reorder calls this with the session's family and the ids
@@ -37,10 +54,15 @@ ALTER TABLE public.catalogue_items
 -- the list half-sorted when the third of seven requests fails, or when a second
 -- screen reorders at the same moment. One UPDATE is all or nothing.
 --
--- It refuses the whole list (SQLSTATE 22023, which the route answers with 400)
--- when any id is not one of the family's rows, appears twice, or, for the
--- favourites list, is not a favourite: a list that names a row it should not
--- is a list the caller got wrong, and applying the rest of it would be a guess.
+-- The list must be complete, so the result has no two rows on one place and
+-- no gap:
+--   favourites  every favourite of the family, and nothing else;
+--   devices     every row of one room (rows with no room are one group), and
+--               nothing else. Devices are sorted within their room.
+-- Anything else (an id that is not the family's, one that appears twice, a
+-- partial list, a list spanning two rooms) refuses the whole request with
+-- SQLSTATE 22023, which the route answers with 400. A list the caller got
+-- wrong is not applied in part.
 --
 -- SECURITY INVOKER: it runs with the caller's rights. Only the service role may
 -- call it (below), and the family it touches is the one the route took from the
@@ -51,6 +73,9 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
 DECLARE
   wanted INTEGER := coalesce(array_length(p_ids, 1), 0);
   matched INTEGER;
+  groups INTEGER;
+  the_room UUID;
+  total INTEGER;
   changed INTEGER;
 BEGIN
   IF p_family_id IS NULL OR p_list IS NULL OR p_list NOT IN ('devices', 'favourites') THEN
@@ -61,30 +86,54 @@ BEGIN
     RAISE EXCEPTION 'catalogue_reorder: ids must be distinct and non-empty' USING ERRCODE = '22023';
   END IF;
 
-  -- FOR UPDATE: a concurrent favourite toggle waits instead of slipping a row
-  -- out of the list between this check and the UPDATE.
-  SELECT count(*) INTO matched FROM (
-    SELECT 1 FROM public.catalogue_items c
-     WHERE c.family_id = p_family_id
-       AND c.id = ANY (p_ids)
-       AND (p_list = 'devices' OR c.favourite)
-     FOR UPDATE
-  ) locked;
+  -- Lock the family's rows, in id order, before reading anything: a
+  -- concurrent favourite toggle or room move waits instead of changing the
+  -- list between these checks and the UPDATE, and two overlapping reorders
+  -- take their locks in the same order rather than deadlocking.
+  PERFORM 1 FROM public.catalogue_items c
+   WHERE c.family_id = p_family_id
+   ORDER BY c.id FOR UPDATE;
+
+  SELECT count(*) INTO matched FROM public.catalogue_items c
+   WHERE c.family_id = p_family_id
+     AND c.id = ANY (p_ids)
+     AND (p_list = 'devices' OR c.favourite);
   IF matched <> wanted THEN
     RAISE EXCEPTION 'catalogue_reorder: % of % ids are not in the family''s % list', wanted - matched, wanted, p_list
       USING ERRCODE = '22023';
   END IF;
 
-  IF p_list = 'devices' THEN
-    UPDATE public.catalogue_items c
-       SET position = o.ord - 1
-      FROM unnest(p_ids) WITH ORDINALITY AS o(id, ord)
-     WHERE c.id = o.id AND c.family_id = p_family_id;
-  ELSE
+  IF p_list = 'favourites' THEN
+    SELECT count(*) INTO total FROM public.catalogue_items c
+     WHERE c.family_id = p_family_id AND c.favourite;
+    IF total <> wanted THEN
+      RAISE EXCEPTION 'catalogue_reorder: % favourites named, the family has %', wanted, total
+        USING ERRCODE = '22023';
+    END IF;
+
     UPDATE public.catalogue_items c
        SET favourite_position = o.ord - 1
       FROM unnest(p_ids) WITH ORDINALITY AS o(id, ord)
      WHERE c.id = o.id AND c.family_id = p_family_id AND c.favourite;
+  ELSE
+    SELECT count(DISTINCT c.room_id) + max(CASE WHEN c.room_id IS NULL THEN 1 ELSE 0 END), min(c.room_id::text)::uuid
+      INTO groups, the_room
+      FROM public.catalogue_items c
+     WHERE c.family_id = p_family_id AND c.id = ANY (p_ids);
+    IF groups <> 1 THEN
+      RAISE EXCEPTION 'catalogue_reorder: the devices named are in % rooms', groups USING ERRCODE = '22023';
+    END IF;
+    SELECT count(*) INTO total FROM public.catalogue_items c
+     WHERE c.family_id = p_family_id AND c.room_id IS NOT DISTINCT FROM the_room;
+    IF total <> wanted THEN
+      RAISE EXCEPTION 'catalogue_reorder: % devices named, the room has %', wanted, total
+        USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE public.catalogue_items c
+       SET position = o.ord - 1
+      FROM unnest(p_ids) WITH ORDINALITY AS o(id, ord)
+     WHERE c.id = o.id AND c.family_id = p_family_id;
   END IF;
   GET DIAGNOSTICS changed = ROW_COUNT;
   RETURN changed;

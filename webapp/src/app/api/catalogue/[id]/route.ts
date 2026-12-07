@@ -139,7 +139,10 @@ export async function PATCH(
       update.favourite_position = null;
     } else if (update.favourite === true && current.favourite_position === null) {
       // A new favourite goes to the end of the family's list; one that
-      // already is a favourite keeps its place.
+      // already is a favourite keeps its place. Read then write: two screens
+      // favouriting at the same moment can both get the same place. Both
+      // still show, and the next reorder (which rewrites the whole list)
+      // gives every favourite its own place again.
       const { data: last, error: lastError } = await db
         .from("catalogue_items")
         .select("favourite_position")

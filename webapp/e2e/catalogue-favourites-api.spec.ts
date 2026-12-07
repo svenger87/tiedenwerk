@@ -52,6 +52,14 @@ test.describe("the migration", () => {
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.catalogue_reorder\([^)]*\) FROM authenticated/);
     expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.catalogue_reorder\([^)]*\) TO service_role/);
   });
+
+  test("locks in id order, and a favourite always has a place and only a favourite has one", () => {
+    const sql = sqlOf(SELF);
+    expect(sql).toMatch(/ORDER BY c\.id\s+FOR UPDATE/);
+    expect(sql).toMatch(/CHECK\s*\(\s*favourite\s*=\s*\(favourite_position IS NOT NULL\)\s*\)/);
+    // Guarded, so a second run adds nothing.
+    expect(sql).toMatch(/conname\s*=\s*'catalogue_items_favourite_position'/);
+  });
 });
 
 test.describe("the optimistic reorder", () => {
@@ -236,6 +244,56 @@ test.describe("the routes", () => {
     expect(res.status).toBe(400);
     expect((await row(ids["switch.kettle"])).favourite_position).toBe(1);
     expect((await row(ids["light.kitchen"])).favourite_position).toBeNull();
+  });
+
+  test("reorder favourites with only part of the favourites: 400, nothing changed", async () => {
+    const res = await sort(home, { family_id: home.family, list: "favourites", ids: [ids["switch.kettle"]] });
+    expect(res.status).toBe(400);
+    expect((await row(ids["light.hall"])).favourite_position).toBe(0);
+    expect((await row(ids["switch.kettle"])).favourite_position).toBe(1);
+  });
+
+  test("the database refuses a favourite with no place, and a place with no favourite", async () => {
+    const a = await db.from("catalogue_items").update({ favourite: true, favourite_position: null }).eq("id", ids["light.kitchen"]);
+    expect(a.error?.code).toBe("23514");
+    const b = await db.from("catalogue_items").update({ favourite: false, favourite_position: 5 }).eq("id", ids["light.kitchen"]);
+    expect(b.error?.code).toBe("23514");
+    expect(await row(ids["light.kitchen"])).toMatchObject({ favourite: false, favourite_position: null });
+  });
+
+  test("reorder devices is one room's whole list: two rooms, or a room missing a row, is 400", async () => {
+    const rooms = (
+      await db.from("rooms").insert([{ family_id: home.family, name: "Hall" }, { family_id: home.family, name: "Shed" }]).select("id, name")
+    ).data as Array<{ id: string; name: string }>;
+    const hall = rooms.find((r) => r.name === "Hall")!.id;
+    const shed = rooms.find((r) => r.name === "Shed")!.id;
+    for (const e of ["light.kitchen", "light.hall", "switch.fan"]) {
+      expect((await patch(home, ids[e], { room_id: hall })).status).toBe(200);
+    }
+    expect((await patch(home, ids["switch.kettle"], { room_id: shed })).status).toBe(200);
+    const before = (await db.from("catalogue_items").select("id, position").eq("family_id", home.family)).data;
+
+    // Spanning two rooms.
+    let res = await sort(home, { family_id: home.family, list: "devices", ids: [ids["light.kitchen"], ids["light.hall"], ids["switch.fan"], ids["switch.kettle"]] });
+    expect(res.status).toBe(400);
+    // One row of the room left out.
+    res = await sort(home, { family_id: home.family, list: "devices", ids: [ids["light.hall"], ids["light.kitchen"]] });
+    expect(res.status).toBe(400);
+    const after = (await db.from("catalogue_items").select("id, position").eq("family_id", home.family)).data;
+    const byId = (rows: Array<{ id: string; position: number }>) => Object.fromEntries(rows.map((r) => [r.id, r.position]));
+    expect(byId(after)).toEqual(byId(before));
+
+    // The room's whole list: positions become the indexes.
+    const order = [ids["switch.fan"], ids["light.hall"], ids["light.kitchen"]];
+    res = await sort(home, { family_id: home.family, list: "devices", ids: order });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await res.json()).toEqual({ updated: 3 });
+    for (const [i, id] of order.entries()) expect((await row(id)).position).toBe(i);
+
+    // A room with one row is a complete list of one.
+    res = await sort(home, { family_id: home.family, list: "devices", ids: [ids["switch.kettle"]] });
+    expect(res.status).toBe(200);
+    expect((await row(ids["switch.kettle"])).position).toBe(0);
   });
 
   test("reorder refuses a bad list, bad ids, duplicates and no session", async () => {
