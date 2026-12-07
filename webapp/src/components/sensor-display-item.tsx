@@ -1,6 +1,6 @@
 "use client";
 
-import { sensorClassKey } from "@/lib/ha/domains";
+import { sensorClassLabel } from "@/lib/ha/domains";
 import {
   Thermometer,
   Droplets,
@@ -116,6 +116,7 @@ export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps
   const unit = entity.attributes.unit_of_measurement as string | undefined;
 
   const Icon = getSensorIcon(deviceClass);
+  const classLabel = sensorClassLabel(deviceClass);
   const color = isUnavailable
     ? "hsl(var(--state-off))" // unreachable but known
     : getSensorColor(deviceClass, entity.state);
@@ -142,7 +143,7 @@ export function SensorDisplayItem({ roomEntity, entity }: SensorDisplayItemProps
         <div className="flex-1 min-w-0">
           <p className="font-medium text-sm truncate">{label}</p>
           <p className="text-xs text-muted-foreground truncate">
-            {isUnavailable ? tState("unavailable") : (sensorClassKey(deviceClass) ? tClass(sensorClassKey(deviceClass) as string) : tState("sensorFallback"))}
+            {isUnavailable ? tState("unavailable") : (classLabel ? ("key" in classLabel ? tClass(classLabel.key) : classLabel.text) : tState("sensorFallback"))}
           </p>
         </div>
 

@@ -615,6 +615,8 @@ test.describe("a binary sensor says what it is reporting", () => {
     expect(tile).toContain("binarySensorStateKey(deviceClass, entity.state)");
     // The sheet and the room screen's tile reach it through `stateWord`.
     expect(sheet).toContain("stateWord({");
+    expect(pageSource).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+    expect(pageSource).toContain("t(word.key");
     for (const source of [sheet, tile]) {
       // …and neither keeps a private copy of the switch.
       expect(source).not.toContain('"doorOpen"');

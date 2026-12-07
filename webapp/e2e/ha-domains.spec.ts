@@ -6,6 +6,7 @@ import {
   domainOf,
   iconFor,
   sensorClassKey,
+  sensorClassLabel,
   isDangerous,
   mainValue,
   stateWord,
@@ -93,10 +94,10 @@ test.describe("toneFor", () => {
   test("a door that is on is active, not an alert", () => {
     expect(toneFor(e("binary_sensor.d", "on", { device_class: "door" }))).toBe("active");
   });
-  test("on, open, unlocked, playing, heating, cleaning are active", () => {
+  test("on, open, unlocked, playing, cleaning are active", () => {
     for (const [id, s] of [
       ["light.x", "on"], ["cover.x", "open"], ["lock.x", "unlocked"],
-      ["media_player.x", "playing"], ["climate.x", "heating"], ["vacuum.x", "cleaning"],
+      ["media_player.x", "playing"], ["vacuum.x", "cleaning"],
     ]) {
       expect(toneFor(e(id, s))).toBe("active");
     }
@@ -106,8 +107,39 @@ test.describe("toneFor", () => {
     expect(toneFor(e("light.x", "unavailable"))).toBe("unknown");
     expect(toneFor(e("sensor.x", "unknown"))).toBe("unknown");
   });
-  test("every tone has a CSS variable, no hex", () => {
-    for (const v of Object.values(TONE_TOKEN)) expect(v).toMatch(/^var\(--[a-z-]+\)$/);
+  test("every tone is a valid hsl() colour over a variable globals.css defines", () => {
+    const css = readFileSync(join(__dirname, "..", "src", "app", "globals.css"), "utf8");
+    for (const v of Object.values(TONE_TOKEN)) {
+      expect(v).toMatch(/^hsl\(var\(--[a-z-]+\)\)$/);
+      const name = /var\((--[a-z-]+)\)/.exec(v)![1];
+      expect(css, name).toContain(`${name}:`);
+    }
+  });
+  test("climate is active by its hvac_action, since its state is the mode", () => {
+    for (const a of ["heating", "cooling", "drying", "fan"]) {
+      expect(toneFor(e("climate.x", "heat", { hvac_action: a }))).toBe("active");
+    }
+    for (const a of ["idle", "off"]) {
+      expect(toneFor(e("climate.x", "heat", { hvac_action: a }))).toBe("idle");
+    }
+    expect(toneFor(e("climate.x", "heat"))).toBe("idle");
+  });
+  test("a triggered alarm and a jammed lock are alerts", () => {
+    expect(toneFor(e("alarm_control_panel.a", "triggered"))).toBe("alert");
+    expect(toneFor(e("lock.l", "jammed"))).toBe("alert");
+  });
+  test("an opening sensor uses the door icons by state", () => {
+    expect(iconFor(e("binary_sensor.o", "on", { device_class: "opening" }))).toBe(
+      iconFor(e("binary_sensor.d", "on", { device_class: "door" })),
+    );
+    expect(iconFor(e("binary_sensor.o", "off", { device_class: "opening" }))).toBe(
+      iconFor(e("binary_sensor.d", "off", { device_class: "door" })),
+    );
+  });
+  test("an unmapped sensor class shows its humanised name, not a generic word", () => {
+    expect(sensorClassLabel("sound_pressure")).toEqual({ text: "sound pressure" });
+    expect(sensorClassLabel("battery")).toEqual({ key: "battery" });
+    expect(sensorClassLabel(undefined)).toBeNull();
   });
 });
 

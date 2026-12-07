@@ -37,6 +37,8 @@ test("an alarm panel's tile and sheet share one list of states, each with words 
   // One list, in the library, not a copy in each file.
   expect(sheet).not.toMatch(/const ALARM_STATE_KEYS/);
   expect(page).not.toMatch(/const ALARM_STATE_KEYS/);
+  expect(page).not.toMatch(/const (COVER|LOCK|MEDIA|VACUUM)_STATES/);
+  expect(page).toContain("t(word.key");
   for (const locale of ["en", "de", "fr", "zh"]) {
     const alarm = messages(locale).alarmState;
     for (const key of ALARM_STATE_KEYS) expect(alarm?.[key], `${locale}.alarmState.${key}`).toBeTruthy();

@@ -18,7 +18,9 @@
  * nothing here converts between unit systems except the power and energy
  * prefixes (kW to W). What the entity says is what the screen shows.
  *
- * This is the one reader every Home Assistant surface shares.
+ * `readEntity` is the shared reader every Home Assistant surface uses.
+ * `readNumber` stays for the vehicle drivers, which want the lenient
+ * `parseFloat` reading.
  */
 
 export interface HaEntityLike {

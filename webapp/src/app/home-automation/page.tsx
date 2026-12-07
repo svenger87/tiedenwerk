@@ -463,9 +463,7 @@ export default function HausautomationPage() {
         is passed in rather than read off the entity because it may be the
         guess a tap has just made.
       */
-      const word = entity
-        ? stateWord({ entity_id: entityId, state, attributes: entity.attributes })
-        : stateWord({ entity_id: entityId, state });
+      const word = stateWord({ entity_id: entityId, state, attributes: entity?.attributes });
       if (word) {
         // "18:42" today, with the date otherwise — the sheet's own rule.
         const clock = word.time?.toLocaleTimeString(intlLocale, { hour: "numeric", minute: "2-digit" });

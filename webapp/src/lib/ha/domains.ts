@@ -58,12 +58,15 @@ import { formatEntityReading, readEntity } from "@/lib/ha/reading";
 
 export type Tone = "active" | "idle" | "alert" | "unknown";
 
-/** Existing theme variables, so a tone follows light and dark mode on its own. */
+/**
+ * The device-card state tokens from globals.css. They hold bare HSL numbers,
+ * so each is wrapped in `hsl()`; a tone follows light and dark mode on its own.
+ */
 export const TONE_TOKEN: Record<Tone, string> = {
-  active: "var(--primary)",
-  idle: "var(--muted-foreground)",
-  alert: "var(--destructive)",
-  unknown: "var(--muted)",
+  active: "hsl(var(--state-on))",
+  idle: "hsl(var(--state-off))",
+  alert: "hsl(var(--state-alert))",
+  unknown: "hsl(var(--muted-foreground))",
 };
 
 export type TileControl =
@@ -159,6 +162,18 @@ const SENSOR_CLASS_KEYS: ReadonlySet<string> = new Set([
   "volume", "weight", "pm25", "pm10", "volatile_organic_compounds",
 ]);
 
+/**
+ * What to print for a sensor's class: a translated word when there is one,
+ * the humanised class otherwise, null when the sensor has no class at all.
+ */
+export function sensorClassLabel(
+  deviceClass: string | undefined,
+): { key: string } | { text: string } | null {
+  if (!deviceClass) return null;
+  const key = sensorClassKey(deviceClass);
+  return key ? { key } : { text: deviceClass.replaceAll("_", " ") };
+}
+
 export function sensorClassKey(deviceClass: string | undefined): string | null {
   return deviceClass && SENSOR_CLASS_KEYS.has(deviceClass) ? deviceClass : null;
 }
@@ -168,7 +183,7 @@ export function iconFor(entity: EntityLike): LucideIcon {
   const domain = domainOf(entity.entity_id);
   const dc = deviceClassOf(entity);
   if (dc && (domain === "binary_sensor" || domain === "sensor")) {
-    if (dc === "door" || dc === "garage_door") {
+    if (dc === "door" || dc === "garage_door" || dc === "opening") {
       return entity.state === "on" ? DoorOpen : DoorClosed;
     }
     const byClass = DEVICE_CLASS_ICON[dc];
@@ -179,11 +194,23 @@ export function iconFor(entity: EntityLike): LucideIcon {
 }
 
 const SAFETY_CLASSES = ["smoke", "moisture", "gas", "carbon_monoxide", "safety", "problem"];
-const ACTIVE_STATES = ["on", "open", "unlocked", "playing", "heating", "cleaning"];
+const ACTIVE_STATES = ["on", "open", "unlocked", "playing", "cleaning"];
+const CLIMATE_ACTIVE_ACTIONS = ["heating", "cooling", "drying", "fan"];
 
 export function toneFor(entity: EntityLike): Tone {
   if (isNoReading(entity.state)) return "unknown";
   const domain = domainOf(entity.entity_id);
+  // A climate entity's state is its mode; what it is doing is hvac_action.
+  if (domain === "climate") {
+    const action = entity.attributes?.hvac_action;
+    return typeof action === "string" && CLIMATE_ACTIVE_ACTIONS.includes(action) ? "active" : "idle";
+  }
+  if (
+    (domain === "alarm_control_panel" && entity.state === "triggered") ||
+    (domain === "lock" && entity.state === "jammed")
+  ) {
+    return "alert";
+  }
   if (domain === "binary_sensor" && entity.state === "on") {
     const dc = deviceClassOf(entity);
     if (dc && SAFETY_CLASSES.includes(dc)) return "alert";
