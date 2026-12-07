@@ -4,6 +4,9 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import en from "../messages/en.json";
+import de from "../messages/de.json";
+import fr from "../messages/fr.json";
+import zh from "../messages/zh.json";
 import { roomSummary } from "../src/lib/ha/room-summary";
 import { useFamilyStore } from "../src/stores/family-store";
 import { domRender, type DomRender } from "./helpers/dom-render";
@@ -32,6 +35,8 @@ const entity = (
   attributes: { friendly_name: id, ...attributes },
   last_changed: "2026-12-07T10:00:00Z",
 });
+
+const LOCALES = { en, de, fr, zh };
 
 const kitchen: HAEntity[] = [
   entity("light.ceiling", "on"),
@@ -76,16 +81,29 @@ test.describe("roomSummary", () => {
     expect(roomSummary(room, "en").temperature).toBe("19.0°C");
   });
 
-  test("open counts doors, windows, garage doors, openings and open covers — not a closed one", () => {
+  test("open counts doors, windows, garage doors and openings — not a smoke alarm, not a closed one", () => {
     const room = [
       entity("binary_sensor.door", "on", { device_class: "door" }),
       entity("binary_sensor.garage", "on", { device_class: "garage_door" }),
       entity("binary_sensor.hatch", "on", { device_class: "opening" }),
       entity("binary_sensor.smoke", "on", { device_class: "smoke" }),
-      entity("cover.blind", "open"),
-      entity("cover.shutter", "closed"),
+      entity("cover.garage", "closed", { device_class: "garage" }),
     ];
-    expect(roomSummary(room, "en").openCount).toBe(4);
+    expect(roomSummary(room, "en").openCount).toBe(3);
+  });
+
+  test("an open cover counts only when it is a door, garage door, gate or window — a raised blind is not open", () => {
+    // Blinds, shades, awnings and curtains stand "open" most of the day; a
+    // heading that counted them would say "4 open" about a room with every
+    // door shut (spec §6.5: open doors and windows).
+    for (const device_class of ["blind", "shade", "awning", "curtain", "shutter", undefined]) {
+      const room = [entity("cover.c", "open", device_class ? { device_class } : {})];
+      expect(roomSummary(room, "en").openCount, String(device_class)).toBe(0);
+    }
+    for (const device_class of ["door", "garage", "gate", "window"]) {
+      const room = [entity("cover.c", "open", { device_class })];
+      expect(roomSummary(room, "en").openCount, device_class).toBe(1);
+    }
   });
 
   test("presence and occupancy count as motion", () => {
@@ -214,6 +232,18 @@ test.describe("Room heading", () => {
     expect(text).toContain("1 open");
     expect(text).toContain(r.motion);
     expect(allOffButton(), "All off with lamps on").toBeDefined();
+  });
+
+  test("All off is named by its own words, then the room (WCAG 2.5.3), in every language", async () => {
+    await mount(kitchen);
+    const button = allOffButton()!;
+    expect(button.getAttribute("aria-label")).toBe(r.allOffLabel.replace("{room}", "Kitchen"));
+    expect(button.getAttribute("aria-label")!.startsWith(button.textContent!.trim())).toBe(true);
+    for (const [locale, messages] of Object.entries(LOCALES)) {
+      const room = messages.homeAutomation.room;
+      expect(room.allOffLabel.startsWith(room.allOff), locale).toBe(true);
+      expect(room.allOffLabel, locale).toContain("{room}");
+    }
   });
 
   test("no lamp on: no All off, and no lights chip", async () => {

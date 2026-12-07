@@ -202,7 +202,14 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   const thermostatTile = tile(page, "climate.wall_living");
   await expect(thermostatTile.getByText("21°", { exact: true })).toHaveCount(1);
   await expect(thermostatTile).not.toContainText("→");
-  await expect(thermostatTile).toContainText("20.5°");
+  // "Room" says which figure the line's is, beside the stepper's target.
+  await expect(thermostatTile).toContainText("Heat · Room 20.5°");
+  // A list's choice once, in its dropdown — not again on the line above.
+  const modeTile = tile(page, "input_select.wall_office_mode");
+  await expect(modeTile.locator("select")).toHaveValue("Work");
+  expect(await modeTile.evaluate((n) => (n.textContent ?? "").replace(n.querySelector("select")?.textContent ?? "", ""))).not.toContain("Work");
+  // Each stepper button names its device: "Raise wall-living", not a bare "Raise".
+  await expect(thermostatTile.getByRole("button", { name: "Raise wall-living", exact: true })).toBeVisible();
   await expect(tile(page, "number.wall_living_boost").getByText("40 min", { exact: true })).toHaveCount(1);
 
   // The detail panel docks to the right edge, full height, headed by the room.

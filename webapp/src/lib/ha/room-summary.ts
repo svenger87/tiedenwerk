@@ -13,13 +13,19 @@ export interface RoomSummary {
   lightsOn: string[];
   /** The first temperature sensor with a reading, formatted; null for none. */
   temperature: string | null;
-  /** Doors, windows, garage doors and openings that are open, plus open covers. */
+  /**
+   * Doors, windows, garage doors and openings that are open, and covers that
+   * are a door, garage door, gate or window. A raised blind, shade, awning or
+   * curtain is not "open" in the sense the heading means.
+   */
   openCount: number;
   /** Any motion, occupancy or presence sensor on. */
   motion: boolean;
 }
 
 const OPENING_CLASSES = new Set(["door", "window", "garage_door", "opening"]);
+/** Cover device classes that close off the house; the rest (blinds, shades, awnings…) only shade it. */
+const OPENING_COVER_CLASSES = new Set(["door", "garage", "gate", "window"]);
 const MOTION_CLASSES = new Set(["motion", "occupancy", "presence"]);
 
 const domainOf = (entityId: string) => entityId.split(".")[0];
@@ -43,7 +49,7 @@ export function roomSummary(entities: readonly HAEntity[], locale: string): Room
     } else if (domain === "binary_sensor" && entity.state === "on" && typeof deviceClass === "string") {
       if (OPENING_CLASSES.has(deviceClass)) openCount += 1;
       else if (MOTION_CLASSES.has(deviceClass)) motion = true;
-    } else if (domain === "cover" && entity.state === "open") {
+    } else if (domain === "cover" && entity.state === "open" && typeof deviceClass === "string" && OPENING_COVER_CLASSES.has(deviceClass)) {
       openCount += 1;
     }
   }

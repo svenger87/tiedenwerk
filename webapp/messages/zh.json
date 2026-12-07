@@ -5168,21 +5168,18 @@
       "idle": "空闲"
     },
     "tile": {
-      "warmer": "调高温度",
-      "cooler": "调低温度",
       "play": "播放",
       "pause": "暂停",
       "press": "按下",
-      "increase": "增加",
-      "decrease": "减少",
-      "choose": "选择"
+      "choose": "选择",
+      "roomTemperature": "室温 {value}"
     },
     "room": {
       "lightsOn": "{count, plural, other {# 盏灯亮着}}",
       "open": "{count, plural, other {# 处开着}}",
       "motion": "有人活动",
       "allOff": "全部关闭",
-      "allOffLabel": "关闭{room}的所有灯"
+      "allOffLabel": "全部关闭 — {room}"
     }
   },
   "catalogue": {

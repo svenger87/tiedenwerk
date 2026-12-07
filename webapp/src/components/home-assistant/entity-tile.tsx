@@ -299,19 +299,28 @@ export function EntityTile({
     else if (displayState === "off") said = tState("off");
     /*
       Each figure once. Where the stepper below shows the thermostat's target
-      or the number's value, the line leaves it out: "Heat · 20.5°" above
+      or the number's value, the line leaves it out: "Heat · Room 20.5°" above
       "− 21° +", not "Heat · 20.5° → 21°" above it. A range thermostat has no
       stepper, so it keeps its line as it was.
     */
-    const value =
+    const roomReading =
       control === "climate"
         ? mainValue({ ...shown, attributes: { ...shown.attributes, temperature: undefined } }, intlLocale)
-        : control === "number"
+        : null;
+    /*
+      A list's choice is in its dropdown right below, so the line leaves it
+      out too ("Movie" once, not twice). The thermostat's reading says it is
+      the room's, so "Heat · Room 20.5°" cannot be taken for the target.
+    */
+    const value =
+      control === "climate"
+        ? roomReading && t("tile.roomTemperature", { value: roomReading })
+        : control === "number" || control === "select"
           ? null
           : mainValue(shown, intlLocale);
     const parts = [said, value].filter((p): p is string => !!p);
     if (parts.length > 0) return { text: parts.join(" · "), value: true };
-    if (control === "number") return { text: "", value: true };
+    if (control === "number" || control === "select") return { text: "", value: true };
     const unit = entity?.attributes?.unit_of_measurement;
     return { text: unit ? `${displayState} ${unit}` : displayState, value: true };
   })();
@@ -555,8 +564,8 @@ export function EntityTile({
     const min = finiteNumber(attrs?.min_temp) ?? (fahrenheit ? 45 : 7);
     const max = finiteNumber(attrs?.max_temp) ?? (fahrenheit ? 95 : 35);
     below = stepper(
-      t("tile.cooler"),
-      t("tile.warmer"),
+      tDetail("stepDownAria", { label: name }),
+      tDetail("stepUpAria", { label: name }),
       target === undefined ? "—" : `${formatNumber(target, intlLocale, 0, decimalsOf(step))}°`,
       target !== undefined && target > min,
       target !== undefined && target < max,
@@ -580,8 +589,8 @@ export function EntityTile({
     const current = Number.isFinite(parsed) ? parsed : undefined;
     const unit = typeof attrs?.unit_of_measurement === "string" ? ` ${attrs.unit_of_measurement}` : "";
     below = stepper(
-      t("tile.decrease"),
-      t("tile.increase"),
+      tDetail("stepDownAria", { label: name }),
+      tDetail("stepUpAria", { label: name }),
       current === undefined ? "—" : `${formatNumber(current, intlLocale, decimalsOf(step))}${unit}`,
       // No value yet: stepping down from the minimum would go nowhere.
       current !== undefined && current > min,
@@ -643,7 +652,7 @@ export function EntityTile({
           {loading ? (
             <Skeleton className="mt-1 h-3 w-16 rounded" />
           ) : (
-            // Empty only for a number, whose value is the stepper's.
+            // Empty only for a number or a list, whose value is in the control below.
             line.text !== "" && (
               <p
                 className={`truncate font-medium ${f.line} ${line.value ? "" : "italic"}`}

@@ -5168,21 +5168,18 @@
       "idle": "Idle"
     },
     "tile": {
-      "warmer": "Warmer",
-      "cooler": "Cooler",
       "play": "Play",
       "pause": "Pause",
       "press": "Press",
-      "increase": "Increase",
-      "decrease": "Decrease",
-      "choose": "Choose"
+      "choose": "Choose",
+      "roomTemperature": "Room {value}"
     },
     "room": {
       "lightsOn": "{count, plural, one {# light on} other {# lights on}}",
       "open": "{count, plural, one {# open} other {# open}}",
       "motion": "Motion",
       "allOff": "All off",
-      "allOffLabel": "Turn off all lights in {room}"
+      "allOffLabel": "All off — {room}"
     }
   },
   "catalogue": {

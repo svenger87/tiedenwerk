@@ -122,6 +122,10 @@ test.describe("EntityTile", () => {
   const labelled = (label: string) =>
     controls().find((el) => el.getAttribute("aria-label") === label) as HTMLButtonElement | undefined;
   const tl = en.homeAutomation.tile;
+  /** A stepper's − and +, named with the device: "Lower Name of climate.hall". */
+  const sd = en.homeAutomation.entityDetail;
+  const lower = (id: string) => sd.stepDownAria.replace("{label}", `Name of ${id}`);
+  const raise = (id: string) => sd.stepUpAria.replace("{label}", `Name of ${id}`);
 
   test("a lit lamp: switch on, active tone, its brightness on the value line", async () => {
     await mount(entity("light.desk", "on", { brightness: 153 }), "light.desk");
@@ -269,9 +273,9 @@ test.describe("EntityTile", () => {
       entity("climate.hall", "heat", { temperature: 21, target_temp_step: 0.5, max_temp: 21, min_temp: 7 }),
       "climate.hall",
     );
-    expect(labelled(tl.warmer)!.disabled).toBe(true);
+    expect(labelled(raise("climate.hall"))!.disabled).toBe(true);
     expect(tile().textContent).toContain("21°");
-    await click(labelled(tl.cooler)!);
+    await click(labelled(lower("climate.hall"))!);
     expect(calls).toEqual([
       { domain: "climate", service: "set_temperature", entity_id: "climate.hall", service_data: { temperature: 20.5 } },
     ]);
@@ -284,7 +288,8 @@ test.describe("EntityTile", () => {
       "climate.hall",
     );
     const text = tile().textContent ?? "";
-    expect(text).toContain("Heat · 20.5°");
+    // "Room" says which figure the line is, beside the stepper's target.
+    expect(text).toContain(`Heat · ${tl.roomTemperature.replace("{value}", "20.5°")}`);
     expect(text).not.toContain("→");
     expect(text.split("21°").length - 1).toBe(1);
 
@@ -305,20 +310,20 @@ test.describe("EntityTile", () => {
 
   test("a thermostat steps from what it was last sent, not from the stale reading", async () => {
     await mount(entity("climate.hall", "heat", { temperature: 20 }), "climate.hall");
-    await click(labelled(tl.warmer)!);
-    await click(labelled(tl.warmer)!);
+    await click(labelled(raise("climate.hall"))!);
+    await click(labelled(raise("climate.hall"))!);
     expect(calls.map((c) => c.service_data)).toEqual([{ temperature: 20.5 }, { temperature: 21 }]);
   });
 
   test("a Fahrenheit thermostat without a step moves one degree", async () => {
     await mount(entity("climate.den", "heat", { temperature: 68, unit_of_measurement: "°F" }), "climate.den");
-    await click(labelled(tl.warmer)!);
+    await click(labelled(raise("climate.den"))!);
     expect(calls[0].service_data).toEqual({ temperature: 69 });
   });
 
   test("a Celsius thermostat without a step moves half a degree", async () => {
     await mount(entity("climate.den", "heat", { temperature: 20 }), "climate.den");
-    await click(labelled(tl.cooler)!);
+    await click(labelled(lower("climate.den"))!);
     expect(calls[0].service_data).toEqual({ temperature: 19.5 });
   });
 
@@ -327,8 +332,8 @@ test.describe("EntityTile", () => {
       entity("climate.hall", "heat_cool", { temperature: null, target_temp_low: 19, target_temp_high: 24 }),
       "climate.hall",
     );
-    expect(labelled(tl.warmer)).toBeUndefined();
-    expect(labelled(tl.cooler)).toBeUndefined();
+    expect(labelled(raise("climate.hall"))).toBeUndefined();
+    expect(labelled(lower("climate.hall"))).toBeUndefined();
     expect(controls()).toHaveLength(0);
   });
 
@@ -381,7 +386,7 @@ test.describe("EntityTile", () => {
 
   test("a thermostat with a step of 0 falls back to half a degree", async () => {
     await mount(entity("climate.den", "heat", { temperature: 20, target_temp_step: 0 }), "climate.den");
-    await click(labelled(tl.warmer)!);
+    await click(labelled(raise("climate.den"))!);
     expect(calls[0].service_data).toEqual({ temperature: 20.5 });
   });
 
@@ -397,7 +402,7 @@ test.describe("EntityTile", () => {
     const tiles2 = tile().querySelector("[data-tile-controls]")!;
     expect(tiles2.textContent).toContain("—");
     expect(tiles2.textContent).not.toContain("–");
-    expect(labelled(tl.decrease)!.disabled).toBe(true);
+    expect(labelled(lower("number.boost"))!.disabled).toBe(true);
   });
 
   test("a valve whose features are not known yet shows Open and Close, disabled", async () => {
@@ -419,8 +424,8 @@ test.describe("EntityTile", () => {
 
   test("a stepper number at its maximum: Increase is disabled, Decrease sends one step less", async () => {
     await mount(entity("number.boost", "10", { mode: "box", min: 0, max: 10, step: 2 }), "number.boost");
-    expect(labelled(tl.increase)!.disabled).toBe(true);
-    await click(labelled(tl.decrease)!);
+    expect(labelled(raise("number.boost"))!.disabled).toBe(true);
+    await click(labelled(lower("number.boost"))!);
     expect(calls).toEqual([
       { domain: "number", service: "set_value", entity_id: "number.boost", service_data: { value: 8 } },
     ]);
@@ -444,6 +449,14 @@ test.describe("EntityTile", () => {
       { domain: "input_select", service: "select_option", entity_id: "input_select.mode", service_data: { option: "boost" } },
     ]);
     expect(opened).toBe(0);
+  });
+
+  test("a list says its choice once: in the dropdown, not again on the line above it", async () => {
+    await mount(entity("input_select.mode", "Movie", { options: ["Movie", "Music"] }), "input_select.mode");
+    const select = labelled(tl.choose) as unknown as HTMLSelectElement;
+    expect(select.value).toBe("Movie");
+    const outside = (tile().textContent ?? "").replace(select.textContent ?? "", "");
+    expect(outside).not.toContain("Movie");
   });
 
   test("a valve opens and closes by its feature bits", async () => {

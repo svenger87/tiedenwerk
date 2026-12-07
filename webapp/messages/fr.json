@@ -5168,21 +5168,18 @@
       "idle": "Inactive"
     },
     "tile": {
-      "warmer": "Plus chaud",
-      "cooler": "Plus frais",
       "play": "Lecture",
       "pause": "Pause",
       "press": "Appuyer",
-      "increase": "Augmenter",
-      "decrease": "Diminuer",
-      "choose": "Choisir"
+      "choose": "Choisir",
+      "roomTemperature": "Pièce {value}"
     },
     "room": {
       "lightsOn": "{count, plural, one {# lumière allumée} other {# lumières allumées}}",
       "open": "{count, plural, one {# ouvert} other {# ouverts}}",
       "motion": "Mouvement",
       "allOff": "Tout éteindre",
-      "allOffLabel": "Éteindre toutes les lumières de {room}"
+      "allOffLabel": "Tout éteindre — {room}"
     }
   },
   "catalogue": {
