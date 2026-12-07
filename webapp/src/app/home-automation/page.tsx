@@ -51,7 +51,8 @@ import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { useDangerousActionRunner } from "@/components/home-assistant/dangerous-action-gate";
 import {
-  isRestingUnknown, isSecretText, longTailStateWord, restingUnknownCopyKey,
+  ALARM_STATE_KEYS, binarySensorStateKey, isRestingUnknown, isSecretText, longTailStateWord,
+  restingUnknownCopyKey,
 } from "@/lib/ha-entity-display";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBrowserValue } from "@/hooks/use-browser-value";
@@ -182,6 +183,8 @@ export default function HausautomationPage() {
   const tMedia = useTranslations("homeAutomation.mediaPlayerState");
   const tVacuum = useTranslations("homeAutomation.vacuumStatus");
   const tHvac = useTranslations("homeAutomation.hvacMode");
+  const tAlarm = useTranslations("homeAutomation.alarmState");
+  const tBinarySensor = useTranslations("homeAutomation.binarySensorState");
   const tDetail = useTranslations("homeAutomation.entityDetail");
   const intlLocale = useIntlLocale();
 
@@ -454,6 +457,13 @@ export default function HausautomationPage() {
       if (domain === "media_player" && MEDIA_STATES.has(state)) return tMedia(state);
       if (domain === "vacuum" && VACUUM_STATES.has(state)) return tVacuum(state);
       if (domain === "climate" && HVAC_MODES.has(state)) return tHvac(state);
+      if (domain === "alarm_control_panel" && ALARM_STATE_KEYS.includes(state)) return tAlarm(state);
+      // A door reads Open or Closed here as it does in the sheet, from its
+      // device class; a class without words of its own stays On/Off (#846).
+      if (domain === "binary_sensor" && (state === "on" || state === "off")) {
+        const deviceClass = entity?.attributes?.device_class;
+        return tBinarySensor(binarySensorStateKey(typeof deviceClass === "string" ? deviceClass : undefined, state));
+      }
       /*
         RFC-008 §4.5's long tail, from the same table the detail sheet reads —
         a mower is "In its station" on both, never `docked` on one of them.
@@ -474,7 +484,7 @@ export default function HausautomationPage() {
       const unit = entity?.attributes?.unit_of_measurement;
       return unit ? `${state} ${unit}` : state;
     },
-    [t, tDetail, tState, tCover, tLock, tMedia, tVacuum, tHvac, intlLocale]
+    [t, tDetail, tState, tCover, tLock, tMedia, tVacuum, tHvac, tAlarm, tBinarySensor, intlLocale]
   );
 
   /**

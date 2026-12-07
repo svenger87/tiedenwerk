@@ -265,6 +265,16 @@ export function classifyEntityHistory(
  * the same as `door`, `occupancy` as `presence`, `water` as `moisture`,
  * `power` as `plug`, and `safety` as `problem`.
  */
+/**
+ * The alarm panel states `homeAutomation.alarmState` has words for. Read by
+ * the detail sheet and the room screen's tiles, so a panel is "Disarmed" on
+ * both rather than `disarmed` on one of them (discussion #846).
+ */
+export const ALARM_STATE_KEYS: readonly string[] = [
+  "disarmed", "armed_home", "armed_away", "armed_night", "armed_vacation",
+  "armed_custom_bypass", "pending", "arming", "disarming", "triggered",
+];
+
 export function binarySensorStateKey(
   deviceClass: string | undefined,
   state: string,

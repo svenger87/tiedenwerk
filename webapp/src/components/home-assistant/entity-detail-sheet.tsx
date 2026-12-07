@@ -35,6 +35,7 @@ import {
   isRestingUnknown,
   restingUnknownCopyKey,
   binarySensorStateKey,
+  ALARM_STATE_KEYS,
   humanizeAttributeKey,
   isPlumbingAttribute,
   longTailStateWord,
@@ -326,10 +327,6 @@ const MEDIA_PLAYER_STATE_KEYS: readonly string[] = [
 ];
 const VACUUM_STATUS_KEYS: readonly string[] = [
   "cleaning", "docked", "paused", "idle", "returning", "error", "charging",
-];
-const ALARM_STATE_KEYS: readonly string[] = [
-  "disarmed", "armed_home", "armed_away", "armed_night", "armed_vacation",
-  "armed_custom_bypass", "pending", "arming", "disarming", "triggered",
 ];
 const HUMIDIFIER_ACTION_KEYS: readonly string[] = ["humidifying", "drying", "idle", "off"];
 
@@ -883,6 +880,7 @@ export function EntityDetailSheet({
                   ) : history?.history && history.history.length > 0 ? (
                     <MiniChart
                       history={history}
+                      stepped={historyKind === "band"}
                       color={color}
                       unit={unit}
                       height={100}
