@@ -58,6 +58,7 @@ export type HomeWidgetKey =
   | "media"
   | "messages"
   | "countdown"
+  | "eventCountdown"
   | "calendar"
   | "notifications";
 
