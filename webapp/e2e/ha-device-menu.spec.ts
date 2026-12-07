@@ -116,6 +116,9 @@ test.describe("the Home screen's device menu", () => {
   let requests: string[];
   let serviceStatus: number;
   let statesStatus: number;
+  /** The states route's error code, when it fails: `ha_token_rejected` for a refused token. */
+  let statesCode: string | undefined;
+  let roomsStatus: number;
   let failures: string[];
   /** Toast ids: sonner shows one toast per id, so two refusals under one id are one toast. */
   let failureIds: Set<string>;
@@ -175,6 +178,8 @@ test.describe("the Home screen's device menu", () => {
     requests = [];
     serviceStatus = 200;
     statesStatus = 200;
+    statesCode = undefined;
+    roomsStatus = 200;
     failures = [];
     failureIds = new Set();
     settings = { url: "http://ha.local:8123", access_token: "••••", tile_run_tap_twice: false };
@@ -191,13 +196,15 @@ test.describe("the Home screen's device menu", () => {
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
       if (url.startsWith("/api/settings")) return json({ value: settings });
-      if (url.startsWith("/api/rooms")) return json({ rooms: ROOMS });
+      if (url.startsWith("/api/rooms")) {
+        return roomsStatus === 200 ? json({ rooms: ROOMS }) : json({ error: "boom" }, roomsStatus);
+      }
       if (url.startsWith("/api/catalogue")) return json({ items: catalogue });
       // The family's one poll: every entity its screens use.
       if (url.startsWith("/api/homeassistant/family-states")) {
         return statesStatus === 200
           ? json({ entities: STATES, fetchedAt: "2026-12-07T10:00:05.000Z" })
-          : json({ error: "Failed to connect to Home Assistant" }, statesStatus);
+          : json({ error: "Failed to connect to Home Assistant", ...(statesCode && { code: statesCode }) }, statesStatus);
       }
       if (url.startsWith("/api/homeassistant/services")) {
         calls.push(JSON.parse(String(init?.body)) as Call);
@@ -459,6 +466,48 @@ test.describe("the Home screen's device menu", () => {
     await until(() => panel().querySelector('[role="alert"]') !== null);
     expect(panel().querySelector('[role="alert"]')?.textContent).toContain(en.homeAutomation.unreachableTitle);
     expect(tileNames(content()).length).toBeGreaterThan(0);
+  });
+
+  /** Opens the menu when it can only show a failure: there are no devices to wait for. */
+  const openFailedMenu = async () => {
+    await until(() => trigger() !== null);
+    await click(trigger()!);
+    await until(() => !!dom.document.getElementById("lights-control-panel")?.querySelector('[role="alert"]'));
+    return panel().querySelector('[role="alert"]')!;
+  };
+
+  test("a first poll Home Assistant answers with a refused token says so, with the way to reconnect", async () => {
+    statesStatus = 502;
+    statesCode = "ha_token_rejected";
+    await mount();
+    const alert = await openFailedMenu();
+    expect(alert.textContent).toContain(en.homeAutomation.tokenRejectedTitle);
+    expect(alert.textContent).toContain(en.homeAutomation.tokenRejectedBody);
+    expect(alert.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+    const link = alert.querySelector("a")!;
+    expect(link.textContent).toBe(en.homeAutomation.tokenRejectedAction);
+    expect(link.getAttribute("href")).toBe("/settings/homeassistant");
+  });
+
+  test("rooms that cannot be read say so, not that Home Assistant is unreachable", async () => {
+    roomsStatus = 500;
+    await mount();
+    const alert = await openFailedMenu();
+    expect(alert.textContent).toContain(en.homeAutomation.roomsUnavailable);
+    expect(alert.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+    expect(Array.from(alert.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual([
+      en.homeAutomation.unreachableRetry,
+    ]);
+  });
+
+  test("a first poll that fails for any other reason is unreachable, with Retry", async () => {
+    statesStatus = 502;
+    await mount();
+    const alert = await openFailedMenu();
+    expect(alert.textContent).toContain(en.homeAutomation.unreachableTitle);
+    expect(Array.from(alert.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual([
+      en.homeAutomation.unreachableRetry,
+    ]);
   });
 
   test("the menu and a room screen open together share the one poll", async () => {

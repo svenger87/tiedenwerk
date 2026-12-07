@@ -261,12 +261,36 @@ export function FloatingLightsFab() {
 
             <div data-menu-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {ha.status === "error" ? (
+                /*
+                  Which failure, worded as the room screen words it: a refused
+                  token is only fixed by reconnecting in Settings, so it gets
+                  the way there and no Retry; rooms that could not be read are
+                  not Home Assistant being down.
+                */
                 <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3">
                   <AlertTriangle className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden="true" />
-                  <p className="min-w-0 flex-1 font-display text-base font-semibold">{tHA("unreachableTitle")}</p>
-                  <Button variant="outline" className="min-h-11" onClick={ha.refetch}>
-                    {tHA("unreachableRetry")}
-                  </Button>
+                  {ha.tokenRejected ? (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display text-base font-semibold">{tHA("tokenRejectedTitle")}</p>
+                        <p className="text-sm text-muted-foreground">{tHA("tokenRejectedBody")}</p>
+                      </div>
+                      <Button variant="outline" className="min-h-11" asChild>
+                        <Link href="/settings/homeassistant" onClick={() => setIsOpen(false)}>
+                          {tHA("tokenRejectedAction")}
+                        </Link>
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="min-w-0 flex-1 font-display text-base font-semibold">
+                        {ha.queries.rooms.isLoadingError ? tHA("roomsUnavailable") : tHA("unreachableTitle")}
+                      </p>
+                      <Button variant="outline" className="min-h-11" onClick={ha.refetch}>
+                        {tHA("unreachableRetry")}
+                      </Button>
+                    </>
+                  )}
                 </div>
               ) : !ready ? (
                 <div className="flex items-center justify-center py-8 text-muted-foreground">
