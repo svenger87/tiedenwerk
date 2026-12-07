@@ -17,11 +17,16 @@ import type { HaIo } from "@/lib/home/ha-client";
  * dangerous one.
  *
  * Both return undefined rather than throwing, and both are bounded by a
- * timeout. Eight of the ten shipped rules use neither, so a household with no
+ * timeout: the weather call by EXTERNAL_TIMEOUT_MS below, Home Assistant by
+ * the shared snapshot's request, which ha-client bounds with HA_TIMEOUT_MS
+ * (10 s). Eight of the ten shipped rules use neither, so a household with no
  * weather key and no Home Assistant must lose nothing at all.
  */
 
-/** Short. The evaluation runs on a schedule; nothing is waiting on the answer. */
+/**
+ * The weather call's bound. Short: the evaluation runs on a schedule and
+ * nothing is waiting on the answer. Home Assistant is not bounded by this.
+ */
 const EXTERNAL_TIMEOUT_MS = 6000;
 
 async function readSetting<T>(familyId: string, key: string): Promise<T | null> {
