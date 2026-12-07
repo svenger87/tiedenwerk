@@ -1127,22 +1127,6 @@ export function useAlarmControl() {
   return { disarm, armHome, armAway, armNight, isPending };
 }
 
-// Hook to activate a scene or script
-export function useActivateScene() {
-  const { mutateAsync: callService, isPending } = useCallService();
-
-  const activate = async (entityId: string) => {
-    const domain = entityId.split(".")[0];
-    await callService({
-      domain,
-      service: "turn_on",
-      entity_id: entityId,
-    });
-  };
-
-  return { activate, isPending };
-}
-
 // ============================================================================
 // Energy Daily Statistics Hook
 // ============================================================================

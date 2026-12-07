@@ -25,7 +25,11 @@ import type { HAEntity, HAServiceCall } from "../src/types/home-assistant";
     to every argument passed to the wrapper, and a domain read off the entity
     to the domains the sheet's dispatcher (`domainControls`) routes there.
     Anything that cannot be resolved fails, so a new shape has to be taught
-    here rather than slipping past.
+    here rather than slipping past — and so does a descriptor written in a
+    shape the scan does not read (a spread that could carry `domain` or
+    `service`, a quoted or computed key), rather than being skipped. A hook
+    that reads the domain off the entity (DYNAMIC_DOMAINS) is held to what
+    its callers actually hand it.
   - By rendering: the room-screen tile (`EntityTile`, `RunChip`) for an
     entity of every domain the sheet knows plus a group and an integration's
     own domain, in every state a control keys on, with every control pressed —
@@ -47,13 +51,16 @@ const READERS = new Set(["dangerousAction"]);
 /**
  * Descriptors whose domain is read off an entity id outside the sheet, by the
  * hook or component that builds them: who calls them decides the domains.
+ * For a hook, `method` is the function it returns that takes the entity id
+ * first; every call of it anywhere in the screens' code is resolved to the
+ * entity's domain (a literal id, or the domains the sheet routes to the
+ * calling component), and the domains found must be exactly `domains`. A
+ * hook nobody calls is dead and fails too: drop it rather than list it.
  * The tile's are captured by rendering it (below).
  */
-const DYNAMIC_DOMAINS: Record<string, readonly string[] | "rendered"> = {
+const DYNAMIC_DOMAINS: Record<string, { method: string; domains: readonly string[] } | "rendered"> = {
   // ToggleActions (switch, input_boolean) and AutomationActions call `toggle`.
-  [`${join("hooks", "use-home-assistant.ts")}:useToggleEntity`]: ["switch", "input_boolean", "automation"],
-  // A scene's or a script's id.
-  [`${join("hooks", "use-home-assistant.ts")}:useActivateScene`]: ["scene", "script"],
+  [`${join("hooks", "use-home-assistant.ts")}:useToggleEntity`]: { method: "toggle", domains: ["switch", "input_boolean", "automation"] },
   [`${ENTITY_TILE}:useRunControl`]: "rendered",
   [`${ENTITY_TILE}:EntityTile`]: "rendered",
 };
@@ -200,6 +207,67 @@ function parameterLiterals(
   return out;
 }
 
+/** The key of a property, when it is a plain identifier; quoted, computed or anything else is `undefined`. */
+function plainKey(p: ts.ObjectLiteralElementLike): string | undefined {
+  if (ts.isShorthandPropertyAssignment(p)) return p.name.text;
+  if ((ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) && ts.isIdentifier(p.name)) return p.name.text;
+  return undefined;
+}
+
+/** A key that names `domain` or `service` some way other than a plain identifier: `"service": …`, `["domain"]: …`. */
+function oddDescriptorKey(p: ts.ObjectLiteralElementLike): boolean {
+  if (ts.isSpreadAssignment(p) || plainKey(p) !== undefined || !p.name) return false;
+  const name = p.name;
+  if (ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return ["domain", "service"].includes(name.text);
+  // A computed key that is not a literal could be anything, `domain` included.
+  if (ts.isComputedPropertyName(name)) {
+    const e = name.expression;
+    return ts.isStringLiteralLike(e) ? ["domain", "service"].includes(e.text) : true;
+  }
+  return false;
+}
+
+/**
+ * A spread that provably adds neither `domain` nor `service`: an object
+ * literal (behind `cond && …`, a ternary or parentheses) whose own keys are
+ * plain and are neither. A spread of anything else (`...base`) could carry
+ * them, and the scan would not see it.
+ */
+function spreadIsHarmless(expr: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(expr)) return spreadIsHarmless(expr.expression);
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return spreadIsHarmless(expr.right);
+  if (ts.isConditionalExpression(expr)) return spreadIsHarmless(expr.whenTrue) && spreadIsHarmless(expr.whenFalse);
+  if (ts.isObjectLiteralExpression(expr)) {
+    return expr.properties.every((p) =>
+      ts.isSpreadAssignment(p) ? spreadIsHarmless(p.expression) : plainKey(p) !== undefined && !["domain", "service"].includes(plainKey(p)!),
+    );
+  }
+  return false;
+}
+
+/**
+ * Why this object literal cannot be read as a descriptor, when it looks like
+ * one but is not of the plain `{ domain, service, … }` shape the scan reads:
+ * a quoted or computed `domain`/`service` key, or a spread next to one that
+ * could carry the other (`spreadIsHarmless`). `undefined` when it is plain, or no
+ * descriptor at all.
+ */
+function unreadableDescriptor(obj: ts.ObjectLiteralExpression, sentTo: string | undefined): string | undefined {
+  const keys = obj.properties.map(plainKey);
+  const hasDomain = keys.includes("domain");
+  const hasService = keys.includes("service");
+  const spread = obj.properties.some((p) => ts.isSpreadAssignment(p) && !spreadIsHarmless(p.expression));
+  const odd = obj.properties.filter(oddDescriptorKey);
+  const sender = sentTo !== undefined && SENDERS.has(sentTo);
+  if (odd.length > 0 && (hasDomain || hasService || spread || sender || odd.some((p) => p.name?.getText().includes("service")))) {
+    return `a descriptor key written as ${odd.map((p) => p.name?.getText()).join(", ")}; write \`domain\` and \`service\` as plain keys`;
+  }
+  if (spread && (hasDomain || hasService)) return "a descriptor built with a spread; write domain and service out in the literal";
+  if (sender && spread) return `a spread handed to ${sentTo}; write domain and service out in the literal`;
+  if (sender && hasDomain !== hasService) return `a descriptor with only ${hasDomain ? "domain" : "service"} handed to ${sentTo}`;
+  return undefined;
+}
+
 function property(obj: ts.ObjectLiteralExpression, key: string): ts.Expression | undefined {
   for (const p of obj.properties) {
     if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === key) return p.initializer;
@@ -229,6 +297,13 @@ function collectStatically(): Collected {
     const sheet = rel === ENTITY_ACTIONS ? dispatcherDomains(file) : undefined;
     walk(file, (n) => {
       if (!ts.isObjectLiteralExpression(n)) return;
+      const parent = n.parent;
+      const sentTo = ts.isCallExpression(parent) && parent.arguments.includes(n) ? calleeName(parent) : undefined;
+      const unreadable = unreadableDescriptor(n, sentTo);
+      if (unreadable) {
+        problems.push(`${rel}:${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}: ${unreadable}`);
+        return;
+      }
       const domainExpr = property(n, "domain");
       const serviceExpr = property(n, "service");
       if (!domainExpr || !serviceExpr) return;
@@ -263,7 +338,7 @@ function collectStatically(): Collected {
           else if (routed) domains = [...routed];
           else if (manual) {
             hits.add(key);
-            domains = [...manual];
+            domains = [...manual.domains];
           } else throw new Unresolved(`domain ${domainExpr.getText()} in ${key}`);
         }
         const services = literals(serviceExpr, top?.body ?? file);
@@ -282,6 +357,64 @@ function collectStatically(): Collected {
   return { pairs, problems, rendered, hits };
 }
 
+/** The sheet's dispatcher, read once: component → the domains routed to it. */
+const SHEET_ROUTES = dispatcherDomains(parse(join(ROOT, ENTITY_ACTIONS)));
+
+/**
+ * Every call of a DYNAMIC_DOMAINS hook's method in the screens' code →
+ * the domains of the entity it is handed. Unresolvable shapes are problems.
+ */
+function dynamicCallerDomains(hook: string, method: string): { domains: Set<string>; callers: number; problems: string[] } {
+  const domains = new Set<string>();
+  const problems: string[] = [];
+  let callers = 0;
+  for (const full of sourceFiles(ROOT)) {
+    const rel = relative(ROOT, full);
+    if (SKIP.some((s) => rel.startsWith(s))) continue;
+    if (!readFileSync(full, "utf8").includes(hook)) continue;
+    const file = parse(full);
+    const at = (n: ts.Node) => `${rel}:${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+    walk(file, (n) => {
+      if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression) || n.expression.text !== hook) return;
+      callers += 1;
+      const decl = n.parent;
+      const top = topLevelName(n);
+      const scope = top?.body ?? file;
+      // How the method is reached from here: `const { toggle } = hook()` → toggle(…); `const h = hook()` → h.toggle(…).
+      let matches: (call: ts.CallExpression) => boolean;
+      if (ts.isVariableDeclaration(decl) && ts.isObjectBindingPattern(decl.name)) {
+        const local = decl.name.elements.find((el) => (el.propertyName ?? el.name).getText() === method)?.name.getText();
+        if (!local) return;
+        matches = (c) => ts.isIdentifier(c.expression) && c.expression.text === local;
+      } else if (ts.isVariableDeclaration(decl) && ts.isIdentifier(decl.name)) {
+        const local = decl.name.text;
+        matches = (c) =>
+          ts.isPropertyAccessExpression(c.expression) && c.expression.name.text === method && c.expression.expression.getText() === local;
+      } else {
+        problems.push(`${at(n)}: ${hook}() used in a shape this spec cannot follow`);
+        return;
+      }
+      walk(scope, (c) => {
+        if (!ts.isCallExpression(c) || !matches(c)) return;
+        const arg = c.arguments[0];
+        if (arg && ts.isStringLiteralLike(arg) && arg.text.includes(".")) {
+          domains.add(arg.text.split(".")[0]);
+          return;
+        }
+        const byCase = enclosingDomainCase(c);
+        const routed = rel === ENTITY_ACTIONS && top ? SHEET_ROUTES.get(top.name) : undefined;
+        const found = byCase ?? (routed ? [...routed] : undefined);
+        if (!found) {
+          problems.push(`${at(c)}: cannot tell the domain of ${method}(${arg?.getText() ?? ""})`);
+          return;
+        }
+        found.forEach((d) => domains.add(d));
+      });
+    });
+  }
+  return { domains, callers, problems };
+}
+
 const allowedPairs = () => Object.entries(SCREEN_SERVICES).flatMap(([d, list]) => list.map((s) => `${d}.${s}`));
 
 test.describe("static: what the app's code sends", () => {
@@ -293,6 +426,21 @@ test.describe("static: what the app's code sends", () => {
     // The tile's own descriptors are left to the render test below.
     expect(collected.rendered).toBeGreaterThan(0);
     expect([...collected.hits].sort()).toEqual(Object.keys(DYNAMIC_DOMAINS).sort());
+  });
+
+  test("a hook whose domain comes from the entity lists exactly the domains its callers hand it", () => {
+    const problems: string[] = [];
+    for (const [key, entry] of Object.entries(DYNAMIC_DOMAINS)) {
+      if (entry === "rendered") continue;
+      const hook = key.slice(key.lastIndexOf(":") + 1);
+      const found = dynamicCallerDomains(hook, entry.method);
+      problems.push(...found.problems);
+      if (found.callers === 0) problems.push(`${key}: nobody calls it; drop the hook and its entry`);
+      const got = [...found.domains].sort().join(", ");
+      const listed = [...entry.domains].sort().join(", ");
+      if (got !== listed) problems.push(`${key}: its callers hand it [${got}], the entry lists [${listed}]`);
+    }
+    expect(problems).toEqual([]);
   });
 
   test("every pair the screens send is on the allowlist", () => {
