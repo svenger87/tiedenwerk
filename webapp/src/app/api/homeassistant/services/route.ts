@@ -3,6 +3,7 @@ import { getMergedSetting } from "@/lib/integration-secrets";
 import type { HomeAssistantSettings, HAServiceCall } from "@/types/home-assistant";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
+import { invalidateSnapshot } from "@/lib/ha/snapshot";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -106,6 +107,10 @@ export async function POST(request: NextRequest) {
         { status: response.status }
       );
     }
+
+    // The call changed something: the family's snapshot of the states no
+    // longer says so, and the screen that made the call polls next.
+    invalidateSnapshot(family_id);
 
     // Service calls return the new states of affected entities
     const result = await response.json();

@@ -45,6 +45,8 @@ export interface SnapshotIo {
   fetch?: typeof fetch;
   now?: () => number;
   settings?: () => Promise<{ url: string; token: string } | null>;
+  /** ha-client's own settings hook, so a `HaIo` passes straight through. */
+  loadSettings?: HaIo["loadSettings"];
 }
 
 export const SNAPSHOT_MAX_AGE_MS = 5_000;
@@ -57,10 +59,10 @@ interface Entry {
 const g = globalThis as { __tiedenwerkHaSnapshots?: Map<string, Entry> };
 const cache: Map<string, Entry> = (g.__tiedenwerkHaSnapshots ??= new Map());
 
-/** `io.settings` in the shape `haConnection` reads; without it, ha-client's own loader. */
+/** `io.settings` in the shape `haConnection` reads; without it `io.loadSettings`, else ha-client's own loader. */
 function connectionIo(io: SnapshotIo): HaIo {
   const settings = io.settings;
-  if (!settings) return {};
+  if (!settings) return io.loadSettings ? { loadSettings: io.loadSettings } : {};
   return {
     loadSettings: async (): Promise<HomeAssistantSettings | null> => {
       const s = await settings();
@@ -69,8 +71,25 @@ function connectionIo(io: SnapshotIo): HaIo {
   };
 }
 
-function cacheKey(familyId: string, url: string, token: string): string {
-  return `${familyId}:${createHash("sha256").update(`${url}\n${token}`).digest("hex").slice(0, 16)}`;
+/**
+ * A number per injected `fetch`, so a snapshot is only handed to callers
+ * that would have asked the same way. The server never injects one (tag "");
+ * a spec's stub gets its own entries and is not answered from another stub's.
+ */
+const fetchTags = new WeakMap<typeof fetch, number>();
+let nextFetchTag = 0;
+function fetchTag(doFetch: typeof fetch | undefined): string {
+  if (!doFetch) return "";
+  let tag = fetchTags.get(doFetch);
+  if (tag === undefined) {
+    tag = ++nextFetchTag;
+    fetchTags.set(doFetch, tag);
+  }
+  return `:f${tag}`;
+}
+
+function cacheKey(familyId: string, url: string, token: string, doFetch: typeof fetch | undefined): string {
+  return `${familyId}:${createHash("sha256").update(`${url}\n${token}`).digest("hex").slice(0, 16)}${fetchTag(doFetch)}`;
 }
 
 /** Drop every snapshot of this family, whatever connection it was taken with. */
@@ -121,7 +140,7 @@ export async function getSnapshot(familyId: string, io: SnapshotIo = {}): Promis
   // HomeUnavailable when it is not, before any request.
   const { base, token } = await haConnection(familyId, connectionIo(io));
 
-  const key = cacheKey(familyId, base.href, token);
+  const key = cacheKey(familyId, base.href, token, io.fetch);
   let entry = cache.get(key);
   if (!entry) {
     // A new connection for this family: the old one's snapshots are of no further use.

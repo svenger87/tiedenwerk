@@ -1,0 +1,175 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { getHaStates } from "../src/lib/home/ha-client";
+import { fetchHome } from "../src/lib/attention/external-signals";
+import { getSnapshot } from "../src/lib/ha/snapshot";
+import { HomeUpstreamError } from "../src/lib/home/errors";
+import type { HomeAssistantSettings } from "../src/types/home-assistant";
+
+/**
+ * Every server reader of Home Assistant's states shares the family's one
+ * short-lived snapshot (lib/ha/snapshot.ts) instead of asking for the whole
+ * list itself: the assistant's home and vehicle reads (`getHaStates`), the
+ * attention run (`fetchHome`) and the screens' states route.
+ *
+ * The readers are called with an injected `fetch` that counts what Home
+ * Assistant was asked; the routes, which take no injection, are checked by
+ * their source.
+ */
+
+const SRC = join(__dirname, "..", "src");
+const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8");
+
+const SETTINGS = { url: "http://ha.local:8123", access_token: "ha-secret-token" } as HomeAssistantSettings;
+
+const STATES = [
+  { entity_id: "light.kitchen", state: "on", attributes: { brightness: 200 } },
+  { entity_id: "binary_sensor.front_door", state: "off", attributes: { device_class: "door" } },
+  { entity_id: "input_boolean.guests", state: "on", attributes: {} },
+  { entity_id: "sensor.outside", state: "4.5", attributes: { device_class: "temperature" } },
+  { entity_id: "cover.garage", state: "closed", attributes: {} },
+];
+
+let familySeq = 0;
+/** A fresh family per test, so no test is answered from another's snapshot. */
+function family(): string {
+  familySeq += 1;
+  return `00000000-0000-0000-0005-${String(familySeq).padStart(12, "0")}`;
+}
+
+function rig(respond: () => Response | Promise<Response> = () => Response.json(STATES)) {
+  let calls = 0;
+  return {
+    calls: () => calls,
+    io: {
+      loadSettings: async () => SETTINGS,
+      fetch: (async () => {
+        calls += 1;
+        return respond();
+      }) as typeof fetch,
+    },
+  };
+}
+
+/** A string literal that ends in /api/states: a request of the file's own. */
+const OWN_STATES_REQUEST = /\/api\/states[`'"]/;
+
+/** The body of a function, from its declaration to the next top-level declaration. */
+function slice(source: string, from: string): string {
+  const start = source.indexOf(from);
+  expect(start, from).toBeGreaterThan(-1);
+  const next = source.slice(start + from.length).search(/\n(export )?(async )?function /);
+  return next === -1 ? source.slice(start) : source.slice(start, start + from.length + next);
+}
+
+test.describe("the server readers share one snapshot", () => {
+  test("two getHaStates for different entities and fetchHome, within 5 s, ask Home Assistant once", async () => {
+    const fam = family();
+    const r = rig();
+    const lights = await getHaStates(fam, ["cover.garage", "light.kitchen"], r.io);
+    const sensors = await getHaStates(fam, ["sensor.outside", "sensor.missing"], r.io);
+    const home = await fetchHome(fam, r.io);
+    expect(r.calls()).toBe(1);
+
+    // Each still answers exactly what it asked for, in the order asked.
+    expect([...lights.keys()]).toEqual(["cover.garage", "light.kitchen"]);
+    expect(lights.get("light.kitchen")).toEqual(STATES[0]);
+    expect([...sensors.keys()]).toEqual(["sensor.outside"]);
+    // fetchHome keeps its narrowing to the on/off entities.
+    expect(home).toEqual({
+      states: { "binary_sensor.front_door": "off", "input_boolean.guests": "on" },
+      deviceClasses: { "binary_sensor.front_door": "door" },
+    });
+  });
+
+  test("filtering never changes the shared snapshot", async () => {
+    const fam = family();
+    const r = rig();
+    await getHaStates(fam, ["light.kitchen"], r.io);
+    await fetchHome(fam, r.io);
+    const snapshot = await getSnapshot(fam, r.io);
+    expect(r.calls()).toBe(1);
+    expect(snapshot.states.map((s) => s.entity_id)).toEqual(STATES.map((s) => s.entity_id));
+  });
+
+  for (const status of [401, 403]) {
+    test(`a refused token (${status}) is getHaStates' "returned 401" error, and fetchHome's undefined`, async () => {
+      const fam = family();
+      const r = rig(() => new Response("no", { status }));
+      const err = await getHaStates(fam, ["light.kitchen"], r.io).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(HomeUpstreamError);
+      expect((err as Error).message).toBe("Home Assistant returned 401");
+      expect(await fetchHome(fam, r.io)).toBeUndefined();
+      expect(r.calls()).toBe(1);
+    });
+  }
+
+  test("fetchHome is undefined, never a throw, when Home Assistant is down, odd or not connected", async () => {
+    for (const respond of [
+      () => new Response("down", { status: 500 }),
+      () => { throw new TypeError("fetch failed"); },
+      () => Response.json({ message: "not a list" }),
+    ]) {
+      expect(await fetchHome(family(), rig(respond).io)).toBeUndefined();
+    }
+    const notConnected = { ...rig().io, loadSettings: async () => null };
+    expect(await fetchHome(family(), notConnected)).toBeUndefined();
+    const unreadable = { ...rig().io, loadSettings: async () => { throw new Error("db down"); } };
+    expect(await fetchHome(family(), unreadable)).toBeUndefined();
+  });
+});
+
+test.describe("no reader asks for /api/states on its own", () => {
+  test("getHaStates reads the snapshot", () => {
+    const fn = slice(read("lib", "home", "ha-client.ts"), "export async function getHaStates(");
+    expect(fn).toContain("getSnapshot(familyId, io)");
+    expect(fn).not.toContain("haStatesUrl");
+    expect(fn).not.toContain("haGet(");
+  });
+
+  test("fetchHome reads the snapshot", () => {
+    const src = read("lib", "attention", "external-signals.ts");
+    expect(src).not.toMatch(OWN_STATES_REQUEST);
+    expect(slice(src, "export async function fetchHome(")).toContain("getSnapshot(familyId, io)");
+  });
+
+  test("the screens' states route reads the snapshot, and says so when the token is refused", () => {
+    const route = read("app", "api", "homeassistant", "states", "route.ts");
+    expect(route).not.toMatch(OWN_STATES_REQUEST);
+    expect(route).toContain("getSnapshot(familyId)");
+    const refused = route.slice(route.indexOf("if (snapshot.tokenRejected)"));
+    expect(refused.slice(0, 300)).toContain("code: HA_TOKEN_REJECTED");
+    expect(refused.slice(0, 300)).toContain("status: 502");
+  });
+});
+
+test.describe("a change empties the family's snapshot", () => {
+  test("a service call that went through", () => {
+    const route = read("app", "api", "homeassistant", "services", "route.ts");
+    const ok = route.slice(route.indexOf("if (!response.ok)"));
+    expect(ok).toContain("invalidateSnapshot(family_id)");
+    // After the failure branch has returned, not before it.
+    expect(ok.indexOf("invalidateSnapshot(family_id)")).toBeGreaterThan(ok.indexOf("return NextResponse.json"));
+  });
+
+  test("the Home Assistant settings saved or removed", () => {
+    const route = read("app", "api", "settings", "route.ts");
+    for (const method of ["export async function PUT(", "export async function DELETE("]) {
+      expect(slice(route, method), method).toMatch(/if \(key === SETTINGS_KEYS\.homeAssistant\) invalidateSnapshot\(family_id\);/);
+    }
+  });
+});
+
+test.describe("an injected fetch", () => {
+  test("is never answered from a snapshot another fetch took", async () => {
+    // A spec's stub must see its own request, even for a family and
+    // connection another stub has just read; the server injects none.
+    const fam = family();
+    const a = rig();
+    const b = rig(() => new Response("no", { status: 401 }));
+    expect((await getHaStates(fam, ["light.kitchen"], a.io)).size).toBe(1);
+    await expect(getHaStates(fam, ["light.kitchen"], b.io)).rejects.toBeInstanceOf(HomeUpstreamError);
+    expect([a.calls(), b.calls()]).toEqual([1, 1]);
+  });
+});

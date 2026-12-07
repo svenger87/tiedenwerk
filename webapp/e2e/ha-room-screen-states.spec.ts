@@ -58,11 +58,15 @@ test.describe("B3: tiles while the first poll is on its way", () => {
 test.describe("B4: a token Home Assistant refuses", () => {
   test("the states route says so instead of passing the 401 through", () => {
     expect(route).toContain('import { HA_TOKEN_REJECTED } from "@/lib/ha-connection"');
-    const branch = route.slice(route.indexOf("if (response.status === 401)"));
+    // The route reads the family's shared snapshot (lib/ha/snapshot.ts),
+    // where Home Assistant's 401 or 403 is `tokenRejected`.
+    const branch = route.slice(route.indexOf("if (snapshot.tokenRejected)"));
     expect(branch).toContain("code: HA_TOKEN_REJECTED");
     expect(branch.slice(0, 300)).toContain("status: 502");
-    // Nothing else of HA's status is passed through as a bare 401 any more.
-    expect(route).toContain("{ status: response.status }");
+    // Home Assistant's own status is not passed through at all any more, so
+    // the only 401s are the route's own: no session match, nothing configured.
+    expect(route).not.toContain("response.status");
+    expect(route.match(/status: 401/g)).toHaveLength(3);
   });
 
   test("the hook throws a recognisable error for it, and stops polling", () => {
