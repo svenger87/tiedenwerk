@@ -7,7 +7,7 @@ import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { createAdminClient } from "@/lib/db/server";
 import {
   mayReachVehicleControl,
-  serviceCallTargets,
+  serviceCallReach,
   vehicleCommandRefused,
   vehicleControlEntityIds,
 } from "@/plugins/vehicles/config";
@@ -30,6 +30,25 @@ import {
  */
 const SERVICE_CALL_TIMEOUT_MS = 30_000;
 
+/** `entity_id` as service_data may carry it: an entity id, a list of them, or Home Assistant's "all" / "none". */
+function entityIdFieldValid(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (value === "all" || value === "none") return true;
+  return isEntityIdList(value);
+}
+
+/** `service_data.entity_id` and `service_data.target.entity_id`, held to the pattern the top-level one is. */
+function targetEntityIdsValid(serviceData: unknown): boolean {
+  if (typeof serviceData !== "object" || serviceData === null) return true;
+  const data = serviceData as Record<string, unknown>;
+  if (!entityIdFieldValid(data.entity_id)) return false;
+  const target = data.target;
+  if (typeof target === "object" && target !== null) {
+    return entityIdFieldValid((target as Record<string, unknown>).entity_id);
+  }
+  return true;
+}
+
 /** Large enough for any household; bounds the read of the family's cars. */
 const MAX_VEHICLES = 1000;
 
@@ -42,8 +61,8 @@ const MAX_VEHICLES = 1000;
  * response to send instead.
  */
 async function refuseVehicleCommand(familyId: string, payload: Record<string, unknown>): Promise<NextResponse | null> {
-  const targets = serviceCallTargets(payload);
-  if (!mayReachVehicleControl(targets)) return null;
+  const reach = serviceCallReach(payload);
+  if (!mayReachVehicleControl(reach)) return null;
   const { data, error } = await createAdminClient()
     .from("vehicles")
     .select("config")
@@ -51,7 +70,7 @@ async function refuseVehicleCommand(familyId: string, payload: Record<string, un
     .limit(MAX_VEHICLES);
   // Not knowing whether the car allows it is not permission.
   if (error) return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
-  if (vehicleCommandRefused(targets, vehicleControlEntityIds(data ?? []))) {
+  if (vehicleCommandRefused(reach, vehicleControlEntityIds(data ?? []))) {
     return NextResponse.json({ error: "VEHICLE_CONTROL_OFF" }, { status: 403 });
   }
   return null;
@@ -95,6 +114,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "invalid domain or service" }, { status: 400 });
     }
     if (entity_id !== undefined && entity_id !== null && !isEntityIdList(entity_id)) {
+      return NextResponse.json({ error: "invalid entity_id" }, { status: 400 });
+    }
+    // The same holds where service_data names its target. Home Assistant
+    // lowercases an entity id it is given; held to the lower-case pattern
+    // here, "LOCK.MODEL_Y_LOCK" cannot slip past the car guard below as a
+    // different string for the same lock.
+    if (!targetEntityIdsValid(service_data)) {
       return NextResponse.json({ error: "invalid entity_id" }, { status: 400 });
     }
 

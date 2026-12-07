@@ -4,6 +4,9 @@ import {
   isVehicleConfigured,
   vehicleControls,
   vehicleControlEntityIds,
+  serviceCallReach,
+  mayReachVehicleControl,
+  vehicleCommandRefused,
 } from "../src/plugins/vehicles/config";
 import { pluggedInOf, readVehicle, vehicleZone } from "../src/plugins/vehicles/readings";
 import { chargeEtaClock } from "../src/plugins/vehicles/charge-eta";
@@ -100,12 +103,73 @@ test.describe("vehicleControls", () => {
     });
   });
 
+  test("the server's map also holds every other commandable entity the car names", () => {
+    const map = vehicleControlEntityIds([
+      {
+        config: {
+          trunk: "cover.model_y_trunk",
+          frunk: "cover.model_y_frunk",
+          charge_limit: "number.model_y_charge_limit",
+          state: "select.model_y_mode",
+          doors: "binary_sensor.model_y_doors",
+          battery_level: "sensor.model_y_battery",
+          windows: "button.model_y_vent",
+        },
+      },
+    ]);
+    expect(Object.fromEntries(map)).toEqual({
+      "cover.model_y_trunk": false,
+      "cover.model_y_frunk": false,
+      "number.model_y_charge_limit": false,
+      "select.model_y_mode": false,
+      "button.model_y_vent": false,
+    });
+    // The card's controls stay the three slots.
+    expect(vehicleControls({ trunk: "cover.model_y_trunk", charge_limit: "number.x", allow_control: true })).toEqual([]);
+  });
+
+  test("the server's map is keyed as Home Assistant reads ids: lower case, trimmed", () => {
+    const map = vehicleControlEntityIds([{ config: { locked: " Lock.Model_Y_Lock " } }]);
+    expect(Object.fromEntries(map)).toEqual({ "lock.model_y_lock": false });
+  });
+
   test("an entity two cars share is off when either car has control off", () => {
     const map = vehicleControlEntityIds([
       { config: { locked: "lock.shared", allow_control: true } },
       { config: { locked: "lock.shared", allow_control: false } },
     ]);
     expect(map.get("lock.shared")).toBe(false);
+  });
+});
+
+test.describe("what a service call reaches", () => {
+  const map = vehicleControlEntityIds([{ config: { locked: "lock.model_y_lock" } }]);
+  const refused = (payload: Record<string, unknown>) => {
+    const reach = serviceCallReach(payload);
+    return mayReachVehicleControl(reach) && vehicleCommandRefused(reach, map);
+  };
+
+  test("upper case either way is the same entity", () => {
+    expect(refused({ entity_id: "LOCK.MODEL_Y_LOCK" })).toBe(true);
+    expect(refused({ entity_id: "lock.MODEL_Y_LOCK" })).toBe(true);
+    expect(refused({ entity_id: " lock.model_y_lock " })).toBe(true);
+  });
+
+  test("keys and values anywhere in the payload, comma lists split", () => {
+    expect(refused({ entities: { "lock.model_y_lock": "unlocked" } })).toBe(true);
+    expect(refused({ a: [{ b: { c: "light.x,lock.model_y_lock" } }] })).toBe(true);
+    expect(refused({ entity_id: "light.x", brightness: 3 })).toBe(false);
+  });
+
+  test("a light alone never needs the cars", () => {
+    expect(mayReachVehicleControl(serviceCallReach({ entity_id: ["light.a", "light.b"], brightness: 80 }))).toBe(false);
+  });
+
+  test("an area, a device, a floor, a label or all reach unnamed entities", () => {
+    for (const p of [{ area_id: "g" }, { target: { device_id: "d" } }, { x: { floor_id: "f" } }, { label_id: ["l"] }, { entity_id: "ALL" }]) {
+      expect(serviceCallReach(p).broad, JSON.stringify(p)).toBe(true);
+    }
+    expect(serviceCallReach({ entity_id: "none" }).broad).toBe(false);
   });
 });
 

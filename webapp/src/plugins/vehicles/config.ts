@@ -17,7 +17,7 @@
 
 import type { TileControl } from "@/lib/ha/domains";
 import type { PressureUnit } from "./entity-read";
-import type { VehicleEntityConfig } from "./readings";
+import { VEHICLE_ENTITY_KEYS, type VehicleEntityConfig } from "./readings";
 
 export interface VehicleConfig extends VehicleEntityConfig {
   /** @deprecated Use `battery_range`. Still read, for generic configs written before 1.8. */
@@ -86,70 +86,115 @@ export function vehicleControls(config: VehicleConfig): VehicleControl[] {
 }
 
 /**
- * Every control entity of the family's cars → whether a command to it is
- * allowed. An entity two cars name is allowed only when both allow control.
- * Rows are `vehicles` rows (only `config` is read), of the session's family.
+ * The domains whose entities take commands. Any entity a car's config names in
+ * one of these is guarded by the server while the car's control is off — the
+ * three control slots, and also a trunk or frunk `cover.*`, a charge-limit
+ * `number.*`, a `button.*` or `select.*` (owner decision: the server refuses
+ * car commands while control is off). What the card offers as controls stays
+ * `vehicleControls`, the three slots.
+ */
+const COMMANDABLE_DOMAINS: ReadonlySet<string> = new Set([
+  "lock", "climate", "switch", "input_boolean", "cover", "number", "button", "select",
+  "input_number", "input_select", "input_button",
+]);
+
+/** As Home Assistant reads an entity id (cv.entity_id lowercases): trimmed, lower case. */
+const canonical = (id: string) => id.trim().toLowerCase();
+
+/**
+ * Every commandable entity of the family's cars, keyed as Home Assistant reads
+ * it → whether a command to it is allowed. An entity two cars name is allowed
+ * only when both allow control. Rows are `vehicles` rows (only `config` is
+ * read), of the session's family.
  */
 export function vehicleControlEntityIds(vehicles: readonly { config?: unknown }[]): Map<string, boolean> {
   const map = new Map<string, boolean>();
   for (const row of vehicles) {
     const config = normaliseVehicleConfig(row?.config);
     const allowed = config.allow_control === true;
-    for (const { entityId } of controllable(config)) {
-      map.set(entityId, (map.get(entityId) ?? true) && allowed);
+    const named = [...VEHICLE_ENTITY_KEYS.map((k) => config[k]), config.range];
+    for (const value of named) {
+      if (typeof value !== "string") continue;
+      const id = canonical(value);
+      if (!id.includes(".") || !COMMANDABLE_DOMAINS.has(domainOf(id))) continue;
+      map.set(id, (map.get(id) ?? true) && allowed);
     }
   }
   return map;
 }
 
-/** The domains a car's control entity can be in (see `controllable`). */
-const CONTROL_DOMAINS: ReadonlySet<string> = new Set(["lock", "climate", "switch", "input_boolean"]);
-
 /** Home Assistant's targets that name no entity, but can reach one. */
-const BROAD_TARGETS = ["area_id", "device_id", "floor_id", "label_id"] as const;
+const BROAD_TARGETS: ReadonlySet<string> = new Set(["area_id", "device_id", "floor_id", "label_id"]);
 
-export interface ServiceCallTargets {
-  /** Every entity id the call names, at the top or under `target`. */
-  entityIds: string[];
+/** Bounds the scan of a payload; a screen's service_data is a few keys deep. */
+const MAX_DEPTH = 32;
+
+export interface ServiceCallReach {
   /**
-   * The call reaches entities it does not name: `entity_id: "all"`, an area, a
-   * device, a floor, a label, or an entity_id that is not a string or a list
-   * of strings. Whether a car is among them cannot be told here.
+   * Every string in the payload that could be an entity id — each string
+   * value and each object key, anywhere in it, comma lists split — trimmed
+   * and lowercased as Home Assistant would read it. Entity ids hide under
+   * keys other than `entity_id` (`scene.apply`'s `entities` map,
+   * `scene.create`'s `snapshot_entities`, a script's variables), so the
+   * whole payload is read, not only the target.
+   */
+  ids: string[];
+  /**
+   * The call reaches entities it does not name: `entity_id: "all"`, an area,
+   * a device, a floor or a label. Whether a car is among them cannot be told.
    */
   broad: boolean;
 }
 
-/** What a service call's payload (`service_data` with `entity_id` merged in) is aimed at. */
-export function serviceCallTargets(payload: Record<string, unknown>): ServiceCallTargets {
-  const entityIds: string[] = [];
+/** What a service call's payload (`service_data` with `entity_id` merged in) could reach. */
+export function serviceCallReach(payload: unknown): ServiceCallReach {
+  const ids: string[] = [];
   let broad = false;
-  const read = (scope: unknown) => {
-    if (typeof scope !== "object" || scope === null) return;
-    const s = scope as Record<string, unknown>;
-    const ids = s.entity_id;
-    if (typeof ids === "string") entityIds.push(...ids.split(",").map((id) => id.trim()));
-    else if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) entityIds.push(...ids);
-    else if (ids !== undefined && ids !== null) broad = true;
-    if (BROAD_TARGETS.some((key) => s[key] !== undefined && s[key] !== null)) broad = true;
+  const strings = (value: string) => {
+    for (const part of value.split(",")) {
+      const id = canonical(part);
+      if (id) ids.push(id);
+    }
   };
-  read(payload);
-  read(payload.target);
-  if (entityIds.some((id) => id.toLowerCase() === "all")) broad = true;
-  return { entityIds, broad };
+  const walk = (value: unknown, depth: number) => {
+    if (typeof value === "string") return strings(value);
+    if (typeof value !== "object" || value === null) return;
+    // Deeper than any real payload: assume the worst.
+    if (depth > MAX_DEPTH) {
+      broad = true;
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, depth + 1);
+      return;
+    }
+    for (const [key, item] of Object.entries(value)) {
+      strings(key);
+      if (BROAD_TARGETS.has(key) && item !== undefined && item !== null) broad = true;
+      walk(item, depth + 1);
+    }
+  };
+  walk(payload, 0);
+  if (ids.includes("all")) broad = true;
+  return { ids, broad };
 }
 
-/** Does this call need the family's cars read to decide it? Only when it could reach a control entity. */
-export function mayReachVehicleControl(targets: ServiceCallTargets): boolean {
-  return targets.broad || targets.entityIds.some((id) => CONTROL_DOMAINS.has(id.split(".", 1)[0]));
+/** Does this call need the family's cars read to decide it? Only when it could reach a commandable domain. */
+export function mayReachVehicleControl(reach: ServiceCallReach): boolean {
+  return reach.broad || reach.ids.some((id) => id.includes(".") && COMMANDABLE_DOMAINS.has(domainOf(id)));
 }
 
 /**
- * Is a call with these targets refused, given the family's cars
- * (`vehicleControlEntityIds`)? Refused when it names a control entity of a car
- * with control off, or reaches entities it does not name while any car of
- * the family has control off.
+ * Is a call that reaches this refused, given the family's cars
+ * (`vehicleControlEntityIds`)? Refused when it names a car's commandable
+ * entity while that car's control is off.
+ *
+ * Deliberately also refused: a call aimed at an area, a device, a floor, a
+ * label or "all" while any car of the family has control off. Such a call can
+ * reach the car without naming it, and no screen sends one — the cost of
+ * refusing is nil, the cost of not refusing is an unlocked car.
  */
-export function vehicleCommandRefused(targets: ServiceCallTargets, controls: ReadonlyMap<string, boolean>): boolean {
-  if (targets.entityIds.some((id) => controls.get(id) === false)) return true;
-  return targets.broad && Array.from(controls.values()).some((allowed) => !allowed);
+export function vehicleCommandRefused(reach: ServiceCallReach, controls: ReadonlyMap<string, boolean>): boolean {
+  if (reach.ids.some((id) => controls.get(id) === false)) return true;
+  return reach.broad && Array.from(controls.values()).some((allowed) => !allowed);
 }

@@ -31,6 +31,8 @@ const CAR = {
   locked: "lock.model_y_lock",
   climate_state: "climate.model_y_climate",
   charge_switch_entity: "switch.model_y_charger",
+  trunk: "cover.model_y_trunk",
+  charge_limit: "number.model_y_charge_limit",
 };
 
 test.beforeEach(() => {
@@ -111,6 +113,48 @@ test.describe("a car with control off", () => {
     await expectRefused(await serviceCall({ domain: "lock", service: "unlock", service_data: { target: { device_id: "abc" } } }));
   });
 
+  test("Home Assistant lowercases entity ids, so an upper-case one is no way round", async () => {
+    // Not an entity id by Home Assistant's pattern: refused as malformed before anything else.
+    for (const entity_id of ["LOCK.MODEL_Y_LOCK", "lock.MODEL_Y_LOCK", " lock.model_y_lock"]) {
+      const res = await serviceCall({ domain: "lock", service: "unlock", service_data: { entity_id } });
+      expect(res.status, entity_id).toBe(400);
+      const target = await serviceCall({ domain: "lock", service: "unlock", service_data: { target: { entity_id: [entity_id] } } });
+      expect(target.status, entity_id).toBe(400);
+      const top = await serviceCall({ domain: "lock", service: "unlock", entity_id });
+      expect(top.status, entity_id).toBe(400);
+    }
+    expect(upstream).toEqual([]);
+  });
+
+  test("entity ids under any other key are found too", async () => {
+    await expectRefused(
+      await serviceCall({ domain: "scene", service: "apply", service_data: { entities: { "lock.model_y_lock": "unlocked" } } }),
+    );
+    await expectRefused(
+      await serviceCall({
+        domain: "scene",
+        service: "create",
+        service_data: { scene_id: "x", entities: { "LOCK.Model_Y_Lock": { state: "unlocked" } } },
+      }),
+    );
+    await expectRefused(
+      await serviceCall({ domain: "scene", service: "create", service_data: { scene_id: "y", snapshot_entities: ["switch.model_y_charger"] } }),
+    );
+    await expectRefused(
+      await serviceCall({ domain: "script", service: "turn_on", service_data: { variables: { target: { entity_id: "climate.model_y_climate" } } } }),
+    );
+    await expectRefused(
+      await serviceCall({ domain: "script", service: "turn_on", service_data: { variables: { which: "light.x, Lock.Model_Y_Lock" } } }),
+    );
+  });
+
+  test("the trunk and the charge limit are the car's too", async () => {
+    await expectRefused(await serviceCall({ domain: "cover", service: "open_cover", entity_id: "cover.model_y_trunk" }));
+    await expectRefused(
+      await serviceCall({ domain: "number", service: "set_value", entity_id: "number.model_y_charge_limit", service_data: { value: 100 } }),
+    );
+  });
+
   test("a light is unaffected", async () => {
     const res = await serviceCall({ domain: "light", service: "turn_on", entity_id: "light.x" });
     expect(res.status).toBe(200);
@@ -122,6 +166,19 @@ test("with control on, the unlock is forwarded", async () => {
   vehicles.push({ family_id: STUB_FAMILY, config: { ...CAR, allow_control: true } });
   const res = await serviceCall({ domain: "lock", service: "unlock", entity_id: "lock.model_y_lock" });
   expect(res.status).toBe(200);
+  expect(upstream).toEqual([`${HA}/api/services/lock/unlock`]);
+});
+
+test("a car configured with capitals is matched as Home Assistant reads it", async () => {
+  vehicles.push({ family_id: STUB_FAMILY, config: { locked: "lock.Model_Y_Lock" } });
+  await expectRefused(await serviceCall({ domain: "lock", service: "unlock", entity_id: "lock.model_y_lock" }));
+});
+
+test("service_data may still say all or none", async () => {
+  const none = await serviceCall({ domain: "lock", service: "unlock", service_data: { entity_id: "none" } });
+  expect(none.status).toBe(200);
+  const bad = await serviceCall({ domain: "light", service: "turn_on", service_data: { entity_id: "../x" } });
+  expect(bad.status).toBe(400);
   expect(upstream).toEqual([`${HA}/api/services/lock/unlock`]);
 });
 
