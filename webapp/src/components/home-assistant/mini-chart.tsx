@@ -15,6 +15,12 @@ interface MiniChartProps {
   showTooltip?: boolean;
   className?: string;
   height?: number;
+  /**
+   * Draw the history as steps: for a binary series (a door, a switch), whose
+   * 1s and 0s are states, not readings. A smooth curve between them shows a
+   * door slowly opening and closing all day (discussion #846).
+   */
+  stepped?: boolean;
 }
 
 /**
@@ -52,6 +58,7 @@ export function MiniChart({
   showTooltip = true,
   className,
   height = 40,
+  stepped = false,
 }: MiniChartProps) {
   // Gradient ids must be DOM-id-safe; token strings contain "(" / ")" / spaces, so slugify.
   const gradientId = `miniGradient-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -94,7 +101,7 @@ export function MiniChart({
           </defs>
           {showTooltip && <Tooltip content={<MiniChartTooltip unit={unit} intlLocale={intlLocale} formatTime={formatTime} />} />}
           <Area
-            type="monotone"
+            type={stepped ? "stepAfter" : "monotone"}
             dataKey="value"
             stroke={color}
             fill={`url(#${gradientId})`}
