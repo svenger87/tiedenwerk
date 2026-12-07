@@ -313,6 +313,8 @@ test.describe("the detail sheet acts through the surface's runner", () => {
       const icon = sheet().querySelector<HTMLElement>("[data-sheet-icon]")!;
       expect(icon.getAttribute("data-tone")).toBe("active");
       expect(icon.style.color).toBe(TONE_TOKEN.active);
+      // The reading under it in the same tone, as the tile prints its own.
+      expect(sheet().querySelector<HTMLElement>(".text-2xl")!.style.color).toBe(TONE_TOKEN.active);
       await dom.render(null);
       await mountSheetAgain(LOCK);
       const lockIcon = sheet().querySelector<HTMLElement>("[data-sheet-icon]")!;

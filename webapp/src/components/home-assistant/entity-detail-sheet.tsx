@@ -822,9 +822,10 @@ export function EntityDetailSheet({
             <div className="rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">{t("currentStateLabel")}</span>
+                {/* In the header's tone, as the tile prints its reading: one colour for one state. */}
                 <span
                   className="text-2xl font-semibold text-right break-words max-w-[65%]"
-                  style={{ color: isUnavailable ? undefined : color }}
+                  style={{ color: isUnavailable ? undefined : TONE_TOKEN[tone] }}
                 >
                   {stateText}
                   {showsUnitWithState && (
