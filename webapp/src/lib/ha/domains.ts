@@ -97,6 +97,8 @@ export type TileControl =
   | "number"
   | "select"
   | "valve"
+  /** On and off for a `climate.*` that is not a room's thermostat: a car's air conditioning. */
+  | "power"
   | "none";
 
 export interface EntityLike {

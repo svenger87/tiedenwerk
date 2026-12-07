@@ -51,6 +51,7 @@ import { StatisticsCard, StatisticsGrid } from "@/components/home-assistant/stat
 import type { Vehicle } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 import type { VehicleDriver } from "./types";
+import { normaliseVehicleConfig, isVehicleConfigured, type VehicleConfig } from "@/plugins/vehicles/config";
 import {
   formatReading,
   READING_DIGITS,
@@ -69,66 +70,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EntitySelector } from "@/plugins/vehicles/components/entity-selector";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { HISTORY_END_NOW } from "@/hooks/use-home-assistant";
-
-// ---------------------------------------------------------------------------
-// TeslaConfig — canonical definition lives here; re-exported from
-// @/types/home-assistant for back-compat.
-// ---------------------------------------------------------------------------
-export interface TeslaConfig {
-  // Battery & Charging
-  battery_level?: string;           // sensor.xxx_battery_level (%)
-  battery_range?: string;           // sensor.xxx_battery_range (km)
-  charging_rate?: string;           // sensor.xxx_charging_rate (kW)
-  charging_state?: string;          // sensor/binary_sensor for charging state
-  charge_limit?: string;            // sensor.xxx_charge_limit (%)
-  time_to_full_charge?: string;     // sensor.xxx_time_charge_complete
-  charger_power?: string;           // sensor.xxx_charger_power (kW)
-  charge_energy_added?: string;     // sensor.xxx_charge_energy_added (kWh)
-
-  // Climate
-  inside_temperature?: string;      // sensor.xxx_inside_temperature
-  outside_temperature?: string;     // sensor.xxx_outside_temperature
-  climate_state?: string;           // climate.xxx or sensor for HVAC state
-
-  // Vehicle Status
-  locked?: string;                  // lock.xxx or binary_sensor
-  windows?: string;                 // binary_sensor.xxx_windows
-  doors?: string;                   // binary_sensor.xxx_doors
-  trunk?: string;                   // binary_sensor.xxx_trunk
-  frunk?: string;                   // binary_sensor.xxx_frunk
-
-  // Tire Pressure
-  tire_pressure_fl?: string;        // sensor.xxx_tire_pressure_front_left
-  tire_pressure_fr?: string;        // sensor.xxx_tire_pressure_front_right
-  tire_pressure_rl?: string;        // sensor.xxx_tire_pressure_rear_left
-  tire_pressure_rr?: string;        // sensor.xxx_tire_pressure_rear_right
-  /** How to display tyre pressure. "source" keeps whatever the sensor reports. */
-  tire_pressure_unit?: PressureUnit;
-
-  // Vehicle Info
-  odometer?: string;                // sensor.xxx_odometer (km)
-  location?: string;                // device_tracker.xxx
-  state?: string;                   // sensor.xxx_state (online/asleep/driving)
-
-  // Display settings
-  show_on_screensaver?: boolean;
-  show_on_dashboard?: boolean;
-
-  // Cost (for charging cost calculation)
-  cost_per_kwh?: number;
-  currency?: string;
-}
-
-
-/**
- * Is this car set up enough to show? The battery entity is the one thing every
- * view of a car reads. The card and the settings list used to answer this
- * differently (the list also wanted the vehicle-state entity), so Settings
- * said "needs config" about a car /vehicles showed perfectly well.
- */
-export function isTeslaConfigured(config: TeslaConfig | null | undefined): boolean {
-  return Boolean(config?.battery_level);
-}
 
 // ---------------------------------------------------------------------------
 // TeslaCard
@@ -168,7 +109,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
   const intlLocale = useIntlLocale();
   const { data: settings, isLoading: loadingSettings } =
     useHomeAssistantStatus();
-  const teslaConfig = vehicle.config as TeslaConfig;
+  const teslaConfig = useMemo(() => normaliseVehicleConfig(vehicle.config), [vehicle.config]);
   const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>("today");
 
   const [currentDay, setCurrentDay] = useState(() => new Date().toDateString());
@@ -181,7 +122,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
   }, [currentDay]);
 
   const isConnected = !!settings?.url && !!settings?.access_token;
-  const isConfigured = isTeslaConfigured(teslaConfig);
+  const isConfigured = isVehicleConfigured(teslaConfig);
 
   // The list of ids and the reads below come from the same key list, so a new
   // field cannot be rendered without also being fetched.
@@ -879,7 +820,7 @@ export function TeslaCard({ vehicle }: { vehicle: Vehicle }) {
 export function TeslaWidgetCard({ vehicle }: { vehicle: Vehicle }) {
   const t = useTranslations("tesla");
   const intlLocale = useIntlLocale();
-  const config = vehicle.config as TeslaConfig;
+  const config = useMemo(() => normaliseVehicleConfig(vehicle.config), [vehicle.config]);
   const { data: settings } = useHomeAssistantStatus();
   const haConnected = Boolean(settings?.url && settings?.access_token);
 
@@ -971,7 +912,7 @@ export function TeslaConfigForm({
   onConfigChange,
 }: {
   vehicle: Vehicle;
-  onConfigChange: (config: TeslaConfig) => void;
+  onConfigChange: (config: VehicleConfig) => void;
 }) {
   const t = useTranslations("settings.tesla");
   const { data: settings, isLoading: loadingSettings } =
@@ -981,9 +922,9 @@ export function TeslaConfigForm({
     !!settings?.url
   );
 
-  const [editingConfig, setEditingConfig] = useState<TeslaConfig>(
+  const [editingConfig, setEditingConfig] = useState<VehicleConfig>(
 
-    vehicle.config as TeslaConfig
+    vehicle.config as VehicleConfig
   );
 
   // Which entities belong to *this* car.
@@ -1017,7 +958,7 @@ export function TeslaConfigForm({
   // Sync edit state from server only until the user starts editing.
   useEffect(() => {
     if (dirtyRef.current) return;
-    setEditingConfig(vehicle.config as TeslaConfig);
+    setEditingConfig(vehicle.config as VehicleConfig);
   }, [vehicle.config]);
 
   // Reset dirty flag when switching to a different vehicle.
@@ -1028,15 +969,15 @@ export function TeslaConfigForm({
   const isConnected = !!settings?.url && !!settings?.access_token;
 
   const updateEditingConfig = useCallback(
-    (updater: TeslaConfig | ((prev: TeslaConfig) => TeslaConfig)) => {
+    (updater: VehicleConfig | ((prev: VehicleConfig) => VehicleConfig)) => {
       dirtyRef.current = true;
-      setEditingConfig(updater as TeslaConfig);
+      setEditingConfig(updater as VehicleConfig);
     },
     []
   );
 
   const updateField = (
-    field: keyof TeslaConfig,
+    field: keyof VehicleConfig,
     value: string | number | boolean | undefined
   ) => {
     updateEditingConfig((prev) => {
@@ -1613,7 +1554,7 @@ export function TeslaConfigForm({
 // ---------------------------------------------------------------------------
 // Driver export
 // ---------------------------------------------------------------------------
-export const teslaDriver: VehicleDriver<TeslaConfig> = {
+export const teslaDriver: VehicleDriver<VehicleConfig> = {
   id: "tesla",
   displayNameKey: "tesla",
   icon: Car,
@@ -1621,5 +1562,5 @@ export const teslaDriver: VehicleDriver<TeslaConfig> = {
   Card: TeslaCard,
   WidgetCard: TeslaWidgetCard,
   ConfigForm: TeslaConfigForm,
-  isConfigured: isTeslaConfigured,
+  isConfigured: isVehicleConfigured,
 };

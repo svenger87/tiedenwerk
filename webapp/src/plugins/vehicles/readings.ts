@@ -52,6 +52,12 @@ export interface VehicleEntityConfig {
   odometer?: string;
   location?: string;
   state?: string;
+  /**
+   * A `switch.*` or `input_boolean.*` that starts and stops charging. Read like
+   * every other entity; it is only a control when the car allows control
+   * (config.ts, `vehicleControls`).
+   */
+  charge_switch_entity?: string;
 }
 
 /** Every key above, in one place, so the fetch list cannot drift from the reads. */
@@ -61,7 +67,7 @@ export const VEHICLE_ENTITY_KEYS = [
   "charge_energy_added", "inside_temperature", "outside_temperature",
   "climate_state", "locked", "windows", "doors", "trunk", "frunk",
   "tire_pressure_fl", "tire_pressure_fr", "tire_pressure_rl", "tire_pressure_rr",
-  "odometer", "location", "state",
+  "odometer", "location", "state", "charge_switch_entity",
 ] as const satisfies readonly (keyof VehicleEntityConfig)[];
 
 /** The entity ids this config actually names, deduplicated. */
@@ -106,6 +112,8 @@ export interface VehicleReadings {
 
   /** Raw lowercased states, for drivers that want to label them. */
   chargingState: string | null;
+  /** The plug entity's state, `null` when there is none or it reports nothing. */
+  plugState: string | null;
   climateState: string | null;
   locationState: string | null;
   vehicleState: string | null;
@@ -164,10 +172,61 @@ export function readVehicle(
     online: stateIsOnline(readState(at(config?.state))),
 
     chargingState,
+    plugState: readState(at(config?.plugged_in)),
     climateState: readState(at(config?.climate_state)),
     locationState: readState(at(config?.location)),
     vehicleState: readState(at(config?.state)),
   };
+}
+
+/** Tesla charging states that can only happen with a cable in the car. */
+const PLUGGED_STATES = new Set(["starting", "charging", "stopped", "complete", "no_power"]);
+
+/**
+ * Is the car plugged in — `null` when nothing says.
+ *
+ * Read from the plug entity when the config names one. Every Tesla config
+ * written so far names none, so then the Tesla charging state answers:
+ * "disconnected" is unplugged, the states that need a cable are plugged in.
+ * Anything else — a binary charging sensor's "off", another vendor's free
+ * text — says nothing about the cable, and is unknown rather than a guess.
+ *
+ * Kept out of `readVehicle`: the assistant's `plugged_in`
+ * (lib/vehicles/status.ts) reads the plug entity alone, and stays so.
+ */
+export function pluggedInOf(config: VehicleEntityConfig, r: VehicleReadings): boolean | null {
+  if (config.plugged_in) return r.plugState === null ? null : r.pluggedIn;
+  if (r.chargingState === "disconnected") return false;
+  if (r.chargingState !== null && PLUGGED_STATES.has(r.chargingState)) return true;
+  return null;
+}
+
+/** Where the car is, as a place name and never as coordinates. */
+export type VehicleZone = { kind: "home" } | { kind: "away" } | { kind: "zone"; name: string };
+
+/** "52.52,13.40", "52.52, 13.40", "-33.9 , 151.2". */
+const COORDINATES = /^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/;
+
+/**
+ * The zone a tracker puts the car in, or `null` for nothing to show.
+ *
+ * Only a `device_tracker.*` or `person.*` reports a zone. Any other entity in
+ * the location slot (an address sensor, a "lat,lon" template) is not shown at
+ * all — its state is a position, and a position is not something a wall
+ * screen should print. A zone keeps the name and the capitals Home Assistant
+ * gives it ("Arbeit", "Grandma's"); `readState` would lowercase it.
+ */
+export function vehicleZone(entityId: string | undefined, entity: HaEntityLike | undefined): VehicleZone | null {
+  if (!entityId || !entity) return null;
+  const domain = entityId.split(".", 1)[0];
+  if (domain !== "device_tracker" && domain !== "person") return null;
+  if (readState(entity) === null) return null;
+  const state = entity.state.trim();
+  const lower = state.toLowerCase();
+  if (lower === "home") return { kind: "home" };
+  if (lower === "not_home") return { kind: "away" };
+  if (COORDINATES.test(state)) return null;
+  return { kind: "zone", name: state };
 }
 
 /**

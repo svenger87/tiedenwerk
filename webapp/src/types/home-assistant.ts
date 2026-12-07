@@ -1,6 +1,7 @@
 // Home Assistant Types
 
 import { safeRandomUUID } from "@/lib/uuid";
+import type { VehicleConfig } from "@/plugins/vehicles/config";
 
 // Entity state from HA REST API
 export interface HAEntityState {
@@ -286,13 +287,6 @@ export interface EnergyConfig {
   }>;
 }
 
-// Tesla configuration is now owned by the Tesla driver. Re-exported
-// here for back-compat with any imports of @/types/home-assistant
-// that still reference the type. Once all callers import directly
-// from the driver, this re-export can be deleted.
-import type { TeslaConfig as _TeslaConfig } from "@/plugins/vehicles/drivers/tesla";
-export type TeslaConfig = _TeslaConfig;
-
 // Settings stored in the database
 export interface HomeAssistantSettings {
   url: string;
@@ -311,7 +305,7 @@ export interface HomeAssistantSettings {
   // The one-Tesla config from before vehicles had a table. Migration 046
   // copied it into `vehicles`; it is left in the row (whether to delete it is
   // an open decision) but nothing reads it any more.
-  tesla_config?: TeslaConfig;
+  tesla_config?: VehicleConfig;
 
   // Room configuration for FAB
   rooms_config?: RoomsConfig;

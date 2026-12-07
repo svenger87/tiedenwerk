@@ -43,6 +43,7 @@ import { Switch } from "@/components/ui/switch";
 import type { Vehicle } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 import type { VehicleDriver } from "./types";
+import { normaliseVehicleConfig, isVehicleConfigured, type VehicleConfig } from "../config";
 import { formatReading, READING_DIGITS } from "../entity-read";
 import {
   readVehicle,
@@ -55,29 +56,8 @@ import {
 import { EntitySelector } from "../components/entity-selector";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
-/**
- * The shared slots, plus the one legacy key this driver shipped with.
- *
- * `range` predates the shared contract. Configs in the wild still hold it, so
- * it is read as `battery_range` rather than migrated — a settings blob is not
- * worth a migration, and dropping it would blank the range on every existing
- * generic vehicle.
- */
-export interface GenericEvConfig extends VehicleEntityConfig {
-  /** @deprecated Use `battery_range`. Still read, for configs written before 1.8. */
-  range?: string;
-  /** Show this car on the screensaver (plugins/vehicles/screensaver.ts). */
-  show_on_screensaver?: boolean;
-}
-
-/** Fold the legacy key into the shared shape. */
-function normalise(config: GenericEvConfig | undefined): VehicleEntityConfig {
-  if (!config) return {};
-  return { ...config, battery_range: config.battery_range ?? config.range };
-}
-
-function useVehicle(config: GenericEvConfig | undefined, enabled: boolean) {
-  const normalised = useMemo(() => normalise(config), [config]);
+function useVehicle(config: VehicleConfig | undefined, enabled: boolean) {
+  const normalised = useMemo(() => normaliseVehicleConfig(config), [config]);
   const entityIds = useMemo(() => vehicleEntityIds(normalised), [normalised]);
   const { data: entities = [], isLoading } = useHomeAssistantEntityStates(
     entityIds,
@@ -98,7 +78,7 @@ function GenericEvCard({ vehicle }: { vehicle: Vehicle }) {
   const t = useTranslations("vehicles.drivers.generic-ev");
   const tState = useTranslations("vehicles.state");
   const intlLocale = useIntlLocale();
-  const config = vehicle.config as GenericEvConfig;
+  const config = vehicle.config as VehicleConfig;
   const { data: ha } = useHomeAssistantStatus();
   const haConnected = Boolean(ha?.url && ha?.access_token);
   const { readings: r, entityIds, isLoading } = useVehicle(config, haConnected);
@@ -328,7 +308,7 @@ function GenericEvCard({ vehicle }: { vehicle: Vehicle }) {
 function GenericEvWidgetCard({ vehicle }: { vehicle: Vehicle }) {
   const t = useTranslations("vehicles.drivers.generic-ev");
   const intlLocale = useIntlLocale();
-  const config = vehicle.config as GenericEvConfig;
+  const config = vehicle.config as VehicleConfig;
   const { data: ha } = useHomeAssistantStatus();
   const haConnected = Boolean(ha?.url && ha?.access_token);
   const { readings: r, entityIds } = useVehicle(config, haConnected);
@@ -430,10 +410,10 @@ function GenericEvConfigForm({
   onConfigChange,
 }: {
   vehicle: Vehicle;
-  onConfigChange: (config: GenericEvConfig) => void;
+  onConfigChange: (config: VehicleConfig) => void;
 }) {
   const t = useTranslations("vehicles.drivers.generic-ev");
-  const config = useMemo(() => (vehicle.config ?? {}) as GenericEvConfig, [vehicle.config]);
+  const config = useMemo(() => (vehicle.config ?? {}) as VehicleConfig, [vehicle.config]);
   const { data: ha } = useHomeAssistantStatus();
   const haConnected = Boolean(ha?.url && ha?.access_token);
   const { data: entities = [] } = useHomeAssistantEntities(undefined, haConnected);
@@ -441,7 +421,7 @@ function GenericEvConfigForm({
   // Same trick as the Tesla driver: the entities already configured say what
   // this car's are called, so the suggestions narrow to that device.
   const devicePrefix = useMemo(() => {
-    for (const id of vehicleEntityIds(normalise(config))) {
+    for (const id of vehicleEntityIds(normaliseVehicleConfig(config))) {
       const object = id.split(".", 2)[1];
       const parts = object?.split("_") ?? [];
       if (parts.length >= 2) return `${parts[0]}_${parts[1]}`;
@@ -450,7 +430,7 @@ function GenericEvConfigForm({
     return null;
   }, [config]);
 
-  const update = (key: keyof GenericEvConfig, value: string) =>
+  const update = (key: keyof VehicleConfig, value: string) =>
     onConfigChange({ ...config, [key]: value || undefined });
 
   if (!haConnected) {
@@ -498,7 +478,7 @@ function GenericEvConfigForm({
   );
 }
 
-export const genericEvDriver: VehicleDriver<GenericEvConfig> = {
+export const genericEvDriver: VehicleDriver<VehicleConfig> = {
   id: "generic-ev",
   displayNameKey: "generic-ev",
   icon: Car,
@@ -506,5 +486,5 @@ export const genericEvDriver: VehicleDriver<GenericEvConfig> = {
   Card: GenericEvCard,
   WidgetCard: GenericEvWidgetCard,
   ConfigForm: GenericEvConfigForm,
-  isConfigured: (c) => Boolean(c.battery_level),
+  isConfigured: isVehicleConfigured,
 };

@@ -115,7 +115,7 @@ test("the widgets reuse their card's logic instead of copying it", () => {
     timers: 'import { mmss, useTimerControls } from "@/components/widgets/timer-widget";',
     media: 'import { useNowPlaying } from "@/components/widgets/media-player-widget";',
     "event-countdown": 'import { useEventCountdown } from "@/components/widgets/event-countdown-widget";',
-    vehicles: 'import { readVehicle, batteryTone, BATTERY_TEXT, type VehicleEntityConfig } from "@/plugins/vehicles/readings";',
+    vehicles: 'import { readVehicle, batteryTone, BATTERY_TEXT } from "@/plugins/vehicles/readings";',
     stonks: 'from "@/plugins/stonks/drivers/yahoo-finance";',
   };
   for (const [file, line] of Object.entries(uses)) expect(code(`${DIR}/${file}.tsx`), file).toContain(line);

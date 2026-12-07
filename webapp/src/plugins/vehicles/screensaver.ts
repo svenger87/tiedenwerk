@@ -15,6 +15,7 @@
  */
 
 import { readVehicle, type VehicleEntityConfig } from "./readings";
+import { normaliseVehicleConfig, isVehicleConfigured, type VehicleConfig } from "./config";
 import type { HaEntityLike, Reading } from "./entity-read";
 
 /** A vehicles row, as much of it as the screensaver needs. */
@@ -43,17 +44,12 @@ const SCREENSAVER_KEYS = [
   "charging_state",
 ] as const satisfies readonly (keyof VehicleEntityConfig)[];
 
-type SaverConfig = VehicleEntityConfig & { range?: string; show_on_screensaver?: boolean };
-
 /**
  * The row's config as the shared entity map. The generic driver's configs from
- * before 1.8 name the range `range`; it is read as `battery_range`, as that
- * driver and the designed Home's box do.
+ * before 1.8 name the range `range`; it is read as `battery_range`, as every
+ * view of a car does (config.ts).
  */
-function saverConfig(config: unknown): SaverConfig {
-  const raw = (config && typeof config === "object" ? config : {}) as SaverConfig;
-  return { ...raw, battery_range: raw.battery_range ?? raw.range };
-}
+const saverConfig = (config: unknown): VehicleConfig => normaliseVehicleConfig(config);
 
 /**
  * The cars switched on for the screensaver ("Show on screensaver" in the car's
@@ -63,7 +59,7 @@ function saverConfig(config: unknown): SaverConfig {
 export function screensaverVehicleRows<T extends ScreensaverVehicleRow>(rows: readonly T[]): T[] {
   return rows.filter((row) => {
     const config = saverConfig(row.config);
-    return config.show_on_screensaver === true && Boolean(config.battery_level);
+    return config.show_on_screensaver === true && isVehicleConfigured(config);
   });
 }
 

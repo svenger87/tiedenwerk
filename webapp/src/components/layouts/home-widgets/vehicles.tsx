@@ -8,7 +8,8 @@ import { useHomeAssistantEntityStates, useHomeAssistantStatus } from "@/hooks";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { formatReading, READING_DIGITS } from "@/plugins/vehicles/entity-read";
-import { readVehicle, batteryTone, BATTERY_TEXT, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
+import { readVehicle, batteryTone, BATTERY_TEXT } from "@/plugins/vehicles/readings";
+import { normaliseVehicleConfig } from "@/plugins/vehicles/config";
 import type { Vehicle } from "@/types/database";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard, HomeSetUp, HOME_CARD_CORNER } from "./frame";
@@ -30,10 +31,7 @@ const WIDGET_KEYS = ["battery_level", "battery_range", "charging_rate", "charger
 function useVehicleSummary(vehicle: Vehicle | undefined) {
   const { data: ha } = useHomeAssistantStatus();
   const haConnected = Boolean(ha?.url && ha?.access_token);
-  const config = useMemo<VehicleEntityConfig>(() => {
-    const raw = (vehicle?.config ?? {}) as VehicleEntityConfig & { range?: string };
-    return { ...raw, battery_range: raw.battery_range ?? raw.range };
-  }, [vehicle?.config]);
+  const config = useMemo(() => normaliseVehicleConfig(vehicle?.config), [vehicle?.config]);
   const entityIds = useMemo(
     () => Array.from(new Set(WIDGET_KEYS.map((k) => config[k]).filter((id): id is string => !!id))),
     [config],
