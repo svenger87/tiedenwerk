@@ -148,3 +148,104 @@ const ALLOWED: ReadonlyMap<string, ReadonlySet<string>> = new Map(
 export function screenMayCall(domain: string, service: string): boolean {
   return ALLOWED.get(domain)?.has(service) === true;
 }
+
+/*
+  media_player.play_media is one pair, but what it does is up to the
+  integration that receives it. Alexa Media Player reads media_content_type
+  "custom" as a sentence spoken to Alexa ("turn on the Model Y climate"),
+  "routine" as one of the household's routines and "sequence" as a raw
+  command: a car command that names no entity, so the car guard cannot see
+  it. The screens send play_media only from the media browse view
+  (components/media/player-card.tsx, components/layouts/home-widgets/media.tsx
+  via hooks/use-media-player-state.ts useMediaCommand), and only with the two
+  fields of a node Home Assistant's browse_media returned
+  (plugins/media/drivers/home-assistant.ts browseNodesFromHa: `media_content_id`
+  and `media_content_type`). So that is all that passes: exactly those two
+  string fields, with a content type a browse result carries.
+*/
+
+/**
+ * The media_content_type values Home Assistant's browse_media returns for a
+ * playable node: its own MediaType and MediaClass names (what most players'
+ * browse uses), plus the few integrations' own types for the libraries a
+ * family browses (Sonos favourites, Music Assistant, Squeezebox, Plex).
+ * Matched in lower case. Never "custom", "routine", "sequence", "skill",
+ * "tts" or a provider name such as "AMAZON_MUSIC": those are Alexa Media
+ * Player's command channels, and no browse produces them.
+ */
+const BROWSE_CONTENT_TYPES: ReadonlySet<string> = new Set([
+  // homeassistant.components.media_player.const MediaType
+  "album",
+  "app",
+  "apps",
+  "artist",
+  "channel",
+  "channels",
+  "composer",
+  "contributing_artist",
+  "episode",
+  "game",
+  "genre",
+  "image",
+  "movie",
+  "music",
+  "playlist",
+  "podcast",
+  "season",
+  "track",
+  "tvshow",
+  "url",
+  "video",
+  // MediaClass names some browse results use as the type
+  "directory",
+  "tv_show",
+  // Sonos favourites; Music Assistant, Squeezebox and Plex library nodes
+  "favorite_item_id",
+  "favorite",
+  "favorites",
+  "radio",
+  "audiobook",
+  "folder",
+  "show",
+]);
+
+/**
+ * A media source's playable item (local media, Radio Browser, DLNA, a camera
+ * recording) carries its MIME type as the content type; HLS and DASH streams
+ * an application type.
+ */
+const BROWSE_MIME_TYPE = /^(?:(?:audio|video|image)\/[a-z0-9][a-z0-9.+-]*|application\/(?:x-mpegurl|vnd\.apple\.mpegurl|dash\+xml))$/;
+
+/** Spotify's browse prefixes its types (`spotify://playlist`, `spotify://track`). */
+const SPOTIFY_TYPE = /^spotify:\/\/[a-z_]+$/;
+
+/** Home Assistant's text-to-speech media source: plays a message the URL spells out. */
+const TTS_SOURCE = /^media-source:\/\/tts(?:[/?]|$)/i;
+
+/** Long enough for any library's handle or a stream URL. */
+const MAX_CONTENT_ID = 4096;
+
+const PLAY_MEDIA_FIELDS = ["media_content_id", "media_content_type"] as const;
+
+/** Is this a content type a browse result carries? */
+export function isBrowseContentType(type: string): boolean {
+  const lower = type.toLowerCase();
+  return BROWSE_CONTENT_TYPES.has(lower) || BROWSE_MIME_TYPE.test(lower) || SPOTIFY_TYPE.test(lower);
+}
+
+/**
+ * May a screen send media_player.play_media with this service_data? Only what
+ * the browse view hands over: exactly `media_content_id` and
+ * `media_content_type`, both non-empty strings, the type one a browse result
+ * carries (`isBrowseContentType`), and not text-to-speech (the browse view
+ * never builds a message).
+ */
+export function screenMayPlayMedia(serviceData: unknown): boolean {
+  if (typeof serviceData !== "object" || serviceData === null || Array.isArray(serviceData)) return false;
+  const keys = Object.keys(serviceData);
+  if (keys.length !== PLAY_MEDIA_FIELDS.length || !PLAY_MEDIA_FIELDS.every((k) => keys.includes(k))) return false;
+  const { media_content_id: id, media_content_type: type } = serviceData as Record<string, unknown>;
+  if (typeof id !== "string" || typeof type !== "string") return false;
+  if (id.trim() === "" || id.length > MAX_CONTENT_ID || TTS_SOURCE.test(id.trim())) return false;
+  return isBrowseContentType(type);
+}

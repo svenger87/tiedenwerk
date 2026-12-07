@@ -5,7 +5,7 @@ import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { checkVehicleCommand } from "@/lib/vehicles/control-guard";
-import { screenMayCall } from "@/lib/ha/allowed-services";
+import { screenMayCall, screenMayPlayMedia } from "@/lib/ha/allowed-services";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -115,6 +115,11 @@ export async function POST(request: NextRequest) {
     // and replayed), so everything else stops here, before Home Assistant is
     // contacted and before the cars are read.
     if (!screenMayCall(domain, service)) {
+      return NextResponse.json({ error: "SERVICE_NOT_ALLOWED" }, { status: 403 });
+    }
+    // play_media's content is read by the integration: Alexa's "custom" type
+    // is a spoken command. Only what the browse view hands over passes.
+    if (domain === "media_player" && service === "play_media" && !screenMayPlayMedia(service_data)) {
       return NextResponse.json({ error: "SERVICE_NOT_ALLOWED" }, { status: 403 });
     }
     if (entity_id !== undefined && entity_id !== null && !isEntityIdList(entity_id)) {

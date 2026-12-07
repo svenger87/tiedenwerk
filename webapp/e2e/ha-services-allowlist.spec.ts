@@ -74,11 +74,16 @@ test("every pair the screens send is forwarded for an entity that is not a car's
   expect(pairs.length).toBeGreaterThan(100);
   for (const [domain, service] of pairs) {
     upstream = [];
-    const res = await serviceCall({ domain, service, entity_id: entityFor(domain) });
+    // play_media carries what the browse view handed it (see below).
+    const service_data = `${domain}.${service}` === "media_player.play_media" ? BROWSED : undefined;
+    const res = await serviceCall({ domain, service, entity_id: entityFor(domain), service_data });
     expect(res.status, `${domain}.${service}`).toBe(200);
     expect(upstream, `${domain}.${service}`).toEqual([`${HA}/api/services/${domain}/${service}`]);
   }
 });
+
+/** What the media browse view sends for a playable node (player-card.tsx, media.tsx). */
+const BROWSED = { media_content_id: "media-source://media_source/local/song.mp3", media_content_type: "music" };
 
 const REFUSED: Array<[string, Record<string, unknown>]> = [
   ["a sentence for the conversation agent", { domain: "conversation", service: "process", service_data: { text: "turn on the Model Y charger" } }],
@@ -159,4 +164,81 @@ test("the assistant may call nothing the screens may not, but toggle on an entit
     return !screenMayCall(domain, service);
   });
   expect(wider.sort()).toEqual(ASSISTANT_ONLY);
+});
+
+/*
+  media_player.play_media takes whatever content the integration makes of it.
+  Alexa Media Player reads media_content_type "custom" as a sentence spoken to
+  Alexa ("turn on the Model Y climate"), "routine" as a routine to run and
+  "sequence" as a command — a car command that names no entity. The screens
+  only ever send what the browse view produced, so only that shape passes.
+*/
+test.describe("play_media: only what the browse view hands over", () => {
+  const playMedia = (service_data: unknown) =>
+    serviceCall({ domain: "media_player", service: "play_media", entity_id: "media_player.echo", service_data });
+
+  async function refused(service_data: unknown) {
+    upstream = [];
+    vehicleQueries = [];
+    const res = await playMedia(service_data);
+    expect(res.status, JSON.stringify(service_data)).toBe(403);
+    expect(await res.json()).toEqual({ error: "SERVICE_NOT_ALLOWED" });
+    expect(upstream).toEqual([]);
+    expect(vehicleQueries).toEqual([]);
+  }
+
+  test("an Alexa custom command is refused, nothing reaches Home Assistant", async () => {
+    await refused({ media_content_id: "turn on the Model Y climate", media_content_type: "custom" });
+  });
+
+  test("routines, sequences, and any type the browse does not produce are refused", async () => {
+    for (const media_content_type of ["routine", "sequence", "CUSTOM", "Custom", "skill", "AMAZON_MUSIC", "tts", "", "constructor", "__proto__"]) {
+      await refused({ media_content_id: "Alexa.Weather.Play", media_content_type });
+    }
+  });
+
+  test("a missing, malformed or padded payload is refused", async () => {
+    await refused(undefined);
+    await refused({});
+    await refused({ media_content_id: "x" });
+    await refused({ media_content_type: "music" });
+    await refused({ media_content_id: "", media_content_type: "music" });
+    await refused({ media_content_id: 5, media_content_type: "music" });
+    await refused({ media_content_id: "x", media_content_type: ["music"] });
+    // Keys the browse view never sends: extra, announce, enqueue, HA's newer `media` form.
+    await refused({ ...BROWSED, extra: { title: "x" } });
+    await refused({ ...BROWSED, announce: true });
+    await refused({ ...BROWSED, enqueue: "play" });
+    await refused({ media: { media_content_id: "x", media_content_type: "custom" } });
+  });
+
+  test("text-to-speech by content id is refused: the browse view never builds a message", async () => {
+    await refused({ media_content_id: "media-source://tts/cloud?message=turn+on+the+climate", media_content_type: "music" });
+    await refused({ media_content_id: "MEDIA-SOURCE://TTS/google_translate?message=x", media_content_type: "audio/mpeg" });
+  });
+
+  test("what the browse view produces is forwarded", async () => {
+    for (const [media_content_id, media_content_type] of [
+      ["media-source://media_source/local/song.mp3", "music"],
+      ["media-source://media_source/local/song.mp3", "audio/mpeg"],
+      ["media-source://radio_browser/abc", "audio/aac"],
+      ["spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", "spotify://playlist"],
+      ["FV:2/14", "favorite_item_id"],
+      ["A:ALBUM/Abbey Road", "album"],
+      ["library://artist/42", "artist"],
+      ["1234", "playlist"],
+      ["http://radio.example/stream", "url"],
+      ["9", "channel"],
+      ["podcast-1", "podcast"],
+      ["vid-1", "video"],
+      ["ep-1", "episode"],
+      ["mv-1", "movie"],
+      ["tr-1", "track"],
+    ]) {
+      upstream = [];
+      const res = await playMedia({ media_content_id, media_content_type });
+      expect(res.status, media_content_type).toBe(200);
+      expect(upstream, media_content_type).toEqual([`${HA}/api/services/media_player/play_media`]);
+    }
+  });
 });
