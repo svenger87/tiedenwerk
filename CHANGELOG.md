@@ -28,6 +28,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Energy:**
+  - The page reads honestly. Sensors in kW, MW or Wh are read correctly, and an unavailable sensor shows "—" instead of 0 W or "100 % self-sufficient". Only the parts a household has set up are drawn.
+  - New on the page: a "right now" line, larger flow text, and a car node while a car charges.
+  - Week, Month and a new Year tab come from Home Assistant's long-term statistics.
+  - Prices show only when entered, in the household's currency. The made-up 0.35/0.08 defaults are gone, so the feed-in revenue tile disappears until a feed-in price is entered.
+  - New settings: an "invert" switch per combined power sensor, and a currency field. The saved chart-line lists now choose the chart lines.
+  - On Home: the energy line is in the device menu (which now also opens for families that have only energy set up), and there is a new Energy box for the designed Home.
+  - The screensaver's energy card shows without a solar sensor, and its grid row works with separate import and export sensors.
 - **The Home screen's device menu is the room screen in miniature.** Every kind of device, not only lights: favourites first, then a tab per room and one for devices without a room, with "All off" per room. A setting changed in a device's detail sheet shows at once, unlocking asks first, and a lamp dimmed to nothing reads off. When the menu can't load it says why, including when Home Assistant refused the saved token.
 - **The room screen is rebuilt for the wall.** Every device gets one tile with its icon in the colour of its state and its main value, and is controlled right there: thermostats, media players, buttons, numbers, lists and valves as well as lights, switches, scenes, locks and covers. Each room says how many lights are on, the temperature, what is open and whether there is motion, and turns its lights off in one tap. On landscape screens the rooms sit side by side and a device's details open beside them. Automations are switched in their details now, so a stray tap cannot turn one off, and a water valve no longer asks before it opens.
 - **Wall screens ask Home Assistant once for the whole household, and only for what they show.** The room screen, the device menu on Home, the car and energy pages and the screensaver used to fetch everything Home Assistant knows, each on its own; now one request every ten seconds serves them all, Home Assistant itself is asked at most every five seconds however many screens are open, and the screens only receive the devices the family has set up, without anyone's location coordinates. A device you add shows up straight away, and the assistant sees a change it has just made.
