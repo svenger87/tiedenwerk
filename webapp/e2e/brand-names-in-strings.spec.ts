@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
   Tesla — and on a household with a Renault it read as a bug.
 
   A brand may appear only where it names the vendor the household picks
-  (the vendor picker's name and description, a driver's display name) and in
+  (the vendor picker's name and description) and in
   the settings search's synonyms, so typing "tesla" still finds the page.
   The namespaces of the old Tesla screens (`tesla`, `settings.tesla`) are
   gone, not left behind for translators.
@@ -17,13 +17,17 @@ import { join, resolve } from "node:path";
 
 const MESSAGES = resolve(__dirname, "..", "messages");
 const LOCALES = ["en", "de", "fr", "zh"] as const;
-const BRAND = /\b(tesla|bmw|kia|hyundai|polestar|volvo|vw|volkswagen|renault)\b/i;
+/**
+ * Latin names on word boundaries; the Chinese ones without (Chinese has no
+ * spaces between words). 现代 (Hyundai, also "modern") and 大众 (Volkswagen,
+ * also "the public") are everyday words and stay out.
+ */
+const BRAND = /\b(tesla|bmw|kia|hyundai|polestar|volvo|vw|volkswagen|renault)\b|特斯拉|宝马|起亚|沃尔沃|雷诺|极星/i;
 
 /** Where a brand is the point. A trailing `*` covers one key segment. */
 const ALLOWED = [
   "settings.vehicles.driver.tesla",
   "settings.vehicles.driverDescription.*",
-  "vehicles.drivers.*.displayName",
   "settingsSearch.keywords.vehicles",
 ];
 
@@ -58,10 +62,15 @@ test("the check finds a brand outside the allowlist, and lets the vendor picker 
     },
     vehicles: { drivers: { tesla: { displayName: "Tesla", other: "Tesla data" } } },
     plain: "Teslaville is not a brand word, nor is kiane",
+    // Chinese writes the makers in characters, with no word boundary around them.
+    zh: { hint: "上传一张特斯拉的照片", volvo: "我的沃尔沃", modern: "现代化的大众交通" },
   };
   expect(brandedStrings(catalogue)).toEqual([
     "settings.vehicles.imageHint: a Tesla render",
+    "vehicles.drivers.tesla.displayName: Tesla",
     "vehicles.drivers.tesla.other: Tesla data",
+    "zh.hint: 上传一张特斯拉的照片",
+    "zh.volvo: 我的沃尔沃",
   ]);
 });
 
