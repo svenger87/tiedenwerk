@@ -99,11 +99,17 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
     return () => clearInterval(tick);
   }, []);
 
-  /** Entity id → the control the car's settings allow on it; absent = read only. */
+  /**
+   * Entity id → the control the car's settings allow on it; absent = read
+   * only. Keyed in lower case, as Home Assistant reads an id, and looked up
+   * the same way (`controlOf`), so a config typed with capitals and the id
+   * Home Assistant reports agree.
+   */
   const controls = useMemo(
-    () => new Map<string, TileControl>(vehicleControls(config).map((c) => [c.entityId, c.control])),
+    () => new Map<string, TileControl>(vehicleControls(config).map((c) => [c.entityId.toLowerCase(), c.control])),
     [config],
   );
+  const controlOf = (id: string): TileControl | undefined => controls.get(id.toLowerCase());
 
   if (!haConnected || !configured) {
     return (
@@ -282,7 +288,7 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
                 loading={false}
                 onOpen={() => setOpened({ id, label: tileName(label) })}
                 run={action.run}
-                control={controls.get(id) ?? "none"}
+                control={controlOf(id) ?? "none"}
               />
             );
           })}
@@ -301,7 +307,7 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
           displayName={opened?.label}
           roomName={vehicle.nickname}
           action={action}
-          readOnly={!controls.has(open.entity_id)}
+          readOnly={controlOf(open.entity_id) === undefined}
         />
       )}
       {action.dialog}

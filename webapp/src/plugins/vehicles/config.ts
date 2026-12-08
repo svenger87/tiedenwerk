@@ -25,6 +25,10 @@ export interface VehicleConfig extends VehicleEntityConfig {
   /** Lock, climate and charging may be controlled from the family's screens. Absent = off. */
   allow_control?: boolean;
   show_on_screensaver?: boolean;
+  /**
+   * @deprecated No screen reads or sets it any more. Kept so stored configs
+   * that carry it keep the value, unchanged, through a save.
+   */
   show_on_dashboard?: boolean;
   /** How to display tyre pressure. "source" keeps whatever the sensor reports. */
   tire_pressure_unit?: PressureUnit;
