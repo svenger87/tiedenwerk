@@ -1,0 +1,222 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { useTranslations } from "next-intl";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  RoomImportError,
+  useImportCatalogueRooms,
+  useRoomImportProposal,
+  type RoomImportProposal,
+} from "@/hooks/use-catalogue";
+
+const NAME_MAX = 80;
+/** Titles listed under a room before "and N more". */
+const SHOWN_DEVICES = 6;
+
+interface Edit {
+  name: string;
+  include: boolean;
+}
+
+/**
+ * Settings → Things in your house → "Fill in rooms from Home Assistant".
+ *
+ * Shows what the import would do — each Home Assistant area as a room, with
+ * the devices that would move into it — and changes nothing until Import is
+ * pressed. A room the family already has keeps its name and its devices; only
+ * devices without a room are listed. A failure is said, never turned into
+ * "nothing to do".
+ */
+export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useTranslations("catalogue");
+  const tCommon = useTranslations("common");
+  const proposal = useRoomImportProposal(open);
+
+  let body: React.ReactNode;
+  if (proposal.isLoading) {
+    body = (
+      <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status">
+        <Loader2 className="size-4 animate-spin" />
+        {t("importLoading")}
+      </div>
+    );
+  } else if (proposal.error) {
+    const reason = proposal.error instanceof RoomImportError ? proposal.error.reason : "";
+    body = (
+      <div className="flex flex-col gap-3 py-4">
+        <p role="alert" className="text-sm text-destructive">
+          {reason === "ha_not_connected" ? t("importNotConnected") : t("importUnreachable")}
+        </p>
+        <Button variant="outline" className="min-h-11 self-start" onClick={() => void proposal.refetch()}>
+          {t("importRetry")}
+        </Button>
+      </div>
+    );
+  } else if (proposal.data) {
+    body = <ProposalForm proposal={proposal.data} onDone={() => onOpenChange(false)} onCancel={() => onOpenChange(false)} />;
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[85vh] flex-col">
+        <DialogHeader>
+          <DialogTitle>{t("importTitle")}</DialogTitle>
+          <DialogDescription>{t("importIntro")}</DialogDescription>
+        </DialogHeader>
+        {body}
+        {!proposal.data && (
+          <DialogFooter>
+            <Button variant="outline" className="min-h-11" onClick={() => onOpenChange(false)}>
+              {tCommon("cancel")}
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProposalForm({
+  proposal,
+  onDone,
+  onCancel,
+}: {
+  proposal: RoomImportProposal;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations("catalogue");
+  const tCommon = useTranslations("common");
+  const apply = useImportCatalogueRooms();
+  // A room the family has already, with nothing to move into it, is left out
+  // to begin with: importing it would do nothing.
+  const [edits, setEdits] = useState<Record<string, Edit>>(() =>
+    Object.fromEntries(
+      proposal.rooms.map((r) => [
+        r.areaId,
+        { name: r.name, include: !r.existingRoomId || r.assign.length > 0 },
+      ]),
+    ),
+  );
+  const [failed, setFailed] = useState(false);
+
+  const change = (areaId: string, patch: Partial<Edit>) =>
+    setEdits((prev) => ({ ...prev, [areaId]: { ...prev[areaId], ...patch } }));
+  const included = proposal.rooms.filter((r) => edits[r.areaId].include);
+  const blank = included.some((r) => edits[r.areaId].name.trim() === "");
+  const canImport = included.length > 0 && !blank && !apply.isPending;
+
+  async function submit() {
+    setFailed(false);
+    try {
+      const result = await apply.mutateAsync(
+        proposal.rooms.map((r) => ({
+          areaId: r.areaId,
+          name: edits[r.areaId].name.trim(),
+          include: edits[r.areaId].include,
+          assign: r.assign.map((a) => a.catalogueItemId),
+        })),
+      );
+      toast.success(t("importDone", { rooms: result.createdRooms, devices: result.assigned }));
+      onDone();
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  if (proposal.rooms.length === 0) {
+    return (
+      <>
+        <p className="py-6 text-sm text-muted-foreground">{t("importNone")}</p>
+        <DialogFooter>
+          <Button variant="outline" className="min-h-11" onClick={onCancel}>
+            {tCommon("cancel")}
+          </Button>
+        </DialogFooter>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ul className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">
+        {proposal.rooms.map((room) => {
+          const edit = edits[room.areaId];
+          const empty = edit.include && edit.name.trim() === "";
+          const titles = room.assign.map((a) => a.title);
+          return (
+            <li key={room.areaId} className="rounded-lg border border-border p-3" data-area={room.areaId}>
+              <div className="flex items-center gap-2">
+                <label className="flex size-11 shrink-0 items-center justify-center">
+                  <Switch
+                    checked={edit.include}
+                    onCheckedChange={(include) => change(room.areaId, { include })}
+                    aria-label={t("importInclude", { name: room.name })}
+                  />
+                </label>
+                <Input
+                  value={edit.name}
+                  maxLength={NAME_MAX}
+                  // A room that exists keeps its name: it is only filled.
+                  readOnly={!!room.existingRoomId}
+                  disabled={!edit.include}
+                  aria-invalid={empty}
+                  aria-label={t("importRoomName", { name: room.name })}
+                  className="h-11 min-w-0 flex-1 text-base"
+                  onChange={(e) => change(room.areaId, { name: e.target.value })}
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 pl-[3.25rem] text-xs text-muted-foreground">
+                <Badge variant={room.existingRoomId ? "secondary" : "outline"}>
+                  {room.existingRoomId ? t("importExisting") : t("importNew")}
+                </Badge>
+                <span>{t("importMoves", { count: room.assign.length })}</span>
+              </div>
+              {empty && (
+                <p role="alert" className="mt-1 pl-[3.25rem] text-xs text-destructive">
+                  {t("importNameRequired")}
+                </p>
+              )}
+              {titles.length > 0 && (
+                <p className="mt-1 break-words pl-[3.25rem] text-sm">
+                  {titles.slice(0, SHOWN_DEVICES).join(", ")}
+                  {titles.length > SHOWN_DEVICES && (
+                    <span className="text-muted-foreground"> {t("importMore", { count: titles.length - SHOWN_DEVICES })}</span>
+                  )}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("importFailed")}
+        </p>
+      )}
+      <DialogFooter>
+        <Button variant="outline" className="min-h-11" disabled={apply.isPending} onClick={onCancel}>
+          {tCommon("cancel")}
+        </Button>
+        <Button className="min-h-11" disabled={!canImport} onClick={() => void submit()}>
+          {apply.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
+          {t("importAction")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

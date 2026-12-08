@@ -42,6 +42,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ImportRoomsDialog } from "@/components/settings/import-rooms-dialog";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { useKeyboardShortcuts, useSwipeNavigation } from "@/hooks";
@@ -50,7 +51,6 @@ import {
   useAddCatalogueItem,
   useUpdateCatalogueItem,
   useDeleteCatalogueItem,
-  useImportCatalogueRooms,
   useReorderCatalogue,
   CatalogueDuplicateError,
   type CatalogueList,
@@ -315,26 +315,7 @@ export default function CataloguePage() {
   const addItem = useAddCatalogueItem();
   const updateItem = useUpdateCatalogueItem();
   const deleteItem = useDeleteCatalogueItem();
-  const importRooms = useImportCatalogueRooms();
-
-  async function handleImportRooms() {
-    try {
-      const result = await importRooms.mutateAsync();
-      // A timeout, an unreachable host or a token missing the template scope
-      // all come back as `{ updated: 0 }` with HTTP 200 (route.ts swallows
-      // them so a household's rooms are never touched on failure) — the same
-      // shape as genuinely having nothing left to fill in. Announcing that as
-      // "Placed 0 devices" reads as success when it may be neither; say
-      // nothing happened instead of claiming it did.
-      if (result.updated > 0) {
-        toast.success(t("importedRooms", { count: result.updated }));
-      } else {
-        toast(t("importedRoomsNone"));
-      }
-    } catch {
-      toast.error(t("saveFailed"));
-    }
-  }
+  const [importOpen, setImportOpen] = useState(false);
 
   // Add-device picker: tick any number, choose one room for all of them,
   // add them in one go.
@@ -612,16 +593,8 @@ export default function CataloguePage() {
           actions={
             <>
               {isConnected && (
-                <Button
-                  variant="outline"
-                  disabled={importRooms.isPending}
-                  onClick={() => void handleImportRooms()}
-                >
-                  {importRooms.isPending ? (
-                    <Loader2 className="mr-2 size-4 animate-spin" />
-                  ) : (
-                    <Download className="mr-2 size-4" />
-                  )}
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  <Download className="mr-2 size-4" />
                   {t("importRooms")}
                 </Button>
               )}
@@ -718,6 +691,8 @@ export default function CataloguePage() {
       </div>
 
       {/* Add device */}
+      <ImportRoomsDialog open={importOpen} onOpenChange={setImportOpen} />
+
       <Dialog open={addOpen} onOpenChange={onAddOpenChange}>
         <DialogContent className="flex max-h-[80vh] flex-col">
           <DialogHeader>
