@@ -5395,7 +5395,6 @@
       "notPluggedIn": "未插枪",
       "fullAt": "{time} 充满",
       "fullAtDay": "{day} {time} 充满",
-      "toLimit": "至 {percent}%",
       "chargeLimit": "充电上限 {percent}%",
       "online": "在线",
       "asleep": "休眠",

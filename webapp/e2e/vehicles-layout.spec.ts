@@ -234,7 +234,7 @@ test("two cars: a strip on the wall, tabs on a phone, and the picked car is the 
     if (strip) await expect(page.getByTestId("vehicle-strip").getByTestId("vehicle-compact")).toHaveCount(2);
 
     // The card: charging says when it is full, where it is by name, controls on.
-    await expect(card(page).getByTestId("vehicle-charging")).toContainText(/^Full\s.*\s·\sto\s80\s%$/);
+    await expect(card(page).getByTestId("vehicle-charging")).toHaveText(/^Full\sat\s\S+$/);
     await expect(card(page)).toContainText("Arbeit");
     await expect(card(page).getByRole("switch", { name: "Air conditioning" })).toBeVisible();
     await expect(card(page).getByTestId("vehicle-history")).toBeVisible();
@@ -255,6 +255,8 @@ test("two cars: a strip on the wall, tabs on a phone, and the picked car is the 
     else await page.getByTestId("vehicle-tabs").getByText("Zoe", { exact: true }).click();
     await expect(card(page).getByTestId("vehicle-battery")).toHaveText("37%");
     await expect(card(page)).not.toContainText("52.52");
+    // Nothing about charging configured: no "Not charging" made up.
+    await expect(card(page).getByTestId("vehicle-charging")).toHaveCount(0);
     await expect(card(page).getByRole("switch")).toHaveCount(0);
     if (strip) await expect(page.getByTestId("vehicle-strip").getByRole("button", { name: /Zoe/ })).toHaveAttribute("aria-pressed", "true");
     expect(await overflow(page)).toEqual([]);

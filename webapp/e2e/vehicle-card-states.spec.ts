@@ -204,7 +204,7 @@ test.describe("the vehicle card", () => {
     expect(text()).not.toContain("Unlocked");
   });
 
-  test("charging says when the car will be full and to what", async () => {
+  test("charging says when the car will be full; the charge limit is said once, under the bar", async () => {
     Date.now = () => Date.parse("2026-12-07T21:10:00Z");
     entities = [
       ent("sensor.my_battery", "55", { unit_of_measurement: "%" }),
@@ -222,8 +222,47 @@ test.describe("the vehicle card", () => {
         charge_limit: "number.my_limit",
       }),
     );
-    // Each phrase is held together with no-break spaces, so it does not wrap mid-phrase.
-    expect(doc().querySelector('[data-testid="vehicle-charging"]')?.textContent?.replace(/\u00a0/g, " ")).toBe("Full at 23:40 · to 80 %");
+    // Held together with no-break spaces, so it does not wrap mid-phrase.
+    expect(doc().querySelector('[data-testid="vehicle-charging"]')?.textContent?.replace(/\u00a0/g, " ")).toBe("Full at 23:40");
+    const card = doc().querySelector('[data-testid="vehicle-card"]')?.textContent?.replace(/\u00a0/g, " ") ?? "";
+    expect(card.split(c.chargeLimit.replace("{percent}", "80")).length - 1).toBe(1);
+    expect(card).not.toMatch(/to 80/);
+  });
+
+  test("a car that says nothing about charging is not Not charging", async () => {
+    // The Zoe of the layout spec: battery, range, a lock reading, a position.
+    entities = [
+      ent("sensor.zoe_battery", "37", { unit_of_measurement: "%" }),
+      ent("sensor.zoe_range", "141", { unit_of_measurement: "km" }),
+      ent("binary_sensor.zoe_lock", "off", { device_class: "lock" }),
+      ent("sensor.zoe_position", "52.52,13.40"),
+    ];
+    await show(
+      vehicle("generic-ev", {
+        battery_level: "sensor.zoe_battery",
+        battery_range: "sensor.zoe_range",
+        locked: "binary_sensor.zoe_lock",
+        location: "sensor.zoe_position",
+      }),
+    );
+    expect(doc().querySelector('[data-testid="vehicle-battery"]')?.textContent).toBe("37%");
+    expect(text()).not.toContain(c.notCharging);
+    expect(text()).not.toContain(c.notPluggedIn);
+  });
+
+  test("a charging state Home Assistant cannot read is a dash, not Not charging", async () => {
+    for (const state of ["unknown", "unavailable"]) {
+      entities = [ent("sensor.my_battery", "60", { unit_of_measurement: "%" }), ent("sensor.my_charging", state)];
+      await show(vehicle("generic-ev", { battery_level: "sensor.my_battery", charging_state: "sensor.my_charging" }));
+      expect(doc().querySelector('[data-testid="vehicle-charging"]')?.textContent, state).toBe("—");
+      expect(text(), state).not.toContain(c.notCharging);
+    }
+  });
+
+  test("a charging power of 0 with nothing else is Not charging", async () => {
+    entities = [ent("sensor.my_battery", "60", { unit_of_measurement: "%" }), ent("sensor.my_power", "0", { unit_of_measurement: "kW" })];
+    await show(vehicle("generic-ev", { battery_level: "sensor.my_battery", charging_rate: "sensor.my_power" }));
+    expect(doc().querySelector('[data-testid="vehicle-charging"]')?.textContent).toBe(c.notCharging);
   });
 
   test("control off: no Lock, no Unlock, no switch, and the lock's sheet offers no Unlock", async () => {
@@ -263,6 +302,29 @@ test.describe("the vehicle card", () => {
     await dom.wait(100);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ domain: "lock", service: "unlock", entity_id: "lock.my_car" });
+  });
+
+  test("control on: the lock's sheet offers Unlock, the boot's (a cover, not a control of the car's) opens read-only", async () => {
+    entities = [...READINGS(), ent("cover.my_trunk", "closed", { supported_features: 3 })];
+    await show(vehicle("tesla", { ...CONFIG, trunk: "cover.my_trunk", allow_control: true }));
+    await click(tileOpen(c.lock));
+    expect(sheet(), "the lock's sheet").not.toBeNull();
+    expect(Array.from(sheet()!.querySelectorAll("button")).some((b) => b.textContent?.trim() === "Unlock")).toBe(true);
+    await act(async () => {
+      doc().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await until(() => !sheet());
+    const bootButtons = async (allow_control: boolean) => {
+      await show(vehicle("tesla", { ...CONFIG, trunk: "cover.my_trunk", allow_control }));
+      await click(tileOpen(c.trunk));
+      expect(sheet(), "the boot's sheet").not.toBeNull();
+      return Array.from(sheet()!.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    };
+    // No Open (the sheet's own Close is its dismiss button), and nothing more than with control off.
+    const on = await bootButtons(true);
+    expect(on).not.toContain(en.homeAutomation.open);
+    expect(on).toEqual(await bootButtons(false));
+    expect(calls).toEqual([]);
   });
 
   test("control on: Lock goes without a question", async () => {

@@ -147,20 +147,23 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
   const tone = batteryTone(r.battery);
   const limit = r.chargeLimit && r.chargeLimit.value > 0 ? Math.round(r.chargeLimit.value) : null;
   const eta = r.charging ? chargeEtaClock(r.minutesToFull, new Date(now), clockLocale, timeZone) : null;
-  // Each phrase whole on a narrow screen: "Full at 23:40 ·" over "to 80 %", never "to" over "80 %".
+  // Charging: when it is full (the limit is the bar's label, said once).
+  // Not charging only when something says so; a car with no charging entity
+  // says nothing, and one whose charging state cannot be read is a dash.
+  const chargingKnown = r.chargingState !== null || r.power !== null;
+  const chargingConfigured = Boolean(config.charging_state || config.plugged_in || config.charging_rate || config.charger_power);
   const chargingLine = r.charging
-    ? [
-        eta ? (eta.day ? t("fullAtDay", { day: eta.day, time: eta.time }) : t("fullAt", { time: eta.time })) : t("charging"),
-        limit !== null ? t("toLimit", { percent: limit }) : null,
-      ]
-        .filter((part): part is string => Boolean(part))
-        .map((part) => part.replace(/ /g, "\u00a0"))
-        .join(" · ")
+    ? // Held together with no-break spaces, so a phone never wraps "Full at" from its time.
+      (eta ? (eta.day ? t("fullAtDay", { day: eta.day, time: eta.time }) : t("fullAt", { time: eta.time })) : t("charging")).replace(/ /g, "\u00a0")
     : pluggedIn === true
       ? t("pluggedIn")
       : pluggedIn === false
         ? t("notPluggedIn")
-        : t("notCharging");
+        : chargingKnown
+          ? t("notCharging")
+          : chargingConfigured
+            ? "—"
+            : null;
 
   const zone = vehicleZone(config.location, config.location ? entities.get(config.location) : undefined);
   const zoneText = zone === null ? null : zone.kind === "home" ? t("home") : zone.kind === "away" ? t("away") : zone.name;
@@ -233,9 +236,11 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
                   {formatReading(r.power, { digits: READING_DIGITS.power, locale: intlLocale })}
                 </p>
               )}
-              <p className={r.charging ? "text-sm text-muted-foreground" : "text-lg font-semibold text-muted-foreground"} data-testid="vehicle-charging">
-                {chargingLine}
-              </p>
+              {chargingLine !== null && (
+                <p className={r.charging ? "text-sm text-muted-foreground" : "text-lg font-semibold text-muted-foreground"} data-testid="vehicle-charging">
+                  {chargingLine}
+                </p>
+              )}
             </div>
             <div className="text-right">
               <p className="text-3xl font-semibold tabular-nums">{formatReading(r.range, { digits: READING_DIGITS.distance, locale: intlLocale })}</p>

@@ -5395,7 +5395,6 @@
       "notPluggedIn": "Nicht eingesteckt",
       "fullAt": "Voll um {time}",
       "fullAtDay": "Voll {day} um {time}",
-      "toLimit": "bis {percent} %",
       "chargeLimit": "Ladelimit {percent} %",
       "online": "Online",
       "asleep": "Schläft",

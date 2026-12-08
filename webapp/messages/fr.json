@@ -5395,7 +5395,6 @@
       "notPluggedIn": "Non branchée",
       "fullAt": "Pleine à {time}",
       "fullAtDay": "Pleine {day} à {time}",
-      "toLimit": "jusqu’à {percent} %",
       "chargeLimit": "Limite de charge {percent} %",
       "online": "En ligne",
       "asleep": "En veille",
