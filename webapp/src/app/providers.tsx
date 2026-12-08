@@ -207,7 +207,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // A ringing timer holds the screensaver off until it's dismissed.
   // `ringing` is the narrower one, the window the tone repeats in: it, not
   // `finished`, holds a desktop display on (below).
-  const { finished: ringingTimer, ringing: timerRinging } = useTimerAlarms();
+  const { finished: timerFinished, ringing: timerRinging } = useTimerAlarms();
 
   // In the desktop app, a wall screen's display stays on for all three — an
   // alarm, its all clear, a ringing timer — at night too: an alarm on a dark
@@ -255,7 +255,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     isIdle,
     skipPath: skipScreensaver,
     handheld: suppressForViewport,
-    ringingTimer: !!ringingTimer,
+    ringingTimer: timerFinished,
     takeoverMessage: !!takeoverMessage,
     pendingAssistantActions,
     assistantActionNotices,

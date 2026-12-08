@@ -86,11 +86,6 @@ export function useTimerAlarms(): { finished: boolean; ringing: boolean } {
   return { finished: timers.some((x) => timerState(x, serverNow) === "finished"), ringing };
 }
 
-/** True while any not-yet-dismissed timer has passed its end (see useTimerAlarms). */
-export function useRingingTimer(): boolean {
-  return useTimerAlarms().finished;
-}
-
 export function useStartTimer() {
   const qc = useQueryClient();
   const { family } = useFamilyStore();

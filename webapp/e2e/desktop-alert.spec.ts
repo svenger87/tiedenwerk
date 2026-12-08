@@ -97,9 +97,10 @@ test.describe("the page's side of the display wake", () => {
     expect(desktopAlertHeld({ ...none, safetyAlerts: 2 })).toBe(true);
     expect(desktopAlertHeld({ ...none, allClear: true })).toBe(true);
     expect(desktopAlertHeld({ ...none, timerRinging: true })).toBe(true);
-    // The alarm ending while a timer still rings (or the reverse) must not let go.
-    expect(desktopAlertHeld({ safetyAlerts: 0, allClear: false, timerRinging: true })).toBe(true);
-    expect(desktopAlertHeld({ safetyAlerts: 1, allClear: false, timerRinging: false })).toBe(true);
+    // Both at once, then one ends: still held (no moment where the answer is false).
+    const both = { safetyAlerts: 1, allClear: false, timerRinging: true };
+    expect([both, { ...both, safetyAlerts: 0 }, { ...both, timerRinging: false }].map(desktopAlertHeld)).toEqual([true, true, true]);
+    expect(desktopAlertHeld({ ...both, safetyAlerts: 0, timerRinging: false })).toBe(false);
   });
 
   test("one sender speaks for every reason: the provider calls useDesktopAlert once, with the combination", () => {
