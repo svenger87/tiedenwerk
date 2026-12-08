@@ -73,6 +73,23 @@ export function CapFit({ box, active, deps, children }: { box: { width: number; 
   );
 }
 
+/**
+ * Its content drawn `factor` times larger than the box's text size, for a box
+ * with more room than the content needs (a figure that grows with its box
+ * instead of sitting small in a corner of it). The text roles read --kb-em, so
+ * the whole scale follows; the title row, outside this, does not. The widget
+ * tries the factors richest first, as it tries its other arrangements
+ * (useShrinkStep), so the largest that fits is the one drawn; 1 changes nothing.
+ */
+export function Grown({ em, factor, children }: { em: number; factor: number; children: ReactNode }) {
+  const style = factor > 1 ? ({ fontSize: em * factor, "--kb-em": `${em * factor}px` } as CSSProperties) : undefined;
+  return (
+    <div style={style} data-grown={factor > 1 ? factor : undefined} className="min-w-0">
+      {children}
+    </div>
+  );
+}
+
 /** "+n more" under a list the box cannot hold, linking to the widget's page (§3.3). */
 export function MoreLink({ count, href }: { count: number; href: string }) {
   const t = useTranslations("components.layouts");

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as routeGet } from "../src/app/api/homeassistant/statistics/route";
-import { statisticsHandler, type StatisticsDeps } from "../src/lib/ha/statistics-handler";
+import { MAX_STATISTIC_IDS, statisticsHandler, type StatisticsDeps } from "../src/lib/ha/statistics-handler";
 import { bucketedGrowth, fetchBucketedHistory } from "../src/lib/ha/statistics-history";
 import {
   collectStatistics,
@@ -10,7 +10,7 @@ import {
   type StatisticsBucket,
 } from "../src/lib/ha/statistics-ws";
 import { HaStatisticsError } from "../src/lib/home/ha-statistics";
-import { bucketStarts, customPowerLines, energyChartLines, shapeSeries } from "../src/plugins/energy/series";
+import { bucketStarts, customPowerLines, dayStartIso, energyChartLines, planSeries, SERIES_MAX_IDS, shapeSeries } from "../src/plugins/energy/series";
 
 const BASE = new URL("http://ha.local:8123");
 const LABELS = { solar: "S", gridImport: "GI", gridExport: "GE", batteryIn: "BI", batteryOut: "BO" };
@@ -137,16 +137,38 @@ test.describe("per-day history", () => {
   });
 
   test("a counter spread over 3 days gives 3 day bars, not one", async () => {
-    const out = await run(mk("sensor.a", "kWh", [[t0 - 1000, "100"], [t0 + 1000, "102"], [t0 + DAY + 5, "105"], [t0 + 2 * DAY + 5, "106.5"]]));
-    expect(out["sensor.a"].map((b) => b.change)).toEqual([2, 3, 1.5]);
+    // Each step straddles a midnight by a second: split there, not credited whole to the later day.
+    const out = await run(mk("sensor.a", "kWh", [[t0 - 1000, "100"], [t0 + 1000, "102"], [t0 + DAY + 1000, "105"], [t0 + 2 * DAY + 1000, "106.5"]]));
+    const [d0, d1, d2] = out["sensor.a"].map((b) => b.change as number);
+    expect(d0).toBeCloseTo(2 + (3 * (DAY - 1000)) / DAY, 9);
+    expect(d1).toBeCloseTo((3 * 1000) / DAY + (1.5 * (DAY - 1000)) / DAY, 9);
+    expect(d2).toBeCloseTo((1.5 * 1000) / DAY, 9);
+    expect(d0 + d1 + d2).toBeCloseTo(6.5, 9);
   });
 
   test("a negative step is 0 for that day only", () => {
     expect(bucketedGrowth([
       { t: 0, value: 50 }, { t: 10, value: 53 },
-      { t: 100, value: 52 }, // a small dip: nothing
+      { t: 95, value: 52 }, // a small dip: nothing
+      { t: 100, value: 53 },
       { t: 200, value: 55 },
     ], [0, 100])).toEqual([3, 2]);
+  });
+
+  test("growth across midnight is split at the edge in proportion to the time on each side", () => {
+    // 20 -> 24 between t=80 and t=120, the edge at 100: half before it, half after.
+    expect(bucketedGrowth([{ t: 0, value: 20 }, { t: 80, value: 20 }, { t: 120, value: 24 }], [0, 100])).toEqual([2, 2]);
+    // A quarter before the edge, three quarters after; and across two edges the middle bucket gets its share.
+    expect(bucketedGrowth([{ t: 0, value: 0 }, { t: 75, value: 10 }, { t: 175, value: 20 }], [0, 100, 200])).toEqual([10 + 2.5, 7.5, 0]);
+    expect(bucketedGrowth([{ t: 50, value: 0 }, { t: 250, value: 40 }], [0, 100, 200])).toEqual([10, 20, 10]);
+  });
+
+  test("a sample before the first edge is only the reference: its step is not split", () => {
+    expect(bucketedGrowth([{ t: -5000, value: 100 }, { t: 10, value: 103 }], [0, 100])).toEqual([3, 0]);
+  });
+
+  test("a reset is credited to the day of the sample that shows it", () => {
+    expect(bucketedGrowth([{ t: 0, value: 100 }, { t: 90, value: 100 }, { t: 110, value: 2 }], [0, 100])).toEqual([0, 2]);
   });
 
   test("a small dip does not make the recovery count twice", () => {
@@ -298,6 +320,77 @@ test.describe("bars", () => {
     const series = shapeSeries("year", now, ["a", "gone"], { a: [{ start: new Date(2026, 2, 1).getTime(), change: 9 }] });
     expect(series[2].byId).toEqual({ a: 9, gone: null });
     expect(series).toHaveLength(12);
+  });
+});
+
+test.describe("bars in the family's time zone", () => {
+  // 23:30 UTC on 9 Dec: already Thursday 10 Dec in Berlin, still Wednesday 9 Dec in Los Angeles.
+  const now = new Date("2026-12-09T23:30:00.000Z");
+  const iso = (ms: number[]) => ms.map((m) => new Date(m).toISOString());
+
+  test("yesterday and today are the family's midnights, whatever zone the screen is in", () => {
+    expect(iso(bucketStarts("yesterday", now, "Europe/Berlin"))).toEqual(["2026-12-08T23:00:00.000Z", "2026-12-09T23:00:00.000Z"]);
+    expect(iso(bucketStarts("yesterday", now, "America/Los_Angeles"))).toEqual(["2026-12-08T08:00:00.000Z", "2026-12-09T08:00:00.000Z"]);
+  });
+
+  test("the week starts on the family's Monday", () => {
+    // Thursday 10 Dec in Berlin: the week began Monday 7 Dec 00:00 Berlin; in Los Angeles it is Wednesday 9 Dec, same Monday.
+    const berlin = bucketStarts("week", now, "Europe/Berlin");
+    expect(berlin).toHaveLength(7);
+    expect(new Date(berlin[0]).toISOString()).toBe("2026-12-06T23:00:00.000Z");
+    // Sunday 23:30 in Berlin is still that week; half an hour on, it is the next.
+    expect(new Date(bucketStarts("week", new Date("2026-12-13T22:30:00.000Z"), "Europe/Berlin")[0]).toISOString()).toBe("2026-12-06T23:00:00.000Z");
+    expect(new Date(bucketStarts("week", new Date("2026-12-13T23:30:00.000Z"), "Europe/Berlin")[0]).toISOString()).toBe("2026-12-13T23:00:00.000Z");
+  });
+
+  test("a day that has 25 hours is one bucket: Berlin on 25 October 2026", () => {
+    const month = bucketStarts("month", new Date("2026-10-25T12:00:00.000Z"), "Europe/Berlin");
+    expect(month).toHaveLength(31);
+    const [sat, sun, mon] = [24, 25, 26].map((d) => month[d - 1]);
+    expect(new Date(sat).toISOString()).toBe("2026-10-23T22:00:00.000Z"); // 24 Oct 00:00 CEST
+    expect(new Date(sun).toISOString()).toBe("2026-10-24T22:00:00.000Z"); // 25 Oct 00:00 CEST
+    expect(new Date(mon).toISOString()).toBe("2026-10-25T23:00:00.000Z"); // 26 Oct 00:00 CET
+    expect((mon - sun) / 3_600_000).toBe(25);
+    // And the year's months, summer to winter time.
+    const year = bucketStarts("year", new Date("2026-10-25T12:00:00.000Z"), "Europe/Berlin");
+    expect(new Date(year[9]).toISOString()).toBe("2026-09-30T22:00:00.000Z");
+    expect(new Date(year[10]).toISOString()).toBe("2026-10-31T23:00:00.000Z");
+  });
+
+  test("a bucket of Home Assistant's, in the family's day, lands in that day on a screen in another zone", () => {
+    const starts = bucketStarts("yesterday", now, "Europe/Berlin");
+    const series = shapeSeries("yesterday", now, ["a"], { a: [{ start: starts[0], change: 5 }, { start: starts[1], change: 1 }] }, "Europe/Berlin");
+    expect(series.map((b) => b.byId.a)).toEqual([5, 1]);
+  });
+
+  test("the day's start is the family's midnight, and the hour a DST change skips is handled", () => {
+    expect(dayStartIso("2026-12-10", "Europe/Berlin")).toBe("2026-12-09T23:00:00.000Z");
+    expect(dayStartIso("2026-10-25", "Europe/Berlin")).toBe("2026-10-24T22:00:00.000Z");
+    expect(dayStartIso("2026-03-29", "Europe/Berlin")).toBe("2026-03-28T23:00:00.000Z");
+    // Sao Paulo's old spring change skipped midnight itself: the day starts at 01:00.
+    expect(dayStartIso("2018-11-04", "America/Sao_Paulo")).toBe("2018-11-04T03:00:00.000Z");
+  });
+});
+
+test.describe("one request per period", () => {
+  test("more than 20 lines: the counters first, then lines until the request is full, the rest counted", () => {
+    const counters = ["sensor.c1", "sensor.c2", "sensor.c3", "sensor.c4", "sensor.c5", "sensor.c6"];
+    const lines = Array.from({ length: 25 }, (_, i) => ({ entityId: `sensor.line${String(i).padStart(2, "0")}` }));
+    const plan = planSeries(counters, lines);
+    expect(plan.ids).toHaveLength(SERIES_MAX_IDS);
+    expect(plan.drawn).toHaveLength(14);
+    expect(plan.drawn[0].entityId).toBe("sensor.line00");
+    expect(plan.leftOut).toBe(11);
+    expect(plan.ids).toEqual([...plan.ids].sort());
+  });
+
+  test("a line that is also a counter costs no id; the same list comes out for the figures and the chart", () => {
+    const plan = planSeries(["sensor.a", "sensor.b"], [{ entityId: "sensor.b" }, { entityId: "sensor.c" }]);
+    expect(plan).toEqual({ ids: ["sensor.a", "sensor.b", "sensor.c"], drawn: [{ entityId: "sensor.b" }, { entityId: "sensor.c" }], leftOut: 0 });
+  });
+
+  test("the plan's limit is the route's", () => {
+    expect(SERIES_MAX_IDS).toBe(MAX_STATISTIC_IDS);
   });
 });
 

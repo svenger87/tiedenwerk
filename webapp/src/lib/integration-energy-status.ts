@@ -13,7 +13,7 @@ import { getHaStatistics, summedChange } from "@/lib/home/ha-statistics";
 import { familyMidnight } from "@/lib/family-time";
 import { logApiError } from "@/lib/api-error";
 import {
-  buildEnergyStatus, ENERGY_TODAY_FIELDS, type EnergyField, type EnergyStatus, type EnergyTodayChanges,
+  buildEnergyStatus, ENERGY_TODAY_FIELDS, type EnergyField, type EnergyInvert, type EnergyStatus, type EnergyTodayChanges,
 } from "@/lib/integration-energy";
 
 /**
@@ -45,11 +45,12 @@ export async function readEnergyStatus(
   timeZone: string,
   io: HaIo = {},
   now: () => Date = () => new Date(),
+  invert: EnergyInvert = {},
 ): Promise<EnergyStatus> {
   const at = now();
   const [states, changes] = await Promise.all([
     getHaStates(familyId, [...new Set(ids.values())], io),
     todayChanges(familyId, ids, timeZone, at, io),
   ]);
-  return buildEnergyStatus(ids, states, changes, at);
+  return buildEnergyStatus(ids, states, changes, at, invert);
 }

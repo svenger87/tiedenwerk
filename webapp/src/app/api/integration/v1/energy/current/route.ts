@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       }
 
       const timeZone = await familyTimeZone(context.familyId);
-      return NextResponse.json(await readEnergyStatus(context.familyId, ids, timeZone, { loadSettings: async () => settings }));
+      return NextResponse.json(await readEnergyStatus(context.familyId, ids, timeZone, { loadSettings: async () => settings }, undefined, config.invert));
     } catch (err) {
       await logApiError("integration/energy/current", err);
       return NextResponse.json({ error: "Could not read Home Assistant energy sensors", code: "upstream_unavailable" }, { status: 502 });

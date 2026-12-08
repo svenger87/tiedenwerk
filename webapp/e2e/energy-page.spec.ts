@@ -7,6 +7,8 @@ import de from "../messages/de.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import { genericHaEnergyDriver } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { formatEnergyMoney } from "../src/plugins/energy/components/energy-figures";
+import { formatPercent } from "../src/lib/format-percent";
+import * as nowLine from "../src/plugins/energy/components/energy-now-line";
 import { invertedIds } from "../src/plugins/energy/series";
 import { withField } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { useFamilyStore } from "../src/stores/family-store";
@@ -347,6 +349,40 @@ test.describe("energy page", () => {
       expect(figure("import")?.textContent).toContain("4.5 kWh");
     });
 
+    test("the figures and the charts share one request per period", async () => {
+      config = FULL;
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2 };
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(q("[data-testid=energy-charts]")).not.toBeNull();
+      expect(seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 7)).toHaveLength(1);
+      await pick(en.energy.tabYear);
+      expect(seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 12)).toHaveLength(1);
+    });
+
+    test("more than 20 chart lines: the first ones are drawn, the rest are counted, and the request is not refused", async () => {
+      const lines = Array.from({ length: 25 }, (_, i) => ({ entity_id: `sensor.line${String(i).padStart(2, "0")}`, label: `Line ${i}`, color: "red" }));
+      config = { ...FULL, energy_chart_entities: lines };
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, ...Object.fromEntries(lines.map((l) => [l.entity_id, () => 1])) };
+      await show();
+      await pick(en.energy.tabWeek);
+      const week = seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 7);
+      expect(week).toHaveLength(1);
+      const ids = (week[0].get("statistic_ids") ?? "").split(",");
+      expect(ids).toHaveLength(20);
+      // The five counters the figures need, then lines in the order they were set up.
+      expect(ids).toContain("sensor.solar_total");
+      expect(ids).toContain("sensor.line00");
+      expect(ids).toContain("sensor.line14");
+      expect(ids).not.toContain("sensor.line15");
+      expect(text("[data-testid=energy-lines-left-out]")).toBe("10 more lines are not drawn: at most 20 fit in one chart.");
+      // The figures did not suffer for it.
+      expect(figure("solar")?.textContent).toContain("14.0 kWh");
+      expect(q("[data-testid=energy-figures] [role=alert]")).toBeNull();
+    });
+
     test("a counter Home Assistant keeps no statistics for is a dash", async () => {
       config = FULL;
       entities = FULL_STATES;
@@ -369,6 +405,28 @@ test.describe("energy page", () => {
       expect(figure("export")?.textContent).toContain("—");
       expect(figure("export")?.textContent).not.toContain("0.0");
     });
+  });
+
+  test("the units failing to load is an error with a retry, not a column of dashes", async () => {
+    config = FULL;
+    entities = FULL_STATES;
+    let failing = true;
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: string) => {
+      if (failing && String(input).includes("/api/homeassistant/family-states")) return new Response("{}", { status: 500 });
+      return stubbed(input);
+    }) as typeof fetch;
+    await show();
+    const figures = q("[data-testid=energy-figures]")!;
+    expect(figures.textContent).toContain(en.energy.statsLoadFailed);
+    expect(figure("solar")).toBeNull();
+    failing = false;
+    const retry = [...figures.querySelectorAll("button")].find((b) => b.textContent?.trim() === en.components.retry);
+    expect(retry, "a retry button").toBeTruthy();
+    retry!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    await dom.wait(400);
+    expect(figures.textContent).not.toContain(en.energy.statsLoadFailed);
+    expect(figure("solar")?.textContent).toContain("12.0 kWh");
   });
 
   test("each figure appears once", async () => {
@@ -531,6 +589,14 @@ test.describe("settings form", () => {
     expect(f.chartHeadingDescription).toMatch(/chart lines/);
     expect(dom.document.body.textContent).toContain(f.chartHeadingDescription);
   });
+});
+
+test("one percent formatter: the energy line and the cars line write the same style", () => {
+  expect(formatPercent(64, "en")).toBe("64%");
+  expect(formatPercent(64, "de")).toBe("64\u00a0%");
+  expect(formatPercent(58.4, "fr")).toMatch(/^58\s%$/);
+  // The energy page's own import is that formatter.
+  expect(nowLine.formatPercent).toBe(formatPercent);
 });
 
 test("the power chart flips the sensors Invert flips, as the flow does", () => {

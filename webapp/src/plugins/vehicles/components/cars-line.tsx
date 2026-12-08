@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Car, ChevronRight } from "lucide-react";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
+import { formatPercent } from "@/lib/format-percent";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import type { Vehicle } from "@/types/database";
 import { isVehicleConfigured, normaliseVehicleConfig } from "../config";
@@ -74,7 +75,7 @@ function CarRow({ vehicle }: { vehicle: Vehicle }) {
   const intlLocale = useIntlLocale();
   const { readings: r, pluggedIn } = useVehicleReadings(vehicle);
   const battery = r.battery
-    ? t("battery", { percent: Math.round(r.battery.value).toLocaleString(intlLocale) })
+    ? formatPercent(r.battery.value, intlLocale)
     : "—";
   // Charging when it does; plugged in when something says so; otherwise nothing.
   const status = r.charging ? t("charging") : pluggedIn === true ? t("pluggedIn") : null;

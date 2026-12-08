@@ -108,6 +108,9 @@ export interface EnergyTodayReading extends EnergyReading {
   reason: EnergyTodayReason | null;
 }
 
+/** The power sensors whose sign the family flipped in the energy settings (`EnergyConfig.invert`). */
+export type EnergyInvert = Partial<Record<"battery_power" | "grid_power" | "solar_power" | "home_consumption", boolean>>;
+
 /** Today's growth per entity ID, or null when Home Assistant's statistics could not be read at all. */
 export type EnergyTodayChanges = ReadonlyMap<string, number | null> | null;
 
@@ -138,11 +141,15 @@ export function buildEnergyStatus(
   states: ReadonlyMap<string, EnergyState>,
   changes: EnergyTodayChanges,
   now: Date,
+  invert: EnergyInvert = {},
 ): EnergyStatus {
   const reading = (field: EnergyField): EnergyReading | null => {
     const id = ids.get(field);
     const state = id === undefined ? undefined : states.get(id);
-    return state ? toEnergyReading(state) : null;
+    if (!state) return null;
+    const r = toEnergyReading(state);
+    // The sign the family chose for the energy page (`invert`), so the assistant reads the same number.
+    return invert[field as keyof EnergyInvert] === true && r.value !== null ? { ...r, value: r.value === 0 ? 0 : -r.value } : r;
   };
   const today = (field: EnergyTodayField): EnergyTodayReading | null => {
     const r = reading(field);

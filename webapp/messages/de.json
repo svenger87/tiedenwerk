@@ -4557,7 +4557,6 @@
       "openRoomScreen": "Raumansicht öffnen",
       "settingsAria": "Geräte-Einstellungen",
       "cars": {
-        "battery": "{percent} %",
         "charging": "lädt",
         "pluggedIn": "eingesteckt",
         "more": "+{count}"
@@ -5454,6 +5453,7 @@
     "tabMonth": "Monat",
     "tabYear": "Jahr",
     "chartNoLongTermStats": "Keine Langzeitstatistik für {names}",
+    "chartLinesLeftOut": "{count, plural, one {# weitere Linie wird nicht gezeichnet} other {# weitere Linien werden nicht gezeichnet}}: In ein Diagramm passen höchstens {max}.",
     "periodToday": "Heutige",
     "periodWeek": "Wöchentliche",
     "periodMonth": "Monatliche",

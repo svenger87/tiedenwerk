@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPercent } from "@/lib/format-percent";
 import { useTranslations } from "next-intl";
 import { formatReading } from "@/lib/ha/reading";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
@@ -14,10 +15,8 @@ export function formatPowerW(watts: number, locale: string): string {
   return formatReading({ value: Math.round(watts), unit: "W" }, { digits: 0, locale });
 }
 
-/** A percentage in the locale's own style ("64%" in en, "64 %" in de): one style for the line, the flow and the tiles. */
-export function formatPercent(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(value / 100);
-}
+// One style for the line, the flow, the tiles and the cars line (lib/format-percent.ts).
+export { formatPercent };
 
 type T = ReturnType<typeof useTranslations<"energy.now">>;
 

@@ -4557,7 +4557,6 @@
       "openRoomScreen": "Ouvrir l'écran des pièces",
       "settingsAria": "Réglages des appareils",
       "cars": {
-        "battery": "{percent} %",
         "charging": "en charge",
         "pluggedIn": "branchée",
         "more": "+{count}"
@@ -5454,6 +5453,7 @@
     "tabMonth": "Mois",
     "tabYear": "Année",
     "chartNoLongTermStats": "Pas de statistiques à long terme pour {names}",
+    "chartLinesLeftOut": "{count, plural, one {# ligne de plus n'est pas tracée} other {# lignes de plus ne sont pas tracées}} : un graphique en accepte {max} au plus.",
     "periodToday": "Aujourd'hui",
     "periodWeek": "Cette semaine",
     "periodMonth": "Ce mois-ci",

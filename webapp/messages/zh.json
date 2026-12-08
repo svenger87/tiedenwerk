@@ -4557,7 +4557,6 @@
       "openRoomScreen": "打开房间页面",
       "settingsAria": "设备设置",
       "cars": {
-        "battery": "{percent}%",
         "charging": "充电中",
         "pluggedIn": "已插电",
         "more": "+{count}"
@@ -5454,6 +5453,7 @@
     "tabMonth": "月",
     "tabYear": "年",
     "chartNoLongTermStats": "{names} 没有长期统计数据",
+    "chartLinesLeftOut": "还有 {count} 条线未绘制：一张图表最多容纳 {max} 条。",
     "periodToday": "今天的",
     "periodWeek": "本周的",
     "periodMonth": "本月的",

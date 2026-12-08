@@ -4,6 +4,8 @@
  */
 
 import type { EnergyConfig } from "@/types/home-assistant";
+import { toFamilyWall } from "@/lib/family-wall-time";
+import { zonedWallTimeToUtc } from "@/lib/integration-event-input";
 
 /** "yesterday" is two day buckets, yesterday and today: the figures' trend. */
 export type SeriesRange = "yesterday" | "week" | "month" | "year";
@@ -18,24 +20,71 @@ interface RawPeriod {
   change?: number | null;
 }
 
-/** Bucket start times for the range containing `now`: yesterday and today, 7 days, the month's days, or 12 months. */
-export function bucketStarts(range: SeriesRange, now: Date): number[] {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const d = now.getDate();
-  if (range === "yesterday") return [new Date(y, m, d - 1).getTime(), new Date(y, m, d).getTime()];
-  if (range === "year") return Array.from({ length: 12 }, (_, i) => new Date(y, i, 1).getTime());
+/**
+ * Bucket start times for the range containing `now`: yesterday and today, 7
+ * days, the month's days, or 12 months. Each is the *family's* midnight
+ * (`zone`, as useFamilyTimeZone gives it), not this device's: Home Assistant
+ * counts its days in the household's zone, so a screen elsewhere would put
+ * every bucket a day off. Without a zone (still loading) the device's own.
+ */
+export function bucketStarts(range: SeriesRange, now: Date, zone?: string): number[] {
+  const wall = toFamilyWall(now, zone);
+  const y = wall.getFullYear();
+  const m = wall.getMonth();
+  const d = wall.getDate();
+  // Midnight of a calendar date (month and day may overflow), in the family's zone.
+  const midnight = (yy: number, mm: number, dd: number): number =>
+    zone ? zonedWallTimeToUtc(Date.UTC(yy, mm, dd) / 86_400_000, 0, zone).getTime() : new Date(yy, mm, dd).getTime();
+  if (range === "yesterday") return [midnight(y, m, d - 1), midnight(y, m, d)];
+  if (range === "year") return Array.from({ length: 12 }, (_, i) => midnight(y, i, 1));
   if (range === "month") {
     const days = new Date(y, m + 1, 0).getDate();
-    return Array.from({ length: days }, (_, i) => new Date(y, m, i + 1).getTime());
+    return Array.from({ length: days }, (_, i) => midnight(y, m, i + 1));
   }
-  const daysToMonday = (now.getDay() + 6) % 7;
-  return Array.from({ length: 7 }, (_, i) => new Date(y, m, d - daysToMonday + i).getTime());
+  const daysToMonday = (wall.getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => midnight(y, m, d - daysToMonday + i));
+}
+
+/**
+ * The instant a calendar day (`YYYY-MM-DD`) began in `zone`, ISO: the family's
+ * midnight (01:00 where a DST change skips it), or this device's without a zone.
+ */
+export function dayStartIso(day: string, zone?: string): string {
+  if (zone) return zonedWallTimeToUtc(Date.parse(`${day}T00:00:00Z`) / 86_400_000, 0, zone).toISOString();
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toISOString();
+}
+
+/** What one /statistics request takes (the route's MAX_STATISTIC_IDS; a spec keeps the two equal). */
+export const SERIES_MAX_IDS = 20;
+
+/**
+ * The page's one statistics request per period: the figures' counters and the
+ * chart's lines together. The same list for both, so they share one query
+ * (and one socket call) per period. At most SERIES_MAX_IDS ids, counters
+ * first (the figures need them), then the lines in the order they were set
+ * up; a line that does not fit is not drawn and is counted in `leftOut`, so
+ * the chart can say so, instead of the whole request being refused.
+ */
+export function planSeries<L extends { entityId: string }>(
+  counters: readonly string[],
+  lines: readonly L[],
+): { ids: string[]; drawn: L[]; leftOut: number } {
+  const ids = new Set(counters.slice(0, SERIES_MAX_IDS));
+  const drawn: L[] = [];
+  let leftOut = 0;
+  for (const line of lines) {
+    if (ids.has(line.entityId) || ids.size < SERIES_MAX_IDS) {
+      ids.add(line.entityId);
+      drawn.push(line);
+    } else leftOut++;
+  }
+  return { ids: [...ids].sort(), drawn, leftOut };
 }
 
 /** The window start for the range: the first bucket. */
-export function rangeStart(range: SeriesRange, now: Date): Date {
-  return new Date(bucketStarts(range, now)[0]);
+export function rangeStart(range: SeriesRange, now: Date, zone?: string): Date {
+  return new Date(bucketStarts(range, now, zone)[0]);
 }
 
 /**
@@ -48,8 +97,9 @@ export function shapeSeries(
   now: Date,
   ids: readonly string[],
   statistics: Record<string, readonly RawPeriod[] | undefined>,
+  zone?: string,
 ): SeriesBucket[] {
-  const starts = bucketStarts(range, now);
+  const starts = bucketStarts(range, now, zone);
   const buckets: SeriesBucket[] = starts.map((start) => ({
     start,
     byId: Object.fromEntries(ids.map((id) => [id, null as number | null])),

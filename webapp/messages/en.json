@@ -4557,7 +4557,6 @@
       "openRoomScreen": "Open room screen",
       "settingsAria": "Device settings",
       "cars": {
-        "battery": "{percent} %",
         "charging": "charging",
         "pluggedIn": "plugged in",
         "more": "+{count}"
@@ -5454,6 +5453,7 @@
     "tabMonth": "Month",
     "tabYear": "Year",
     "chartNoLongTermStats": "No long-term statistics for {names}",
+    "chartLinesLeftOut": "{count, plural, one {# more line is not drawn} other {# more lines are not drawn}}: at most {max} fit in one chart.",
     "periodToday": "Today's",
     "periodWeek": "This week's",
     "periodMonth": "This month's",

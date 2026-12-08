@@ -403,6 +403,43 @@ test.describe("a reading", () => {
   });
 });
 
+test.describe("invert", () => {
+  const now = new Date("2026-10-01T10:00:00.000Z");
+  const ids = energySensorIds(CONFIG);
+  const states = new Map(STATES.map((st) => [st.entity_id, st as never]));
+
+  test("a sensor the family flipped on the energy page is flipped for the assistant too", () => {
+    const status = buildEnergyStatus(ids, states, new Map(), now, { battery_power: true, solar_power: true });
+    expect(status.power.battery_power?.value).toBe(850.5); // the sensor says -850.5 (W)
+    expect(status.power.solar_power?.value).toBe(-3420);
+    // The compatibility key reads the same number as `power.solar_power`.
+    expect(status.solar_power?.value).toBe(-3420);
+    // Not flipped: as before.
+    const plain = buildEnergyStatus(ids, states, new Map(), now);
+    expect(plain.power.battery_power?.value).toBe(-850.5);
+    expect(plain.solar_power?.value).toBe(3420);
+    expect(buildEnergyStatus(ids, states, new Map(), now, { battery_power: false }).power.battery_power?.value).toBe(-850.5);
+  });
+
+  test("an unavailable sensor stays null and a zero stays 0, never -0; counters are never flipped", () => {
+    const status = buildEnergyStatus(ids, states, new Map(), now, { grid_power: true, home_consumption: true, solar_power: true });
+    expect(status.power.grid_power?.value).toBeNull();
+    expect(status.power.home_consumption?.value).toBeNull();
+    const zero = new Map(states);
+    zero.set("sensor.pv_power", { state: "0", attributes: { unit_of_measurement: "W" } } as never);
+    expect(Object.is(buildEnergyStatus(ids, zero, new Map(), now, { solar_power: true }).power.solar_power?.value, 0)).toBe(true);
+    expect(status.energy_today.solar_energy_today?.total).toBe(1636.318);
+  });
+
+  test("readEnergyStatus passes the settings' invert to the reading, and the route hands it over", async () => {
+    const { io } = stubHa();
+    const status = await readEnergyStatus("fam", energySensorIds(CONFIG), BERLIN, io, () => NOW, { battery_power: true });
+    expect(status.power.battery_power?.value).toBe(850.5);
+    const src = readFileSync(join(__dirname, "../src/app/api/integration/v1/energy/current/route.ts"), "utf8");
+    expect(src).toContain("config.invert");
+  });
+});
+
 test("the route reads through readEnergyStatus with energy:read and nothing a client sends", () => {
   const src = readFileSync(join(__dirname, "../src/app/api/integration/v1/energy/current/route.ts"), "utf8");
   expect(src).toContain('withIntegrationAuth(request, "energy:read"');

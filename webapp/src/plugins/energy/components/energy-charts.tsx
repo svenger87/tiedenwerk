@@ -12,7 +12,8 @@ import { BatteryChart } from "@/components/home-assistant/battery-chart";
 import { useMultiEntityHistory, useEnergySeries } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatPercent } from "./energy-now-line";
-import { customPowerLines, energyChartLines, invertedIds, SECOND_SHADE } from "@/plugins/energy/series";
+import { customPowerLines, energyChartLines, invertedIds, planSeries, SECOND_SHADE, SERIES_MAX_IDS } from "@/plugins/energy/series";
+import { counterIds } from "./energy-figures";
 import type { EnergyConfig } from "@/types/home-assistant";
 
 export type TimePeriod = "today" | "week" | "month" | "year";
@@ -22,6 +23,25 @@ const CHART_HEIGHT = 280;
 
 function Placeholder({ children }: { children: ReactNode }) {
   return <div className="flex h-[280px] items-center justify-center text-muted-foreground">{children}</div>;
+}
+
+/**
+ * The ids of the page's one statistics request per period and the lines the
+ * bars draw (series.ts planSeries). The figures and the charts both call
+ * this, so the same query key reaches TanStack Query from both.
+ */
+export function useEnergySeriesPlan(config: EnergyConfig) {
+  const t = useTranslations("energy");
+  return useMemo(() => {
+    const lines = energyChartLines(config, {
+      solar: t("chartLineSolarYield"),
+      gridImport: t("chartLineGridImport"),
+      gridExport: t("chartLineGridExport"),
+      batteryIn: t("chartLineBatteryCharged"),
+      batteryOut: t("chartLineBatteryDischarged"),
+    });
+    return planSeries(counterIds(config), lines);
+  }, [config, t]);
 }
 
 /**
@@ -71,20 +91,10 @@ export function EnergyCharts({
     significantChangesOnly: false,
   });
 
-  const energyLines = useMemo(
-    () =>
-      energyChartLines(config, {
-        solar: t("chartLineSolarYield"),
-        gridImport: t("chartLineGridImport"),
-        gridExport: t("chartLineGridExport"),
-        batteryIn: t("chartLineBatteryCharged"),
-        batteryOut: t("chartLineBatteryDischarged"),
-      }),
-    [config, t],
-  );
+  const { ids: seriesIds, drawn: energyLines, leftOut } = useEnergySeriesPlan(config);
   const energyChartIds = useMemo(() => energyLines.map((l) => l.entityId), [energyLines]);
 
-  const series = useEnergySeries(isToday ? "week" : period, energyChartIds, { enabled: !isToday && enabled });
+  const series = useEnergySeries(isToday ? "week" : period, seriesIds, { enabled: !isToday && enabled });
 
   const energy = useMultiEntityHistory(energyChartIds, dayStart, undefined, {
     enabled: isToday && enabled && energyChartIds.length > 0,
@@ -101,6 +111,13 @@ export function EnergyCharts({
         {t("chartNoLongTermStats", {
           names: series.data.missing.map((id) => energyLines.find((l) => l.entityId === id)?.label ?? id).join(", "),
         })}
+      </p>
+    ) : null;
+
+  const leftOutHint =
+    leftOut > 0 ? (
+      <p data-testid="energy-lines-left-out" className="mt-2 text-xs text-muted-foreground">
+        {t("chartLinesLeftOut", { count: leftOut, max: SERIES_MAX_IDS })}
       </p>
     ) : null;
 
@@ -137,7 +154,7 @@ export function EnergyCharts({
   } else if (isToday) {
     body = energy.isLoading ? loading
       : energy.isError ? failed(() => void energy.refetch())
-      : (energy.data ?? []).length > 0 ? <EnergyChart histories={energy.data!} lines={energyLines} period={period} height={CHART_HEIGHT} />
+      : (energy.data ?? []).length > 0 ? <><EnergyChart histories={energy.data!} lines={energyLines} period={period} height={CHART_HEIGHT} />{leftOutHint}</>
       : noData;
   } else {
     const hasBars = series.data?.buckets.some((b) => Object.values(b.byId).some((v) => v !== null));
@@ -147,6 +164,7 @@ export function EnergyCharts({
         <>
           {hasBars ? <EnergyBars buckets={series.data!.buckets} lines={energyLines} granularity={period === "year" ? "month" : "day"} height={CHART_HEIGHT} /> : noData}
           {missingHint}
+          {leftOutHint}
         </>
       );
   }
