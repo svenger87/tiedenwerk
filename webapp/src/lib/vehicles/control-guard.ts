@@ -26,7 +26,9 @@
  * family's entity registry (lib/vehicles/device-registry.ts), read only when
  * a car of the family has control off and the call names nothing the config
  * already refuses. When it cannot be read, the configured entities are still
- * refused and everything else goes, as before.
+ * refused, and so is a call aimed at an area, a device, a floor, a label,
+ * "all" or a group while a car with control off holds a guard; everything
+ * else goes, as before.
  */
 
 import { createAdminClient } from "@/lib/db/server";

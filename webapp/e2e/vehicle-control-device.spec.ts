@@ -402,6 +402,60 @@ test.describe("only the car's own entities make a device the car's", () => {
   });
 });
 
+/**
+ * A car whose config names only sensors (a generic EV: battery, range) holds
+ * no commandable entity, so only its Home Assistant device is guarded — and a
+ * call aimed at an area, a device, a floor, a label, "all" or an old-style
+ * group names no entity to look up there. Such a call is refused while any
+ * car with control off holds a guard, whatever the registry says.
+ */
+const SENSOR_CAR = { battery_level: "sensor.tessie_battery", battery_range: "sensor.zoe_mileage" };
+
+/** Every shape of a call that reaches entities it does not name. */
+const BROAD_CALLS: Array<[string, Record<string, unknown>]> = [
+  ['entity_id "all"', { entity_id: "all" }],
+  ["an area", { area_id: "garage" }],
+  ["the car's device", { device_id: "dev-tessie-car" }],
+  ["a floor", { floor_id: "ground" }],
+  ["a label", { label_id: "car" }],
+  ["a target's device", { target: { device_id: ["dev-tessie-car"] } }],
+  ["an old-style group", { entity_id: "group.driveway" }],
+];
+
+test.describe("a car naming only sensors, control off: broad calls", () => {
+  for (const [what, payload] of BROAD_CALLS) {
+    test(`${what} is refused`, async () => {
+      const cars = vehiclesLoader([{ nickname: "Tessie", config: SENSOR_CAR }]);
+      const devices = devicesLoader(registryMap());
+      expect(await checkVehicleCommand(FAMILY, "button", payload, cars.load, devices.load)).toEqual({
+        ok: false,
+        reason: "control_off",
+        nickname: "Tessie",
+      });
+    });
+
+    test(`${what} is refused with the registry unreadable`, async () => {
+      for (const answer of [null, new Error("socket closed")]) {
+        const cars = vehiclesLoader([{ nickname: "Tessie", config: SENSOR_CAR }]);
+        const devices = devicesLoader(answer);
+        expect((await checkVehicleCommand(FAMILY, "button", payload, cars.load, devices.load)).ok).toBe(false);
+      }
+    });
+
+    test(`${what} goes with the car's control on`, async () => {
+      const cars = vehiclesLoader([{ nickname: "Tessie", config: { ...SENSOR_CAR, allow_control: true } }]);
+      const devices = devicesLoader(registryMap());
+      expect(await checkVehicleCommand(FAMILY, "button", payload, cars.load, devices.load)).toEqual({ ok: true });
+    });
+  }
+
+  test("a single named entity off the car's device still goes", async () => {
+    const cars = vehiclesLoader([{ nickname: "Tessie", config: SENSOR_CAR }]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "button", { entity_id: "button.doorbell_chime" }, cars.load, devices.load)).toEqual({ ok: true });
+  });
+});
+
 test.describe("the registry cache", () => {
   test.beforeEach(() => {
     invalidateFamilyEntityDevices(FAMILY);
@@ -661,6 +715,41 @@ test.describe("the screens' route and the assistant, end to end", () => {
     expect(res.status).toBe(200);
     expect(vehicleFamilies).toEqual([]);
     expect(ha.connections).toBe(0);
+  });
+
+  test("a car naming only sensors, control off: area, device and \"all\" get 403 VEHICLE_CONTROL_OFF, nothing reaches Home Assistant", async () => {
+    vehicles[0].config = { ...SENSOR_CAR };
+    const call = (service_data: Record<string, unknown>) =>
+      servicesPost(
+        new NextRequest("http://localhost/api/homeassistant/services", {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: stubCookie },
+          body: JSON.stringify({ family_id: STUB_FAMILY, domain: "button", service: "press", service_data }),
+        }),
+      );
+    for (const service_data of [{ entity_id: "all" }, { area_id: "garage" }, { device_id: "dev-tessie-car" }]) {
+      const res = await call(service_data);
+      expect(res.status, JSON.stringify(service_data)).toBe(403);
+      expect(await res.json()).toEqual({ error: "VEHICLE_CONTROL_OFF", vehicle: "Model Y" });
+    }
+    expect(upstream).toEqual([]);
+    vehicles[0].config = { ...SENSOR_CAR, allow_control: true };
+    expect((await call({ area_id: "garage" })).status).toBe(200);
+    expect(upstream).toEqual([`${ha.url}/api/services/button/press`]);
+  });
+
+  test("the assistant's client refuses \"all\" for a car naming only sensors, control off", async () => {
+    const sent: string[] = [];
+    const io = {
+      fetch: (async (input: RequestInfo | URL) => {
+        sent.push(String(input));
+        return new Response("[]", { status: 200 });
+      }) as typeof fetch,
+      loadSettings: async () => ({ url: ha.url, access_token: "long-lived-token" }) as never,
+      loadVehicles: async () => [{ nickname: "Tessie", config: SENSOR_CAR }],
+    };
+    await expect(callHaService(STUB_FAMILY, "button", "press", "all", {}, io)).rejects.toBeInstanceOf(VehicleControlOff);
+    expect(sent).toEqual([]);
   });
 
   test("the assistant's client refuses the horn the same way, through its own connection", async () => {

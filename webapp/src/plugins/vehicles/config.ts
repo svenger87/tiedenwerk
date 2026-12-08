@@ -294,9 +294,11 @@ export function mayReachVehicleControl(reach: ServiceCallReach): boolean {
  * entity while that car's control is off.
  *
  * Deliberately also refused: a call aimed at an area, a device, a floor, a
- * label or "all" while any car of the family has control off. Such a call can
- * reach the car without naming it, and no screen sends one — the cost of
- * refusing is nil, the cost of not refusing is an unlocked car.
+ * label, "all" or a group while a car of the family with control off names a
+ * guarded entity. Such a call can reach the car without naming it, and no
+ * screen sends one — the cost of refusing is nil, the cost of not refusing is
+ * an unlocked car. A car with control off that names only sensors (its device
+ * guarded, no entity) refuses such a call too, in `vehicleRefusingCommand`.
  */
 export function vehicleCommandRefused(reach: ServiceCallReach, controls: ReadonlyMap<string, boolean>): boolean {
   if (reach.ids.some((id) => controls.get(id) === false)) return true;
@@ -408,6 +410,10 @@ export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<s
  * The car that refuses this call (`vehicleCommandRefused`, one car at a
  * time), so the refusal can say which; null when none does.
  *
+ * A call reaching entities it does not name (`ServiceCallReach.broad`) is
+ * refused by any car with control off that holds a guard
+ * (`vehicleHoldsGuard`), registry or not.
+ *
  * With the entity registry (`devices`), a car with control off also refuses
  * a command to any entity of its own Home Assistant device(s)
  * (`vehicleDeviceIds`) in a commandable domain, named in its config or not.
@@ -422,6 +428,16 @@ export function vehicleRefusingCommand<T extends { config?: unknown }>(
 ): T | null {
   for (const row of vehicles) {
     if (vehicleCommandRefused(reach, vehicleControlEntityIds([row]))) return row;
+  }
+  // A call aimed at an area, a device, a floor, a label, "all" or a group
+  // names nothing to look up, here or in the registry. A car that names only
+  // sensors has no guarded entity for `vehicleCommandRefused` to see, yet its
+  // device is guarded; so such a call is refused while any car with control
+  // off holds a guard, whether the registry can be read or not.
+  if (reach.broad) {
+    for (const row of vehicles) {
+      if (normaliseVehicleConfig(row?.config).allow_control !== true && vehicleHoldsGuard(row?.config)) return row;
+    }
   }
   if (!devices) return null;
   const targets = reach.ids.filter(isCommandable);
