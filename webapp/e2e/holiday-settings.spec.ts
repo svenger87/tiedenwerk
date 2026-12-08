@@ -85,7 +85,7 @@ test("saving a region refreshes the query useHolidayRegion reads, so this device
   expect(hook).toContain('queryKeys.settings(family?.id ?? "", SETTINGS_KEYS.holidayRegion)');
   const queries = read("src/hooks/use-queries.ts");
   expect(queries).toMatch(
-    /export function useSetting<T>\(key: string[^)]*\) \{[\s\S]*?queryKey: queryKeys\.settings\(family\?\.id \?\? "", key\)/,
+    /export function useSetting<T>\(\s*key: string,[\s\S]*?\) \{[\s\S]*?queryKey: queryKeys\.settings\(family\?\.id \?\? "", key\)/,
   );
 });
 
