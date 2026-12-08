@@ -18,6 +18,7 @@ import type {
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { requestErrorFrom } from "@/lib/user-error";
 import { useEntitiesQuery } from "./use-ha-states";
+import { serviceErrorFrom } from "@/lib/ha/service-error";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -909,8 +910,7 @@ export function useCallService() {
       });
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Service call failed");
+        throw serviceErrorFrom(await response.json().catch(() => null));
       }
 
       return response.json();
@@ -1125,22 +1125,6 @@ export function useAlarmControl() {
   };
 
   return { disarm, armHome, armAway, armNight, isPending };
-}
-
-// Hook to activate a scene or script
-export function useActivateScene() {
-  const { mutateAsync: callService, isPending } = useCallService();
-
-  const activate = async (entityId: string) => {
-    const domain = entityId.split(".")[0];
-    await callService({
-      domain,
-      service: "turn_on",
-      entity_id: entityId,
-    });
-  };
-
-  return { activate, isPending };
 }
 
 // ============================================================================

@@ -4,6 +4,9 @@ import { createAdminClient } from "@/lib/db/server";
 import type { VehicleInsert } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
+import { invalidateFamilyEntityDevices } from "@/lib/vehicles/device-registry";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
+import { normaliseVehicleConfig } from "@/plugins/vehicles/config";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +62,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unknown vendor" }, { status: 400 });
   }
 
+  // A car created with control from the screens on is that setting switched
+  // on: it needs the settings PIN, as changing it does (vehicles/[id]).
+  if (normaliseVehicleConfig(body.config).allow_control === true) {
+    const locked = await requireSettingsUnlock(auth.session);
+    if (locked) return locked;
+  }
+
   const db = createAdminClient();
 
   // New rows go to the end of the position list. Read max(position) for
@@ -92,5 +102,7 @@ export async function POST(request: NextRequest) {
   }
 
   invalidateUsedEntities(body.family_id);
+
+  invalidateFamilyEntityDevices(body.family_id);
   return NextResponse.json({ vehicle: data }, { status: 201 });
 }

@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Car, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useHomeAssistantEntityStates, useHomeAssistantStatus } from "@/hooks";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { formatReading, READING_DIGITS } from "@/plugins/vehicles/entity-read";
-import { readVehicle, batteryTone, BATTERY_TEXT, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
-import type { Vehicle } from "@/types/database";
+import { batteryTone, BATTERY_TEXT } from "@/plugins/vehicles/readings";
+import { useVehicleReadings } from "@/plugins/vehicles/use-vehicle-readings";
+import { getDriver } from "@/plugins/vehicles/drivers/registry";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard, HomeSetUp, HOME_CARD_CORNER } from "./frame";
 import { CapFit, useShrinkStep } from "./rest-shared";
@@ -17,34 +17,6 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
 
 /** As the card: one car at a time, the next every eight seconds. */
 const ROTATE_INTERVAL_MS = 8000;
-
-/** The entities the dashboard card reads: the charge, the range and whether it is charging. */
-const WIDGET_KEYS = ["battery_level", "battery_range", "charging_rate", "charger_power", "charging_state"] as const;
-
-/**
- * A car's charge, range and charging power, read the way every driver reads
- * them (plugins/vehicles/readings.ts), from the same entities as the
- * dashboard card. The generic driver's configs from before 1.8 name the
- * range `range`; it is folded in as that driver does.
- */
-function useVehicleSummary(vehicle: Vehicle | undefined) {
-  const { data: ha } = useHomeAssistantStatus();
-  const haConnected = Boolean(ha?.url && ha?.access_token);
-  const config = useMemo<VehicleEntityConfig>(() => {
-    const raw = (vehicle?.config ?? {}) as VehicleEntityConfig & { range?: string };
-    return { ...raw, battery_range: raw.battery_range ?? raw.range };
-  }, [vehicle?.config]);
-  const entityIds = useMemo(
-    () => Array.from(new Set(WIDGET_KEYS.map((k) => config[k]).filter((id): id is string => !!id))),
-    [config],
-  );
-  const { data: entities = [] } = useHomeAssistantEntityStates(entityIds, haConnected && entityIds.length > 0);
-  const readings = useMemo(
-    () => readVehicle(config, new Map(entities.map((e) => [e.entity_id, e]))),
-    [config, entities],
-  );
-  return { haConnected, configured: entityIds.length > 0, readings };
-}
 
 /** Richest first: the car's picture; the range or charging power; the charge alone. Its name is the title. */
 const STEPS = [
@@ -62,7 +34,7 @@ const STEPS = [
  */
 export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
   const t = useTranslations("dashboard.pluginDiscover");
-  const tGeneric = useTranslations("vehicles.drivers.generic-ev");
+  const tGeneric = useTranslations("vehicles.card");
   const intlLocale = useIntlLocale();
   const enabled = useIsPluginEnabled("vehicles");
   const { data: vehicles = [] } = useVehicles();
@@ -75,7 +47,9 @@ export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
   }, [vehicles.length]);
 
   const v = vehicles[activeIdx >= vehicles.length ? 0 : activeIdx];
-  const { haConnected, configured, readings: r } = useVehicleSummary(v);
+  // The car as every view of it reads it (plugins/vehicles/use-vehicle-readings.ts):
+  // the family's one poll, the shared config model, "set up" meaning a battery entity.
+  const { haConnected, configured, readings: r } = useVehicleReadings(v);
   const ref = useRef<HTMLDivElement>(null);
   const step = useShrinkStep(ref, STEPS.length, [box.width, box.height, v?.id, r.charging, Boolean(r.range), Boolean(r.battery)]);
   const s = STEPS[step];
@@ -99,7 +73,7 @@ export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
 
   // No reading is a dash in a neutral colour, not a red 0.
   const batteryColor = BATTERY_TEXT[batteryTone(r.battery)];
-  const image = v.image_url ?? (v.vendor === "tesla" ? "/images/tesla-model-y.png" : null);
+  const image = v.image_url ?? getDriver(v.vendor)?.defaultImage ?? null;
 
   return (
     <Link href="/vehicles" className={`block size-full ${HOME_CARD_CORNER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`} data-testid="home-vehicles">

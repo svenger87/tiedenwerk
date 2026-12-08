@@ -44,6 +44,7 @@ import {
   toneFor,
   toneTint,
   type EntityLike,
+  type TileControl,
   type Tone,
 } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
@@ -263,6 +264,13 @@ export interface EntityTileProps {
   disabled?: boolean;
   /** The run button arms on a first tap and runs on a second (the household's setting). */
   runTapTwice?: boolean;
+  /**
+   * The control to offer instead of the one the domain table names
+   * (`tileControl`): `"none"` for a reading that must not be driven from
+   * here (a car whose control is off), `"power"` for a car's air
+   * conditioning as one switch.
+   */
+  control?: TileControl;
 }
 
 /**
@@ -287,6 +295,7 @@ export function EntityTile({
   run,
   disabled = false,
   runTapTwice = true,
+  control: controlOverride,
 }: EntityTileProps) {
   const t = useTranslations("homeAutomation");
   const tState = useTranslations("homeAutomation.entityState");
@@ -306,7 +315,7 @@ export function EntityTile({
     last_changed: entity?.last_changed,
   };
   const tone = loading ? "unknown" : toneFor(shown);
-  const control = tileControl(shown);
+  const control = controlOverride ?? tileControl(shown);
   /**
    * Every control on this tile is gated on the same thing: Home Assistant is
    * reachable *and* is currently reporting a state for this device.
@@ -463,6 +472,26 @@ export function EntityTile({
           onCheckedChange={() =>
             void send(displayState === "on" ? "off" : "on", displayState === "on" ? "turn_off" : "turn_on")
           }
+          aria-label={name}
+        />
+      </label>
+    );
+  } else if (control === "power") {
+    /*
+      On and off for something whose state is a mode, not on/off: a car's air
+      conditioning reads `heat_cool`, `cool` or `off`. On is any reading but
+      `off`; switching on asks for the first mode it offers that is not off
+      (the guess), or names none when it lists none.
+    */
+    const on = displayState !== undefined && displayState !== "off";
+    const modes = Array.isArray(attrs?.hvac_modes) ? (attrs.hvac_modes as unknown[]) : [];
+    const firstOn = modes.find((m): m is string => typeof m === "string" && m !== "off") ?? null;
+    inline = (
+      <label className={`${live} flex min-h-11 min-w-11 cursor-pointer items-center justify-center`}>
+        <Switch
+          checked={on}
+          disabled={!canDrive}
+          onCheckedChange={() => void (on ? send("off", "turn_off") : send(firstOn, "turn_on"))}
           aria-label={name}
         />
       </label>

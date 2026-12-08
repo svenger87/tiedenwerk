@@ -408,6 +408,52 @@ const lockUpBeforeBed: Rule = {
   },
 };
 
+const plugInReminder: Rule = {
+  id: "plug-in-reminder",
+  title: "Plug the car in",
+  description:
+    "Reminds you in the evening to plug in a car whose charge is low and that is not plugged in.",
+  // Off until a family asks for it: a household that charges at work or only
+  // at the weekend would be told every evening.
+  defaultEnabled: false,
+  contexts: ["evening", "quiet"],
+  defaultConfig: { afterHour: 20, belowPercent: 50 },
+  settings: [
+    // Evening hours only: the rule speaks in the evening and quiet contexts,
+    // so an earlier hour would wait for 18:00 (or fire at midday) anyway.
+    { key: "afterHour", kind: "hour", min: 17, max: 23 },
+    { key: "belowPercent", kind: "percent", min: 5, max: 95 },
+  ],
+  // The hint names the household's car. To an integration token without
+  // home:read it is said without the name: the message needs one, so what
+  // that token reads is the rule's own title ("Plug the car in").
+  sensitive: { keepParams: ["level"] },
+  evaluate(signals, { config }) {
+    const vehicles = signals.vehicles;
+    if (!vehicles) return [];
+    if (localMinutes(signals.now, signals.timeZone) < num(config, "afterHour", 20) * 60) return [];
+    const below = num(config, "belowPercent", 50);
+    const day = localDay(signals.now, signals.timeZone);
+
+    // Only a car known to be unplugged, known to be low and not charging.
+    // An unknown plug or level is silence, never a guess: a car whose
+    // integration cannot say whether the cable is in must not nag nightly.
+    return vehicles
+      .filter((v) => v.pluggedIn === false && !v.charging && v.batteryPct !== null && v.batteryPct < below)
+      .map((v) => ({
+        key: `plug-in-reminder:${day}:${v.id}`,
+        title: `Plug in ${v.nickname}`,
+        detail: `${v.batteryPct}% charged and not plugged in.`,
+        messageKey: "plug-in-reminder",
+        params: { name: v.nickname, level: v.batteryPct as number },
+        evidence: { vehicleId: v.id, batteryPct: v.batteryPct, belowPercent: below },
+        priority: 30,
+        subjectType: "vehicle",
+        subjectId: v.id,
+      }));
+  },
+};
+
 /**
  * Shipped in a fixed order so the set is reviewable as a list, and so two
  * evaluations cannot differ because of iteration order.
@@ -475,6 +521,7 @@ export const RULES: Rule[] = [
   shoppingBeforeTheWeekend,
   nothingPlannedForDinner,
   holidayRegion,
+  plugInReminder,
 ];
 
 export const RULES_BY_ID: Record<string, Rule> = Object.fromEntries(

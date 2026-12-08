@@ -1482,7 +1482,8 @@ function SceneActions({ entity }: DomainProps) {
             className="flex-1"
             variant="outline"
             onClick={() =>
-              run({ domain, service: "turn_off", entity_id: entity.entity_id })
+              // Only a running script has Stop; a scene has nothing to stop.
+              run({ domain: "script", service: "turn_off", entity_id: entity.entity_id })
             }
             disabled={busy}
           >

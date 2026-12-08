@@ -13,6 +13,7 @@ import { callHaService, getHaState, getHaStates } from "@/lib/home/ha-client";
 import { recordHomeAction, submitActionRequest } from "@/lib/home/action-requests";
 import { liveActionStore, liveConfirmationBudget, liveSubmitDeps } from "@/lib/home/action-requests-live";
 import { familyHasPin } from "@/lib/settings-pin";
+import { checkVehicleCommand } from "@/lib/vehicles/control-guard";
 
 export const liveHomeDeps: HomeDeps = {
   catalogueEntities,
@@ -39,6 +40,7 @@ export const liveHomeDeps: HomeDeps = {
     return { requestId: id, expiresAt, ran };
   },
   familyHasPin: (familyId) => familyHasPin(familyId),
+  checkVehicleCommand: (familyId, domain, payload) => checkVehicleCommand(familyId, domain, payload),
   confirmationBudget: liveConfirmationBudget,
   recordAction: (record) =>
     recordHomeAction(

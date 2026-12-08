@@ -86,7 +86,7 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "birthday-year-known-db.spec.ts", "birthday-contact-source-db.spec.ts", "news-session-family-live.spec.ts",
   "notification-area-db.spec.ts", "notification-area-live.spec.ts", "session-states-live.spec.ts",
   "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "todo-plain-tick-db.spec.ts",
-  "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts",
+  "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts", "vehicles-layout.spec.ts",
 ];
 
 /**
@@ -150,6 +150,7 @@ export const WEBKIT: readonly string[] = [
   "shopping-phone-layout.spec.ts", "pocket-money-realtime-live.spec.ts", "motion-ui.spec.ts", "festivals-ui.spec.ts",
   "birthday-theme-ui.spec.ts", "layouts-screensaver-live.spec.ts", "join-header-layout.spec.ts",
   "pwa-no-service-worker.spec.ts", "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts",
+  "vehicles-layout.spec.ts",
 ];
 
 /**

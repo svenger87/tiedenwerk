@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { isValidGtin } from "../src/lib/barcode/gtin";
 import { establishSession } from "./session";
 import { dbContainer } from "./whole-database";
 
@@ -22,8 +23,20 @@ const FAMILY = "c1a0de00-0219-4000-8000-00000000f0bc";
 const JOIN_CODE = "CLAUDEBARC";
 const DEVICE = "claude-barcode";
 const KNOWN = "4006381333931";
-// Restricted-circulation prefix 2: no database knows it (checked against all four).
-const UNKNOWN = "2999999999991";
+/**
+ * A barcode no database knows: restricted-circulation prefix 2 (in-store
+ * numbers), drawn fresh for each run. It used to be a fixed 2999999999991,
+ * until someone added "Test Forge Granola" under it to the live Open Food
+ * Facts on 2026-12-08, and the scanner rightly found it. Anyone can add any
+ * code there; eleven random digits keep a collision out of reach.
+ */
+const UNKNOWN = withCheckDigit(`2${Array.from({ length: 11 }, () => Math.floor(Math.random() * 10)).join("")}`);
+
+/** The GTIN check digit appended to 12 digits (isValidGtin in lib/barcode/gtin.ts reads it back). */
+function withCheckDigit(body: string): string {
+  const sum = body.split("").reverse().reduce((acc, d, i) => acc + Number(d) * (i % 2 === 0 ? 3 : 1), 0);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
 // A shared catalog row (family_id NULL) with a barcode: no family may read or change it.
 const SHARED = "2012345678903";
 
@@ -109,6 +122,7 @@ test.describe("the barcode scanner", () => {
   });
 
   test("typed, photographed, and unknown-then-remembered", async ({ page, baseURL }) => {
+    expect(isValidGtin(UNKNOWN), UNKNOWN).toBe(true);
     await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "http://localhost:3001" }]);
     await establishSession(page, JOIN_CODE, DEVICE);
     await page.goto("/einkaufen", { waitUntil: "domcontentloaded" });

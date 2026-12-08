@@ -3,9 +3,11 @@ import { resolveOpenWeatherKey } from "@/lib/api-keys";
 import { familyTimeZone } from "@/lib/family-time";
 import { readFamilyWeather } from "@/lib/integration-weather";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
-import type { SignalHome, SignalWeather } from "./types";
+import type { SignalHome, SignalVehicle, SignalWeather } from "./types";
 import { getSnapshot } from "@/lib/ha/snapshot";
-import type { HaIo } from "@/lib/home/ha-client";
+import type { HaIo, HaState } from "@/lib/home/ha-client";
+import { isVehicleConfigured, normaliseVehicleConfig } from "@/plugins/vehicles/config";
+import { pluggedInOf, readVehicle, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
 
 /**
  * The two signals that come from outside Tiedenwerk.
@@ -115,6 +117,82 @@ export async function fetchHome(familyId: string, io: HaIo = {}): Promise<Signal
       if (typeof deviceClass === "string") deviceClasses[id] = deviceClass;
     }
     return { states, deviceClasses };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A `vehicles` row, as much of it as the plug-in reminder reads. */
+export interface VehicleSignalRow {
+  id: string;
+  nickname: string;
+  config: unknown;
+}
+
+export interface VehiclesIo extends HaIo {
+  /** The family's cars; the attention run reads the table. */
+  loadVehicleRows?: (familyId: string) => Promise<VehicleSignalRow[]>;
+}
+
+/** Large enough for any household; bounds the read. */
+const MAX_VEHICLES = 100;
+
+async function familyVehicleRows(familyId: string): Promise<VehicleSignalRow[]> {
+  const { data, error } = await createAdminClient()
+    .from("vehicles")
+    .select("id, nickname, config")
+    .eq("family_id", familyId)
+    .limit(MAX_VEHICLES);
+  if (error) throw new Error("the family's vehicles could not be read");
+  return (data ?? []) as VehicleSignalRow[];
+}
+
+/**
+ * The entities the reminder needs from a car's config, and nothing else: the
+ * battery, the charging state and power, the plug. Picked by name rather than
+ * by leaving keys out, so the car's tracker and its presence-like `state`
+ * entity are never looked up, whatever the config names.
+ */
+const REMINDER_KEYS = [
+  "battery_level", "charging_state", "plugged_in", "charging_rate", "charger_power",
+] as const satisfies readonly (keyof VehicleEntityConfig)[];
+
+/**
+ * The family's cars with their charge and plug, from the shared snapshot
+ * (the same one `fetchHome` and the screens read), resolved by the cards'
+ * own `readVehicle` and `pluggedInOf`, so the reminder and the card cannot
+ * disagree about "unplugged".
+ *
+ * A car without a battery entity is left out. Undefined, never a throw, when
+ * the cars cannot be read, or Home Assistant is not connected, refused the
+ * token or did not answer. No cars: an empty list, without asking Home
+ * Assistant.
+ */
+export async function fetchVehicles(familyId: string, io: VehiclesIo = {}): Promise<SignalVehicle[] | undefined> {
+  try {
+    const rows = await (io.loadVehicleRows ?? familyVehicleRows)(familyId);
+    const cars = rows
+      .map((row) => ({ row, config: normaliseVehicleConfig(row.config) }))
+      .filter(({ config }) => isVehicleConfigured(config));
+    if (cars.length === 0) return [];
+
+    const snapshot = await getSnapshot(familyId, io);
+    if (snapshot.tokenRejected) return undefined;
+    const byId = new Map<string, HaState>(snapshot.states.map((entity) => [entity.entity_id, entity]));
+
+    return cars.map(({ row, config }) => {
+      const picked: VehicleEntityConfig = {};
+      for (const key of REMINDER_KEYS) picked[key] = config[key];
+      const readings = readVehicle(picked, byId);
+      const battery = readings.battery?.value;
+      return {
+        id: String(row.id),
+        nickname: String(row.nickname ?? ""),
+        batteryPct: typeof battery === "number" && Number.isFinite(battery) ? Math.round(battery) : null,
+        pluggedIn: pluggedInOf(picked, readings),
+        charging: readings.charging,
+      };
+    });
   } catch {
     return undefined;
   }

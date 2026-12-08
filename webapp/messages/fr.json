@@ -80,7 +80,8 @@
       "digitAria": "Chiffre {position}",
       "statusUnavailableTitle": "Réglages indisponibles",
       "statusUnavailableBody": "Tiedenwerk n’a pas pu vérifier si un code PIN est défini. Les réglages restent donc verrouillés. Vérifiez la connexion et réessayez.",
-      "pinRequiredAgain": "Saisissez à nouveau le code PIN des paramètres pour effectuer cette modification."
+      "pinRequiredAgain": "Saisissez à nouveau le code PIN des paramètres pour effectuer cette modification.",
+      "retryDescription": "Cette modification demande le code PIN des réglages. Saisissez-le et la modification est effectuée."
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -503,7 +504,6 @@
     "notes": "Notes",
     "homeAutomation": "Domotique",
     "energy": "Énergie",
-    "tesla": "Tesla",
     "vehicles": "Véhicules",
     "cameras": "Caméras",
     "settings": "Paramètres",
@@ -2606,92 +2606,149 @@
         "generic-ev": "Toute voiture accessible à Home Assistant — VW, BMW, Kia, Polestar, Volvo, dongles OBD2. Choisissez les entités à lire ; toutes sont optionnelles."
       },
       "image": "Image",
-      "imageHint": "Optionnel. PNG, JPG ou WebP jusqu'à 5 Mo. Par défaut, un rendu Tesla générique ou une icône de véhicule si non défini.",
+      "imageHint": "Optionnel. PNG, JPG ou WebP jusqu'à 5 Mo. Sans image, la carte affiche une image standard ou une icône de voiture.",
       "uploadImage": "Téléverser une image",
       "uploading": "Téléversement…",
       "removeImage": "Supprimer l'image",
       "imageUploadError": "Impossible de téléverser l'image. Essayez un fichier plus petit.",
-      "createFailed": "Impossible de créer le véhicule. Veuillez réessayer."
-    },
-    "tesla": {
-      "_note": "Chaînes utilisées par le pilote Tesla dans webapp/src/plugins/vehicles/drivers/tesla.tsx. La route /settings/tesla est maintenant une redirection (voir app/settings/tesla/page.tsx) ; ces clés existent pour le TeslaConfigForm + EntitySelector intégré. NE PAS supprimer cet espace de noms.",
-      "title": "Configuration Tesla",
-      "subtitle": "Configurer vos capteurs Tesla",
-      "subtitleLoading": "Chargement…",
-      "loadingHint": "Chargement…",
-      "entityPlaceholder": "Sélectionner une entité…",
-      "searchPlaceholder": "Rechercher…",
-      "noneOption": "Aucune sélection",
-      "moreCount": "+{count} autres — utilisez la recherche",
-      "backLink": "Retour",
-      "notConnectedTitle": "Non connecté",
-      "notConnectedDescription": "Connectez d'abord Home Assistant pour configurer Tesla.",
-      "saveFailed": "Les paramètres n'ont pas pu être enregistrés",
-      "batteryHeading": "Batterie et charge",
-      "batteryLevelLabel": "Niveau de batterie (%)",
-      "batteryLevelDescription": "Capteur pour le niveau de batterie actuel",
-      "rangeLabel": "Autonomie (km)",
-      "rangeDescription": "Capteur pour l'autonomie estimée",
-      "chargeRateLabel": "Taux de charge (kW)",
-      "chargeRateDescription": "Capteur pour le taux de charge actuel",
-      "chargeStateLabel": "État de charge",
-      "chargeStateDescription": "Capteur pour l'état de charge actuel",
-      "chargeLimitLabel": "Limite de charge (%)",
-      "chargeLimitDescription": "Capteur pour la limite de charge configurée",
-      "timeToFullLabel": "Temps restant",
-      "timeToFullDescription": "Capteur pour le temps restant de charge",
-      "chargerPowerLabel": "Puissance du chargeur (W)",
-      "chargerPowerDescription": "Capteur pour la puissance de charge en watts",
-      "chargeEnergyAddedLabel": "Énergie ajoutée (kWh)",
-      "chargeEnergyAddedDescription": "Capteur pour l'énergie ajoutée dans cette session",
-      "climateHeading": "Climatisation",
-      "insideTempLabel": "Température intérieure",
-      "insideTempDescription": "Capteur pour la température intérieure du véhicule",
-      "outsideTempLabel": "Température extérieure",
-      "outsideTempDescription": "Capteur pour la température extérieure",
-      "climateStateLabel": "Climatisation",
-      "climateStateDescription": "Capteur ou entité climatique pour l'état du HVAC",
-      "vehicleStatusHeading": "État du véhicule",
-      "lockedLabel": "Verrouillage",
-      "lockedDescription": "Capteur ou capteur binaire pour l'état du verrouillage",
-      "windowsLabel": "Fenêtres",
-      "windowsDescription": "Capteur binaire pour l'état des fenêtres",
-      "doorsLabel": "Portes",
-      "doorsDescription": "Capteur binaire pour l'état des portes",
-      "trunkLabel": "Coffre",
-      "trunkDescription": "Capteur binaire pour l'état du coffre",
-      "frunkLabel": "Coffre avant",
-      "frunkDescription": "Capteur binaire pour l'état du coffre avant",
-      "tirePressureHeading": "Pression des pneus",
-      "tireFLLabel": "Avant gauche",
-      "tireFLDescription": "Pression des pneus avant gauche",
-      "tireFRLabel": "Avant droit",
-      "tireFRDescription": "Pression des pneus avant droit",
-      "tireRLLabel": "Arrière gauche",
-      "tireRLDescription": "Pression des pneus arrière gauche",
-      "tireRRLabel": "Arrière droit",
-      "tireRRDescription": "Pression des pneus arrière droit",
-      "vehicleInfoHeading": "Informations du véhicule",
-      "odometerLabel": "Compteur kilométrique",
-      "odometerDescription": "Capteur pour le compteur kilométrique",
-      "locationLabel": "Emplacement",
-      "locationDescription": "Tracker d'appareil ou capteur pour l'emplacement du véhicule",
-      "stateLabel": "État du véhicule",
-      "stateDescription": "Capteur pour l'état du véhicule (en ligne / endormi / en conduite)",
-      "displayScreensaverLabel": "Afficher sur l'économiseur d'écran",
-      "displayScreensaverDescription": "Afficher les données Tesla sur l'économiseur d'écran",
-      "displayDashboardLabel": "Afficher sur le tableau de bord",
-      "displayDashboardDescription": "Afficher les données Tesla sur le tableau de bord",
-      "costsHeading": "Coûts",
-      "costPerKwhLabel": "Coût de l'électricité par kWh",
-      "costPerKwhPlaceholder": "0,35",
-      "currencyLabel": "Devise",
-      "currencyPlaceholder": "€",
-      "saveButton": "Enregistrer",
-      "savingLabel": "Enregistrement…",
-      "tirePressureUnitLabel": "Unité de pression des pneus",
-      "tirePressureUnitDescription": "Comment afficher la pression des pneus. Par défaut, l’unité de vos capteurs ; tout autre choix est converti.",
-      "tirePressureUnitSource": "Telle que rapportée par le capteur"
+      "createFailed": "Impossible de créer le véhicule. Veuillez réessayer.",
+      "form": {
+        "intro": "Choisissez les entités Home Assistant de cette voiture. Tout est facultatif — la carte affiche ce que vous renseignez. Les suggestions se limitent à cette voiture dès que la première entité est choisie.",
+        "notConnectedTitle": "Home Assistant n'est pas connecté",
+        "notConnectedDescription": "Connectez d'abord Home Assistant, puis choisissez les entités que cette voiture lit.",
+        "notConnectedAction": "Réglages Home Assistant",
+        "entityPlaceholder": "Choisir une entité…",
+        "searchPlaceholder": "Rechercher…",
+        "noneOption": "Aucune sélection",
+        "moreCount": "+{count} de plus — utilisez la recherche",
+        "section": {
+          "battery": "Batterie et recharge",
+          "climate": "Climatisation",
+          "status": "Verrou, portes et fenêtres",
+          "tyres": "Pression des pneus",
+          "info": "Kilométrage, position et état",
+          "control": "Commande",
+          "display": "Où elle s'affiche",
+          "costs": "Coût de recharge"
+        },
+        "field": {
+          "battery_level": {
+            "label": "Niveau de batterie",
+            "description": "Le niveau de charge de la batterie, en %"
+          },
+          "battery_range": {
+            "label": "Autonomie",
+            "description": "La distance que la voiture peut parcourir avec sa batterie"
+          },
+          "charging_rate": {
+            "label": "Vitesse de recharge",
+            "description": "La vitesse de recharge actuelle"
+          },
+          "charger_power": {
+            "label": "Puissance de recharge",
+            "description": "La puissance qui entre dans la voiture, en W ou kW — utilisée sans vitesse de recharge"
+          },
+          "charging_state": {
+            "label": "État de recharge",
+            "description": "Si la voiture se recharge, comme état ou capteur binaire"
+          },
+          "plugged_in": {
+            "label": "Branchée",
+            "description": "Si le câble est branché. Sans ce capteur, l'état de recharge répond quand il le peut"
+          },
+          "charge_limit": {
+            "label": "Limite de charge",
+            "description": "Le niveau auquel la recharge s'arrête, en %"
+          },
+          "time_to_full_charge": {
+            "label": "Pleine à",
+            "description": "Quand la recharge sera terminée, comme heure ou durée"
+          },
+          "charge_energy_added": {
+            "label": "Énergie ajoutée",
+            "description": "L'énergie ajoutée pendant cette session, en kWh"
+          },
+          "charge_switch_entity": {
+            "label": "Interrupteur de recharge",
+            "description": "Un interrupteur qui démarre et arrête la recharge. Une commande seulement si la commande est autorisée plus bas"
+          },
+          "inside_temperature": {
+            "label": "Température intérieure",
+            "description": "La température dans la voiture"
+          },
+          "outside_temperature": {
+            "label": "Température extérieure",
+            "description": "La température à l'extérieur de la voiture"
+          },
+          "climate_state": {
+            "label": "Climatisation",
+            "description": "La climatisation, comme entité climate ou capteur"
+          },
+          "locked": {
+            "label": "Verrou",
+            "description": "Le verrou de la voiture, ou un capteur binaire qui indique s'il est verrouillé"
+          },
+          "doors": {
+            "label": "Portes",
+            "description": "Si une porte est ouverte"
+          },
+          "windows": {
+            "label": "Fenêtres",
+            "description": "Si une fenêtre est ouverte"
+          },
+          "trunk": {
+            "label": "Coffre",
+            "description": "Si le coffre est ouvert"
+          },
+          "frunk": {
+            "label": "Coffre avant",
+            "description": "Si le coffre avant est ouvert"
+          },
+          "tire_pressure_fl": {
+            "label": "Avant gauche",
+            "description": "Pression du pneu avant gauche"
+          },
+          "tire_pressure_fr": {
+            "label": "Avant droit",
+            "description": "Pression du pneu avant droit"
+          },
+          "tire_pressure_rl": {
+            "label": "Arrière gauche",
+            "description": "Pression du pneu arrière gauche"
+          },
+          "tire_pressure_rr": {
+            "label": "Arrière droit",
+            "description": "Pression du pneu arrière droit"
+          },
+          "odometer": {
+            "label": "Kilométrage",
+            "description": "La distance parcourue par la voiture"
+          },
+          "location": {
+            "label": "Position",
+            "description": "Un device tracker ou une personne. La carte affiche le nom de la zone, jamais des coordonnées"
+          },
+          "state": {
+            "label": "État du véhicule",
+            "description": "Si la voiture est en ligne, en veille ou en route"
+          }
+        },
+        "tyreUnitLabel": "Unité de pression des pneus",
+        "tyreUnitDescription": "Comment afficher la pression des pneus. Par défaut telle que vos capteurs la donnent ; sinon elle est convertie.",
+        "tyreUnitSource": "Telle que donnée par le capteur",
+        "allowControlLabel": "Autoriser la commande depuis Tiedenwerk",
+        "allowControlDescription": "Verrou, climatisation et recharge sont alors utilisables depuis chaque écran du foyer et depuis l'assistant. Le déverrouillage demande toujours d'abord. Modifier ce réglage demande le code PIN des réglages.",
+        "screensaverLabel": "Afficher sur l'écran de veille",
+        "screensaverDescription": "Afficher la charge et l'autonomie de cette voiture sur l'écran de veille",
+        "costPerKwhLabel": "Prix par kWh",
+        "costPerKwhDescription": "Avec un prix, la carte indique ce qu'une recharge a coûté. Sans prix, elle n'affiche aucun coût.",
+        "costPerKwhPlaceholder": "0,35",
+        "costUnit": "{currency}/kWh",
+        "currencyLabel": "Devise",
+        "currencyDescription": "Vide utilise la devise du foyer ({currency})."
+      },
+      "notSavedNoPin": "Non enregistré — cette modification demande le code PIN des réglages.",
+      "notDeletedNoPin": "Non supprimée — supprimer cette voiture demande le code PIN des réglages."
     },
     "schedule": {
       "title": "Emploi du temps scolaire",
@@ -3105,7 +3162,7 @@
         "notes": "Notes"
       },
       "description": {
-        "vehicles": "Suivez les voitures de votre foyer via les entités Home Assistant. Les pilotes Tesla et VE générique sont inclus.",
+        "vehicles": "Suivez les voitures du foyer via Home Assistant : batterie, autonomie, recharge, verrou et climatisation — la même carte pour chaque voiture.",
         "energy": "Tableau de bord solaire, batterie et réseau électrique piloté par les entités Home Assistant.",
         "cameras": "Flux WebRTC en direct de vos caméras de sécurité via go2rtc.",
         "stonks": "Suivez les actions, ETF, crypto, indices et devises sur une liste de suivi avec graphiques en chandelles. Alimenté par Yahoo Finance.",
@@ -3538,6 +3595,12 @@
         "holiday-region": {
           "title": "Dans quelle région habitez-vous ?",
           "description": "Une fois si personne n'a choisi où vit la famille, et une fois encore si seul le pays a été choisi : demande la région, pour que les jours fériés et les jours sans école soient justes."
+        },
+        "plug-in-reminder": {
+          "title": "Brancher la voiture",
+          "description": "Rappelle le soir de brancher une voiture peu chargée qui n'est pas branchée. Désactivé tant que vous ne l'activez pas.",
+          "afterHour": "À partir de",
+          "belowPercent": "Quand la charge est sous"
         }
       }
     },
@@ -3877,7 +3940,7 @@
           "news": "Actualités",
           "lessons": "Emploi du temps",
           "energy": "Énergie",
-          "vehicles": "Tesla",
+          "vehicles": "Véhicules",
           "photoCount": "Nombre de photos",
           "photoInfo": "Informations sur la photo"
         },
@@ -4432,6 +4495,9 @@
     "noDevicesHint": "Ajoutez ce qu'il y a chez vous depuis la page des appareils, et cela apparaîtra ici.",
     "noDevicesAction": "Ouvrir Les objets de la maison",
     "controlFailed": "Cela n'a pas fonctionné",
+    "controlFailedVehicleOff": "Le contrôle depuis les écrans est désactivé pour {name} — activez-le dans les réglages de la voiture",
+    "controlFailedVehicleOffUnnamed": "Le contrôle depuis les écrans est désactivé pour cette voiture — activez-le dans les réglages de la voiture",
+    "controlFailedNotAllowed": "Les écrans ne peuvent pas envoyer cette commande",
     "unavailable": "Injoignable",
     "lock": "Verrouiller",
     "unlock": "Déverrouiller",
@@ -4456,7 +4522,13 @@
       "lightsOnBadge": "{count, plural, one {# lumière allumée} other {# lumières allumées}}",
       "allRoomsTab": "Tous",
       "openRoomScreen": "Ouvrir l'écran des pièces",
-      "settingsAria": "Réglages des appareils"
+      "settingsAria": "Réglages des appareils",
+      "cars": {
+        "battery": "{percent} %",
+        "charging": "en charge",
+        "pluggedIn": "branchée",
+        "more": "+{count}"
+      }
     },
     "cards": {
       "scene": {
@@ -5370,145 +5442,68 @@
     "timeHoursMinutes": "{hours}h {minutes}m",
     "timeHoursOnly": "{hours}h"
   },
-  "tesla": {
-    "loadingAria": "Chargement Tesla",
-    "rangeLabel": "Autonomie",
-    "chargeStateLabel": "Charge",
-    "notCharging": "Ne charge pas",
-    "title": "Tesla",
-    "subtitleLoading": "Chargement…",
-    "loadingDashboard": "Chargement du tableau de bord…",
-    "settingsAria": "Paramètres",
-    "refreshAria": "Actualiser",
-    "refreshingBadge": "Actualisation",
-    "online": "En ligne",
-    "asleep": "Endormi",
-    "notConnectedTitle": "Non connecté",
-    "notConnectedDescription": "Connectez d'abord votre instance Home Assistant dans les paramètres.",
-    "notConnectedAction": "Aller aux paramètres",
-    "notConfiguredTitle": "Non configuré",
-    "notConfiguredDescription": "Configurez d'abord vos capteurs Tesla pour utiliser le tableau de bord.",
-    "notConfiguredAction": "Configurer Tesla",
-    "chargeLevelLabel": "Charge",
-    "chargingLabel": "Charge en cours",
-    "chargingTimeFormat": "Charge · {time}",
-    "rangeLabelFull": "Autonomie",
-    "standbyLabel": "Veille",
-    "chargeLimitLabel": "Limite de charge : {percent}%",
-    "doorsLabel": "Portes",
-    "lockLabel": "Verrouillage",
-    "windowsLabel": "Fenêtres",
-    "tempInside": "Intérieur",
-    "tempOutside": "Extérieur",
-    "vehicleStatusHeading": "État du véhicule",
-    "trunkLabel": "Coffre",
-    "frunkLabel": "Coffre avant",
-    "locationLabel": "Emplacement",
-    "tirePressureHeading": "Pression des pneus",
-    "tireFL": "AVG",
-    "tireFR": "AVD",
-    "tireRL": "ARG",
-    "tireRR": "ARD",
-    "vehicleAndChargingHeading": "Véhicule et charge",
-    "statOdometer": "Kilométrage",
-    "statSessionEnergy": "Chargé (session)",
-    "statSessionCost": "Coût de charge (session)",
-    "statChargeLimit": "Limite de charge",
-    "chargingChartHeading": "Historique de charge",
-    "tabToday": "Aujourd'hui",
-    "tabWeek": "Semaine",
-    "tabMonth": "Mois",
-    "periodToday": "Aujourd'hui",
-    "periodWeek": "Cette semaine",
-    "periodMonth": "Ce mois-ci",
-    "chartLoading": "Chargement {period}…",
-    "chartNoData": "Aucune donnée historique disponible",
-    "chartLineChargingPower": "Puissance de charge",
-    "batteryHeading": "État de la batterie",
-    "batteryCurrent": "Actuel : {soc}%",
-    "footerAutoRefresh": "Actualisation automatique toutes les 30 secondes",
-    "binaryState": {
-      "off": "Fermé",
-      "closed": "Fermé",
-      "on": "Ouvert",
-      "open": "Ouvert",
-      "locked": "Verrouillé",
-      "unlocked": "Déverrouillé",
-      "opening": "Ouverture",
-      "closing": "Fermeture",
-      "unavailable": "Indisponible",
-      "unknown": "Inconnu"
-    },
-    "location": {
-      "home": "Maison",
-      "not_home": "Absent",
-      "work": "Travail",
-      "school": "École",
-      "unknown": "Inconnu",
-      "unavailable": "Indisponible"
-    }
-  },
   "vehicles": {
     "title": "Véhicules",
     "emptyState": "Aucun véhicule configuré pour le moment.",
     "addFirstVehicle": "Ajouter un véhicule",
     "manage": "Gérer",
     "unknownVendor": "Type de véhicule inconnu : {vendor}",
-    "drivers": {
-      "generic-ev": {
-        "haNotConnected": "Home Assistant n’est pas connecté. Configurez-le d’abord dans les réglages.",
-        "notConfigured": "Rien de configuré pour l’instant. Modifiez ce véhicule dans les réglages et choisissez les entités à afficher.",
-        "charging": "En charge",
-        "notCharging": "Pas en charge",
-        "batteryLabel": "Batterie",
-        "rangeLabel": "Autonomie",
-        "tempInside": "Intérieur",
-        "tempOutside": "Extérieur",
-        "statusHeading": "État",
-        "lockLabel": "Verrouillage",
-        "doorsLabel": "Portes",
-        "windowsLabel": "Fenêtres",
-        "trunkLabel": "Coffre",
-        "odometerLabel": "Compteur",
-        "locationLabel": "Position",
-        "showOnScreensaver": "Afficher sur l'économiseur d'écran",
-        "showOnScreensaverDescription": "Afficher la charge et l'autonomie de cette voiture sur l'économiseur d'écran",
-        "section": {
-          "entities": "Entités",
-          "entitiesHint": "Choisissez les entités Home Assistant de cette voiture. Tout est optionnel — la carte affiche ce que vous renseignez. Les suggestions se limitent à cette voiture dès la première entité choisie."
-        },
-        "field": {
-          "batteryLevel": "Niveau de batterie",
-          "range": "Autonomie",
-          "chargingState": "État de charge",
-          "chargePower": "Puissance de charge",
-          "timeToFull": "Fin de charge",
-          "chargeLimit": "Limite de charge",
-          "insideTemperature": "Température intérieure",
-          "outsideTemperature": "Température extérieure",
-          "locked": "Verrouillage",
-          "doors": "Portes",
-          "windows": "Fenêtres",
-          "trunk": "Coffre",
-          "odometer": "Compteur",
-          "location": "Position",
-          "state": "État du véhicule"
-        }
-      }
+    "chooseVehicle": "Choisir une voiture",
+    "card": {
+      "haNotConnected": "Home Assistant n’est pas connecté. Configurez-le d’abord dans les réglages.",
+      "haNotConnectedShort": "Home Assistant non connecté",
+      "haNotConnectedAction": "Aller aux réglages",
+      "notConfigured": "Rien de configuré pour l’instant. Modifiez ce véhicule dans les réglages et choisissez les entités à afficher.",
+      "notConfiguredShort": "Pas encore configurée",
+      "notConfiguredAction": "Ouvrir les réglages de la voiture",
+      "battery": "Batterie",
+      "range": "Autonomie",
+      "charging": "En charge",
+      "notCharging": "Pas en charge",
+      "pluggedIn": "Branchée",
+      "notPluggedIn": "Non branchée",
+      "fullAt": "Pleine à {time}",
+      "fullAtDay": "Pleine {day} à {time}",
+      "chargeLimit": "Limite de charge {percent} %",
+      "online": "En ligne",
+      "asleep": "En veille",
+      "refresh": "Actualiser",
+      "statusHeading": "État",
+      "lock": "Verrouillage centralisé",
+      "climate": "Climatisation",
+      "chargingSwitch": "Charge",
+      "doors": "Portes",
+      "windows": "Fenêtres",
+      "trunk": "Coffre",
+      "frunk": "Coffre avant",
+      "inside": "Intérieur",
+      "outside": "Extérieur",
+      "odometer": "Compteur",
+      "tyres": "Pneus",
+      "tyre_fl": "AVG",
+      "tyre_fr": "AVD",
+      "tyre_rl": "ARG",
+      "tyre_rr": "ARD",
+      "location": "Position",
+      "home": "À la maison",
+      "away": "Absente",
+      "sessionHeading": "Cette charge",
+      "statSessionEnergy": "Chargé",
+      "statSessionCost": "Coût",
+      "chargingChartHeading": "Historique de charge",
+      "tabToday": "Aujourd’hui",
+      "tabWeek": "Semaine",
+      "tabMonth": "Mois",
+      "periodToday": "Aujourd’hui",
+      "periodWeek": "Cette semaine",
+      "periodMonth": "Ce mois-ci",
+      "chartLoading": "Chargement {period}…",
+      "chartNoData": "Pas d’historique pour cette période",
+      "chartLineChargingPower": "Puissance de charge",
+      "batteryHeading": "Batterie"
     },
     "saving": "Enregistrement…",
-    "saveError": "Enregistrement impossible. Veuillez réessayer.",
-    "state": {
-      "open": "Ouvert",
-      "closed": "Fermé",
-      "locked": "Verrouillé",
-      "unlocked": "Déverrouillé",
-      "online": "Éveillé",
-      "asleep": "En veille",
-      "unknown": "Inconnu",
-      "home": "À la maison",
-      "away": "Absent"
-    }
+    "saveError": "Enregistrement impossible. Veuillez réessayer."
   },
   "familyMembers": {
     "emptyState": "Pas encore de membres de la famille",
@@ -6383,6 +6378,10 @@
           "title": "Dans quelle région habitez-vous ?",
           "detail": "Seuls les jours fériés de tout le pays sont affichés. Choisissez votre région dans Paramètres → Jours fériés pour avoir aussi ses jours fériés et ses vacances scolaires."
         }
+      },
+      "plug-in-reminder": {
+        "title": "Branchez {name}",
+        "detail": "Chargée à {level} % et non branchée."
       }
     }
   },

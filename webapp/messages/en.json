@@ -80,7 +80,8 @@
       "digitAria": "Digit {position}",
       "statusUnavailableTitle": "Settings unavailable",
       "statusUnavailableBody": "Tiedenwerk could not check whether a PIN is set, so Settings stays locked. Check the connection and try again.",
-      "pinRequiredAgain": "Enter the settings PIN again to make this change."
+      "pinRequiredAgain": "Enter the settings PIN again to make this change.",
+      "retryDescription": "This change needs the settings PIN. Enter it and the change goes through."
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -503,7 +504,6 @@
     "notes": "Notes",
     "homeAutomation": "Automation",
     "energy": "Energy",
-    "tesla": "Tesla",
     "vehicles": "Vehicles",
     "cameras": "Cameras",
     "settings": "Settings",
@@ -2606,92 +2606,149 @@
         "generic-ev": "Any car Home Assistant can talk to — VW, BMW, Kia, Polestar, Volvo, OBD2 dongles. Pick the entities it should read; all of them are optional."
       },
       "image": "Image",
-      "imageHint": "Optional. PNG, JPG, or WebP up to 5 MB. Falls back to a generic Tesla render or a vehicle icon if not set.",
+      "imageHint": "Optional. PNG, JPG, or WebP up to 5 MB. Without one, the card shows a stock picture or a car icon.",
       "uploadImage": "Upload image",
       "uploading": "Uploading…",
       "removeImage": "Remove image",
       "imageUploadError": "Could not upload image. Try a smaller file.",
-      "createFailed": "Could not create the vehicle. Please try again."
-    },
-    "tesla": {
-      "_note": "Strings used by the Tesla driver in webapp/src/plugins/vehicles/drivers/tesla.tsx. The /settings/tesla route is now a redirect (see app/settings/tesla/page.tsx); these keys live on for the driver's TeslaConfigForm + inline EntitySelector. Do NOT delete this namespace.",
-      "title": "Tesla configuration",
-      "subtitle": "Configure your Tesla sensors",
-      "subtitleLoading": "Loading…",
-      "loadingHint": "Loading…",
-      "entityPlaceholder": "Select entity…",
-      "searchPlaceholder": "Search…",
-      "noneOption": "No selection",
-      "moreCount": "+{count} more — use search",
-      "backLink": "Back",
-      "notConnectedTitle": "Not connected",
-      "notConnectedDescription": "Connect Home Assistant first to set up the Tesla configuration.",
-      "saveFailed": "Settings could not be saved",
-      "batteryHeading": "Battery & charging",
-      "batteryLevelLabel": "Battery level (%)",
-      "batteryLevelDescription": "Sensor for the current battery level",
-      "rangeLabel": "Range (km)",
-      "rangeDescription": "Sensor for the estimated range",
-      "chargeRateLabel": "Charging rate (kW)",
-      "chargeRateDescription": "Sensor for the current charging rate",
-      "chargeStateLabel": "Charging state",
-      "chargeStateDescription": "Sensor for the current charging state",
-      "chargeLimitLabel": "Charge limit (%)",
-      "chargeLimitDescription": "Sensor for the configured charge limit",
-      "timeToFullLabel": "Time to full",
-      "timeToFullDescription": "Sensor for remaining charge time",
-      "chargerPowerLabel": "Charger power (W)",
-      "chargerPowerDescription": "Sensor for charging power in watts",
-      "chargeEnergyAddedLabel": "Energy added (kWh)",
-      "chargeEnergyAddedDescription": "Sensor for energy added in this session",
-      "climateHeading": "Climate",
-      "insideTempLabel": "Inside temperature",
-      "insideTempDescription": "Sensor for the inside temperature of the vehicle",
-      "outsideTempLabel": "Outside temperature",
-      "outsideTempDescription": "Sensor for the outside temperature",
-      "climateStateLabel": "Climate",
-      "climateStateDescription": "Sensor or climate entity for the HVAC state",
-      "vehicleStatusHeading": "Vehicle status",
-      "lockedLabel": "Lock",
-      "lockedDescription": "Lock or binary sensor for the lock status",
-      "windowsLabel": "Windows",
-      "windowsDescription": "Binary sensor for the window status",
-      "doorsLabel": "Doors",
-      "doorsDescription": "Binary sensor for the door status",
-      "trunkLabel": "Trunk",
-      "trunkDescription": "Binary sensor for the trunk status",
-      "frunkLabel": "Frunk",
-      "frunkDescription": "Binary sensor for the frunk status",
-      "tirePressureHeading": "Tire pressure",
-      "tireFLLabel": "Front left",
-      "tireFLDescription": "Tire pressure front left",
-      "tireFRLabel": "Front right",
-      "tireFRDescription": "Tire pressure front right",
-      "tireRLLabel": "Rear left",
-      "tireRLDescription": "Tire pressure rear left",
-      "tireRRLabel": "Rear right",
-      "tireRRDescription": "Tire pressure rear right",
-      "vehicleInfoHeading": "Vehicle info",
-      "odometerLabel": "Odometer",
-      "odometerDescription": "Sensor for the odometer",
-      "locationLabel": "Location",
-      "locationDescription": "Device tracker or sensor for the vehicle location",
-      "stateLabel": "Vehicle state",
-      "stateDescription": "Sensor for the vehicle state (online / asleep / driving)",
-      "displayScreensaverLabel": "Show on screensaver",
-      "displayScreensaverDescription": "Show Tesla data on the screensaver",
-      "displayDashboardLabel": "Show on dashboard",
-      "displayDashboardDescription": "Show Tesla data on the dashboard",
-      "costsHeading": "Costs",
-      "costPerKwhLabel": "Electricity cost per kWh",
-      "costPerKwhPlaceholder": "0.35",
-      "currencyLabel": "Currency",
-      "currencyPlaceholder": "€",
-      "saveButton": "Save",
-      "savingLabel": "Saving…",
-      "tirePressureUnitLabel": "Tyre pressure unit",
-      "tirePressureUnitDescription": "How to show tyre pressure. The default keeps whatever your sensors report; anything else is converted.",
-      "tirePressureUnitSource": "As reported by the sensor"
+      "createFailed": "Could not create the vehicle. Please try again.",
+      "form": {
+        "intro": "Pick the Home Assistant entities for this car. Everything is optional — the card shows what you fill in. Suggestions narrow to this car once the first entity is chosen.",
+        "notConnectedTitle": "Home Assistant isn't connected",
+        "notConnectedDescription": "Connect Home Assistant first, then pick which of its entities this car reads.",
+        "notConnectedAction": "Home Assistant settings",
+        "entityPlaceholder": "Select entity…",
+        "searchPlaceholder": "Search…",
+        "noneOption": "No selection",
+        "moreCount": "+{count} more — use search",
+        "section": {
+          "battery": "Battery & charging",
+          "climate": "Climate",
+          "status": "Lock, doors & windows",
+          "tyres": "Tyre pressure",
+          "info": "Odometer, location & state",
+          "control": "Control",
+          "display": "Where it shows",
+          "costs": "Charging cost"
+        },
+        "field": {
+          "battery_level": {
+            "label": "Battery level",
+            "description": "How full the battery is, in %"
+          },
+          "battery_range": {
+            "label": "Range",
+            "description": "How far the car gets on what is in the battery"
+          },
+          "charging_rate": {
+            "label": "Charging rate",
+            "description": "How fast the car is charging right now"
+          },
+          "charger_power": {
+            "label": "Charging power",
+            "description": "The power going into the car, in W or kW — used when there is no charging rate"
+          },
+          "charging_state": {
+            "label": "Charging state",
+            "description": "Whether the car is charging, as a state or a binary sensor"
+          },
+          "plugged_in": {
+            "label": "Plugged in",
+            "description": "Whether the cable is in the car. Without one, the charging state answers when it can"
+          },
+          "charge_limit": {
+            "label": "Charge limit",
+            "description": "The level charging stops at, in %"
+          },
+          "time_to_full_charge": {
+            "label": "Full at",
+            "description": "When the charge will be complete, as a time or a duration"
+          },
+          "charge_energy_added": {
+            "label": "Energy added",
+            "description": "Energy added in this charging session, in kWh"
+          },
+          "charge_switch_entity": {
+            "label": "Charging switch",
+            "description": "A switch that starts and stops charging. A control only when control is allowed below"
+          },
+          "inside_temperature": {
+            "label": "Inside temperature",
+            "description": "The temperature inside the car"
+          },
+          "outside_temperature": {
+            "label": "Outside temperature",
+            "description": "The temperature outside the car"
+          },
+          "climate_state": {
+            "label": "Climate",
+            "description": "The air conditioning, as a climate entity or a sensor"
+          },
+          "locked": {
+            "label": "Lock",
+            "description": "The car's lock, or a binary sensor that says whether it is locked"
+          },
+          "doors": {
+            "label": "Doors",
+            "description": "Whether any door is open"
+          },
+          "windows": {
+            "label": "Windows",
+            "description": "Whether any window is open"
+          },
+          "trunk": {
+            "label": "Boot",
+            "description": "Whether the boot is open"
+          },
+          "frunk": {
+            "label": "Front boot",
+            "description": "Whether the front boot is open"
+          },
+          "tire_pressure_fl": {
+            "label": "Front left",
+            "description": "Tyre pressure, front left"
+          },
+          "tire_pressure_fr": {
+            "label": "Front right",
+            "description": "Tyre pressure, front right"
+          },
+          "tire_pressure_rl": {
+            "label": "Rear left",
+            "description": "Tyre pressure, rear left"
+          },
+          "tire_pressure_rr": {
+            "label": "Rear right",
+            "description": "Tyre pressure, rear right"
+          },
+          "odometer": {
+            "label": "Odometer",
+            "description": "The distance the car has travelled"
+          },
+          "location": {
+            "label": "Location",
+            "description": "A device tracker or a person. The card shows the zone's name, never coordinates"
+          },
+          "state": {
+            "label": "Vehicle state",
+            "description": "Whether the car is online, asleep or driving"
+          }
+        },
+        "tyreUnitLabel": "Tyre pressure unit",
+        "tyreUnitDescription": "How to show tyre pressure. The default keeps whatever your sensors report; anything else is converted.",
+        "tyreUnitSource": "As reported by the sensor",
+        "allowControlLabel": "Allow control from Tiedenwerk",
+        "allowControlDescription": "Lock, climate and charging can then be used from every screen of the household and from the assistant. Unlocking still asks first. Changing this needs the settings PIN.",
+        "screensaverLabel": "Show on screensaver",
+        "screensaverDescription": "Show this car's charge and range on the screensaver",
+        "costPerKwhLabel": "Price per kWh",
+        "costPerKwhDescription": "With a price, the card shows what a charge cost. Without one it shows no cost.",
+        "costPerKwhPlaceholder": "0.35",
+        "costUnit": "{currency}/kWh",
+        "currencyLabel": "Currency",
+        "currencyDescription": "Empty uses the household's currency ({currency})."
+      },
+      "notSavedNoPin": "Not saved — this change needs the settings PIN.",
+      "notDeletedNoPin": "Not deleted — deleting this car needs the settings PIN."
     },
     "schedule": {
       "title": "School schedule",
@@ -3105,7 +3162,7 @@
         "notes": "Notes"
       },
       "description": {
-        "vehicles": "Track cars in your household via Home Assistant entities. Tesla and Generic-EV drivers ship in core.",
+        "vehicles": "Track the household's cars through Home Assistant: battery, range, charging, lock and climate — the same card for every car.",
         "energy": "Solar, battery, and grid energy dashboard powered by Home Assistant entities.",
         "cameras": "Live WebRTC streams from your security cameras via go2rtc.",
         "stonks": "Track stocks, ETFs, crypto, indices, and forex on a watchlist with candle charts. Powered by Yahoo Finance.",
@@ -3538,6 +3595,12 @@
         "holiday-region": {
           "title": "Which state are you in?",
           "description": "Once if nobody has picked where the family lives, and once more if only the country was picked: asks for the state, so holidays and school days are right."
+        },
+        "plug-in-reminder": {
+          "title": "Plug the car in",
+          "description": "Reminds you in the evening to plug in a car whose charge is low and that is not plugged in. Off until you switch it on.",
+          "afterHour": "From",
+          "belowPercent": "When the charge is below"
         }
       }
     },
@@ -3877,7 +3940,7 @@
           "news": "News",
           "lessons": "Lessons",
           "energy": "Energy",
-          "vehicles": "Tesla",
+          "vehicles": "Vehicles",
           "photoCount": "Photo count",
           "photoInfo": "Photo information"
         },
@@ -4432,6 +4495,9 @@
     "noDevicesHint": "Add what is in your house on the devices screen, and it shows up here.",
     "noDevicesAction": "Open Things in your house",
     "controlFailed": "That did not go through",
+    "controlFailedVehicleOff": "Control from screens is off for {name} — switch it on in the car's settings",
+    "controlFailedVehicleOffUnnamed": "Control from screens is off for this car — switch it on in the car's settings",
+    "controlFailedNotAllowed": "Screens can't send that command",
     "unavailable": "Not reachable",
     "lock": "Lock",
     "unlock": "Unlock",
@@ -4456,7 +4522,13 @@
       "lightsOnBadge": "{count, plural, one {# light on} other {# lights on}}",
       "allRoomsTab": "All",
       "openRoomScreen": "Open room screen",
-      "settingsAria": "Device settings"
+      "settingsAria": "Device settings",
+      "cars": {
+        "battery": "{percent} %",
+        "charging": "charging",
+        "pluggedIn": "plugged in",
+        "more": "+{count}"
+      }
     },
     "cards": {
       "scene": {
@@ -5370,145 +5442,68 @@
     "timeHoursMinutes": "{hours}h {minutes}m",
     "timeHoursOnly": "{hours}h"
   },
-  "tesla": {
-    "loadingAria": "Loading Tesla",
-    "rangeLabel": "Range",
-    "chargeStateLabel": "Charge",
-    "notCharging": "Not charging",
-    "title": "Tesla",
-    "subtitleLoading": "Loading…",
-    "loadingDashboard": "Loading dashboard…",
-    "settingsAria": "Settings",
-    "refreshAria": "Refresh",
-    "refreshingBadge": "Refreshing",
-    "online": "Online",
-    "asleep": "Asleep",
-    "notConnectedTitle": "Not connected",
-    "notConnectedDescription": "Connect your Home Assistant instance in settings first.",
-    "notConnectedAction": "Go to settings",
-    "notConfiguredTitle": "Not configured",
-    "notConfiguredDescription": "Configure your Tesla sensors first to use the dashboard.",
-    "notConfiguredAction": "Configure Tesla",
-    "chargeLevelLabel": "Charge",
-    "chargingLabel": "Charging",
-    "chargingTimeFormat": "Charging · {time}",
-    "rangeLabelFull": "Range",
-    "standbyLabel": "Standby",
-    "chargeLimitLabel": "Charge limit: {percent}%",
-    "doorsLabel": "Doors",
-    "lockLabel": "Lock",
-    "windowsLabel": "Windows",
-    "tempInside": "Inside",
-    "tempOutside": "Outside",
-    "vehicleStatusHeading": "Vehicle status",
-    "trunkLabel": "Trunk",
-    "frunkLabel": "Frunk",
-    "locationLabel": "Location",
-    "tirePressureHeading": "Tire pressure",
-    "tireFL": "FL",
-    "tireFR": "FR",
-    "tireRL": "RL",
-    "tireRR": "RR",
-    "vehicleAndChargingHeading": "Vehicle & charging",
-    "statOdometer": "Odometer",
-    "statSessionEnergy": "Charged (session)",
-    "statSessionCost": "Charging cost (session)",
-    "statChargeLimit": "Charge limit",
-    "chargingChartHeading": "Charging history",
-    "tabToday": "Today",
-    "tabWeek": "Week",
-    "tabMonth": "Month",
-    "periodToday": "Today",
-    "periodWeek": "This week",
-    "periodMonth": "This month",
-    "chartLoading": "Loading {period}…",
-    "chartNoData": "No historical data available",
-    "chartLineChargingPower": "Charging power",
-    "batteryHeading": "Battery state",
-    "batteryCurrent": "Current: {soc}%",
-    "footerAutoRefresh": "Refreshing automatically every 30 seconds",
-    "binaryState": {
-      "off": "Closed",
-      "closed": "Closed",
-      "on": "Open",
-      "open": "Open",
-      "locked": "Locked",
-      "unlocked": "Unlocked",
-      "opening": "Opening",
-      "closing": "Closing",
-      "unavailable": "Unavailable",
-      "unknown": "Unknown"
-    },
-    "location": {
-      "home": "Home",
-      "not_home": "Away",
-      "work": "Work",
-      "school": "School",
-      "unknown": "Unknown",
-      "unavailable": "Unavailable"
-    }
-  },
   "vehicles": {
     "title": "Vehicles",
     "emptyState": "No vehicles configured yet.",
     "addFirstVehicle": "Add vehicle",
     "manage": "Manage",
     "unknownVendor": "Unknown vehicle type: {vendor}",
-    "drivers": {
-      "generic-ev": {
-        "haNotConnected": "Home Assistant is not connected. Configure it in settings first.",
-        "notConfigured": "Nothing configured yet. Edit this vehicle in settings and pick the entities it should read.",
-        "charging": "Charging",
-        "notCharging": "Not charging",
-        "batteryLabel": "Battery",
-        "rangeLabel": "Range",
-        "tempInside": "Inside",
-        "tempOutside": "Outside",
-        "statusHeading": "Status",
-        "lockLabel": "Lock",
-        "doorsLabel": "Doors",
-        "windowsLabel": "Windows",
-        "trunkLabel": "Boot",
-        "odometerLabel": "Odometer",
-        "locationLabel": "Location",
-        "showOnScreensaver": "Show on screensaver",
-        "showOnScreensaverDescription": "Show this car's charge and range on the screensaver",
-        "section": {
-          "entities": "Entities",
-          "entitiesHint": "Pick the Home Assistant entities for this car. Everything is optional — the card shows what you fill in. Suggestions narrow to this car once the first entity is chosen."
-        },
-        "field": {
-          "batteryLevel": "Battery level",
-          "range": "Range",
-          "chargingState": "Charging state",
-          "chargePower": "Charging power",
-          "timeToFull": "Charge complete at",
-          "chargeLimit": "Charge limit",
-          "insideTemperature": "Inside temperature",
-          "outsideTemperature": "Outside temperature",
-          "locked": "Lock",
-          "doors": "Doors",
-          "windows": "Windows",
-          "trunk": "Boot",
-          "odometer": "Odometer",
-          "location": "Location",
-          "state": "Vehicle state"
-        }
-      }
+    "chooseVehicle": "Choose a car",
+    "card": {
+      "haNotConnected": "Home Assistant is not connected. Configure it in settings first.",
+      "haNotConnectedShort": "Home Assistant not connected",
+      "haNotConnectedAction": "Go to settings",
+      "notConfigured": "Nothing configured yet. Edit this vehicle in settings and pick the entities it should read.",
+      "notConfiguredShort": "Not set up yet",
+      "notConfiguredAction": "Open the car's settings",
+      "battery": "Battery",
+      "range": "Range",
+      "charging": "Charging",
+      "notCharging": "Not charging",
+      "pluggedIn": "Plugged in",
+      "notPluggedIn": "Not plugged in",
+      "fullAt": "Full at {time}",
+      "fullAtDay": "Full {day} at {time}",
+      "chargeLimit": "Charge limit {percent} %",
+      "online": "Online",
+      "asleep": "Asleep",
+      "refresh": "Refresh",
+      "statusHeading": "Status",
+      "lock": "Central locking",
+      "climate": "Air conditioning",
+      "chargingSwitch": "Charging",
+      "doors": "Doors",
+      "windows": "Windows",
+      "trunk": "Boot",
+      "frunk": "Front boot",
+      "inside": "Inside",
+      "outside": "Outside",
+      "odometer": "Odometer",
+      "tyres": "Tyres",
+      "tyre_fl": "FL",
+      "tyre_fr": "FR",
+      "tyre_rl": "RL",
+      "tyre_rr": "RR",
+      "location": "Location",
+      "home": "Home",
+      "away": "Away",
+      "sessionHeading": "This charge",
+      "statSessionEnergy": "Charged",
+      "statSessionCost": "Cost",
+      "chargingChartHeading": "Charging history",
+      "tabToday": "Today",
+      "tabWeek": "Week",
+      "tabMonth": "Month",
+      "periodToday": "Today",
+      "periodWeek": "This week",
+      "periodMonth": "This month",
+      "chartLoading": "Loading {period}…",
+      "chartNoData": "No history for this period",
+      "chartLineChargingPower": "Charging power",
+      "batteryHeading": "Battery"
     },
     "saving": "Saving…",
-    "saveError": "Could not save. Please try again.",
-    "state": {
-      "open": "Open",
-      "closed": "Closed",
-      "locked": "Locked",
-      "unlocked": "Unlocked",
-      "online": "Awake",
-      "asleep": "Asleep",
-      "unknown": "Unknown",
-      "home": "Home",
-      "away": "Away"
-    }
+    "saveError": "Could not save. Please try again."
   },
   "familyMembers": {
     "emptyState": "No family members yet",
@@ -6383,6 +6378,10 @@
           "title": "Which state are you in?",
           "detail": "Only the holidays of the whole country are shown. Pick your state under Settings → Holidays for its own holidays and school holidays."
         }
+      },
+      "plug-in-reminder": {
+        "title": "Plug in {name}",
+        "detail": "{level}% charged and not plugged in."
       }
     }
   },

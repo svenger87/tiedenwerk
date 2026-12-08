@@ -7,7 +7,7 @@ import { Car } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
-import { getDriver } from "@/plugins/vehicles/drivers/registry";
+import { VehicleCompact } from "@/plugins/vehicles/components/vehicle-compact";
 import { PluginDiscoverCard } from "./plugin-discover-card";
 
 const ROTATE_INTERVAL_MS = 8000;
@@ -54,10 +54,6 @@ export function VehiclesWidget() {
   // Clamp activeIdx if vehicles list shrank
   const safeIdx = activeIdx >= vehicles.length ? 0 : activeIdx;
   const v = vehicles[safeIdx];
-  const driver = getDriver(v.vendor);
-  if (!driver) return null;
-
-  const WidgetCard = driver.WidgetCard;
 
   return (
     <Link href="/vehicles" className="block h-full">
@@ -69,7 +65,7 @@ export function VehiclesWidget() {
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.3 }}
         >
-          <WidgetCard vehicle={v} />
+          <VehicleCompact vehicle={v} />
         </motion.div>
       </AnimatePresence>
     </Link>

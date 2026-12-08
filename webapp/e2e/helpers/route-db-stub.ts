@@ -30,7 +30,7 @@ export const SESSION_ROW = {
   expires_at: "2999-01-01T00:00:00Z",
   revoked_at: null,
   last_used_at: new Date().toISOString(),
-  settings_unlocked_until: null,
+  settings_unlocked_until: null as string | null,
 };
 
 /** Rows by table, each with `family_id`, `key` and `value`. */

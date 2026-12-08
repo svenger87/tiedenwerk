@@ -6,7 +6,7 @@ import {
   packItemsForSubject,
   type PackItemConfig,
 } from "@/lib/schedule-pack-items";
-import { fetchHome, fetchWeather } from "./external-signals";
+import { fetchHome, fetchVehicles, fetchWeather } from "./external-signals";
 import { familyHolidayRegion } from "@/lib/family-time";
 import { fetchSchoolBreaks as fetchSchoolBreaksBetween, loadTimetables, localDayString } from "@/lib/school-days";
 import type {
@@ -54,7 +54,7 @@ export async function collectSignals(
   const now = options.now ?? new Date();
   const timeZone = options.timeZone ?? (await familyTimeZone(familyId)) ?? "Europe/Berlin";
 
-  const [events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion] = await Promise.all([
+  const [events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion, vehicles] = await Promise.all([
     fetchEvents(familyId, now).catch(() => [] as SignalEvent[]),
     fetchTodos(familyId).catch(() => [] as SignalTodo[]),
     fetchLessons(familyId).catch(() => [] as SignalLesson[]),
@@ -69,12 +69,13 @@ export async function collectSignals(
     fetchWeather(familyId).catch(() => undefined),
     fetchHome(familyId).catch(() => undefined),
     familyHolidayRegion(familyId).catch(() => undefined),
+    fetchVehicles(familyId).catch(() => undefined),
   ]);
 
-  // weather and home stay optional: a household with neither configured loses
-  // nothing, because nine of the eleven shipped rules use neither and the other
-  // two degrade to silence.
-  return { now, timeZone, events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion };
+  // weather, home and vehicles stay optional: a household with none of them
+  // configured loses nothing, because the rules that read them (umbrella,
+  // lock-up, plug-in reminder) degrade to silence.
+  return { now, timeZone, events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion, vehicles };
 }
 
 async function familyTimeZone(familyId: string): Promise<string | null> {

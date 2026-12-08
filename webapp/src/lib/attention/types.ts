@@ -60,6 +60,23 @@ export interface Signals {
    * no row.
    */
   holidayRegion?: HolidayRegionSetting | null;
+  /**
+   * The family's cars as Home Assistant reports them, for the plug-in
+   * reminder. Undefined when Home Assistant is not connected, refused the
+   * token or did not answer; a car set up without a battery entity is
+   * absent. Never carries where a car is.
+   */
+  vehicles?: SignalVehicle[];
+}
+
+export interface SignalVehicle {
+  id: string;
+  nickname: string;
+  /** Rounded, `null` when the battery entity reports nothing usable. */
+  batteryPct: number | null;
+  /** `null` when nothing says whether the cable is in (`pluggedInOf`). */
+  pluggedIn: boolean | null;
+  charging: boolean;
 }
 
 export interface SignalEvent {
@@ -216,8 +233,21 @@ export interface Rule {
   contexts?: DayContext[];
   defaultConfig?: Record<string, unknown>;
   /**
+   * Whether the rule runs for a family that has no row for it. Absent = on:
+   * the table stores the exceptions. A rule that ships off (`false`) runs
+   * only once the family has switched it on, which writes the row; the
+   * engine and the hints page read the same `ruleEnabled`.
+   */
+  defaultEnabled?: boolean;
+  /**
+   * The parts of `defaultConfig` a family can change on the hints page, in
+   * the order shown. `hour` is a local hour of the day, `percent` a level in
+   * steps of 5.
+   */
+  settings?: readonly RuleSetting[];
+  /**
    * Set on every rule built from Home Assistant states (anything reading
-   * `signals.home`). Its hints name the household's entities — which door,
+   * `signals.home` or `signals.vehicles`). Its hints name the household's entities — which door,
    * which window is open — and the Integration API shows them in full only
    * to a token holding `home:read`; anyone else gets the title rendered
    * with nothing but `keepParams` (numbers only) and no detail
@@ -234,4 +264,12 @@ export interface Rule {
    */
   once?: boolean;
   evaluate: (signals: Signals, ctx: RuleContext) => ProposedItem[];
+}
+
+export interface RuleSetting {
+  /** The `config` key it edits. */
+  key: string;
+  kind: "hour" | "percent";
+  min: number;
+  max: number;
 }

@@ -153,6 +153,12 @@ interface EntityDetailModalProps {
     run: SurfaceRun;
     displayState(entityId: string): string | undefined;
   };
+  /**
+   * Show the device, not drive it: no actions block; the state, history and
+   * attributes stay. A car whose control is off opens its tiles this way, so
+   * the sheet is not a way round `allow_control`.
+   */
+  readOnly?: boolean;
 }
 
 // Get color for entity
@@ -360,6 +366,7 @@ export function EntityDetailSheet({
   entity: polled,
   roomName,
   action,
+  readOnly = false,
 }: EntityDetailModalProps) {
   const t = useTranslations("homeAutomation.entityDetail");
   const tAttr = useTranslations("homeAutomation.entityDetail.attributes");
@@ -856,7 +863,7 @@ export function EntityDetailSheet({
               at all (no separator, no heading) for a read-only domain, or for
               a device whose every feature gate came back false.
             */}
-            <EntityActions entity={entity} displayName={label} run={action.run} />
+            {!readOnly && <EntityActions entity={entity} displayName={label} run={action.run} />}
 
             {relatedPage && (
               <Button asChild variant="outline" className="justify-between">

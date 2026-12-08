@@ -6,6 +6,9 @@ import { toLocalDateKey, addDays } from "@/lib/local-date";
 import { allDayColumns, allDayDays, coversDay, overlapFilter } from "@/lib/all-day";
 import { storedDateHasYear } from "@/lib/birthday";
 import { resolveDayContext } from "@/lib/attention/engine";
+import { RULES_BY_ID } from "@/lib/attention/rules";
+import { familyLanguage, presentAttention } from "@/lib/integration-attention";
+import type { Locale } from "@/i18n/locales";
 import { detectWasteType } from "@/lib/waste-types";
 import { logApiError } from "@/lib/api-error";
 import { familyDateKey, familyDayBounds, familyDays, familyTimeZone as familyZone } from "@/lib/family-time";
@@ -166,15 +169,21 @@ export function daysUntilNextBirthday(birthDate: string, today: Date): number | 
   return Math.round((next.getTime() - atMidnight.getTime()) / 86_400_000);
 }
 
-/** The columns read from attention_items: the key rides along in the same query. */
-export const ATTENTION_COLUMNS = "item_key, title, priority";
+/**
+ * The columns read from attention_items: the key rides along in the same
+ * query, and the rule, message and params a redacted title is said from.
+ */
+export const ATTENTION_COLUMNS = "item_key, rule_id, title, message_key, params, priority";
 
 /** How many items the summary lists. Matches the query's limit. */
 export const ATTENTION_ITEMS_MAX = 10;
 
 export interface AttentionRow {
   item_key: string;
+  rule_id: string;
   title: string;
+  message_key: string | null;
+  params: Record<string, string | number> | null;
   priority: number;
 }
 
@@ -186,16 +195,38 @@ export interface AttentionSummary {
 }
 
 /**
+ * Must this row's title be redacted for the caller? A hint from a rule built
+ * on Home Assistant (`sensitive`: open doors by entity id, a car by its
+ * name) or from a rule this build does not know, to a token without
+ * home:read — the same rule as GET /attention (lib/integration-attention.ts).
+ */
+export function attentionNeedsRedaction(row: Pick<AttentionRow, "rule_id">, canSeeHome: boolean): boolean {
+  if (canSeeHome) return false;
+  const rule = RULES_BY_ID[row.rule_id];
+  return !rule || Boolean(rule.sensitive);
+}
+
+/**
  * The summary's `attention` object, from rows already ordered by priority.
  *
  * Additive over the original `{count, top}`: `top_key` and `items[].key` are
  * what `dismiss_attention` accepts as `attention_id`, in the same order as
  * `top`, so `items[0]` is always the item `top` names.
+ *
+ * Titles are the stored ones, except where `attentionNeedsRedaction` says
+ * otherwise: those are said through `presentAttention`, in `locale`, with
+ * only the rule's numeric `keepParams` — the stored title would name the
+ * household's entities or its car.
  */
-export function summariseAttention(rows: AttentionRow[]): AttentionSummary {
+export function summariseAttention(
+  rows: AttentionRow[],
+  { canSeeHome, locale }: { canSeeHome: boolean; locale: Locale },
+): AttentionSummary {
   const items = rows.slice(0, ATTENTION_ITEMS_MAX).map((row) => ({
     key: row.item_key,
-    title: row.title,
+    title: attentionNeedsRedaction(row, canSeeHome)
+      ? presentAttention({ ...row, detail: null, first_seen_at: "" }, locale, false).title
+      : row.title,
     priority: row.priority,
   }));
   return {
@@ -486,6 +517,11 @@ export async function GET(request: NextRequest) {
       // Already ordered by priority in the query, so [0] is the one that
       // matters most rather than merely the oldest.
       const attentionItems = (attention.data ?? []) as AttentionRow[];
+      const canSeeHome = context.scopes.includes("home:read");
+      // The family's language, asked only when a title has to be said anew.
+      const attentionLocale: Locale = attentionItems.some((row) => attentionNeedsRedaction(row, canSeeHome))
+        ? await familyLanguage(familyId, db).catch((): Locale => "en")
+        : "en";
 
       // Progress is measured against the child's balance, not against a
       // per-goal pot: Tiedenwerk has one account per child and goals are targets
@@ -599,7 +635,7 @@ export async function GET(request: NextRequest) {
         pocket_money: pocketMoney,
         display_mode: resolveDayContext(now, zone),
         attention_required: attentionItems.length > 0,
-        attention: summariseAttention(attentionItems),
+        attention: summariseAttention(attentionItems, { canSeeHome, locale: attentionLocale }),
         saving_goals: savingGoals,
         waste_collection: waste,
       };

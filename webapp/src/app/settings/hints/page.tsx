@@ -1,12 +1,39 @@
 "use client";
 
 import { Lightbulb } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/page-header";
-import { useContextRules, useSetRuleEnabled } from "@/hooks/use-attention";
+import { useContextRules, useSetRuleConfig, useSetRuleEnabled } from "@/hooks/use-attention";
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { ruleEnabled } from "@/lib/attention/engine";
 import { RULES } from "@/lib/attention/rules";
+import type { Rule, RuleSetting } from "@/lib/attention/types";
+
+/**
+ * The choices a setting offers: its hours, or a level in steps of 5. A stored
+ * value that is not among them (written elsewhere, or under an older range)
+ * is offered too, in order, so the select shows what the rule acts on
+ * rather than an empty field.
+ */
+function choices(setting: RuleSetting, current: number): number[] {
+  const step = setting.kind === "percent" ? 5 : 1;
+  const out: number[] = [];
+  for (let v = setting.min; v <= setting.max; v += step) out.push(v);
+  if (!out.includes(current)) out.push(current);
+  return out.sort((a, b) => a - b);
+}
+
+/** The rule's settings as saved, each falling back to the rule's default. */
+function settingValues(rule: Rule, saved: Record<string, unknown> | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const setting of rule.settings ?? []) {
+    const value = saved?.[setting.key] ?? rule.defaultConfig?.[setting.key];
+    out[setting.key] = typeof value === "number" && Number.isFinite(value) ? value : setting.min;
+  }
+  return out;
+}
 
 /**
  * Which hints the board is allowed to give.
@@ -18,18 +45,22 @@ import { RULES } from "@/lib/attention/rules";
  * dismissed something in a hurry could never undo it.
  *
  * The rules are listed from the shipped set rather than from the database, so
- * a rule a family has never touched still appears, switched on. Absence of a
- * row means enabled, and a list built from the rows would show nothing at all
- * to the family that has never opened this page.
+ * a rule a family has never touched still appears, as it ships: on, or off for
+ * a rule with `defaultEnabled: false`. Absence of a row means that default,
+ * and a list built from the rows would show nothing at all to the family that
+ * has never opened this page.
  */
 export default function HintsSettingsPage() {
   const t = useTranslations("settings.hints");
   const { data: rules } = useContextRules();
   const setEnabled = useSetRuleEnabled();
+  const setConfig = useSetRuleConfig();
+  const format = useFormatter();
+  const { formatHourLabel } = useTimeFormat();
 
-  const disabled = new Set(
-    (rules ?? []).filter((r) => r.enabled === false).map((r) => r.rule_id)
-  );
+  // A row says on or off; without one, the rule's own default (a rule can
+  // ship off). The same answer the engine acts on.
+  const rows = new Map((rules ?? []).map((r) => [r.rule_id, r]));
 
   return (
     // The same shell every other settings page uses. Without it this page had
@@ -51,36 +82,77 @@ export default function HintsSettingsPage() {
         />
 
         <Card className="divide-y">
-        {RULES.map((rule) => {
-          const isOn = !disabled.has(rule.id);
-          return (
-            <div key={rule.id} className="flex items-start justify-between gap-4 p-4">
-              <div className="min-w-0">
-                {/* Translated, falling back to the rule's own English wording.
-                    A German household should not read English rule names in an
-                    otherwise German interface — and the fallback means a rule
-                    added tomorrow still shows something sensible rather than a
-                    missing-key placeholder. */}
-                <p className="font-medium">{t.has(`rules.${rule.id}.title`) ? t(`rules.${rule.id}.title`) : rule.title}</p>
-                <p className="text-muted-foreground mt-0.5 text-sm">
-                  {t.has(`rules.${rule.id}.description`)
-                    ? t(`rules.${rule.id}.description`)
-                    : rule.description}
-                </p>
-                <p className="text-muted-foreground/70 mt-1 text-xs">
-                  <code>{rule.id}</code>
-                </p>
+          {RULES.map((rule) => {
+            const row = rows.get(rule.id);
+            const isOn = ruleEnabled(rule, row && { enabled: row.enabled !== false });
+            const values = settingValues(rule, row?.config);
+            return (
+              <div key={rule.id} className="p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    {/* Translated, falling back to the rule's own English wording.
+                        A German household should not read English rule names in an
+                        otherwise German interface — and the fallback means a rule
+                        added tomorrow still shows something sensible rather than a
+                        missing-key placeholder. */}
+                    <p className="font-medium">{t.has(`rules.${rule.id}.title`) ? t(`rules.${rule.id}.title`) : rule.title}</p>
+                    <p className="text-muted-foreground mt-0.5 text-sm">
+                      {t.has(`rules.${rule.id}.description`)
+                        ? t(`rules.${rule.id}.description`)
+                        : rule.description}
+                    </p>
+                    <p className="text-muted-foreground/70 mt-1 text-xs">
+                      <code>{rule.id}</code>
+                    </p>
+                  </div>
+                  <Switch
+                    checked={isOn}
+                    aria-label={rule.title}
+                    onCheckedChange={(next) =>
+                      setEnabled.mutate({ ruleId: rule.id, enabled: next })
+                    }
+                  />
+                </div>
+                {rule.settings && rule.settings.length > 0 && (
+                  // Changeable while the rule is off, so a family can set it up
+                  // before switching it on. The save writes `enabled` as it is
+                  // (useSetRuleConfig): choosing an hour never switches it on.
+                  <div className={`mt-3 flex flex-wrap gap-x-6 gap-y-3 ${isOn ? "" : "opacity-70"}`}>
+                    {rule.settings.map((setting) => {
+                      const id = `hint-${rule.id}-${setting.key}`;
+                      const current = values[setting.key];
+                      return (
+                        <label key={setting.key} htmlFor={id} className="flex items-center gap-2 text-sm">
+                          <span className="text-muted-foreground">{t(`rules.${rule.id}.${setting.key}`)}</span>
+                          <select
+                            id={id}
+                            name={`${rule.id}.${setting.key}`}
+                            className="min-h-[44px] rounded-lg border border-border bg-background px-2"
+                            value={String(current)}
+                            onChange={(e) =>
+                              setConfig.mutate({
+                                ruleId: rule.id,
+                                enabled: isOn,
+                                config: { ...(row?.config ?? {}), ...values, [setting.key]: Number(e.target.value) },
+                              })
+                            }
+                          >
+                            {choices(setting, current).map((v) => (
+                              <option key={v} value={String(v)}>
+                                {setting.kind === "hour"
+                                  ? formatHourLabel(v)
+                                  : format.number(v / 100, { style: "percent" })}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <Switch
-                checked={isOn}
-                aria-label={rule.title}
-                onCheckedChange={(next) =>
-                  setEnabled.mutate({ ruleId: rule.id, enabled: next })
-                }
-              />
-            </div>
-          );
-        })}
+            );
+          })}
         </Card>
       </div>
     </main>

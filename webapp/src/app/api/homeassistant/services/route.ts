@@ -4,6 +4,8 @@ import type { HomeAssistantSettings, HAServiceCall } from "@/types/home-assistan
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
+import { checkVehicleCommand } from "@/lib/vehicles/control-guard";
+import { screenMayCall, screenMayPlayMedia } from "@/lib/ha/allowed-services";
 
 // POST: Call a Home Assistant service
 // Proxies the household's own Home Assistant with the token stored for that
@@ -22,6 +24,57 @@ import { invalidateSnapshot } from "@/lib/ha/snapshot";
  * the handler open.
  */
 const SERVICE_CALL_TIMEOUT_MS = 30_000;
+
+/** `entity_id` as service_data may carry it: an entity id, a list of them, or Home Assistant's "all" / "none". */
+function entityIdFieldValid(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (value === "all" || value === "none") return true;
+  return isEntityIdList(value);
+}
+
+/** `service_data.entity_id` and `service_data.target.entity_id`, held to the pattern the top-level one is. */
+function targetEntityIdsValid(serviceData: unknown): boolean {
+  if (typeof serviceData !== "object" || serviceData === null) return true;
+  const data = serviceData as Record<string, unknown>;
+  if (!entityIdFieldValid(data.entity_id)) return false;
+  const target = data.target;
+  if (typeof target === "object" && target !== null) {
+    return entityIdFieldValid((target as Record<string, unknown>).entity_id);
+  }
+  return true;
+}
+
+/**
+ * A car's lock, climate, charge switch and other commandable entities take
+ * commands only while the household has switched control on for that car
+ * (`allow_control`, for every screen of the family and the assistant). The
+ * screens hide the buttons while it is off; this is what makes that hold for
+ * a screen that sends the command anyway. The check is the assistant's too
+ * (lib/vehicles/control-guard.ts). Only the session's family's cars are read.
+ * `null` = the call may go; otherwise the response to send instead.
+ */
+async function refuseVehicleCommand(
+  familyId: string,
+  domain: string,
+  payload: Record<string, unknown>,
+): Promise<NextResponse | null> {
+  const verdict = await checkVehicleCommand(familyId, domain, payload);
+  if (verdict.ok) return null;
+  // A control character anywhere: no screen sends one, and Home Assistant
+  // strips some from entity ids, which would spell the car's lock past the
+  // check. Malformed, like a bad entity id.
+  if (verdict.reason === "invalid") return NextResponse.json({ error: "invalid service data" }, { status: 400 });
+  // The group domain is refused whole (lib/vehicles/control-guard.ts).
+  if (verdict.reason === "group") return NextResponse.json({ error: "GROUP_SERVICES_REFUSED" }, { status: 403 });
+  // Not knowing whether the car allows it is not permission.
+  if (verdict.reason === "unavailable") return NextResponse.json({ error: "Vehicles could not be read" }, { status: 503 });
+  // The car is named (its nickname, the family's own word for it), so the
+  // screen can say which car's settings to look in.
+  return NextResponse.json(
+    verdict.nickname ? { error: "VEHICLE_CONTROL_OFF", vehicle: verdict.nickname } : { error: "VEHICLE_CONTROL_OFF" },
+    { status: 403 },
+  );
+}
 
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
@@ -60,9 +113,39 @@ export async function POST(request: NextRequest) {
     if (!isHaIdentifier(domain) || !isHaIdentifier(service)) {
       return NextResponse.json({ error: "invalid domain or service" }, { status: 400 });
     }
+    // Only the services the screens' own controls send (lib/ha/allowed-services.ts).
+    // The car guard below reads the entities a call names; a call can reach
+    // the car without naming one (a sentence for the conversation agent, an
+    // integration's service addressed by VIN, a shell command, a scene captured
+    // and replayed), so everything else stops here, before Home Assistant is
+    // contacted and before the cars are read.
+    if (!screenMayCall(domain, service)) {
+      return NextResponse.json({ error: "SERVICE_NOT_ALLOWED" }, { status: 403 });
+    }
+    // play_media's content is read by the integration: Alexa's "custom" type
+    // is a spoken command. Only what the browse view hands over passes.
+    if (domain === "media_player" && service === "play_media" && !screenMayPlayMedia(service_data)) {
+      return NextResponse.json({ error: "SERVICE_NOT_ALLOWED" }, { status: 403 });
+    }
     if (entity_id !== undefined && entity_id !== null && !isEntityIdList(entity_id)) {
       return NextResponse.json({ error: "invalid entity_id" }, { status: 400 });
     }
+    // The same holds where service_data names its target. Home Assistant
+    // lowercases an entity id it is given; held to the lower-case pattern
+    // here, "LOCK.MODEL_Y_LOCK" cannot slip past the car guard below as a
+    // different string for the same lock.
+    if (!targetEntityIdsValid(service_data)) {
+      return NextResponse.json({ error: "invalid entity_id" }, { status: 400 });
+    }
+
+    // Build service call payload
+    const payload: Record<string, unknown> = { ...service_data };
+    if (entity_id) {
+      payload.entity_id = entity_id;
+    }
+
+    const refused = await refuseVehicleCommand(auth.session.familyId, domain, payload);
+    if (refused) return refused;
 
     // Get Home Assistant settings (with secrets merged in) from the database
     const haSettings = await getMergedSetting<HomeAssistantSettings>(family_id, "home_assistant");
@@ -79,12 +162,6 @@ export async function POST(request: NextRequest) {
         { error: "Home Assistant URL or access token not configured" },
         { status: 401 }
       );
-    }
-
-    // Build service call payload
-    const payload: Record<string, unknown> = { ...service_data };
-    if (entity_id) {
-      payload.entity_id = entity_id;
     }
 
     // Call Home Assistant service

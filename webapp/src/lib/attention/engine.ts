@@ -61,6 +61,21 @@ export interface FamilyRuleState {
   config: Record<string, unknown>;
 }
 
+/**
+ * Does this rule run for the family? Its row says so when there is one.
+ * Without a row, the rule's own default: on, unless it ships off
+ * (`defaultEnabled: false`). A family that has never opened the settings gets
+ * every rule that ships on, so the table stores only the exceptions. The
+ * hints page shows the same answer.
+ */
+export function ruleEnabled(
+  rule: Pick<Rule, "defaultEnabled">,
+  familyState: Pick<FamilyRuleState, "enabled"> | undefined,
+): boolean {
+  if (familyState) return familyState.enabled;
+  return rule.defaultEnabled !== false;
+}
+
 export interface EvaluateOptions {
   /** Per-family overrides, keyed by rule id. A missing entry means defaults. */
   ruleState?: Record<string, FamilyRuleState>;
@@ -92,9 +107,7 @@ export function evaluate(
 
   for (const rule of rules) {
     const familyState = state[rule.id];
-    // Absent means on. A family that has never opened the settings should get
-    // every rule, so the table stores only the exceptions.
-    if (familyState && !familyState.enabled) continue;
+    if (!ruleEnabled(rule, familyState)) continue;
 
     if (rule.contexts && rule.contexts.length > 0 && !rule.contexts.includes(dayContext)) {
       continue;

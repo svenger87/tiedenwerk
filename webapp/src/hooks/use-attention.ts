@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/db/client";
 import { useFamilyStore } from "@/stores/family-store";
+import type { Json } from "@/types/database";
 
 /**
  * `acted_by` is left unset on purpose.
@@ -163,7 +164,7 @@ export function useDismissAttention() {
   });
 }
 
-/** Which rules this family has switched off. Absent means on. */
+/** The family's rule rows. Absent means the rule's default (`ruleEnabled`). */
 export function useContextRules() {
   const db = createClient();
   const { family } = useFamilyStore();
@@ -189,9 +190,9 @@ export function useContextRules() {
 /**
  * Turn a rule off (or back on) from the hint it produced.
  *
- * Upsert, because "on" is the absence of a row: a family that has never
- * touched the settings has no rows at all and gets every rule, so switching
- * one off is the first row they ever write.
+ * Upsert, because a rule's default is the absence of a row: a family that
+ * has never touched the settings has no rows at all and gets every rule as it
+ * ships, so switching one is the first row they ever write.
  */
 export function useSetRuleEnabled() {
   const db = createClient();
@@ -207,6 +208,50 @@ export function useSetRuleEnabled() {
             family_id: family!.id,
             rule_id: ruleId,
             enabled,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "family_id,rule_id" }
+        );
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: attentionKeys.rules(family?.id ?? "") });
+      queryClient.invalidateQueries({ queryKey: attentionKeys.items(family?.id ?? "") });
+    },
+  });
+}
+
+/**
+ * Save a rule's settings (the hints page's hour and level).
+ *
+ * Writes `enabled` along with `config`, always as the rule currently is: a
+ * first row written without it would take the column's default (on), and a
+ * family changing the hour of a rule that ships off would switch it on
+ * without touching its switch.
+ */
+export function useSetRuleConfig() {
+  const db = createClient();
+  const queryClient = useQueryClient();
+  const { family } = useFamilyStore();
+
+  return useMutation({
+    mutationFn: async ({
+      ruleId,
+      enabled,
+      config,
+    }: {
+      ruleId: string;
+      enabled: boolean;
+      config: Record<string, unknown>;
+    }) => {
+      const { error } = await db
+        .from("context_rules")
+        .upsert(
+          {
+            family_id: family!.id,
+            rule_id: ruleId,
+            enabled,
+            config: config as Json,
             updated_at: new Date().toISOString(),
           },
           { onConflict: "family_id,rule_id" }

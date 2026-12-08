@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/page-header";
+import { PinNotEnteredError, useSettingsPinRetry } from "@/components/settings/settings-pin-retry";
 
 export default function NewVehiclePage() {
   const t = useTranslations("settings.vehicles");
@@ -23,21 +24,24 @@ export default function NewVehiclePage() {
   const [vendor, setVendor] = useState<string>(VEHICLE_DRIVERS[0]?.id ?? "");
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState(false);
+  // A car created with control on needs the settings PIN.
+  const { withSettingsPin, pinPrompt } = useSettingsPinRetry();
 
   async function handleCreate() {
     setBusy(true);
     try {
       const driver = VEHICLE_DRIVERS.find((d) => d.id === vendor);
-      const created = await save({
+      const input = {
         vendor: vendor as "tesla" | "generic-ev",
         nickname:
           nickname.trim() ||
           (driver ? t(`driver.${driver.id as "tesla" | "generic-ev"}`) : "Vehicle"),
         config: (driver?.defaultConfig ?? {}) as Json,
-      });
+      };
+      const created = await withSettingsPin(() => save(input));
       router.replace(`/settings/vehicles/${created.id}`);
-    } catch {
-      toast.error(t("createFailed"));
+    } catch (err) {
+      toast.error(err instanceof PinNotEnteredError ? t("notSavedNoPin") : t("createFailed"));
     } finally {
       setBusy(false);
     }
@@ -101,6 +105,7 @@ export default function NewVehiclePage() {
           </div>
         </Card>
       </div>
+      {pinPrompt}
     </main>
   );
 }

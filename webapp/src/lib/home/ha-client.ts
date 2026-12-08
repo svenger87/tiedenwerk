@@ -21,7 +21,10 @@
 import { getMergedSetting } from "@/lib/integration-secrets";
 import { homeAssistantBase } from "@/lib/integration-energy";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
-import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
+import { HomeUnavailable, HomeUpstreamError, UnsafeServiceCall, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
+import { checkVehicleCommand, type GuardVehicleRow } from "@/lib/vehicles/control-guard";
+import { familyEntityDevices } from "@/lib/vehicles/device-registry";
+import type { EntityDevices } from "@/plugins/vehicles/config";
 // A cycle, deliberately: the snapshot takes its connection rule and request
 // from this module, and `getHaStates` reads the snapshot. Neither touches the
 // other while the modules load.
@@ -40,6 +43,10 @@ export interface HaState {
 export interface HaIo {
   fetch?: typeof fetch;
   loadSettings?: (familyId: string) => Promise<HomeAssistantSettings | null>;
+  /** The family's cars, for the car-control check (`checkVehicleCommand`). */
+  loadVehicles?: (familyId: string) => Promise<GuardVehicleRow[]>;
+  /** The family's entity registry (entity → device), for the same check; null when unreadable. */
+  loadEntityDevices?: (familyId: string) => Promise<EntityDevices | null>;
 }
 
 export const HA_TIMEOUT_MS = 10_000;
@@ -230,13 +237,31 @@ export async function callHaService(
   data: Record<string, unknown>,
   io: HaIo = {},
 ): Promise<{ ok: boolean; status: number }> {
+  // A car with control off takes no command from the assistant either — the
+  // same check the screens' service route makes. Here, so that every way an
+  // assistant's action reaches Home Assistant (run at once, or confirmed
+  // later) passes it. Throws before anything is sent.
+  const body = { ...data, entity_id: entityId };
+  const verdict = await checkVehicleCommand(
+    familyId,
+    domain,
+    body,
+    io.loadVehicles,
+    // The registry from this family's Home Assistant, reached as every other request here is.
+    io.loadEntityDevices ?? ((id) => familyEntityDevices(id, { connect: () => haConnection(id, io) })),
+  );
+  if (!verdict.ok) {
+    if (verdict.reason === "control_off") throw new VehicleControlOff(verdict.nickname);
+    if (verdict.reason === "unavailable") throw new VehicleControlUnknown();
+    throw new UnsafeServiceCall();
+  }
   const { base, token } = await haConnection(familyId, io);
   const doFetch = io.fetch ?? fetch;
   try {
     const response = await doFetch(haServiceUrl(base, domain, service), {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, entity_id: entityId }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(HA_TIMEOUT_MS),
       cache: "no-store",
       redirect: "error",

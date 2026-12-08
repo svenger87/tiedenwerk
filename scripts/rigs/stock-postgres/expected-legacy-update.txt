@@ -34,3 +34,9 @@
 # favourites list in one statement. SECURITY INVOKER; the service role's only
 # (catalogue-favourites-api.spec.ts checks the grant).
 > ^procacl\|public\.catalogue_reorder\(p_family_id uuid, p_list text, p_ids uuid\[\]\)\|service_role\|EXECUTE\|f\|f$
+
+# 125_vehicles_write_lockdown.sql: a car's rows are written by the server
+# only (/api/vehicles, behind the settings PIN for allow_control and the
+# guarded entities). The browser roles lose INSERT, UPDATE and DELETE on
+# vehicles and keep SELECT (vehicles-write-lockdown-db.spec.ts).
+< ^relacl\|r\|public\.vehicles\|(anon|authenticated)\|(INSERT|UPDATE|DELETE)\|f$

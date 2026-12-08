@@ -32,7 +32,8 @@
  */
 
 import { allowedActionsFor, decideHomeAction, ENTITY_ID } from "@/lib/home/policy";
-import { CatalogueUnavailable, HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
+import { CatalogueUnavailable, HomeUnavailable, HomeUpstreamError, UnsafeServiceCall, VehicleControlOff, VehicleControlUnknown } from "@/lib/home/errors";
+import type { VehicleCommandVerdict } from "@/lib/vehicles/control-guard";
 import type { CatalogueEntity } from "@/lib/home/catalogue";
 import type { HaState } from "@/lib/home/ha-client";
 import { retryAfterSeconds, type Budget } from "@/lib/integration-limits";
@@ -84,6 +85,14 @@ export interface HomeDeps {
    * says yes. Throws when the pending requests cannot be read.
    */
   confirmationBudget: (familyId: string, tokenId: string) => Promise<Budget>;
+  /**
+   * May a command with this payload reach the family's cars
+   * (lib/vehicles/control-guard.ts)? Asked before anything runs or is put
+   * to a family member, so a refused car command lights up no screen.
+   * `callHaService` makes the same check again; without this, its refusal
+   * is the answer.
+   */
+  checkVehicleCommand?: (familyId: string, domain: string, payload: Record<string, unknown>) => Promise<VehicleCommandVerdict>;
 }
 
 /**
@@ -102,6 +111,33 @@ const MAX_ENTITY_ID = 255;
 
 const fail = (status: number, code: string, error: string, extra: Record<string, unknown> = {}): HomeResult =>
   ({ status, body: { error, code, ...extra } });
+
+/** A car with control off: what the assistant is told, in words it can pass on. */
+function vehicleControlOff(nickname: string | null): HomeResult {
+  const car = nickname ? nickname : "this car";
+  return fail(
+    403,
+    "forbidden",
+    `Control from screens and the assistant is off for ${car}. A family member can switch it on in the car's settings in Tiedenwerk. Nothing was done.`,
+    { reason: "vehicle_control_off" },
+  );
+}
+
+const UNSAFE_CALL = (): HomeResult =>
+  fail(400, "invalid_request", "The data for this action contains characters Tiedenwerk does not send to Home Assistant. Nothing was done.");
+
+/** A refusal from the car-control check, as the assistant is told it. */
+function vehicleVerdictAnswer(verdict: Exclude<VehicleCommandVerdict, { ok: true }>): HomeResult {
+  if (verdict.reason === "control_off") return vehicleControlOff(verdict.nickname);
+  if (verdict.reason === "unavailable") return VEHICLE_CONTROL_UNKNOWN();
+  if (verdict.reason === "group") {
+    return fail(403, "forbidden", "Group services are not run for an assistant. Nothing was done.", { reason: "not_allowed" });
+  }
+  return UNSAFE_CALL();
+}
+
+const VEHICLE_CONTROL_UNKNOWN = (): HomeResult =>
+  fail(503, "unavailable", "Tiedenwerk could not check whether this device belongs to a car that may be controlled, so nothing was done");
 
 const NOT_FOUND = (): HomeResult => fail(404, "not_found", "No such device in this family's catalogue");
 
@@ -282,6 +318,14 @@ export async function runHomeAction(
   const allowed = decideHomeAction({ entityId, service, data, deviceClass: null });
   if (!allowed.ok) return refused(allowed.reason, entityId, service);
 
+  // 2b. A car with control off takes no command, from the assistant either
+  // (lib/vehicles/control-guard.ts). Before anything runs or a family member
+  // is asked; callHaService checks again on the way out.
+  if (deps.checkVehicleCommand) {
+    const verdict = await deps.checkVehicleCommand(familyId, entityId.slice(0, entityId.indexOf(".")), { ...allowed.data, entity_id: entityId });
+    if (!verdict.ok) return vehicleVerdictAnswer(verdict);
+  }
+
   // 3. The live state, or nothing happens.
   let state: HaState | undefined;
   try {
@@ -355,6 +399,9 @@ export async function runHomeAction(
   } catch (err) {
     // Not connected: nothing was sent, so there is nothing to attribute.
     if (err instanceof HomeUnavailable) return fail(503, "unavailable", "Home Assistant is not connected to Tiedenwerk");
+    if (err instanceof VehicleControlOff) return vehicleControlOff(err.nickname);
+    if (err instanceof VehicleControlUnknown) return VEHICLE_CONTROL_UNKNOWN();
+    if (err instanceof UnsafeServiceCall) return UNSAFE_CALL();
     throw err;
   }
   // The action has happened (or may have); a failure to record it must not turn that into an error.

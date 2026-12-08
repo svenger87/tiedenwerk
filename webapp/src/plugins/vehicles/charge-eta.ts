@@ -67,3 +67,30 @@ export function minutesToFullCharge(
   }
   return Math.round(value);
 }
+
+/** The calendar day of `at` in `timeZone`, as `YYYY-MM-DD`, for comparing days. */
+function dayKey(at: Date, timeZone: string | undefined): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+}
+
+/**
+ * When the charge will be done, as a clock time ("23:40") and, when that is
+ * not today, the short weekday ("Di.") — a household reads "full at 08:00"
+ * more easily than "~10h". `null` when there is no estimate (0 minutes, see
+ * `minutesToFullCharge`). `timeZone` is the family's; absent, the runtime's.
+ */
+export function chargeEtaClock(
+  minutesToFull: number,
+  now: Date,
+  locale: string,
+  timeZone?: string,
+): { time: string; day: string | null } | null {
+  if (!Number.isFinite(minutesToFull) || minutesToFull <= 0) return null;
+  const done = new Date(now.getTime() + Math.round(minutesToFull) * 60_000);
+  const time = new Intl.DateTimeFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit" }).format(done);
+  const day =
+    dayKey(done, timeZone) === dayKey(now, timeZone)
+      ? null
+      : new Intl.DateTimeFormat(locale, { timeZone, weekday: "short" }).format(done);
+  return { time, day };
+}

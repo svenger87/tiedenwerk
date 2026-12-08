@@ -54,7 +54,7 @@ function psql(sql: string): string {
 
 function purge() {
   psql(`SELECT set_config('kinboard.hard_delete', 'on', false);
-    DELETE FROM devices WHERE family_id IN ('${FAMILY}', '${OTHER}') OR hardware_id LIKE '%claude-shop%';
+    DELETE FROM devices WHERE family_id IN ('${FAMILY}', '${OTHER}') OR hardware_id LIKE '%${DEVICES[0]}%';
     DELETE FROM families WHERE id IN ('${FAMILY}', '${OTHER}') OR name LIKE 'claude-shop-restored%';
     DELETE FROM people WHERE id IN ('${KID}', '${KID2}');`);
 }
@@ -103,8 +103,11 @@ test.beforeAll(() => {
 
 test.afterAll(() => {
   purge();
-  expect(psql(`SELECT count(*) FROM families WHERE id IN ('${FAMILY}', '${OTHER}') OR name LIKE 'claude-shop%'`)).toBe("0");
-  expect(psql(`SELECT count(*) FROM devices WHERE hardware_id LIKE '%claude-shop%'`)).toBe("0");
+  // Its own names only: creature-shop-ui-live.spec.ts runs beside it in another
+  // worker with `claude-shop-ui`, which `claude-shop%` matches too. Counting that
+  // family failed this hook, and deleting that device signed the UI spec out.
+  expect(psql(`SELECT count(*) FROM families WHERE id IN ('${FAMILY}', '${OTHER}') OR name IN ('claude-shop', 'claude-shop-other') OR name LIKE 'claude-shop-restored%'`)).toBe("0");
+  expect(psql(`SELECT count(*) FROM devices WHERE hardware_id LIKE '%${DEVICES[0]}%'`)).toBe("0");
 });
 
 // ---------------------------------------------------------------------------

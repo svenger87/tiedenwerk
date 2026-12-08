@@ -217,13 +217,13 @@ test.describe("history windows that end now", () => {
   });
 });
 
-test("the energy page and the Tesla card end week and month windows now", () => {
+test("the energy page and the vehicle card's history end week and month windows now", () => {
   for (const file of [
     join(SRC, "plugins", "energy", "drivers", "generic-ha-energy.tsx"),
-    join(SRC, "plugins", "vehicles", "drivers", "tesla.tsx"),
+    join(SRC, "plugins", "vehicles", "components", "vehicle-history.tsx"),
   ]) {
     const code = readFileSync(file, "utf8");
-    expect(code, file).toContain('selectedPeriod === "today" ? undefined : HISTORY_END_NOW');
+    expect(code, file).toMatch(/(selectedPeriod|period) === "today" \? undefined : HISTORY_END_NOW/);
     expect(code, file).not.toMatch(/historyEndTime = useMemo/);
   }
 });

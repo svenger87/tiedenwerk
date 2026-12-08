@@ -80,7 +80,8 @@
       "digitAria": "第 {position} 位",
       "statusUnavailableTitle": "设置不可用",
       "statusUnavailableBody": "Tiedenwerk 无法检查是否设置了 PIN，因此设置保持锁定。请检查连接后重试。",
-      "pinRequiredAgain": "请再次输入设置 PIN 以进行此更改。"
+      "pinRequiredAgain": "请再次输入设置 PIN 以进行此更改。",
+      "retryDescription": "此更改需要设置 PIN。输入后即可完成更改。"
     },
     "shortcuts": {
       "title": "键盘快捷键",
@@ -503,7 +504,6 @@
     "notes": "笔记",
     "homeAutomation": "家居自动化",
     "energy": "能源",
-    "tesla": "Tesla",
     "vehicles": "车辆",
     "cameras": "摄像头",
     "settings": "设置",
@@ -2606,92 +2606,149 @@
         "generic-ev": "任何 Home Assistant 能通信的汽车 — VW、BMW、Kia、Polestar、Volvo、OBD2 适配器。选择它应读取的实体；全部都是可选的。"
       },
       "image": "图片",
-      "imageHint": "可选。PNG、JPG 或 WebP，最大 5 MB。如果未设置，则回退到通用 Tesla 渲染图或车辆图标。",
+      "imageHint": "可选。PNG、JPG 或 WebP，最大 5 MB。未设置时，卡片显示默认图片或汽车图标。",
       "uploadImage": "上传图片",
       "uploading": "上传中…",
       "removeImage": "移除图片",
       "imageUploadError": "无法上传图片。试试更小的文件。",
-      "createFailed": "无法创建车辆。请重试。"
-    },
-    "tesla": {
-      "_note": "Tesla 驱动程序在 webapp/src/plugins/vehicles/drivers/tesla.tsx 中使用的字符串。/settings/tesla 路由现在是一个重定向（见 app/settings/tesla/page.tsx）；这些键为驱动程序的 TeslaConfigForm + 内联 EntitySelector 而保留。不要删除此命名空间。",
-      "title": "Tesla 配置",
-      "subtitle": "配置你的 Tesla 传感器",
-      "subtitleLoading": "加载中…",
-      "loadingHint": "加载中…",
-      "entityPlaceholder": "选择实体…",
-      "searchPlaceholder": "搜索…",
-      "noneOption": "未选择",
-      "moreCount": "+{count} 更多 — 请使用搜索",
-      "backLink": "返回",
-      "notConnectedTitle": "未连接",
-      "notConnectedDescription": "请先连接 Home Assistant 以设置 Tesla 配置。",
-      "saveFailed": "设置无法保存",
-      "batteryHeading": "电池与充电",
-      "batteryLevelLabel": "电池电量（%）",
-      "batteryLevelDescription": "当前电池电量的传感器",
-      "rangeLabel": "续航（km）",
-      "rangeDescription": "预估续航的传感器",
-      "chargeRateLabel": "充电速率（kW）",
-      "chargeRateDescription": "当前充电速率的传感器",
-      "chargeStateLabel": "充电状态",
-      "chargeStateDescription": "当前充电状态的传感器",
-      "chargeLimitLabel": "充电上限（%）",
-      "chargeLimitDescription": "已配置充电上限的传感器",
-      "timeToFullLabel": "充满所需时间",
-      "timeToFullDescription": "剩余充电时间的传感器",
-      "chargerPowerLabel": "充电器功率（W）",
-      "chargerPowerDescription": "以瓦为单位的充电功率传感器",
-      "chargeEnergyAddedLabel": "已加入电量（kWh）",
-      "chargeEnergyAddedDescription": "本次充电已加入的电量传感器",
-      "climateHeading": "空调",
-      "insideTempLabel": "内部温度",
-      "insideTempDescription": "车辆内部温度的传感器",
-      "outsideTempLabel": "外部温度",
-      "outsideTempDescription": "外部温度的传感器",
-      "climateStateLabel": "空调",
-      "climateStateDescription": "HVAC 状态的传感器或空调实体",
-      "vehicleStatusHeading": "车辆状态",
-      "lockedLabel": "锁",
-      "lockedDescription": "锁定状态的锁或二进制传感器",
-      "windowsLabel": "车窗",
-      "windowsDescription": "车窗状态的二进制传感器",
-      "doorsLabel": "车门",
-      "doorsDescription": "车门状态的二进制传感器",
-      "trunkLabel": "后备箱",
-      "trunkDescription": "后备箱状态的二进制传感器",
-      "frunkLabel": "前备箱",
-      "frunkDescription": "前备箱状态的二进制传感器",
-      "tirePressureHeading": "胎压",
-      "tireFLLabel": "左前",
-      "tireFLDescription": "左前轮胎压",
-      "tireFRLabel": "右前",
-      "tireFRDescription": "右前轮胎压",
-      "tireRLLabel": "左后",
-      "tireRLDescription": "左后轮胎压",
-      "tireRRLabel": "右后",
-      "tireRRDescription": "右后轮胎压",
-      "vehicleInfoHeading": "车辆信息",
-      "odometerLabel": "里程表",
-      "odometerDescription": "里程表的传感器",
-      "locationLabel": "位置",
-      "locationDescription": "车辆位置的设备跟踪器或传感器",
-      "stateLabel": "车辆状态",
-      "stateDescription": "车辆状态的传感器（在线 / 休眠 / 行驶中）",
-      "displayScreensaverLabel": "在屏保上显示",
-      "displayScreensaverDescription": "在屏保上显示 Tesla 数据",
-      "displayDashboardLabel": "在仪表盘上显示",
-      "displayDashboardDescription": "在仪表盘上显示 Tesla 数据",
-      "costsHeading": "成本",
-      "costPerKwhLabel": "每 kWh 电费",
-      "costPerKwhPlaceholder": "0.35",
-      "currencyLabel": "货币",
-      "currencyPlaceholder": "€",
-      "saveButton": "保存",
-      "savingLabel": "保存中…",
-      "tirePressureUnitLabel": "胎压单位",
-      "tirePressureUnitDescription": "如何显示胎压。默认保留传感器报告的单位；其他选择会进行转换。",
-      "tirePressureUnitSource": "按传感器报告的单位"
+      "createFailed": "无法创建车辆。请重试。",
+      "form": {
+        "intro": "为这辆车选择 Home Assistant 实体。全部可选——卡片只显示你填写的内容。选好第一个实体后，建议会缩小到这辆车。",
+        "notConnectedTitle": "未连接 Home Assistant",
+        "notConnectedDescription": "请先连接 Home Assistant，再选择这辆车读取的实体。",
+        "notConnectedAction": "Home Assistant 设置",
+        "entityPlaceholder": "选择实体…",
+        "searchPlaceholder": "搜索…",
+        "noneOption": "不选择",
+        "moreCount": "还有 {count} 个 — 请使用搜索",
+        "section": {
+          "battery": "电池与充电",
+          "climate": "空调",
+          "status": "车锁、车门与车窗",
+          "tyres": "胎压",
+          "info": "里程、位置与状态",
+          "control": "控制",
+          "display": "显示位置",
+          "costs": "充电费用"
+        },
+        "field": {
+          "battery_level": {
+            "label": "电量",
+            "description": "电池的电量，单位 %"
+          },
+          "battery_range": {
+            "label": "续航",
+            "description": "当前电量能行驶的距离"
+          },
+          "charging_rate": {
+            "label": "充电速度",
+            "description": "当前的充电速度"
+          },
+          "charger_power": {
+            "label": "充电功率",
+            "description": "输入车辆的功率，单位 W 或 kW——没有充电速度时使用"
+          },
+          "charging_state": {
+            "label": "充电状态",
+            "description": "车辆是否在充电，状态或二元传感器"
+          },
+          "plugged_in": {
+            "label": "已插枪",
+            "description": "充电线是否插在车上。没有时，由充电状态尽量回答"
+          },
+          "charge_limit": {
+            "label": "充电上限",
+            "description": "充电停止的电量，单位 %"
+          },
+          "time_to_full_charge": {
+            "label": "充满时间",
+            "description": "何时充满，时间或时长"
+          },
+          "charge_energy_added": {
+            "label": "已充电量",
+            "description": "本次充电已充入的电量，单位 kWh"
+          },
+          "charge_switch_entity": {
+            "label": "充电开关",
+            "description": "开始和停止充电的开关。只有在下方允许控制时才可操作"
+          },
+          "inside_temperature": {
+            "label": "车内温度",
+            "description": "车内的温度"
+          },
+          "outside_temperature": {
+            "label": "车外温度",
+            "description": "车外的温度"
+          },
+          "climate_state": {
+            "label": "空调",
+            "description": "空调，climate 实体或传感器"
+          },
+          "locked": {
+            "label": "车锁",
+            "description": "车辆的锁，或说明是否已上锁的二元传感器"
+          },
+          "doors": {
+            "label": "车门",
+            "description": "是否有车门打开"
+          },
+          "windows": {
+            "label": "车窗",
+            "description": "是否有车窗打开"
+          },
+          "trunk": {
+            "label": "后备箱",
+            "description": "后备箱是否打开"
+          },
+          "frunk": {
+            "label": "前备箱",
+            "description": "前备箱是否打开"
+          },
+          "tire_pressure_fl": {
+            "label": "左前",
+            "description": "左前轮胎压"
+          },
+          "tire_pressure_fr": {
+            "label": "右前",
+            "description": "右前轮胎压"
+          },
+          "tire_pressure_rl": {
+            "label": "左后",
+            "description": "左后轮胎压"
+          },
+          "tire_pressure_rr": {
+            "label": "右后",
+            "description": "右后轮胎压"
+          },
+          "odometer": {
+            "label": "里程",
+            "description": "车辆已行驶的距离"
+          },
+          "location": {
+            "label": "位置",
+            "description": "设备追踪器或人员。卡片显示区域名称，绝不显示坐标"
+          },
+          "state": {
+            "label": "车辆状态",
+            "description": "车辆是在线、休眠还是行驶中"
+          }
+        },
+        "tyreUnitLabel": "胎压单位",
+        "tyreUnitDescription": "胎压的显示方式。默认保持传感器上报的单位；其他单位会换算。",
+        "tyreUnitSource": "按传感器上报",
+        "allowControlLabel": "允许从 Tiedenwerk 控制",
+        "allowControlDescription": "开启后，家里的每块屏幕和助手都可以操作车锁、空调和充电。解锁仍会先询问。更改此项需要设置 PIN。",
+        "screensaverLabel": "在屏保上显示",
+        "screensaverDescription": "在屏保上显示这辆车的电量和续航",
+        "costPerKwhLabel": "每 kWh 价格",
+        "costPerKwhDescription": "填写价格后，卡片会显示一次充电的费用。不填则不显示费用。",
+        "costPerKwhPlaceholder": "0.35",
+        "costUnit": "{currency}/kWh",
+        "currencyLabel": "货币",
+        "currencyDescription": "留空则使用家庭的货币（{currency}）。"
+      },
+      "notSavedNoPin": "未保存——此更改需要设置 PIN。",
+      "notDeletedNoPin": "未删除——删除这辆车需要设置 PIN。"
     },
     "schedule": {
       "title": "学校课程表",
@@ -3105,7 +3162,7 @@
         "notes": "笔记"
       },
       "description": {
-        "vehicles": "通过 Home Assistant 实体跟踪你家里的汽车。Tesla 和通用电动车驱动程序随核心一起提供。",
+        "vehicles": "通过 Home Assistant 查看家里的汽车：电量、续航、充电、车锁和空调——每辆车都是同一张卡片。",
         "energy": "由 Home Assistant 实体驱动的太阳能、电池和电网能源仪表盘。",
         "cameras": "通过 go2rtc 提供的安防摄像头 WebRTC 直播流。",
         "stonks": "在带蜡烛图的观察列表上跟踪股票、ETF、加密货币、指数和外汇。由 Yahoo Finance 驱动。",
@@ -3538,6 +3595,12 @@
         "holiday-region": {
           "title": "你在哪个州/地区？",
           "description": "如果还没有人选择家庭住在哪里，就问一次；如果只选了国家，再问一次：询问州/地区，以便假日和上学日正确。"
+        },
+        "plug-in-reminder": {
+          "title": "给车插上充电线",
+          "description": "晚上提醒你给电量低且未插电的车插上充电线。默认关闭，需你手动开启。",
+          "afterHour": "从",
+          "belowPercent": "电量低于"
         }
       }
     },
@@ -3877,7 +3940,7 @@
           "news": "新闻",
           "lessons": "课程",
           "energy": "能源",
-          "vehicles": "Tesla",
+          "vehicles": "车辆",
           "photoCount": "照片数量",
           "photoInfo": "照片信息"
         },
@@ -4432,6 +4495,9 @@
     "noDevicesHint": "在设备屏幕上添加你家里的物品，它会显示在这里。",
     "noDevicesAction": "打开家里的物品",
     "controlFailed": "操作未成功",
+    "controlFailedVehicleOff": "{name} 已关闭屏幕控制——请在车辆设置中开启",
+    "controlFailedVehicleOffUnnamed": "此车辆已关闭屏幕控制——请在车辆设置中开启",
+    "controlFailedNotAllowed": "屏幕无法发送此命令",
     "unavailable": "无法访问",
     "lock": "锁定",
     "unlock": "解锁",
@@ -4456,7 +4522,13 @@
       "lightsOnBadge": "{count, plural, one {# 盏灯亮着} other {# 盏灯亮着}}",
       "allRoomsTab": "全部",
       "openRoomScreen": "打开房间页面",
-      "settingsAria": "设备设置"
+      "settingsAria": "设备设置",
+      "cars": {
+        "battery": "{percent}%",
+        "charging": "充电中",
+        "pluggedIn": "已插电",
+        "more": "+{count}"
+      }
     },
     "cards": {
       "scene": {
@@ -5370,145 +5442,68 @@
     "timeHoursMinutes": "{hours} 小时 {minutes} 分钟",
     "timeHoursOnly": "{hours} 小时"
   },
-  "tesla": {
-    "loadingAria": "正在加载 Tesla",
-    "rangeLabel": "续航",
-    "chargeStateLabel": "充电",
-    "notCharging": "未充电",
-    "title": "Tesla",
-    "subtitleLoading": "加载中…",
-    "loadingDashboard": "正在加载仪表盘…",
-    "settingsAria": "设置",
-    "refreshAria": "刷新",
-    "refreshingBadge": "刷新中",
-    "online": "在线",
-    "asleep": "休眠",
-    "notConnectedTitle": "未连接",
-    "notConnectedDescription": "先在设置中连接你的 Home Assistant 实例。",
-    "notConnectedAction": "前往设置",
-    "notConfiguredTitle": "未配置",
-    "notConfiguredDescription": "先配置你的 Tesla 传感器以使用仪表盘。",
-    "notConfiguredAction": "配置 Tesla",
-    "chargeLevelLabel": "电量",
-    "chargingLabel": "充电中",
-    "chargingTimeFormat": "充电中 · {time}",
-    "rangeLabelFull": "续航",
-    "standbyLabel": "待机",
-    "chargeLimitLabel": "充电上限：{percent}%",
-    "doorsLabel": "车门",
-    "lockLabel": "车锁",
-    "windowsLabel": "车窗",
-    "tempInside": "内部",
-    "tempOutside": "外部",
-    "vehicleStatusHeading": "车辆状态",
-    "trunkLabel": "后备箱",
-    "frunkLabel": "前备箱",
-    "locationLabel": "位置",
-    "tirePressureHeading": "胎压",
-    "tireFL": "左前",
-    "tireFR": "右前",
-    "tireRL": "左后",
-    "tireRR": "右后",
-    "vehicleAndChargingHeading": "车辆和充电",
-    "statOdometer": "里程表",
-    "statSessionEnergy": "已充电（本次）",
-    "statSessionCost": "充电费用（本次）",
-    "statChargeLimit": "充电上限",
-    "chargingChartHeading": "充电历史",
-    "tabToday": "今天",
-    "tabWeek": "周",
-    "tabMonth": "月",
-    "periodToday": "今天",
-    "periodWeek": "本周",
-    "periodMonth": "本月",
-    "chartLoading": "正在加载 {period}…",
-    "chartNoData": "无可用历史数据",
-    "chartLineChargingPower": "充电功率",
-    "batteryHeading": "电池状态",
-    "batteryCurrent": "当前：{soc}%",
-    "footerAutoRefresh": "每 30 秒自动刷新",
-    "binaryState": {
-      "off": "已关闭",
-      "closed": "已关闭",
-      "on": "打开",
-      "open": "打开",
-      "locked": "已锁定",
-      "unlocked": "已解锁",
-      "opening": "打开中",
-      "closing": "关闭中",
-      "unavailable": "不可用",
-      "unknown": "未知"
-    },
-    "location": {
-      "home": "在家",
-      "not_home": "外出",
-      "work": "工作",
-      "school": "学校",
-      "unknown": "未知",
-      "unavailable": "不可用"
-    }
-  },
   "vehicles": {
     "title": "车辆",
     "emptyState": "尚未配置车辆。",
     "addFirstVehicle": "添加车辆",
     "manage": "管理",
     "unknownVendor": "未知车辆类型：{vendor}",
-    "drivers": {
-      "generic-ev": {
-        "haNotConnected": "Home Assistant 未连接。先在设置中配置它。",
-        "notConfigured": "尚未配置任何内容。在设置中编辑此车辆并选择它应读取的实体。",
-        "charging": "充电中",
-        "notCharging": "未充电",
-        "batteryLabel": "电池",
-        "rangeLabel": "续航",
-        "tempInside": "内部",
-        "tempOutside": "外部",
-        "statusHeading": "状态",
-        "lockLabel": "锁",
-        "doorsLabel": "车门",
-        "windowsLabel": "车窗",
-        "trunkLabel": "后备箱",
-        "odometerLabel": "里程表",
-        "locationLabel": "位置",
-        "showOnScreensaver": "在屏保上显示",
-        "showOnScreensaverDescription": "在屏保上显示这辆车的电量和续航",
-        "section": {
-          "entities": "实体",
-          "entitiesHint": "为这辆车选择 Home Assistant 实体。一切都是可选的 — 卡片显示你填写的内容。一旦选择了第一个实体，建议会缩小到这辆车。"
-        },
-        "field": {
-          "batteryLevel": "电池电量",
-          "range": "续航",
-          "chargingState": "充电状态",
-          "chargePower": "充电功率",
-          "timeToFull": "充满时间",
-          "chargeLimit": "充电上限",
-          "insideTemperature": "内部温度",
-          "outsideTemperature": "外部温度",
-          "locked": "锁",
-          "doors": "车门",
-          "windows": "车窗",
-          "trunk": "后备箱",
-          "odometer": "里程表",
-          "location": "位置",
-          "state": "车辆状态"
-        }
-      }
+    "chooseVehicle": "选择车辆",
+    "card": {
+      "haNotConnected": "Home Assistant 未连接。先在设置中配置它。",
+      "haNotConnectedShort": "Home Assistant 未连接",
+      "haNotConnectedAction": "前往设置",
+      "notConfigured": "尚未配置任何内容。在设置中编辑此车辆并选择它应读取的实体。",
+      "notConfiguredShort": "尚未设置",
+      "notConfiguredAction": "打开车辆设置",
+      "battery": "电池",
+      "range": "续航",
+      "charging": "充电中",
+      "notCharging": "未充电",
+      "pluggedIn": "已插枪",
+      "notPluggedIn": "未插枪",
+      "fullAt": "{time} 充满",
+      "fullAtDay": "{day} {time} 充满",
+      "chargeLimit": "充电上限 {percent}%",
+      "online": "在线",
+      "asleep": "休眠",
+      "refresh": "刷新",
+      "statusHeading": "状态",
+      "lock": "中控锁",
+      "climate": "空调",
+      "chargingSwitch": "充电",
+      "doors": "车门",
+      "windows": "车窗",
+      "trunk": "后备箱",
+      "frunk": "前备箱",
+      "inside": "车内",
+      "outside": "车外",
+      "odometer": "里程表",
+      "tyres": "轮胎",
+      "tyre_fl": "左前",
+      "tyre_fr": "右前",
+      "tyre_rl": "左后",
+      "tyre_rr": "右后",
+      "location": "位置",
+      "home": "在家",
+      "away": "外出",
+      "sessionHeading": "本次充电",
+      "statSessionEnergy": "已充电",
+      "statSessionCost": "费用",
+      "chargingChartHeading": "充电历史",
+      "tabToday": "今天",
+      "tabWeek": "周",
+      "tabMonth": "月",
+      "periodToday": "今天",
+      "periodWeek": "本周",
+      "periodMonth": "本月",
+      "chartLoading": "正在加载 {period}…",
+      "chartNoData": "此期间没有历史数据",
+      "chartLineChargingPower": "充电功率",
+      "batteryHeading": "电池"
     },
     "saving": "保存中…",
-    "saveError": "无法保存。请重试。",
-    "state": {
-      "open": "打开",
-      "closed": "已关闭",
-      "locked": "已锁定",
-      "unlocked": "已解锁",
-      "online": "唤醒",
-      "asleep": "休眠",
-      "unknown": "未知",
-      "home": "在家",
-      "away": "外出"
-    }
+    "saveError": "无法保存。请重试。"
   },
   "familyMembers": {
     "emptyState": "尚无家庭成员",
@@ -6383,6 +6378,10 @@
           "title": "你在哪个州？",
           "detail": "只显示全国范围的假期。在 设置 → 假期 中选择你的州，以获取其自己的假期和学校假期。"
         }
+      },
+      "plug-in-reminder": {
+        "title": "给 {name} 插上充电线",
+        "detail": "电量 {level}%，未插电。"
       }
     }
   },

@@ -114,3 +114,11 @@ test.describe("vehicleEntityIds", () => {
     expect(vehicleEntityIds(undefined)).toEqual([]);
   });
 });
+
+test.describe("the charge switch", () => {
+  test("is one of the entities a car's config names", () => {
+    expect(vehicleEntityIds({ battery_level: "sensor.b", charge_switch_entity: "switch.model_y_charger" })).toContain(
+      "switch.model_y_charger",
+    );
+  });
+});
