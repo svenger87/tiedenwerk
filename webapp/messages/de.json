@@ -5395,6 +5395,7 @@
     "tabWeek": "Woche",
     "tabMonth": "Monat",
     "tabYear": "Jahr",
+    "chartNoLongTermStats": "Keine Langzeitstatistik für {names}",
     "periodToday": "Heutige",
     "periodWeek": "Wöchentliche",
     "periodMonth": "Monatliche",

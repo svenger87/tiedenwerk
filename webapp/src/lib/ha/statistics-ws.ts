@@ -9,7 +9,8 @@
  */
 
 import { haWebSocketCommand } from "@/lib/ha-websocket";
-import { fetchHaStatistics, HaStatisticsError } from "@/lib/home/ha-statistics";
+import { HaStatisticsError } from "@/lib/home/ha-statistics";
+import { fetchBucketedHistory } from "@/lib/ha/statistics-history";
 import type { StatisticsPeriod } from "@/types/home-assistant";
 
 export type StatisticsBucketPeriod = "5minute" | "hour" | "day" | "week" | "month";
@@ -105,6 +106,8 @@ export interface CollectedStatistics {
   statistics: Record<string, Array<StatisticsPeriod | StatisticsBucket>>;
   /** "statistics" only when the socket answered for every id. */
   source: "statistics" | "history";
+  /** Ids with no buckets at all: no long-term statistics, and no history to fall back on. */
+  missing: string[];
 }
 
 export interface CollectRequest {
@@ -115,19 +118,22 @@ export interface CollectRequest {
   endTime?: string;
   period: string;
   units?: { energy?: "kWh"; power?: "W" };
+  /** Bucket starts (epoch ms) for the per-day history fallback. */
+  edges?: number[];
   ws?: typeof fetchStatisticsDuringPeriod;
-  fallback?: typeof fetchHaStatistics;
+  history?: typeof fetchBucketedHistory;
 }
 
 /**
- * The socket first, one call for everything; whatever it did not return (a
- * failed socket, or an id without statistics) is asked of the REST/history
- * path in one more call — for those ids only. Never a call per entity and
- * never a retry: a failing range is one socket call and one fallback call.
+ * The series path: the socket first, one call for everything. Ids it did not
+ * return (a failed socket, or no `state_class`) are bucketed per day from raw
+ * history in one more call — but only for `day`; a month-wide range never goes
+ * to raw history, those ids come back in `missing`. Never a call per entity,
+ * never a retry.
  */
 export async function collectStatistics(req: CollectRequest): Promise<CollectedStatistics> {
   const ws = req.ws ?? fetchStatisticsDuringPeriod;
-  const fallback = req.fallback ?? fetchHaStatistics;
+  const history = req.history ?? fetchBucketedHistory;
 
   let fromSocket: Record<string, StatisticsBucket[]> = {};
   if (STATISTICS_PERIODS.includes(req.period)) {
@@ -148,25 +154,24 @@ export async function collectStatistics(req: CollectRequest): Promise<CollectedS
   }
 
   const statistics: CollectedStatistics["statistics"] = {};
-  const missing: string[] = [];
+  const lacking: string[] = [];
   for (const id of req.ids) {
     const buckets = fromSocket[id];
     if (buckets && buckets.length > 0) statistics[id] = buckets;
-    else missing.push(id);
+    else lacking.push(id);
   }
-  if (missing.length === 0) return { statistics, source: "statistics" };
+  if (lacking.length === 0) return { statistics, source: "statistics", missing: [] };
+  if (req.period !== "day") return { statistics, source: "statistics", missing: lacking };
 
-  const rest = await fallback({
+  const rest = await history({
     base: req.base,
     token: req.token,
-    ids: missing,
+    ids: lacking,
     startTime: req.startTime,
     endTime: req.endTime,
-    period: req.period,
-    timeoutMs: 20_000,
-    maxBytes: Number.POSITIVE_INFINITY,
-    redirect: "follow",
+    edges: req.edges,
   });
   Object.assign(statistics, rest);
-  return { statistics, source: "history" };
+  const missing = lacking.filter((id) => !rest[id]);
+  return { statistics, source: Object.keys(rest).length > 0 ? "history" : "statistics", missing };
 }

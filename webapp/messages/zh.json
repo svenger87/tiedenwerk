@@ -5395,6 +5395,7 @@
     "tabWeek": "周",
     "tabMonth": "月",
     "tabYear": "年",
+    "chartNoLongTermStats": "{names} 没有长期统计数据",
     "periodToday": "今天的",
     "periodWeek": "本周的",
     "periodMonth": "本月的",

@@ -146,37 +146,16 @@ function EnergyCard() {
   const solarToBattery = Math.max(0, batteryIn - gridToBattery);
   const solarChargingRatio = batteryIn > 0 ? (solarToBattery / batteryIn) * 100 : 100;
 
+  // Raw history is Today only: the whole day, from local midnight.
   const historyStartTime = useMemo(() => {
     const now = new Date(currentDay);
-    switch (selectedPeriod) {
-      case "today":
-        return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-      case "week": {
-        const startOfWeek = new Date(now);
-        const dayOfWeek = startOfWeek.getDay();
-        const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-        startOfWeek.setDate(startOfWeek.getDate() - daysToMonday);
-        startOfWeek.setHours(0, 0, 0, 0);
-        return startOfWeek.toISOString();
-      }
-      case "month": {
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        startOfMonth.setHours(0, 0, 0, 0);
-        return startOfMonth.toISOString();
-      }
-      case "year": {
-        const startOfYear = new Date(now.getFullYear(), 0, 1);
-        startOfYear.setHours(0, 0, 0, 0);
-        return startOfYear.toISOString();
-      }
-    }
-  }, [selectedPeriod, currentDay]);
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  }, [currentDay]);
 
   // Raw history is the Today view only. Week, month and year are long-term
   // statistics (useEnergySeries): a month of raw states for chatty sensors was
   // the slow part of this page.
   const isToday = selectedPeriod === "today";
-  const historyEndTime = undefined;
 
   const customPower = useMemo(() => customPowerLines(energyConfig), [energyConfig]);
   // power_chart_entities, when set, are the lines; otherwise today's sensors.
@@ -193,7 +172,7 @@ function EnergyCard() {
   } = useMultiEntityHistory(
     powerChartIds,
     historyStartTime,
-    historyEndTime,
+    undefined,
     {
       enabled: isToday && isConnected && isConfigured && powerChartIds.length > 0,
       significantChangesOnly: false,
@@ -208,7 +187,7 @@ function EnergyCard() {
   const { data: batteryHistory = [], refetch: refetchBatteryHistory } = useMultiEntityHistory(
     batterySocEntityIds,
     historyStartTime,
-    historyEndTime,
+    undefined,
     {
       enabled: isToday && isConnected && isConfigured && batterySocEntityIds.length > 0,
       significantChangesOnly: false,
@@ -245,7 +224,7 @@ function EnergyCard() {
   } = useMultiEntityHistory(
     energyChartIds,
     historyStartTime,
-    historyEndTime,
+    undefined,
     {
       enabled: isToday && isConnected && isConfigured && energyChartIds.length > 0,
       significantChangesOnly: false,
@@ -267,6 +246,14 @@ function EnergyCard() {
   // Totals that could not be loaded are not zero: the totals, the autarky
   // and the cost say so, with a retry, instead of "0 kWh" and "Balanced".
   const statsFailed = periodStats.error !== null;
+
+  const missingHint = series && series.missing.length > 0 ? (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {t("chartNoLongTermStats", {
+        names: series.missing.map((id) => energyLines.find((l) => l.entityId === id)?.label ?? id).join(", "),
+      })}
+    </p>
+  ) : null;
 
   const periodLabel = selectedPeriod === "today" ? t("periodToday")
     : selectedPeriod === "week" ? t("periodWeek")
@@ -674,16 +661,22 @@ function EnergyCard() {
                     onRetry={() => void refetchSeries()}
                   />
                 ) : series && series.buckets.some((b) => Object.values(b.byId).some((v) => v !== null)) ? (
+                  <>
                   <EnergyBars
                     buckets={series.buckets}
                     lines={energyLines}
                     granularity={selectedPeriod === "year" ? "month" : "day"}
                     height={280}
                   />
+                  {missingHint}
+                  </>
                 ) : (
-                  <div className="flex items-center justify-center h-[280px] text-muted-foreground">
-                    {t("chartNoData")}
-                  </div>
+                  <>
+                    <div className="flex items-center justify-center h-[280px] text-muted-foreground">
+                      {t("chartNoData")}
+                    </div>
+                    {missingHint}
+                  </>
                 )}
               </>
             )}

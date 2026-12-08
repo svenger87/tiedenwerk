@@ -1,108 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getMergedSetting } from "@/lib/integration-secrets";
-import type { HomeAssistantSettings } from "@/types/home-assistant";
-import { homeAssistantBase } from "@/lib/integration-energy";
-import { fetchHaStatistics, HaStatisticsError } from "@/lib/home/ha-statistics";
-import { collectStatistics, parseUnits } from "@/lib/ha/statistics-ws";
-import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { isHaTimestamp } from "@/lib/ha-ids";
+import type { NextRequest } from "next/server";
+import { liveDeps, statisticsHandler } from "@/lib/ha/statistics-handler";
+import { fetchHaStatistics } from "@/lib/home/ha-statistics";
 
 // GET: Fetch statistics for entities
 // Proxies the household's own Home Assistant with the token stored for that
-// family — see the note in ../route.ts.
+// family — see the note in ../route.ts. The handler lives in
+// lib/ha/statistics-handler.ts so a spec can call it with stubbed
+// dependencies. The REST statistics read is the same code path as the
+// Integration API's /energy/current.
 export async function GET(request: NextRequest) {
-  const auth = await requireSession(request);
-  if (!auth.ok) return auth.response;
-
-  const searchParams = request.nextUrl.searchParams;
-  const familyId = searchParams.get("family_id");
-  const statisticIds = searchParams.get("statistic_ids"); // Comma-separated entity IDs
-  const startTime = searchParams.get("start_time"); // ISO datetime
-  const endTime = searchParams.get("end_time"); // ISO datetime
-  const period = searchParams.get("period") || "hour"; // 5minute, hour, day, week, month
-
-  if (!familyId) {
-    return NextResponse.json(
-      { error: "family_id is required" },
-      { status: 400 }
-    );
-  }
-
-  if (!familyMatchesSession(auth.session, familyId)) {
-    return NextResponse.json({ error: "not authenticated" }, { status: 401 });
-  }
-
-  if (!statisticIds) {
-    return NextResponse.json(
-      { error: "statistic_ids is required" },
-      { status: 400 }
-    );
-  }
-
-  if (!startTime) {
-    return NextResponse.json(
-      { error: "start_time is required" },
-      { status: 400 }
-    );
-  }
-
-  // The start time becomes a path segment on the household's Home Assistant
-  // (the history fallback in lib/home/ha-statistics.ts), requested with its
-  // token: a time, nothing else, or ".." would step out of that endpoint.
-  if (!isHaTimestamp(startTime) || (endTime && !isHaTimestamp(endTime))) {
-    return NextResponse.json({ error: "start_time and end_time must be ISO 8601 times" }, { status: 400 });
-  }
-
-  // Get Home Assistant settings (with secrets merged in) from the database
-  const haSettings = await getMergedSetting<HomeAssistantSettings>(familyId, "home_assistant");
-
-  if (!haSettings) {
-    return NextResponse.json(
-      { error: "Home Assistant not configured" },
-      { status: 401 }
-    );
-  }
-
-  if (!haSettings.url || !haSettings.access_token) {
-    return NextResponse.json(
-      { error: "Home Assistant URL or access token not configured" },
-      { status: 401 }
-    );
-  }
-
-  const base = homeAssistantBase(haSettings.url);
-  if (!base) {
-    return NextResponse.json({ error: "Failed to connect to Home Assistant" }, { status: 500 });
-  }
-
-  // The socket's long-term statistics first (one call for every id), then
-  // the REST/history path for whatever it did not return — see
-  // lib/ha/statistics-ws.ts. The screens keep what they always had on the
-  // fallback: redirects followed, 20 s, and no size cap.
-  try {
-    const { statistics, source } = await collectStatistics({
-      base,
-      token: haSettings.access_token,
-      ids: statisticIds.split(",").map((id) => id.trim()),
-      startTime,
-      endTime: endTime || undefined,
-      period,
-      units: parseUnits(searchParams.get("units")),
-      fallback: (r) => fetchHaStatistics(r),
-    });
-    return NextResponse.json({ statistics, source });
-  } catch (err) {
-    if (err instanceof HaStatisticsError && err.stage !== "connection") {
-      console.error("Home Assistant statistics error:", err.stage, err.status);
-      return NextResponse.json(
-        { error: err.stage === "history" ? "Failed to fetch history for statistics" : "Failed to fetch statistics from Home Assistant" },
-        { status: err.status }
-      );
-    }
-    console.error("Error fetching Home Assistant statistics:", err);
-    return NextResponse.json(
-      { error: "Failed to connect to Home Assistant" },
-      { status: 500 }
-    );
-  }
+  return statisticsHandler(request, { ...liveDeps, fetchStatistics: (r) => fetchHaStatistics(r) });
 }

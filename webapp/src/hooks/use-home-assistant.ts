@@ -20,7 +20,7 @@ import { requestErrorFrom } from "@/lib/user-error";
 import { useEntitiesQuery } from "./use-ha-states";
 import { toKWh, type PeriodTotals } from "@/plugins/energy/model";
 import { serviceErrorFrom } from "@/lib/ha/service-error";
-import { rangeStart, shapeSeries, type SeriesBucket, type SeriesRange } from "@/plugins/energy/series";
+import { bucketStarts, rangeStart, shapeSeries, type SeriesBucket, type SeriesRange } from "@/plugins/energy/series";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -1378,6 +1378,8 @@ export interface EnergySeries {
   buckets: SeriesBucket[];
   /** "statistics" from Home Assistant's long-term statistics; "history" is the fallback. */
   source: "statistics" | "history";
+  /** Ids Home Assistant keeps no long-term statistics for (and, on a year, no fallback). */
+  missing: string[];
 }
 
 /**
@@ -1390,7 +1392,7 @@ export function useEnergySeries(range: SeriesRange, ids: string[], options?: { e
   return useQuery({
     queryKey: ["ha-energy-series", family?.id, range, ids],
     queryFn: async (): Promise<EnergySeries> => {
-      if (!family?.id || ids.length === 0) return { buckets: [], source: "statistics" };
+      if (!family?.id || ids.length === 0) return { buckets: [], source: "statistics", missing: [] };
       const now = new Date();
       const params = new URLSearchParams({
         family_id: family.id,
@@ -1398,6 +1400,10 @@ export function useEnergySeries(range: SeriesRange, ids: string[], options?: { e
         period: range === "year" ? "month" : "day",
         start_time: rangeStart(range, now).toISOString(),
         units: "energy:kWh",
+        // The opt-in for the socket's long-term statistics; the live totals
+        // (useEnergyPeriodStats) stay on the history path.
+        source: "statistics",
+        bucket_starts: bucketStarts(range, now).join(","),
       });
       const response = await fetch(`/api/homeassistant/statistics?${params}`);
       if (!response.ok) throw new Error("Failed to fetch energy statistics");
@@ -1405,11 +1411,12 @@ export function useEnergySeries(range: SeriesRange, ids: string[], options?: { e
       return {
         buckets: shapeSeries(range, now, ids, data.statistics ?? {}),
         source: data.source === "history" ? "history" : "statistics",
+        missing: Array.isArray(data.missing) ? data.missing.filter((m: unknown): m is string => typeof m === "string") : [],
       };
     },
     enabled: !!family?.id && ids.length > 0 && options?.enabled !== false,
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
-    retry: 1,
+    retry: false,
   });
 }
