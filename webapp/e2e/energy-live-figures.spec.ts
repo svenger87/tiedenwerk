@@ -217,14 +217,17 @@ test.describe("history windows that end now", () => {
   });
 });
 
-test("the energy page and the vehicle card's history end week and month windows now", () => {
-  for (const file of [
-    join(SRC, "plugins", "energy", "drivers", "generic-ha-energy.tsx"),
-    join(SRC, "plugins", "vehicles", "components", "vehicle-history.tsx"),
-  ]) {
-    const code = readFileSync(file, "utf8");
-    expect(code, file).toMatch(/(selectedPeriod|period) === "today" \? undefined : HISTORY_END_NOW/);
-    expect(code, file).not.toMatch(/historyEndTime = useMemo/);
-  }
+test("the vehicle card's history ends its week and month windows now", () => {
+  const file = join(SRC, "plugins", "vehicles", "components", "vehicle-history.tsx");
+  const code = readFileSync(file, "utf8");
+  expect(code, file).toMatch(/(selectedPeriod|period) === "today" \? undefined : HISTORY_END_NOW/);
+  expect(code, file).not.toMatch(/historyEndTime = useMemo/);
 });
 
+test("the energy page reads raw history for Today only; week, month and year are statistics", () => {
+  const code = readFileSync(join(SRC, "plugins", "energy", "drivers", "generic-ha-energy.tsx"), "utf8");
+  expect(code).not.toContain("HISTORY_END_NOW");
+  expect(code).toContain("useEnergySeries(");
+  // every raw-history query is gated on Today
+  expect(code.match(/enabled: isToday && /g)?.length).toBe(3);
+});

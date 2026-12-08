@@ -46,12 +46,13 @@ import {
   useHomeAssistantEntityStates,
   useMultiEntityHistory,
   useEnergyPeriodStats,
+  useEnergySeries,
   useHomeAssistantEntities,
 } from "@/hooks";
-import { HISTORY_END_NOW } from "@/hooks/use-home-assistant";
 import { EnergyFlow } from "@/components/home-assistant/energy-flow";
 import { PowerChart } from "@/components/home-assistant/power-chart";
-import { EnergyChart } from "@/components/home-assistant/energy-chart";
+import { EnergyChart, EnergyBars } from "@/components/home-assistant/energy-chart";
+import { customPowerLines, energyChartLines, type SeriesRange } from "@/plugins/energy/series";
 import { BatteryChart } from "@/components/home-assistant/battery-chart";
 import { StatisticsCard, StatisticsGrid } from "@/components/home-assistant/statistics-card";
 import { ErrorState } from "@/components/error-state";
@@ -171,9 +172,18 @@ function EnergyCard() {
     }
   }, [selectedPeriod, currentDay]);
 
-  // Today's window is the whole day; a week's or a month's ends at the moment
-  // each fetch is made, so the minute refetch moves it along.
-  const historyEndTime = selectedPeriod === "today" ? undefined : HISTORY_END_NOW;
+  // Raw history is the Today view only. Week, month and year are long-term
+  // statistics (useEnergySeries): a month of raw states for chatty sensors was
+  // the slow part of this page.
+  const isToday = selectedPeriod === "today";
+  const historyEndTime = undefined;
+
+  const customPower = useMemo(() => customPowerLines(energyConfig), [energyConfig]);
+  // power_chart_entities, when set, are the lines; otherwise today's sensors.
+  const powerChartIds = useMemo(
+    () => (customPower ? customPower.map((l) => l.entityId) : powerEntityIds),
+    [customPower, powerEntityIds],
+  );
 
   const {
     data: powerHistory = [],
@@ -181,11 +191,11 @@ function EnergyCard() {
     isError: powerHistoryFailed,
     refetch: refetchPowerHistory,
   } = useMultiEntityHistory(
-    powerEntityIds,
+    powerChartIds,
     historyStartTime,
     historyEndTime,
     {
-      enabled: isConnected && isConfigured && powerEntityIds.length > 0,
+      enabled: isToday && isConnected && isConfigured && powerChartIds.length > 0,
       significantChangesOnly: false,
     }
   );
@@ -200,21 +210,32 @@ function EnergyCard() {
     historyStartTime,
     historyEndTime,
     {
-      enabled: isConnected && isConfigured && batterySocEntityIds.length > 0,
+      enabled: isToday && isConnected && isConfigured && batterySocEntityIds.length > 0,
       significantChangesOnly: false,
     }
   );
 
-  const energyEntityIds = useMemo(() => {
-    if (!energyConfig) return [];
-    return [
-      energyConfig.solar_energy_today,
-      energyConfig.battery_energy_in,
-      energyConfig.battery_energy_out,
-      energyConfig.grid_import,
-      energyConfig.grid_export,
-    ].filter((id): id is string => !!id);
-  }, [energyConfig]);
+  const energyLines = useMemo(
+    () => energyChartLines(energyConfig, {
+      solar: t("chartLineSolarYield"),
+      gridImport: t("chartLineGridImport"),
+      gridExport: t("chartLineGridExport"),
+      batteryIn: t("chartLineBatteryCharged"),
+      batteryOut: t("chartLineBatteryDischarged"),
+    }),
+    [energyConfig, t],
+  );
+  const energyChartIds = useMemo(() => energyLines.map((l) => l.entityId), [energyLines]);
+
+  const seriesRange: SeriesRange | null = selectedPeriod === "today" ? null : selectedPeriod;
+  const {
+    data: series,
+    isLoading: loadingSeries,
+    isError: seriesFailed,
+    refetch: refetchSeries,
+  } = useEnergySeries(seriesRange ?? "week", energyChartIds, {
+    enabled: seriesRange !== null && isConnected && isConfigured,
+  });
 
   const {
     data: energyHistory = [],
@@ -222,11 +243,11 @@ function EnergyCard() {
     isError: energyHistoryFailed,
     refetch: refetchEnergyHistory,
   } = useMultiEntityHistory(
-    energyEntityIds,
+    energyChartIds,
     historyStartTime,
     historyEndTime,
     {
-      enabled: isConnected && isConfigured && energyEntityIds.length > 0,
+      enabled: isToday && isConnected && isConfigured && energyChartIds.length > 0,
       significantChangesOnly: false,
     }
   );
@@ -237,9 +258,10 @@ function EnergyCard() {
   const refresh = () => {
     void refetchPower();
     periodStats.refetch();
-    if (powerEntityIds.length > 0) void refetchPowerHistory();
-    if (batterySocEntityIds.length > 0) void refetchBatteryHistory();
-    if (energyEntityIds.length > 0) void refetchEnergyHistory();
+    if (isToday && powerChartIds.length > 0) void refetchPowerHistory();
+    if (isToday && batterySocEntityIds.length > 0) void refetchBatteryHistory();
+    if (isToday && energyChartIds.length > 0) void refetchEnergyHistory();
+    if (!isToday) void refetchSeries();
   };
 
   // Totals that could not be loaded are not zero: the totals, the autarky
@@ -528,14 +550,16 @@ function EnergyCard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-3">
                 <h2 className="text-lg font-medium">
-                  {chartType === "power" ? t("chartPowerHeading") : t("chartEnergyHeading")}
+                  {isToday && chartType === "power" ? t("chartPowerHeading") : t("chartEnergyHeading")}
                 </h2>
+                {isToday && (
                 <SegmentedControl value={chartType}
                 onValueChange={(v) => setChartType(v as ChartType)} className="h-8">
                   
                   <SegmentedControlItem value="power" className="text-xs px-3 h-6">{t("chartTabPower")}</SegmentedControlItem>
                   <SegmentedControlItem value="energy" className="text-xs px-3 h-6">{t("chartTabEnergy")}</SegmentedControlItem>
                 </SegmentedControl>
+                )}
               </div>
               <SegmentedControl value={selectedPeriod}
               onValueChange={(v) => setSelectedPeriod(v as TimePeriod)}>
@@ -543,10 +567,11 @@ function EnergyCard() {
                 <SegmentedControlItem value="today" className="text-xs">{t("tabToday")}</SegmentedControlItem>
                 <SegmentedControlItem value="week" className="text-xs">{t("tabWeek")}</SegmentedControlItem>
                 <SegmentedControlItem value="month" className="text-xs">{t("tabMonth")}</SegmentedControlItem>
+                <SegmentedControlItem value="year" className="text-xs">{t("tabYear")}</SegmentedControlItem>
               </SegmentedControl>
             </div>
 
-            {chartType === "power" && (
+            {isToday && chartType === "power" && (
               <>
                 {loadingHistory ? (
                   <div className="flex items-center justify-center h-[280px] text-muted-foreground">
@@ -562,7 +587,7 @@ function EnergyCard() {
                 ) : powerHistory.length > 0 ? (
                   <PowerChart
                     histories={powerHistory}
-                    lines={[
+                    lines={customPower ?? [
                       ...(energyConfig?.solar_power ? [{
                         entityId: energyConfig.solar_power,
                         label: t("chartLineSolar"),
@@ -607,7 +632,7 @@ function EnergyCard() {
               </>
             )}
 
-            {chartType === "energy" && (
+            {isToday && chartType === "energy" && (
               <>
                 {loadingEnergyHistory ? (
                   <div className="flex items-center justify-center h-[280px] text-muted-foreground">
@@ -623,33 +648,7 @@ function EnergyCard() {
                 ) : energyHistory.length > 0 ? (
                   <EnergyChart
                     histories={energyHistory}
-                    lines={[
-                      ...(energyConfig?.solar_energy_today ? [{
-                        entityId: energyConfig.solar_energy_today,
-                        label: t("chartLineSolarYield"),
-                        color: "hsl(var(--energy-solar))",
-                      }] : []),
-                      ...(energyConfig?.grid_import ? [{
-                        entityId: energyConfig.grid_import,
-                        label: t("chartLineGridImport"),
-                        color: "hsl(var(--energy-grid))",
-                      }] : []),
-                      ...(energyConfig?.grid_export ? [{
-                        entityId: energyConfig.grid_export,
-                        label: t("chartLineGridExport"),
-                        color: "hsl(var(--energy-grid))",
-                      }] : []),
-                      ...(energyConfig?.battery_energy_in ? [{
-                        entityId: energyConfig.battery_energy_in,
-                        label: t("chartLineBatteryCharged"),
-                        color: "hsl(var(--energy-battery))",
-                      }] : []),
-                      ...(energyConfig?.battery_energy_out ? [{
-                        entityId: energyConfig.battery_energy_out,
-                        label: t("chartLineBatteryDischarged"),
-                        color: "hsl(var(--energy-battery))",
-                      }] : []),
-                    ]}
+                    lines={energyLines}
                     period={selectedPeriod}
                     height={280}
                   />
@@ -661,7 +660,35 @@ function EnergyCard() {
               </>
             )}
 
-            {energyConfig?.battery_soc && batteryHistory.length > 0 && (
+            {!isToday && (
+              <>
+                {loadingSeries ? (
+                  <div className="flex items-center justify-center h-[280px] text-muted-foreground">
+                    <Loader2 className="size-5 mr-2 animate-spin" />
+                    {t("chartLoading", { period: periodLabel.toLowerCase() })}
+                  </div>
+                ) : seriesFailed ? (
+                  <ErrorState
+                    className="h-[280px] py-0"
+                    message={t("historyLoadFailed")}
+                    onRetry={() => void refetchSeries()}
+                  />
+                ) : series && series.buckets.some((b) => Object.values(b.byId).some((v) => v !== null)) ? (
+                  <EnergyBars
+                    buckets={series.buckets}
+                    lines={energyLines}
+                    granularity={selectedPeriod === "year" ? "month" : "day"}
+                    height={280}
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-[280px] text-muted-foreground">
+                    {t("chartNoData")}
+                  </div>
+                )}
+              </>
+            )}
+
+            {isToday && energyConfig?.battery_soc && batteryHistory.length > 0 && (
               <div className="mt-6 pt-6 border-t border-border/50">
                 <div className="flex items-center gap-2 mb-3">
                   <Battery className="size-4 text-energy-battery" />

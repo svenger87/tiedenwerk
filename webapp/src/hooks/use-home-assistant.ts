@@ -20,6 +20,7 @@ import { requestErrorFrom } from "@/lib/user-error";
 import { useEntitiesQuery } from "./use-ha-states";
 import { toKWh, type PeriodTotals } from "@/plugins/energy/model";
 import { serviceErrorFrom } from "@/lib/ha/service-error";
+import { rangeStart, shapeSeries, type SeriesBucket, type SeriesRange } from "@/plugins/energy/series";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -1370,4 +1371,45 @@ export function useEnergyDailyStats(config: EnergyConfig | undefined): EnergyDai
     error: error as Error | null,
     refetch: () => void refetch(),
   };
+}
+
+
+export interface EnergySeries {
+  buckets: SeriesBucket[];
+  /** "statistics" from Home Assistant's long-term statistics; "history" is the fallback. */
+  source: "statistics" | "history";
+}
+
+/**
+ * Energy per day (week, month) or per month (year) for the energy page's bars,
+ * from Home Assistant's long-term statistics, in kWh. One request for every id.
+ */
+export function useEnergySeries(range: SeriesRange, ids: string[], options?: { enabled?: boolean }) {
+  const { family } = useFamilyStore();
+
+  return useQuery({
+    queryKey: ["ha-energy-series", family?.id, range, ids],
+    queryFn: async (): Promise<EnergySeries> => {
+      if (!family?.id || ids.length === 0) return { buckets: [], source: "statistics" };
+      const now = new Date();
+      const params = new URLSearchParams({
+        family_id: family.id,
+        statistic_ids: ids.join(","),
+        period: range === "year" ? "month" : "day",
+        start_time: rangeStart(range, now).toISOString(),
+        units: "energy:kWh",
+      });
+      const response = await fetch(`/api/homeassistant/statistics?${params}`);
+      if (!response.ok) throw new Error("Failed to fetch energy statistics");
+      const data = await response.json();
+      return {
+        buckets: shapeSeries(range, now, ids, data.statistics ?? {}),
+        source: data.source === "history" ? "history" : "statistics",
+      };
+    },
+    enabled: !!family?.id && ids.length > 0 && options?.enabled !== false,
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+    retry: 1,
+  });
 }

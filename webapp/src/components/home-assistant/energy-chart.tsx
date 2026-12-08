@@ -3,6 +3,8 @@
 import { useMemo } from "react";
 import {
   AreaChart,
+  BarChart,
+  Bar,
   Area,
   XAxis,
   YAxis,
@@ -375,6 +377,94 @@ export function EnergyChart({
             />
           ))}
         </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+
+export interface EnergyBarsProps {
+  buckets: Array<{ start: number; byId: Record<string, number | null> }>;
+  lines: ChartLine[];
+  granularity: "day" | "month";
+  height?: number;
+  className?: string;
+}
+
+/**
+ * Energy per day or per month, as grouped bars, from Home Assistant's
+ * long-term statistics. A bucket with no value for a line is a gap, not a 0.
+ */
+export function EnergyBars({ buckets, lines, granularity, height = 280, className }: EnergyBarsProps) {
+  const intlLocale = useIntlLocale();
+
+  const data = useMemo(
+    () => buckets.map((b) => ({ timestamp: b.start, ...b.byId })),
+    [buckets],
+  );
+
+  const formatTick = (ts: number) =>
+    granularity === "month"
+      ? new Date(ts).toLocaleDateString(intlLocale, { month: "short" })
+      : new Date(ts).toLocaleDateString(intlLocale, buckets.length <= 7 ? { weekday: "short" } : { day: "2-digit" });
+
+  const formatTooltipTime = (ts: number) =>
+    granularity === "month"
+      ? new Date(ts).toLocaleDateString(intlLocale, { month: "long", year: "numeric" })
+      : new Date(ts).toLocaleDateString(intlLocale, { weekday: "short", day: "2-digit", month: "2-digit" });
+
+  const widest = data.reduce((acc, point) => {
+    let m = acc;
+    for (const line of lines) {
+      const v = (point as Record<string, unknown>)[line.entityId];
+      if (typeof v === "number" && Number.isFinite(v)) m = Math.max(m, v);
+    }
+    return m;
+  }, 0);
+  const yAxisWidth = Math.max(40, `${Math.round(widest).toFixed(1)}`.length * 8 + 22);
+
+  return (
+    <div className={className}>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 mb-3 px-1">
+        {lines.map((line) => (
+          <div key={line.entityId} className="flex items-center gap-1.5">
+            <div className="size-2.5 rounded-full" style={{ backgroundColor: line.color }} />
+            <span className="text-xs text-muted-foreground">{line.label}</span>
+          </div>
+        ))}
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <BarChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.1} />
+          <XAxis
+            dataKey="timestamp"
+            tickFormatter={formatTick}
+            tick={{ fontSize: 12, fill: "currentColor", opacity: 0.7 }}
+            axisLine={{ stroke: "currentColor", opacity: 0.1 }}
+            tickLine={false}
+            interval={data.length > 12 ? Math.ceil(data.length / 10) - 1 : 0}
+          />
+          <YAxis
+            tick={{ fontSize: 12, fill: "currentColor", opacity: 0.7 }}
+            axisLine={false}
+            tickLine={false}
+            tickFormatter={(v) => formatNumber(v, intlLocale, 1)}
+            width={yAxisWidth}
+          />
+          <Tooltip
+            content={<EnergyChartTooltip lines={lines} intlLocale={intlLocale} formatTooltipTime={formatTooltipTime} />}
+            cursor={{ fill: "currentColor", fillOpacity: 0.06 }}
+          />
+          {lines.map((line) => (
+            <Bar
+              key={line.entityId}
+              dataKey={line.entityId}
+              fill={line.color}
+              radius={[3, 3, 0, 0]}
+              isAnimationActive={false}
+            />
+          ))}
+        </BarChart>
       </ResponsiveContainer>
     </div>
   );

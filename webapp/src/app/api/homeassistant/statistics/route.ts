@@ -3,6 +3,7 @@ import { getMergedSetting } from "@/lib/integration-secrets";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
 import { homeAssistantBase } from "@/lib/integration-energy";
 import { fetchHaStatistics, HaStatisticsError } from "@/lib/home/ha-statistics";
+import { collectStatistics, parseUnits } from "@/lib/ha/statistics-ws";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isHaTimestamp } from "@/lib/ha-ids";
 
@@ -74,24 +75,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Failed to connect to Home Assistant" }, { status: 500 });
   }
 
-  // One code path with the Integration API's /energy/current — see
-  // lib/home/ha-statistics.ts for the statistics endpoint, the history it
-  // falls back to on a stock Home Assistant, and how `change` is counted.
-  // The screens keep what they always had here: redirects followed, 20 s,
-  // and no size cap (a month of history for chatty sensors is large).
+  // The socket's long-term statistics first (one call for every id), then
+  // the REST/history path for whatever it did not return — see
+  // lib/ha/statistics-ws.ts. The screens keep what they always had on the
+  // fallback: redirects followed, 20 s, and no size cap.
   try {
-    const statistics = await fetchHaStatistics({
+    const { statistics, source } = await collectStatistics({
       base,
       token: haSettings.access_token,
       ids: statisticIds.split(",").map((id) => id.trim()),
       startTime,
       endTime: endTime || undefined,
       period,
-      timeoutMs: 20_000,
-      maxBytes: Number.POSITIVE_INFINITY,
-      redirect: "follow",
+      units: parseUnits(searchParams.get("units")),
+      fallback: (r) => fetchHaStatistics(r),
     });
-    return NextResponse.json({ statistics });
+    return NextResponse.json({ statistics, source });
   } catch (err) {
     if (err instanceof HaStatisticsError && err.stage !== "connection") {
       console.error("Home Assistant statistics error:", err.stage, err.status);
