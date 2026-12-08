@@ -18,7 +18,7 @@ import type {
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { requestErrorFrom } from "@/lib/user-error";
 import { useEntitiesQuery } from "./use-ha-states";
-import { HaServiceError } from "@/lib/ha/service-error";
+import { serviceErrorFrom } from "@/lib/ha/service-error";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -910,8 +910,7 @@ export function useCallService() {
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new HaServiceError(data?.error || "Service call failed", data?.vehicle);
+        throw serviceErrorFrom(await response.json().catch(() => null));
       }
 
       return response.json();

@@ -223,7 +223,7 @@ test.describe("the entities that say which device is the car need the PIN", () =
   for (const [what, config] of [
     ["repointing the battery", { battery_level: "sensor.other_battery" }],
     ["removing the battery", {}],
-    ["adding a lock reading", { battery_level: "sensor.model_y_battery", doors: "binary_sensor.model_y_doors" }],
+    ["adding a doors reading", { battery_level: "sensor.model_y_battery", doors: "binary_sensor.model_y_doors" }],
     ["changing the odometer", { battery_level: "sensor.model_y_battery", odometer: "sensor.x_odometer" }],
     ["repointing the battery in other capitals", { battery_level: "SENSOR.Other_Battery" }],
   ] as const) {

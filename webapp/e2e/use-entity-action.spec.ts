@@ -9,6 +9,9 @@ import { OPTIMISTIC_SETTLE_MS } from "../src/lib/home-assistant-optimism";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import type { Family } from "../src/types/database";
 import type { HAEntity, HAServiceCall } from "../src/types/home-assistant";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { serviceErrorFrom } from "../src/lib/ha/service-error";
 
 /*
   useEntityAction: the room screen's action machinery, as one hook a tile can
@@ -346,5 +349,28 @@ test.describe("useEntityAction", () => {
     expect(shown("light.b")).toBe("on");
     expect(calls).toHaveLength(1);
     expect(failures).toEqual([failedWords]);
+  });
+});
+
+test.describe("a refusal's body, read", () => {
+  test("only a string is an error code; anything else is the generic failure", () => {
+    for (const body of [null, undefined, {}, { error: 42 }, { error: { code: "VEHICLE_CONTROL_OFF" } }, { error: ["x"] }, { error: "" }, "text"]) {
+      const error = serviceErrorFrom(body);
+      expect(typeof error.code, JSON.stringify(body)).toBe("string");
+      expect(error.code, JSON.stringify(body)).toBe("Service call failed");
+      expect(error.vehicle).toBeNull();
+    }
+  });
+
+  test("a string code and a string car name are kept", () => {
+    const error = serviceErrorFrom({ error: "VEHICLE_CONTROL_OFF", vehicle: "Model Y" });
+    expect(error.code).toBe("VEHICLE_CONTROL_OFF");
+    expect(error.vehicle).toBe("Model Y");
+    expect(serviceErrorFrom({ error: "SERVICE_NOT_ALLOWED", vehicle: { name: "x" } }).vehicle).toBeNull();
+  });
+
+  test("the service hook reads a refusal through it", () => {
+    const hook = readFileSync(join(__dirname, "..", "src", "hooks", "use-home-assistant.ts"), "utf8");
+    expect(hook).toContain("throw serviceErrorFrom(await response.json().catch(() => null));");
   });
 });
