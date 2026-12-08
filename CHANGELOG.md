@@ -31,6 +31,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Room screen and Home menu:** the row with scenes and scripts is now headed "Szenen & Abläufe" ("Scenes & routines"), since it holds both.
 - **Energy:**
   - The page reads honestly. Sensors in kW, MW or Wh are read correctly, and an unavailable sensor shows "—" instead of 0 W or "100 % self-sufficient". Only the parts a household has set up are drawn.
   - New on the page: a "right now" line, larger flow text, and a car node while a car charges.
