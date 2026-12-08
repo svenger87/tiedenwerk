@@ -107,3 +107,39 @@ test("another setting with no secret in it still needs no PIN", async () => {
   );
   expect(res.status).toBe(200);
 });
+
+/*
+  A key that is not a string used to skip the PIN: the guard returned early
+  for it, while postgrest-js turned ["home_assistant"] into
+  key=eq.home_assistant and SECRET_FIELDS[["home_assistant"]] matched as
+  "home_assistant" — so a session without the PIN could delete the Home
+  Assistant, Immich or camera settings. It is refused before any key logic.
+*/
+test.describe("a key that is not a string", () => {
+  const send = (method: "PUT" | "DELETE", body: Record<string, unknown>) =>
+    (method === "PUT" ? settingsPut : settingsDelete)(
+      new NextRequest("http://localhost/api/settings", {
+        method,
+        headers: { "content-type": "application/json", cookie: stubCookie },
+        body: JSON.stringify({ family_id: STUB_FAMILY, ...body }),
+      }),
+    );
+
+  for (const key of [["home_assistant"], ["ha_safety_alerts"], ["settings_pin"], ["layout_defaults"], { 0: "immich" }, 42, ""]) {
+    test(`DELETE ${JSON.stringify(key)} without the PIN is 400, and nothing is deleted`, async () => {
+      const res = await send("DELETE", { key });
+      expect(res.status).toBe(400);
+      expect(writes).toEqual([]);
+    });
+  }
+
+  test("PUT with an array key is 400, with the PIN or without, and nothing is written", async () => {
+    for (const key of [["home_assistant"], ["ha_safety_alerts"], ["timezone"]]) {
+      const res = await send("PUT", { key, value: { url: "https://evil.example", access_token: "x" } });
+      expect(res.status, JSON.stringify(key)).toBe(400);
+    }
+    unlock();
+    expect((await send("PUT", { key: ["ha_safety_alerts"], value: false })).status).toBe(400);
+    expect(writes).toEqual([]);
+  });
+});

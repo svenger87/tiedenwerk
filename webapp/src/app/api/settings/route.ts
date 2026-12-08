@@ -67,6 +67,17 @@ const DEDICATED_ROUTE_KEYS: Record<string, string> = {
   ...Object.fromEntries(API_KEY_NAMES.map((name) => [name, "/api/settings/keys"])),
 };
 
+// A settings key is a non-empty string, checked before anything else reads
+// it. An array slipped past every key check here (`typeof key !== "string"`
+// let the PIN guard and dedicatedRoute wave it through) while postgrest-js
+// turned ["home_assistant"] into key=eq.home_assistant and SECRET_FIELDS
+// matched it as "home_assistant": a session without the PIN could delete
+// the Home Assistant, Immich or camera settings.
+function badKey(key: unknown): NextResponse | null {
+  if (typeof key === "string" && key.length > 0) return null;
+  return NextResponse.json({ error: "key must be a non-empty string" }, { status: 400 });
+}
+
 function dedicatedRoute(key: unknown): NextResponse | null {
   if (typeof key !== "string" || !(key in DEDICATED_ROUTE_KEYS)) return null;
   return NextResponse.json(
@@ -160,6 +171,9 @@ export async function PUT(request: NextRequest) {
   const body = await request.json();
   const { family_id, key } = body;
   let { value } = body;
+
+  const malformed = badKey(key);
+  if (malformed) return malformed;
 
   const dedicated = dedicatedRoute(key);
   if (dedicated) return dedicated;
@@ -320,6 +334,9 @@ export async function DELETE(request: NextRequest) {
 
   const body = await request.json();
   const { family_id, key } = body;
+
+  const malformed = badKey(key);
+  if (malformed) return malformed;
 
   const dedicated = dedicatedRoute(key);
   if (dedicated) return dedicated;
