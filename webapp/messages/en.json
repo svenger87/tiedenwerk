@@ -5229,7 +5229,7 @@
     "tapAgain": "Tap again",
     "tapAgainNamed": "Tap again: {name}",
     "favourites": "Favourites",
-    "scenes": "Scenes",
+    "scenes": "Scenes & routines",
     "dashboardPageSubtitle": "From Home Assistant",
     "dashboardPageMissing": "This dashboard isn't in Tiedenwerk any more. It may have been removed under Settings → Home Assistant.",
     "dashboardPageOpenAutomation": "Open Home automation",

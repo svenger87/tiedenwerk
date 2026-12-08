@@ -5229,7 +5229,7 @@
     "tapAgain": "Touchez encore",
     "tapAgainNamed": "Touchez encore : {name}",
     "favourites": "Favoris",
-    "scenes": "Scènes",
+    "scenes": "Scènes et routines",
     "dashboardPageSubtitle": "Depuis Home Assistant",
     "dashboardPageMissing": "Ce tableau de bord n'est plus dans Tiedenwerk. Il a peut-être été retiré dans Paramètres → Home Assistant.",
     "dashboardPageOpenAutomation": "Ouvrir Domotique",

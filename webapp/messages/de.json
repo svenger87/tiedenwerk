@@ -5229,7 +5229,7 @@
     "tapAgain": "Nochmal tippen",
     "tapAgainNamed": "Nochmal tippen: {name}",
     "favourites": "Favoriten",
-    "scenes": "Szenen",
+    "scenes": "Szenen & Abläufe",
     "dashboardPageSubtitle": "Aus Home Assistant",
     "dashboardPageMissing": "Dieses Dashboard ist nicht mehr in Tiedenwerk. Vielleicht wurde es unter Einstellungen → Home Assistant entfernt.",
     "dashboardPageOpenAutomation": "Hausautomation öffnen",

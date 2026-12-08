@@ -5229,7 +5229,7 @@
     "tapAgain": "再点一次",
     "tapAgainNamed": "再点一次：{name}",
     "favourites": "收藏",
-    "scenes": "场景",
+    "scenes": "场景与流程",
     "dashboardPageSubtitle": "来自 Home Assistant",
     "dashboardPageMissing": "此仪表盘已不在 Tiedenwerk 中。它可能已在 设置 → Home Assistant 中被移除。",
     "dashboardPageOpenAutomation": "打开家居自动化",
