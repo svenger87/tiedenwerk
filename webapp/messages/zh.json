@@ -2281,9 +2281,9 @@
       "homeConsumptionDescription": "可选：家庭用电的传感器。如果未设置，按 太阳能 + 电网购入 − 电网输出 计算",
       "costsHeading": "成本配置",
       "costImportLabel": "电价（购电）",
-      "costImportPlaceholder": "0.35",
+      "costImportPlaceholder": "例如 0.30",
       "costExportLabel": "上网电价",
-      "costExportPlaceholder": "0.08",
+      "costExportPlaceholder": "例如 0.08",
       "screensaverLabel": "在屏保上显示",
       "screensaverDescription": "在屏保上显示太阳能数据",
       "chartHeading": "图表配置",
@@ -2301,7 +2301,8 @@
       "costsDescription": "未设置价格时，能源页面不显示成本、节省或收入。0 也是一个价格。",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "货币",
-      "currencyDescription": "留空则使用家庭货币（{currency}）。"
+      "currencyDescription": "留空则使用家庭货币（{currency}）。",
+      "costInvalid": "请输入数字，例如 0.30。在此之前保留已保存的价格。"
     },
     "photos": {
       "title": "照片",
@@ -5386,7 +5387,7 @@
     "chartLineBatteryCharged": "电池已充电",
     "chartLineBatteryDischarged": "电池已放电",
     "batteryHeading": "电池充电状态",
-    "batteryCurrent": "当前 {soc}%",
+    "batteryCurrent": "当前 {soc}",
     "tabToday": "今天",
     "tabWeek": "周",
     "tabMonth": "月",
@@ -5409,7 +5410,6 @@
       "importing": "购入 {power}",
       "exporting": "输出 {power}",
       "battery": "电池 {detail}",
-      "batterySoc": "{percent} %",
       "batteryCharging": "充电 {power}",
       "batteryDischarging": "放电 {power}"
     },

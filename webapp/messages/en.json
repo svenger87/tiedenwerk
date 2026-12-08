@@ -2281,9 +2281,9 @@
       "homeConsumptionDescription": "Optional: sensor for home consumption. If unset, calculated as Solar + Grid import − Grid export",
       "costsHeading": "Cost configuration",
       "costImportLabel": "Electricity price (import)",
-      "costImportPlaceholder": "0.35",
+      "costImportPlaceholder": "e.g. 0.30",
       "costExportLabel": "Feed-in tariff",
-      "costExportPlaceholder": "0.08",
+      "costExportPlaceholder": "e.g. 0.08",
       "screensaverLabel": "Show on screensaver",
       "screensaverDescription": "Show solar data on the screensaver",
       "chartHeading": "Chart configuration",
@@ -2301,7 +2301,8 @@
       "costsDescription": "Without a price the energy page shows no cost, savings or revenue. 0 is a price.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Currency",
-      "currencyDescription": "Empty uses the household's currency ({currency})."
+      "currencyDescription": "Empty uses the household's currency ({currency}).",
+      "costInvalid": "Enter a number, like 0.30. The saved price stays until then."
     },
     "photos": {
       "title": "Photos",
@@ -5386,7 +5387,7 @@
     "chartLineBatteryCharged": "Battery charged",
     "chartLineBatteryDischarged": "Battery discharged",
     "batteryHeading": "Battery state of charge",
-    "batteryCurrent": "Currently {soc}%",
+    "batteryCurrent": "Currently {soc}",
     "tabToday": "Today",
     "tabWeek": "Week",
     "tabMonth": "Month",
@@ -5409,7 +5410,6 @@
       "importing": "Importing {power}",
       "exporting": "Exporting {power}",
       "battery": "Battery {detail}",
-      "batterySoc": "{percent} %",
       "batteryCharging": "charging {power}",
       "batteryDischarging": "discharging {power}"
     },

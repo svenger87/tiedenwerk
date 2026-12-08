@@ -7,6 +7,8 @@ import de from "../messages/de.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import { genericHaEnergyDriver } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { formatEnergyMoney } from "../src/plugins/energy/components/energy-figures";
+import { invertedIds } from "../src/plugins/energy/series";
+import { withField } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { useFamilyStore } from "../src/stores/family-store";
 import type { EnergyConfig } from "../src/types/home-assistant";
 
@@ -91,6 +93,10 @@ test.describe("energy page", () => {
   let vehicles: unknown[];
   /** Day buckets by id: yesterday's change, for the trend. */
   let yesterday: Record<string, number>;
+  /** The week, month and year buckets: change per bucket index, null for none. */
+  let buckets: Record<string, (i: number) => number | null>;
+  let missing: string[];
+  let seriesRequests: URLSearchParams[];
   let requests: string[];
   const realFetch = globalThis.fetch;
 
@@ -98,6 +104,9 @@ test.describe("energy page", () => {
     entities = [];
     vehicles = [];
     yesterday = {};
+    buckets = {};
+    missing = [];
+    seriesRequests = [];
     requests = [];
     dom = await domRender();
     globalThis.fetch = (async (input: string) => {
@@ -112,12 +121,21 @@ test.describe("energy page", () => {
       if (url.pathname === "/api/homeassistant/statistics") {
         const ids = (url.searchParams.get("statistic_ids") ?? "").split(",");
         if (url.searchParams.get("source") === "statistics") {
-          // Day buckets: yesterday's change at the first bucket's start.
-          const first = Number((url.searchParams.get("bucket_starts") ?? "").split(",")[0]);
+          const starts = (url.searchParams.get("bucket_starts") ?? "").split(",").map(Number);
+          if (starts.length === 2) {
+            // Yesterday and today: yesterday's change at the first bucket's start.
+            const statistics = Object.fromEntries(
+              ids.filter((id) => id in yesterday).map((id) => [id, [{ start: starts[0], change: yesterday[id] }]]),
+            );
+            return Response.json({ statistics, source: "statistics", missing: [] });
+          }
+          seriesRequests.push(url.searchParams);
           const statistics = Object.fromEntries(
-            ids.filter((id) => id in yesterday).map((id) => [id, [{ start: first, change: yesterday[id] }]]),
+            ids
+              .filter((id) => id in buckets && !missing.includes(id))
+              .map((id) => [id, starts.map((start, i) => ({ start, change: buckets[id](i) })).filter((p) => p.change !== null)]),
           );
-          return Response.json({ statistics, source: "statistics", missing: [] });
+          return Response.json({ statistics, source: "statistics", missing: ids.filter((id) => missing.includes(id)) });
         }
         return Response.json({ statistics: Object.fromEntries(ids.filter((id) => id in TODAY).map((id) => [id, [{ change: TODAY[id] }]])) });
       }
@@ -157,7 +175,7 @@ test.describe("energy page", () => {
       const line = q("[data-energy-now]");
       const flow = q("[data-energy-flow]");
       expect(line).not.toBeNull();
-      expect(line!.textContent).toBe("Solar 3.2 kW · Home 1.1 kW · Battery 64 % · Exporting 1.4 kW");
+      expect(line!.textContent).toBe("Solar 3.2 kW · Home 1.1 kW · Battery 64% · Exporting 1.4 kW");
       expect(line!.compareDocumentPosition(flow!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -165,7 +183,7 @@ test.describe("energy page", () => {
       config = FULL;
       entities = FULL_STATES.map((e) => (e.entity_id === "sensor.solar" ? ent("sensor.solar", "unavailable", "W") : e));
       await show();
-      expect(text("[data-energy-now]")).toBe("Home 1.1 kW · Battery 64 % · Exporting 1.4 kW");
+      expect(text("[data-energy-now]")).toBe("Home 1.1 kW · Battery 64% · Exporting 1.4 kW");
     });
   });
 
@@ -289,6 +307,67 @@ test.describe("energy page", () => {
       await show();
       expect(figure("solar")).not.toBeNull();
       expect(dom.document.querySelectorAll("[data-tile-detail]").length).toBe(0);
+    });
+  });
+
+  test.describe("week, month and year totals", () => {
+    async function pick(label: string) {
+      const button = [...dom.document.querySelectorAll("[data-testid=energy-figures] button")].find((b) => b.textContent === label);
+      expect(button, label).toBeTruthy();
+      button!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      await dom.wait(400);
+    }
+
+    test("Year asks for month buckets and shows the twelve months' sum", async () => {
+      config = FULL;
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": (i) => i + 1, "sensor.import_total": () => 2 };
+      await show();
+      await pick(en.energy.tabYear);
+      const req = seriesRequests.find((p) => (p.get("statistic_ids") ?? "").includes("sensor.solar_total"));
+      expect(req?.get("period")).toBe("month");
+      expect(req?.get("bucket_starts")?.split(",")).toHaveLength(12);
+      // 1 + 2 + … + 12
+      expect(figure("solar")?.textContent).toContain("78.0 kWh");
+      expect(figure("import")?.textContent).toContain("24.0 kWh");
+      // Not today's live 12 kWh.
+      expect(figure("solar")?.textContent).not.toContain("12.0 kWh");
+    });
+
+    test("Week adds up its day buckets", async () => {
+      config = FULL;
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, "sensor.import_total": (i) => (i < 3 ? 1.5 : null) };
+      await show();
+      await pick(en.energy.tabWeek);
+      const req = seriesRequests.find((p) => (p.get("statistic_ids") ?? "").includes("sensor.solar_total"));
+      expect(req?.get("period")).toBe("day");
+      expect(req?.get("bucket_starts")?.split(",")).toHaveLength(7);
+      expect(figure("solar")?.textContent).toContain("14.0 kWh");
+      expect(figure("import")?.textContent).toContain("4.5 kWh");
+    });
+
+    test("a counter Home Assistant keeps no statistics for is a dash", async () => {
+      config = FULL;
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, "sensor.import_total": () => 1 };
+      missing = ["sensor.import_total"];
+      await show();
+      await pick(en.energy.tabMonth);
+      expect(figure("import")?.textContent).toContain("—");
+      expect(figure("import")?.textContent).not.toMatch(/\d/);
+      // And autarky, which needs the import, is unknown too.
+      expect(figure("autarky")?.textContent).toContain("—");
+    });
+
+    test("a counter with no value in any bucket is a dash, never 0", async () => {
+      config = FULL;
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, "sensor.export_total": () => null };
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(figure("export")?.textContent).toContain("—");
+      expect(figure("export")?.textContent).not.toContain("0.0");
     });
   });
 
@@ -416,8 +495,29 @@ test.describe("settings form", () => {
     const out = await save();
     expect("cost_per_kwh_import" in out).toBe(false);
     expect(out.cost_per_kwh_export).toBe(0);
-    // The unit beside a price is the currency, not a fixed euro.
-    expect(importField.parentElement?.textContent).toContain("€/kWh");
+  });
+
+  test("the unit beside a price is the configured currency, not a fixed euro", async () => {
+    stored = { solar_power: "sensor.solar", cost_per_kwh_import: 0.3, currency: "CHF" };
+    await showForm();
+    const importField = dom.document.getElementById("energy-price-import") as HTMLInputElement;
+    expect(importField.parentElement?.textContent).toContain("CHF/kWh");
+    expect(importField.parentElement?.textContent).not.toContain("€");
+  });
+
+  test("text that is not a price keeps the stored price and says so", async () => {
+    stored = { solar_power: "sensor.solar", cost_per_kwh_import: 0.3 };
+    await showForm();
+    const importField = dom.document.getElementById("energy-price-import") as HTMLInputElement;
+    expect(importField.placeholder).toBe(f.costImportPlaceholder);
+    expect(f.costImportPlaceholder).not.toMatch(/^[\d.,]+$/);
+    await dom.type(importField, "abc");
+    expect(dom.document.getElementById("energy-price-import-error")?.textContent).toBe(f.costInvalid);
+    expect(importField.getAttribute("aria-invalid")).toBe("true");
+    expect((await save()).cost_per_kwh_import).toBe(0.3);
+    await dom.type(importField, "0,25");
+    expect(dom.document.getElementById("energy-price-import-error")).toBeNull();
+    expect((await save()).cost_per_kwh_import).toBe(0.25);
   });
 
   test("the chart-line editor says it chooses the chart lines", async () => {
@@ -426,4 +526,21 @@ test.describe("settings form", () => {
     expect(f.chartHeadingDescription).toMatch(/chart lines/);
     expect(dom.document.body.textContent).toContain(f.chartHeadingDescription);
   });
+});
+
+test("the power chart flips the sensors Invert flips, as the flow does", () => {
+  expect(
+    invertedIds({ grid_power: "sensor.g", battery_power: "sensor.b", invert: { grid_power: true, battery_power: false, solar_power: true } }),
+  ).toEqual(["sensor.g"]);
+  expect(invertedIds({ grid_power: "sensor.g" })).toEqual([]);
+});
+
+test("taking a combined sensor away takes its Invert with it", () => {
+  // What the form does when a sensor picker is set to "No selection" (it sends "").
+  const stored: EnergyConfig = { grid_power: "sensor.grid", battery_power: "sensor.bat", invert: { grid_power: true, battery_power: true } };
+  expect(withField(stored, "grid_power", "")).toEqual({ battery_power: "sensor.bat", invert: { battery_power: true } });
+  expect(withField(withField(stored, "grid_power", ""), "battery_power", "")).toEqual({});
+  // Another sensor in the slot keeps the flag; other fields leave it alone.
+  expect(withField(stored, "grid_power", "sensor.other").invert).toEqual({ grid_power: true, battery_power: true });
+  expect(withField(stored, "solar_power", "").invert).toEqual({ grid_power: true, battery_power: true });
 });

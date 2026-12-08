@@ -109,6 +109,14 @@ export function energyChartLines(
   return lines;
 }
 
+/** The sensors `invert` flips, as entity ids: the power chart reads them the way the flow does. */
+export function invertedIds(config: EnergyConfig | null | undefined): string[] {
+  const invert = config?.invert ?? {};
+  return (Object.keys(invert) as (keyof typeof invert)[])
+    .filter((slot) => invert[slot] === true && typeof config?.[slot] === "string" && config[slot])
+    .map((slot) => config![slot] as string);
+}
+
 /** Power chart overrides: the configured entities, or null for "today's lines". */
 export function customPowerLines(config: EnergyConfig | null | undefined): ChartLineSpec[] | null {
   const custom = config?.power_chart_entities?.filter((e) => e?.entity_id) ?? [];

@@ -11,8 +11,8 @@ import { EnergyChart, EnergyBars } from "@/components/home-assistant/energy-char
 import { BatteryChart } from "@/components/home-assistant/battery-chart";
 import { useMultiEntityHistory, useEnergySeries } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { formatNumber } from "@/i18n/format-number";
-import { customPowerLines, energyChartLines, SECOND_SHADE } from "@/plugins/energy/series";
+import { formatPercent } from "./energy-now-line";
+import { customPowerLines, energyChartLines, invertedIds, SECOND_SHADE } from "@/plugins/energy/series";
 import type { EnergyConfig } from "@/types/home-assistant";
 
 export type TimePeriod = "today" | "week" | "month" | "year";
@@ -132,7 +132,7 @@ export function EnergyCharts({
   if (isToday && chartType === "power") {
     body = power.isLoading ? loading
       : power.isError ? failed(() => void power.refetch())
-      : (power.data ?? []).length > 0 ? <PowerChart histories={power.data!} lines={customPower ?? defaultPowerLines} period={period} height={CHART_HEIGHT} />
+      : (power.data ?? []).length > 0 ? <PowerChart histories={power.data!} lines={customPower ?? defaultPowerLines} invertIds={invertedIds(config)} period={period} height={CHART_HEIGHT} />
       : noData;
   } else if (isToday) {
     body = energy.isLoading ? loading
@@ -172,7 +172,7 @@ export function EnergyCharts({
               <Battery className="size-4 text-energy-battery" />
               <h3 className="text-sm font-medium">{t("batteryHeading")}</h3>
               {batterySoc !== null && (
-                <span className="ml-auto text-xs text-muted-foreground">{t("batteryCurrent", { soc: formatNumber(batterySoc, intlLocale) })}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{t("batteryCurrent", { soc: formatPercent(batterySoc, intlLocale) })}</span>
               )}
             </div>
             <BatteryChart history={soc.data![0]} period={period} height={120} />

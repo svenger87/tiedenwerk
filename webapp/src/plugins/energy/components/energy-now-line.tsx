@@ -14,9 +14,9 @@ export function formatPowerW(watts: number, locale: string): string {
   return formatReading({ value: Math.round(watts), unit: "W" }, { digits: 0, locale });
 }
 
-/** A percentage the way the cars line writes it ("64 %"). */
-function percent(value: number, locale: string): string {
-  return Math.round(value).toLocaleString(locale);
+/** A percentage in the locale's own style ("64%" in en, "64 %" in de): one style for the line, the flow and the tiles. */
+export function formatPercent(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(value / 100);
 }
 
 type T = ReturnType<typeof useTranslations<"energy.now">>;
@@ -35,7 +35,7 @@ export function nowPartText(part: EnergyNowPart, t: T, locale: string): string {
       return t("grid", { power: power ?? "—" });
     case "battery": {
       const bits: string[] = [];
-      if (part.socPct !== undefined) bits.push(t("batterySoc", { percent: percent(part.socPct, locale) }));
+      if (part.socPct !== undefined) bits.push(formatPercent(part.socPct, locale));
       if (part.direction === "charge" && power) bits.push(t("batteryCharging", { power }));
       else if (part.direction === "discharge" && power) bits.push(t("batteryDischarging", { power }));
       else if (part.socPct === undefined && power) bits.push(power);

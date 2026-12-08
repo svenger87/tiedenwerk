@@ -110,7 +110,7 @@ test.describe("energy page", () => {
     const flow = flowText();
     expect(flow).toContain("Grid3.2 kWImporting");
     expect(flow).toContain("Solar—");
-    expect(flow).toContain("64 %");
+    expect(flow).toContain("64%");
     // The house is grid + solar - battery, and the sun has no reading.
     expect(flow).toContain("Home—");
   });
@@ -127,7 +127,7 @@ test.describe("energy page", () => {
     entities = [ent("sensor.bat", "-400", "W"), ent("sensor.soc", "80", "%")];
     await show();
     expect(dom.document.body.textContent).not.toContain(en.energy.notConfiguredTitle);
-    expect(flowText()).toContain("Battery400 W80 % · discharging");
+    expect(flowText()).toContain("Battery400 W80% · discharging");
   });
 
   test("refresh asks for the states, the totals and the charts — not the settings", async () => {
@@ -158,7 +158,8 @@ test.describe("energy page", () => {
     await show(1500);
     const text = dom.document.body.textContent ?? "";
     expect(text).not.toContain("0.0 kWh");
-    expect(text).not.toContain("0 %");
+    // No autarky tile at all, rather than a 0 % (or 100 %) made of nothing.
+    expect(dom.document.querySelector('[data-figure="autarky"]')).toBeNull();
     expect(text).toContain(en.energy.statsLoadFailed);
     fail.statistics = false;
     const retry = [...dom.document.querySelectorAll<HTMLButtonElement>("[role=alert] button")][0];

@@ -2281,9 +2281,9 @@
       "homeConsumptionDescription": "Optionnel : capteur pour la consommation domestique. Si non défini, calculé comme Solaire + Import réseau − Export réseau",
       "costsHeading": "Configuration des coûts",
       "costImportLabel": "Prix de l'électricité (importation)",
-      "costImportPlaceholder": "0,35",
+      "costImportPlaceholder": "ex. 0,30",
       "costExportLabel": "Tarif de rachat",
-      "costExportPlaceholder": "0,08",
+      "costExportPlaceholder": "ex. 0,08",
       "screensaverLabel": "Afficher sur l'économiseur d'écran",
       "screensaverDescription": "Afficher les données solaires sur l'économiseur d'écran",
       "chartHeading": "Configuration des graphiques",
@@ -2301,7 +2301,8 @@
       "costsDescription": "Sans prix, la page énergie n'affiche ni coût, ni économies, ni revenus. 0 est un prix.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Devise",
-      "currencyDescription": "Vide utilise la devise du foyer ({currency})."
+      "currencyDescription": "Vide utilise la devise du foyer ({currency}).",
+      "costInvalid": "Saisissez un nombre, par exemple 0,30. Le prix enregistré reste en attendant."
     },
     "photos": {
       "title": "Photos",
@@ -5386,7 +5387,7 @@
     "chartLineBatteryCharged": "Batterie chargée",
     "chartLineBatteryDischarged": "Batterie déchargée",
     "batteryHeading": "État de charge de la batterie",
-    "batteryCurrent": "Actuellement {soc}%",
+    "batteryCurrent": "Actuellement {soc}",
     "tabToday": "Aujourd'hui",
     "tabWeek": "Semaine",
     "tabMonth": "Mois",
@@ -5409,7 +5410,6 @@
       "importing": "Importation {power}",
       "exporting": "Exportation {power}",
       "battery": "Batterie {detail}",
-      "batterySoc": "{percent} %",
       "batteryCharging": "en charge {power}",
       "batteryDischarging": "en décharge {power}"
     },

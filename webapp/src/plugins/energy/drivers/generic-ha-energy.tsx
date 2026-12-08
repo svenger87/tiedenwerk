@@ -32,6 +32,26 @@ import type { EnergyDriver } from "./types";
 
 type InvertSlot = "battery_power" | "grid_power";
 
+/**
+ * The config with one field set. An emptied field removes its key: the stored
+ * config then reads exactly as one where it was never set (no price is no
+ * price, not 0). A combined sensor taken away takes its Invert with it: a
+ * flag left behind would flip whichever sensor is picked for the slot next.
+ */
+export function withField(prev: EnergyConfig, field: keyof EnergyConfig, value: string | number | boolean | undefined): EnergyConfig {
+  const next = { ...prev } as Record<string, unknown>;
+  if (value === "" || value === undefined) delete next[field];
+  else next[field] = value;
+  if ((field === "battery_power" || field === "grid_power") && next[field] === undefined && prev.invert) {
+    const invert = { ...prev.invert };
+    delete invert[field];
+    if (Object.keys(invert).length === 0) delete next.invert;
+    else next.invert = invert;
+  }
+  return next as EnergyConfig;
+}
+
+
 /** "Invert" under a combined sensor whose integration counts the other way round. */
 function InvertSwitch({
   id,
@@ -90,15 +110,8 @@ function EnergyConfigForm() {
 
   const isConnected = !!settings?.url && !!settings?.access_token;
 
-  // An emptied field removes its key: the stored config then reads exactly
-  // as one where it was never set (no price is no price, not 0).
   const updateField = (field: keyof EnergyConfig, value: string | number | boolean | undefined) => {
-    setConfig((prev) => {
-      const next = { ...prev } as Record<string, unknown>;
-      if (value === "" || value === undefined) delete next[field];
-      else next[field] = value;
-      return next as EnergyConfig;
-    });
+    setConfig((prev) => withField(prev, field, value));
   };
 
   // Flip a combined sensor that counts the other way; off removes the key.
@@ -113,9 +126,21 @@ function EnergyConfigForm() {
     });
   };
 
+  // Empty removes the price; a number (0 included) is the price; anything
+  // else keeps the stored price and says why, instead of quietly deleting it.
+  const [priceInvalid, setPriceInvalid] = useState<{ import: boolean; export: boolean }>({ import: false, export: false });
   const setPrice = (kind: "import" | "export", text: string) => {
     setPriceText((prev) => ({ ...prev, [kind]: text }));
-    updateField(kind === "import" ? "cost_per_kwh_import" : "cost_per_kwh_export", parsePrice(text.replace(",", ".")));
+    const field = kind === "import" ? "cost_per_kwh_import" : "cost_per_kwh_export";
+    const trimmed = text.trim();
+    if (trimmed === "") {
+      setPriceInvalid((prev) => ({ ...prev, [kind]: false }));
+      updateField(field, undefined);
+      return;
+    }
+    const value = /^\d+([.,]\d*)?$/.test(trimmed) ? parsePrice(trimmed.replace(",", ".")) : undefined;
+    setPriceInvalid((prev) => ({ ...prev, [kind]: value === undefined }));
+    if (value !== undefined) updateField(field, value);
   };
 
   const currency = config.currency?.trim() || householdCurrency;
@@ -413,10 +438,17 @@ function EnergyConfigForm() {
                     placeholder={t("costImportPlaceholder")}
                     value={priceText.import}
                     onChange={(e) => setPrice("import", e.target.value)}
+                    aria-invalid={priceInvalid.import || undefined}
+                    aria-describedby={priceInvalid.import ? "energy-price-import-error" : undefined}
                     className="pr-24"
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">{priceUnit}</span>
                 </div>
+                {priceInvalid.import && (
+                  <p id="energy-price-import-error" role="alert" className="text-xs text-destructive">
+                    {t("costInvalid")}
+                  </p>
+                )}
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="energy-price-export">{t("costExportLabel")}</Label>
@@ -428,10 +460,17 @@ function EnergyConfigForm() {
                     placeholder={t("costExportPlaceholder")}
                     value={priceText.export}
                     onChange={(e) => setPrice("export", e.target.value)}
+                    aria-invalid={priceInvalid.export || undefined}
+                    aria-describedby={priceInvalid.export ? "energy-price-export-error" : undefined}
                     className="pr-24"
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">{priceUnit}</span>
                 </div>
+                {priceInvalid.export && (
+                  <p id="energy-price-export-error" role="alert" className="text-xs text-destructive">
+                    {t("costInvalid")}
+                  </p>
+                )}
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="energy-currency">{t("currencyLabel")}</Label>

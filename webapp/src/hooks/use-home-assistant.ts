@@ -1162,10 +1162,14 @@ export interface EnergyPeriodStats {
   refetch: () => void;
 }
 
-// Hook to get energy values for a specific period (today, week, month)
+/**
+ * Today's energy totals, live (the history path), in kWh. Only today: the
+ * week, month and year figures add up the statistics buckets the bars are
+ * drawn from (useEnergySeries). `"day"` is the same as `"today"`.
+ */
 export function useEnergyPeriodStats(
   config: EnergyConfig | undefined,
-  period: "today" | "week" | "month" = "today"
+  period: "today" | "day" = "today"
 ): EnergyPeriodStats {
   const { family } = useFamilyStore();
 
@@ -1179,28 +1183,12 @@ export function useEnergyPeriodStats(
     return () => clearInterval(interval);
   }, [currentDay]);
 
-  // Calculate start time based on period
+  // Local midnight; currentDay moves it on at midnight.
   const startTime = useMemo(() => {
-    // currentDay dependency ensures recomputation at midnight
     const now = new Date(currentDay);
-    switch (period) {
-      case "today":
-        return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-      case "week":
-        // Start from Monday of the current week (German week starts on Monday)
-        const startOfWeek = new Date(now);
-        const dayOfWeek = startOfWeek.getDay();
-        const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-        startOfWeek.setDate(startOfWeek.getDate() - daysToMonday);
-        startOfWeek.setHours(0, 0, 0, 0);
-        return startOfWeek.toISOString();
-      case "month":
-        // Start from the 1st of the current month
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        startOfMonth.setHours(0, 0, 0, 0);
-        return startOfMonth.toISOString();
-    }
-  }, [period, currentDay]);
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  }, [currentDay]);
+  const periodKey = period === "day" ? "today" : period;
 
   // Collect energy entity IDs
   const entityIds = config
@@ -1220,7 +1208,7 @@ export function useEnergyPeriodStats(
   const { data: unitEntities } = useEntitiesQuery(entityIds, entityIds.length > 0 && !!config);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, period, startTime],
+    queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, periodKey, startTime],
     queryFn: async (): Promise<Record<string, number>> => {
       if (!family?.id || entityIds.length === 0) return {};
 

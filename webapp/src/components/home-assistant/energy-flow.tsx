@@ -5,7 +5,7 @@ import { Sun, Battery, Home, Zap, Car, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { formatPowerW } from "@/plugins/energy/components/energy-now-line";
+import { formatPercent, formatPowerW } from "@/plugins/energy/components/energy-now-line";
 import type { LiveEnergy } from "@/plugins/energy/model";
 
 // Theme-following energy colours (light and dark variants live in globals.css).
@@ -110,7 +110,7 @@ export function EnergyFlow({ live, evW, className }: { live: LiveEnergy; evW?: n
   }
   if (live.nodes.has("battery")) {
     const b = live.batteryW;
-    const soc = live.socPct === null ? null : `${Math.round(live.socPct).toLocaleString(locale)} %`;
+    const soc = live.socPct === null ? null : formatPercent(live.socPct, locale);
     const subBits: string[] = [];
     if (b !== null && soc) subBits.push(soc);
     if (b !== null && b > 0) subBits.push(t("batteryCharging"));

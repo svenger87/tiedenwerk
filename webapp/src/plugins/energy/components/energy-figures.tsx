@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { ArrowDownToLine, ArrowUpFromLine, Battery, BatteryCharging, Coins, Home, Leaf, PiggyBank, Sun, Zap, type LucideIcon } from "lucide-react";
 import { ValueTile } from "@/components/home-assistant/entity-tile";
 import { formatReading } from "@/lib/ha/reading";
+import { formatPercent } from "./energy-now-line";
 import { periodFigures, type PeriodFigures, type PeriodTotals } from "@/plugins/energy/model";
 import type { SeriesBucket } from "@/plugins/energy/series";
 import type { EnergyConfig } from "@/types/home-assistant";
@@ -46,7 +47,7 @@ export const formatKWh = (v: number | null, locale: string) =>
   v === null ? DASH : formatReading({ value: v, unit: "kWh" }, { digits: 1, locale });
 
 export const formatPct = (v: number | null, locale: string) =>
-  v === null ? DASH : new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(Math.max(0, Math.min(100, v)) / 100);
+  v === null ? DASH : formatPercent(Math.max(0, Math.min(100, v)), locale);
 
 /** The energy counters, in the order of PeriodTotals. */
 export function counterIds(config: EnergyConfig | null | undefined): string[] {

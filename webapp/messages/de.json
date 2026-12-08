@@ -2281,9 +2281,9 @@
       "homeConsumptionDescription": "Optional: Sensor für den Hausverbrauch. Wenn nicht gesetzt, wird er berechnet aus: Solar + Netzbezug − Einspeisung",
       "costsHeading": "Kosten-Konfiguration",
       "costImportLabel": "Strompreis (Import)",
-      "costImportPlaceholder": "0.35",
+      "costImportPlaceholder": "z. B. 0,30",
       "costExportLabel": "Einspeisevergütung",
-      "costExportPlaceholder": "0.08",
+      "costExportPlaceholder": "z. B. 0,08",
       "screensaverLabel": "Auf Screensaver anzeigen",
       "screensaverDescription": "Solar-Daten im Bildschirmschoner anzeigen",
       "chartHeading": "Diagramm-Konfiguration",
@@ -2301,7 +2301,8 @@
       "costsDescription": "Ohne Preis zeigt die Energieseite keine Kosten, Ersparnis oder Vergütung. 0 ist ein Preis.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Währung",
-      "currencyDescription": "Leer nutzt die Währung des Haushalts ({currency})."
+      "currencyDescription": "Leer nutzt die Währung des Haushalts ({currency}).",
+      "costInvalid": "Bitte eine Zahl eingeben, etwa 0,30. Bis dahin bleibt der gespeicherte Preis."
     },
     "photos": {
       "title": "Fotos",
@@ -5386,7 +5387,7 @@
     "chartLineBatteryCharged": "Batterie geladen",
     "chartLineBatteryDischarged": "Batterie entladen",
     "batteryHeading": "Batterieladestand",
-    "batteryCurrent": "Aktuell {soc}%",
+    "batteryCurrent": "Aktuell {soc}",
     "tabToday": "Heute",
     "tabWeek": "Woche",
     "tabMonth": "Monat",
@@ -5409,7 +5410,6 @@
       "importing": "Netzbezug {power}",
       "exporting": "Einspeisung {power}",
       "battery": "Batterie {detail}",
-      "batterySoc": "{percent} %",
       "batteryCharging": "lädt {power}",
       "batteryDischarging": "entlädt {power}"
     },

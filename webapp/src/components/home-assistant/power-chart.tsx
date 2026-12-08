@@ -37,6 +37,8 @@ interface ChartLine {
 interface PowerChartProps {
   histories: EntityHistory[];
   lines: ChartLine[];
+  /** Sensors that count the other way (EnergyConfig.invert): their states are flipped before anything else reads them. */
+  invertIds?: readonly string[];
   height?: number;
   className?: string;
   period: "today" | "week" | "month" | "year";
@@ -114,13 +116,16 @@ export function PowerChart({
   unitKw,
   curveType = "monotone",
   aggregation = "avg",
+  invertIds,
 }: PowerChartProps) {
   const t = useTranslations("homeAutomation.charts");
   const intlLocale = useIntlLocale();
   const { formatTime } = useTimeFormat();
 
   // Process and aggregate data based on period
+  const invertKey = (invertIds ?? []).join(",");
   const chartData = useMemo(() => {
+    const flipped = new Set(invertKey ? invertKey.split(",") : []);
     if (histories.length === 0 || lines.length === 0) return [];
 
     // Determine aggregation interval based on period
@@ -197,15 +202,16 @@ export function PowerChart({
         if (!sorted || sorted.length === 0) continue;
 
         let idx = entityIndices.get(entityId) || 0;
+        const sign = flipped.has(entityId) ? -1 : 1;
         const values: number[] = [];
 
         // Collect all values within this interval
         while (idx < sorted.length && sorted[idx].timestamp < intervalEnd) {
           if (sorted[idx].timestamp >= timestamp) {
-            values.push(sorted[idx].state);
+            values.push(sign * sorted[idx].state);
           }
           // Update last known value
-          lastKnownValues.set(entityId, sorted[idx].state);
+          lastKnownValues.set(entityId, sign * sorted[idx].state);
           idx++;
         }
 
@@ -245,7 +251,7 @@ export function PowerChart({
     }
 
     return data;
-  }, [histories, lines, period, aggregation]);
+  }, [histories, lines, period, aggregation, invertKey]);
 
   // Format X-axis based on period
   const formatXAxis = (timestamp: number) => {
