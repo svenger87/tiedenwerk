@@ -108,9 +108,9 @@ test.describe("energy page", () => {
     await show();
     expect(requests.some((r) => r.path === "/api/homeassistant/family-states"), "the page reads the shared poll").toBe(true);
     const flow = flowText();
-    expect(flow).toContain("3.2 kW ←");
+    expect(flow).toContain("Grid3.2 kWImporting");
     expect(flow).toContain("Solar—");
-    expect(flow).toContain("64%");
+    expect(flow).toContain("64 %");
     // The house is grid + solar - battery, and the sun has no reading.
     expect(flow).toContain("Home—");
   });
@@ -127,7 +127,7 @@ test.describe("energy page", () => {
     entities = [ent("sensor.bat", "-400", "W"), ent("sensor.soc", "80", "%")];
     await show();
     expect(dom.document.body.textContent).not.toContain(en.energy.notConfiguredTitle);
-    expect(flowText()).toContain("400 W ↑");
+    expect(flowText()).toContain("Battery400 W80 % · discharging");
   });
 
   test("refresh asks for the states, the totals and the charts — not the settings", async () => {
@@ -157,8 +157,8 @@ test.describe("energy page", () => {
     // The totals' query tries twice, a second apart.
     await show(1500);
     const text = dom.document.body.textContent ?? "";
-    expect(text).not.toContain(en.energy.quickBalanced);
-    expect(text).not.toContain("0.0kWh");
+    expect(text).not.toContain("0.0 kWh");
+    expect(text).not.toContain("0 %");
     expect(text).toContain(en.energy.statsLoadFailed);
     fail.statistics = false;
     const retry = [...dom.document.querySelectorAll<HTMLButtonElement>("[role=alert] button")][0];
@@ -225,7 +225,8 @@ test("the vehicle card's history ends its week and month windows now", () => {
 });
 
 test("the energy page reads raw history for Today only; week, month and year are statistics", () => {
-  const code = readFileSync(join(SRC, "plugins", "energy", "drivers", "generic-ha-energy.tsx"), "utf8");
+  // The charts moved out of the driver with the page (plugins/energy/components).
+  const code = readFileSync(join(SRC, "plugins", "energy", "components", "energy-charts.tsx"), "utf8");
   expect(code).not.toContain("HISTORY_END_NOW");
   expect(code).toContain("useEnergySeries(");
   // every raw-history query is gated on Today

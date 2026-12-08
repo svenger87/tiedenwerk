@@ -210,8 +210,10 @@ export function periodFigures(
       : imp + solar + bOut - exp - bIn;
   const selfConsumptionPct =
     solar === null || exp === null || solar <= 0 ? null : ((solar - exp) / solar) * 100;
+  // No import counter is not "nothing imported": without the grid there is
+  // no autarky to speak of, so it is unknown rather than 100 %.
   const autarkyPct =
-    consumptionKWh === null || imp === null || consumptionKWh <= 0
+    t.importKWh === undefined || consumptionKWh === null || imp === null || consumptionKWh <= 0
       ? null
       : ((consumptionKWh - imp) / consumptionKWh) * 100;
 

@@ -5,7 +5,8 @@
 
 import type { EnergyConfig } from "@/types/home-assistant";
 
-export type SeriesRange = "week" | "month" | "year";
+/** "yesterday" is two day buckets, yesterday and today: the figures' trend. */
+export type SeriesRange = "yesterday" | "week" | "month" | "year";
 
 export interface SeriesBucket {
   start: number;
@@ -17,11 +18,12 @@ interface RawPeriod {
   change?: number | null;
 }
 
-/** Bucket start times for the range containing `now`: 7 days, the month's days, or 12 months. */
+/** Bucket start times for the range containing `now`: yesterday and today, 7 days, the month's days, or 12 months. */
 export function bucketStarts(range: SeriesRange, now: Date): number[] {
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
+  if (range === "yesterday") return [new Date(y, m, d - 1).getTime(), new Date(y, m, d).getTime()];
   if (range === "year") return Array.from({ length: 12 }, (_, i) => new Date(y, i, 1).getTime());
   if (range === "month") {
     const days = new Date(y, m + 1, 0).getDate();
@@ -70,6 +72,12 @@ export function shapeSeries(
   return buckets;
 }
 
+/** The lighter shade of a node's colour, for the second line of a pair. */
+export const SECOND_SHADE = {
+  grid: "hsl(var(--energy-grid) / 0.5)",
+  battery: "hsl(var(--energy-battery) / 0.5)",
+} as const;
+
 export interface ChartLineSpec {
   entityId: string;
   label: string;
@@ -90,12 +98,14 @@ export function energyChartLines(
   if (custom.length > 0) {
     return custom.map((e) => ({ entityId: e.entity_id, label: e.label || e.entity_id, color: e.color || "hsl(var(--energy-solar))" }));
   }
+  // Each pair (import/export, charged/discharged) in its node's colour, the
+  // second half as a lighter shade: the bars told them apart only by order.
   const lines: ChartLineSpec[] = [];
   if (config.solar_energy_today) lines.push({ entityId: config.solar_energy_today, label: labels.solar, color: "hsl(var(--energy-solar))" });
   if (config.grid_import) lines.push({ entityId: config.grid_import, label: labels.gridImport, color: "hsl(var(--energy-grid))" });
-  if (config.grid_export) lines.push({ entityId: config.grid_export, label: labels.gridExport, color: "hsl(var(--energy-grid))" });
+  if (config.grid_export) lines.push({ entityId: config.grid_export, label: labels.gridExport, color: SECOND_SHADE.grid });
   if (config.battery_energy_in) lines.push({ entityId: config.battery_energy_in, label: labels.batteryIn, color: "hsl(var(--energy-battery))" });
-  if (config.battery_energy_out) lines.push({ entityId: config.battery_energy_out, label: labels.batteryOut, color: "hsl(var(--energy-battery))" });
+  if (config.battery_energy_out) lines.push({ entityId: config.battery_energy_out, label: labels.batteryOut, color: SECOND_SHADE.battery });
   return lines;
 }
 

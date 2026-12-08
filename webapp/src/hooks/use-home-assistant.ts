@@ -1261,11 +1261,14 @@ export function useEnergyPeriodStats(
   });
 
   const unitOf = new Map((unitEntities ?? []).map((e) => [e.entity_id, e.attributes?.unit_of_measurement]));
-  // undefined: not configured. null: configured, but no data.
+  // undefined: not configured. null: configured, but no data — or its unit
+  // is not known yet: before the snapshot arrives a Wh counter would read as
+  // kWh for a render, a thousandfold figure that then corrects itself.
   const of = (id: string | undefined): number | null | undefined => {
     if (!id) return undefined;
     const raw = data?.[id];
-    return raw === undefined ? null : toKWh(raw, unitOf.get(id));
+    if (raw === undefined || unitEntities === undefined) return null;
+    return toKWh(raw, unitOf.get(id));
   };
   const totals: PeriodTotals = {
     solarKWh: of(config?.solar_energy_today),
