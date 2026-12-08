@@ -4522,7 +4522,13 @@
       "lightsOnBadge": "{count, plural, one {# 盏灯亮着} other {# 盏灯亮着}}",
       "allRoomsTab": "全部",
       "openRoomScreen": "打开房间页面",
-      "settingsAria": "设备设置"
+      "settingsAria": "设备设置",
+      "cars": {
+        "battery": "{percent}%",
+        "charging": "充电中",
+        "pluggedIn": "已插电",
+        "more": "+{count}"
+      }
     },
     "cards": {
       "scene": {

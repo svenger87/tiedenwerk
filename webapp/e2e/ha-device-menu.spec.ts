@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import en from "../messages/en.json";
 import { useFamilyStore } from "../src/stores/family-store";
 import { domRender, type DomRender } from "./helpers/dom-render";
-import type { CatalogueItem, Family, Room } from "../src/types/database";
+import type { CatalogueItem, Family, Room, Vehicle } from "../src/types/database";
 import type { HAEntity } from "../src/types/home-assistant";
 
 /*
@@ -73,6 +73,30 @@ const state = (id: string, value: string, attributes: Record<string, unknown> = 
   last_changed: "2026-12-07T10:00:00Z",
 });
 
+/** A car as GET /api/vehicles sends it; `config` names the entities it reads. */
+const car = (id: string, nickname: string, config: Record<string, unknown>, position = 0): Vehicle => ({
+  id,
+  nickname,
+  config: config as Vehicle["config"],
+  vendor: "generic-ev",
+  family_id: FAMILY,
+  color: null,
+  image_url: null,
+  position,
+  created_at: "",
+  updated_at: "",
+});
+
+/** Model Y at 64 %, charging; its entities ride in the family's one poll. */
+const MODEL_Y = car("v-y", "Model Y", { battery_level: "sensor.y_battery", charging_state: "sensor.y_charging" }, 0);
+/** A Zoe whose battery Home Assistant does not report: a dash, and nothing said about charging. */
+const ZOE = car("v-zoe", "Zoe", { battery_level: "sensor.zoe_battery" }, 1);
+/** Plugged in, not charging: the plug entity says so. */
+const ID3 = car("v-id3", "ID.3", { battery_level: "sensor.id3_battery", charging_state: "sensor.id3_charging", plugged_in: "binary_sensor.id3_plug" }, 2);
+const KONA = car("v-kona", "Kona", { battery_level: "sensor.kona_battery" }, 3);
+/** Saved, but nothing picked yet: not a car the line can say anything about. */
+const BARE = car("v-bare", "Bare", {}, 4);
+
 const ROOMS = [room("r-kitchen", "Kitchen", 0), room("r-hall", "Hall", 1), room("r-attic", "Attic", 2)];
 
 /*
@@ -106,6 +130,12 @@ const STATES: HAEntity[] = [
   state("lock.front", "locked"),
   state("cover.hall_blind", "open", { supported_features: 15, current_position: 100 }),
   state("sensor.hall_temp", "21.5", { unit_of_measurement: "°C", device_class: "temperature" }),
+  state("sensor.y_battery", "64.4", { unit_of_measurement: "%", device_class: "battery" }),
+  state("sensor.y_charging", "charging"),
+  state("sensor.id3_battery", "80", { unit_of_measurement: "%", device_class: "battery" }),
+  state("sensor.id3_charging", "complete"),
+  state("binary_sensor.id3_plug", "on"),
+  state("sensor.kona_battery", "41", { unit_of_measurement: "%", device_class: "battery" }),
 ];
 
 test.describe("the Home screen's device menu", () => {
@@ -124,6 +154,9 @@ test.describe("the Home screen's device menu", () => {
   let failureIds: Set<string>;
   let settings: Record<string, unknown> | null;
   let catalogue: CatalogueItem[];
+  let vehicles: Vehicle[];
+  /** The family's enabled_plugins setting; null is none saved (every default-on plugin on). */
+  let enabledPlugins: Record<string, boolean> | null;
   const realFetch = globalThis.fetch;
   const realError = toast.error;
   const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = {
@@ -184,6 +217,8 @@ test.describe("the Home screen's device menu", () => {
     failureIds = new Set();
     settings = { url: "http://ha.local:8123", access_token: "••••", tile_run_tap_twice: false };
     catalogue = FULL_CATALOGUE;
+    vehicles = [];
+    enabledPlugins = null;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
     (toast as { error: unknown }).error = (message: unknown, options?: { id?: string }) => {
       failures.push(String(message));
@@ -200,6 +235,16 @@ test.describe("the Home screen's device menu", () => {
         return roomsStatus === 200 ? json({ rooms: ROOMS }) : json({ error: "boom" }, roomsStatus);
       }
       if (url.startsWith("/api/catalogue")) return json({ items: catalogue });
+      if (url.startsWith("/api/vehicles")) return json({ vehicles });
+      if (url.includes("/api/session/token")) {
+        return json({ token: "family-token", expiresAt: Math.floor(Date.now() / 1000) + 3600, session: "ok" });
+      }
+      // The enabled_plugins setting, read straight from PostgREST (useSetting).
+      if (url.includes("/rest/v1/settings")) {
+        const one = new Headers(init?.headers).get("Accept")?.includes("vnd.pgrst.object");
+        const rows = enabledPlugins ? [{ value: enabledPlugins }] : [];
+        return one ? (rows[0] ? json(rows[0]) : json({ code: "PGRST116" }, 406)) : json(rows);
+      }
       // The family's one poll: every entity its screens use.
       if (url.startsWith("/api/homeassistant/family-states")) {
         return statesStatus === 200
@@ -515,6 +560,136 @@ test.describe("the Home screen's device menu", () => {
     await openMenu();
     await until(() => dom.document.querySelector('[data-probe="0"]')?.textContent === "9");
     expect(dom.document.querySelector('[data-probe="0"]')?.textContent).toBe("9");
+    expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
+    const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));
+    expect(keys).toEqual([JSON.stringify(["ha-states", FAMILY])]);
+  });
+
+  /* The cars line: how each car is doing, one link to /vehicles, above the favourites. */
+  const carsLine = () => panel().querySelector<HTMLAnchorElement>("[data-cars-line]");
+  const carRows = () =>
+    Array.from(carsLine()?.querySelectorAll("[data-car-row]") ?? []).map((r) => r.textContent?.replace(/\s+/g, " ").trim());
+  /** Opens the menu and waits for the cars line, which may be all it shows. */
+  const openForCars = async () => {
+    await until(() => trigger() !== null);
+    expect(trigger(), "the menu's button is shown").not.toBeNull();
+    await click(trigger()!);
+    await until(() => !!dom.document.getElementById("lights-control-panel")?.querySelector("[data-cars-line] [data-car-row]"));
+    // The readings are in once the poll has answered.
+    await until(() => requests.some((u) => u.startsWith("/api/homeassistant/family-states")));
+    await dom.wait(50);
+  };
+
+  test("a configured car is one line, its charge and that it charges, linking to /vehicles", async () => {
+    vehicles = [MODEL_Y];
+    await mount();
+    await openForCars();
+    await until(() => carRows()[0] === "Model Y · 64 % · charging");
+    expect(carRows()).toEqual(["Model Y · 64 % · charging"]);
+    expect(carsLine()!.getAttribute("href")).toBe("/vehicles");
+    // Under the header, above the favourites.
+    const favourites = panel().querySelector('[data-ha-row="favourites"]')!;
+    expect(carsLine()!.compareDocumentPosition(favourites) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("tapping the cars line closes the menu", async () => {
+    vehicles = [MODEL_Y];
+    await mount();
+    await openForCars();
+    expect(trigger()!.getAttribute("aria-expanded")).toBe("true");
+    await click(carsLine()!);
+    await until(() => trigger()?.getAttribute("aria-expanded") === "false");
+    expect(trigger()!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("a battery Home Assistant does not report is a dash, and nothing is said about charging", async () => {
+    vehicles = [ZOE];
+    await mount();
+    await openForCars();
+    expect(carRows()).toEqual(["Zoe · —"]);
+  });
+
+  test("plugged in and not charging says plugged in; no charging entity says nothing", async () => {
+    vehicles = [ID3, KONA];
+    await mount();
+    await openForCars();
+    await until(() => carRows()[0]?.includes("80") ?? false);
+    expect(carRows()).toEqual(["ID.3 · 80 % · plugged in", "Kona · 41 %"]);
+  });
+
+  test("no vehicles, no cars line", async () => {
+    await mount();
+    await openMenu();
+    expect(carsLine()).toBeNull();
+  });
+
+  test("a car with nothing picked yet is not a line", async () => {
+    vehicles = [BARE];
+    await mount();
+    await openMenu();
+    expect(carsLine()).toBeNull();
+  });
+
+  test("with the vehicles plugin off there is no cars line", async () => {
+    vehicles = [MODEL_Y];
+    enabledPlugins = { vehicles: false };
+    await mount();
+    await openMenu();
+    await until(() => requests.some((u) => u.includes("/rest/v1/settings")));
+    await dom.wait(100);
+    expect(carsLine()).toBeNull();
+  });
+
+  test("a family with a car and no device in the catalogue gets the menu, with only the cars line", async () => {
+    catalogue = [row("c-bike", "Bike", { kind: "builtin", builtin_key: "bike" })];
+    vehicles = [MODEL_Y];
+    await mount();
+    await openForCars();
+    await until(() => carRows()[0] === "Model Y · 64 % · charging");
+    expect(carRows()).toEqual(["Model Y · 64 % · charging"]);
+    expect(panel().querySelector('[role="tablist"]'), "no room tabs").toBeNull();
+    expect(panel().querySelector('[data-ha-row="favourites"]'), "no favourites").toBeNull();
+    expect(panel().querySelector("[data-menu-content]"), "no rooms").toBeNull();
+    expect(panel().querySelector("[data-tile]"), "no tiles").toBeNull();
+    // No lights, no lights badge, on the button or in the header.
+    expect(panel().textContent).not.toContain("lights on");
+    expect(trigger()!.querySelector(".bg-state-light")).toBeNull();
+  });
+
+  test("no device in the catalogue and no configured car: no menu", async () => {
+    catalogue = [row("c-bike", "Bike", { kind: "builtin", builtin_key: "bike" })];
+    vehicles = [BARE];
+    await mount();
+    await until(() => requests.some((u) => u.startsWith("/api/vehicles")));
+    await dom.wait(200);
+    expect(trigger()).toBeNull();
+  });
+
+  test("a car, the vehicles plugin off and no devices: no menu", async () => {
+    catalogue = [];
+    vehicles = [MODEL_Y];
+    enabledPlugins = { vehicles: false };
+    await mount();
+    await until(() => requests.some((u) => u.includes("/rest/v1/settings")));
+    await dom.wait(200);
+    expect(trigger()).toBeNull();
+  });
+
+  test("four cars: three lines and +1", async () => {
+    vehicles = [MODEL_Y, ID3, KONA, { ...ZOE, position: 3 }];
+    await mount();
+    await openForCars();
+    expect(carRows()).toHaveLength(3);
+    expect(carRows().map((r) => r?.split(" · ")[0])).toEqual(["Model Y", "ID.3", "Kona"]);
+    expect(carsLine()!.querySelector("[data-cars-more]")?.textContent?.trim()).toBe("+1");
+  });
+
+  test("the menu and its cars line read the one poll", async () => {
+    vehicles = [MODEL_Y, ID3];
+    await mount([(r) => r.stateByEntity.size]);
+    await openForCars();
+    await until(() => carRows()[0] === "Model Y · 64 % · charging");
+    expect(carRows()[0]).toBe("Model Y · 64 % · charging");
     expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
     const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));
     expect(keys).toEqual([JSON.stringify(["ha-states", FAMILY])]);

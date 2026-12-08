@@ -4522,7 +4522,13 @@
       "lightsOnBadge": "{count, plural, one {# light on} other {# lights on}}",
       "allRoomsTab": "All",
       "openRoomScreen": "Open room screen",
-      "settingsAria": "Device settings"
+      "settingsAria": "Device settings",
+      "cars": {
+        "battery": "{percent} %",
+        "charging": "charging",
+        "pluggedIn": "plugged in",
+        "more": "+{count}"
+      }
     },
     "cards": {
       "scene": {

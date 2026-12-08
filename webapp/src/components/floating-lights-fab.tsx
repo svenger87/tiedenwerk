@@ -15,6 +15,7 @@ import { RoomStatus } from "@/components/home-assistant/room-status";
 import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { hasEntity, type CatalogueEntityRow } from "@/lib/ha/room-rows";
+import { CarsLine, useConfiguredCars } from "@/plugins/vehicles/components/cars-line";
 import type { CatalogueItem, Room } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 
@@ -47,9 +48,14 @@ const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-st
  * catalogue carried over from the old dashboard cards keeps all of them, so a
  * family with nothing but those opens there instead of on an empty list.
  *
- * Shown only when Home Assistant is connected and the catalogue has at least
- * one row with a device behind it; there is no fallback to the old dashboard
- * light cards any more.
+ * Above the favourites, one line says how the cars are doing and opens
+ * /vehicles (`CarsLine`).
+ *
+ * Shown only when Home Assistant is connected and there is something to show:
+ * a catalogue row with a device behind it, or a car set up with the vehicles
+ * plugin on. A family with cars and no devices gets the menu with the cars
+ * line alone — no tabs, no favourites, no badge. There is no fallback to the
+ * old dashboard light cards any more.
  */
 export function FloatingLightsFab() {
   const t = useTranslations("homeAutomation.fab");
@@ -59,6 +65,7 @@ export function FloatingLightsFab() {
   const { rooms, byRoom, unroomed, catalogue, favourites, scenes, allOffSwitches, stateByEntity, isConnected, statesError } = ha;
   const { run, runMany, displayState, dialog: confirmDialog } = ha.action;
   const intlLocale = useIntlLocale();
+  const cars = useConfiguredCars();
 
   /** Each device once, as the catalogue names it: the badge counts entities, not rows. */
   const entityIds = useMemo(
@@ -104,7 +111,8 @@ export function FloatingLightsFab() {
   // Lights on across the catalogue, guesses included, so the badge follows "All off" at once.
   const lightsOn = entityIds.filter((id) => domainOf(id) === "light" && shown(id)?.state === "on").length;
 
-  if (!isConnected || entityIds.length === 0) return null;
+  const hasDevices = entityIds.length > 0;
+  if (!isConnected || (!hasDevices && cars.length === 0)) return null;
 
   /** A room's entities as its tiles show them, each once, for its "All off" and its facts. */
   const shownEntities = (items: readonly CatalogueEntityRow[]): HAEntity[] => {
@@ -314,54 +322,60 @@ export function FloatingLightsFab() {
                     </div>
                   )}
 
-                  {/* h3, as the rooms' headings below: the menu's title is the h2. */}
-                  <FavouritesRow items={favourites} renderTile={renderTile} gridClassName={TILE_GRID} headingLevel={3} />
-                  <ScenesRow
-                    headingLevel={3}
-                    items={scenes}
-                    renderChip={(item) => (
-                      <RunChip
-                        key={item.id}
-                        entityId={item.entity_id}
-                        entity={stateByEntity.get(item.entity_id)}
-                        displayState={displayState(item.entity_id)}
-                        name={item.name}
-                        loading={false}
-                        disabled={disabled}
-                        run={run}
-                        runTapTwice={runTapTwice}
+                  <CarsLine onNavigate={() => setIsOpen(false)} />
+
+                  {hasDevices && (
+                    <>
+                      {/* h3, as the rooms' headings below: the menu's title is the h2. */}
+                      <FavouritesRow items={favourites} renderTile={renderTile} gridClassName={TILE_GRID} headingLevel={3} />
+                      <ScenesRow
+                        headingLevel={3}
+                        items={scenes}
+                        renderChip={(item) => (
+                          <RunChip
+                            key={item.id}
+                            entityId={item.entity_id}
+                            entity={stateByEntity.get(item.entity_id)}
+                            displayState={displayState(item.entity_id)}
+                            name={item.name}
+                            loading={false}
+                            disabled={disabled}
+                            run={run}
+                            runTapTwice={runTapTwice}
+                          />
+                        )}
                       />
-                    )}
-                  />
 
-                  {/* Sticky, so the rooms stay a tap away under a long favourites row. */}
-                  <div
-                    role="tablist"
-                    aria-label={t("sheetTitle")}
-                    className="sticky -top-4 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background px-4 py-2"
-                  >
-                    {tabIds.map((id) => {
-                      const active = id === activeTab;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setPickedTab(id)}
-                          className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                            active ? "bg-primary text-primary-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted"
-                          }`}
-                        >
-                          {tabLabel(id)}
-                        </button>
-                      );
-                    })}
-                  </div>
+                      {/* Sticky, so the rooms stay a tap away under a long favourites row. */}
+                      <div
+                        role="tablist"
+                        aria-label={t("sheetTitle")}
+                        className="sticky -top-4 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background px-4 py-2"
+                      >
+                        {tabIds.map((id) => {
+                          const active = id === activeTab;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => setPickedTab(id)}
+                              className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                active ? "bg-primary text-primary-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted"
+                              }`}
+                            >
+                              {tabLabel(id)}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                  <div data-menu-content role="tabpanel" aria-label={tabLabel(activeTab)} className="flex flex-col gap-6">
-                    {body}
-                  </div>
+                      <div data-menu-content role="tabpanel" aria-label={tabLabel(activeTab)} className="flex flex-col gap-6">
+                        {body}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
