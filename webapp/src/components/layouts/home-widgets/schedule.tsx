@@ -7,8 +7,6 @@ import { useHomeDataContext } from "@/components/layouts/home-data-context";
 import {
   getPeriodProgress,
   getRemainingMinutes,
-  getSubjectColor,
-  getSubjectIcon,
   useScheduleDay,
   type TimeSlot,
 } from "@/components/widgets/schedule-widget";
@@ -64,6 +62,8 @@ export function ScheduleHomeWidget({ item, box }: HomeWidgetProps) {
     dayOff,
     isWeekend,
     noScheduleToday,
+    getSubjectColor,
+    getSubjectIcon,
   } = day;
 
   const asList = !dayOff && !isWeekend && !noScheduleToday && (equalSize || !!next);

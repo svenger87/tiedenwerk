@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { toast } from "sonner";
@@ -12,113 +12,20 @@ import {
   GraduationCap,
   Plus,
   X,
-  Calculator,
   BookOpen,
-  Globe,
-  Dumbbell,
-  Music,
-  Palette,
-  Atom,
-  FlaskConical,
-  Leaf,
-  Clock,
-  MapPin,
-  Church,
-  Languages,
-  Computer,
-  Microscope,
-  Scale,
-  Drama,
-  Utensils,
-  Hammer,
-  Pen,
-  PenTool,
-  Ruler,
-  Compass,
-  Triangle,
-  Binary,
-  Cpu,
-  Database,
-  Code,
-  Terminal,
-  Gamepad2,
-  Heart,
-  Brain,
-  Eye,
-  Ear,
-  Hand,
-  Footprints,
-  Users,
-  Home,
-  Building,
-  Castle,
-  Landmark,
-  Mountain,
-  Trees,
-  Flower2,
-  Sun,
-  Moon,
-  Star,
-  Cloud,
-  Droplets,
-  Waves,
-  Wind,
-  Flame,
-  Zap,
-  Sparkles,
-  Rainbow,
-  Rocket,
-  Plane,
-  Car,
-  Bus,
-  Train,
-  Ship,
-  Bike,
-  Camera,
-  Film,
-  Headphones,
-  Mic,
-  Guitar,
-  Piano,
-  Drum,
-  Scissors,
-  Brush,
-  Paintbrush,
-  FileText,
-  Newspaper,
-  BookMarked,
-  Library,
-  Scroll,
-  Award,
-  Trophy,
-  Medal,
-  Target,
-  Flag,
-  Megaphone,
-  MessageCircle,
-  Quote,
-  HelpCircle,
-  Info,
-  Lightbulb,
-  Puzzle,
-  Blocks,
-  Box,
-  Gift,
-  Shirt,
-  Key,
-  Shield,
-  Swords,
-  Wrench,
-  Cog,
-  Loader2,
-  Settings,
-  Trash2,
-  AlertCircle,
-  RefreshCw,
   Backpack,
   Pencil,
+  Trash2,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
+  Settings,
+  CalendarDays,
   type LucideIcon,
 } from "lucide-react";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PersonAvatar } from "@/components/person-avatar";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -148,6 +55,7 @@ import {
 } from "@/components/ui/popover";
 import {
   usePeople,
+  useUpdatePerson,
   useSubjects,
   useCreateSubject,
   useUpdateSubject,
@@ -159,17 +67,13 @@ import {
 } from "@/hooks";
 import type { Subject, Json } from "@/types/database";
 import { DEFAULT_PACK_ITEMS, type PackItemConfig } from "@/lib/schedule-pack-items";
+import { DEFAULT_PERIODS, PERIODS_SETTING_KEY, childPeriods, type PeriodConfig } from "@/lib/timetable";
+import { SUBJECT_ICONS, subjectIconByName } from "@/lib/subject-style";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { pressable } from "@/lib/pressable";
+import { personText } from "@/lib/person-color";
 
 // Pack items configuration type
-
-// Period configuration type
-interface PeriodConfig {
-  num: number;
-  start: string;
-  end: string;
-}
 
 // Time slot structure
 interface TimeSlot {
@@ -179,121 +83,6 @@ interface TimeSlot {
   subject: string;
   room?: string;
 }
-
-// Available icons for subjects - organized by category
-const SUBJECT_ICONS: { name: string; icon: LucideIcon }[] = [
-  // Math & Science
-  { name: "Calculator", icon: Calculator },
-  { name: "Ruler", icon: Ruler },
-  { name: "Compass", icon: Compass },
-  { name: "Triangle", icon: Triangle },
-  { name: "Atom", icon: Atom },
-  { name: "FlaskConical", icon: FlaskConical },
-  { name: "Microscope", icon: Microscope },
-  { name: "Brain", icon: Brain },
-  { name: "Lightbulb", icon: Lightbulb },
-  // Language & Literature
-  { name: "BookOpen", icon: BookOpen },
-  { name: "BookMarked", icon: BookMarked },
-  { name: "Pen", icon: Pen },
-  { name: "PenTool", icon: PenTool },
-  { name: "Languages", icon: Languages },
-  { name: "FileText", icon: FileText },
-  { name: "Newspaper", icon: Newspaper },
-  { name: "Library", icon: Library },
-  { name: "Scroll", icon: Scroll },
-  { name: "Quote", icon: Quote },
-  { name: "MessageCircle", icon: MessageCircle },
-  // Geography & History
-  { name: "Globe", icon: Globe },
-  { name: "MapPin", icon: MapPin },
-  { name: "Mountain", icon: Mountain },
-  { name: "Trees", icon: Trees },
-  { name: "Clock", icon: Clock },
-  { name: "Landmark", icon: Landmark },
-  { name: "Castle", icon: Castle },
-  { name: "Building", icon: Building },
-  { name: "Flag", icon: Flag },
-  // Nature & Biology
-  { name: "Leaf", icon: Leaf },
-  { name: "Flower2", icon: Flower2 },
-  { name: "Heart", icon: Heart },
-  { name: "Eye", icon: Eye },
-  { name: "Ear", icon: Ear },
-  { name: "Hand", icon: Hand },
-  { name: "Droplets", icon: Droplets },
-  { name: "Waves", icon: Waves },
-  // Sports & PE
-  { name: "Dumbbell", icon: Dumbbell },
-  { name: "Footprints", icon: Footprints },
-  { name: "Bike", icon: Bike },
-  { name: "Target", icon: Target },
-  { name: "Trophy", icon: Trophy },
-  { name: "Medal", icon: Medal },
-  { name: "Award", icon: Award },
-  // Arts & Music
-  { name: "Music", icon: Music },
-  { name: "Guitar", icon: Guitar },
-  { name: "Piano", icon: Piano },
-  { name: "Drum", icon: Drum },
-  { name: "Headphones", icon: Headphones },
-  { name: "Mic", icon: Mic },
-  { name: "Palette", icon: Palette },
-  { name: "Paintbrush", icon: Paintbrush },
-  { name: "Brush", icon: Brush },
-  { name: "Scissors", icon: Scissors },
-  { name: "Drama", icon: Drama },
-  { name: "Camera", icon: Camera },
-  { name: "Film", icon: Film },
-  // Technology & Computing
-  { name: "Computer", icon: Computer },
-  { name: "Cpu", icon: Cpu },
-  { name: "Code", icon: Code },
-  { name: "Terminal", icon: Terminal },
-  { name: "Binary", icon: Binary },
-  { name: "Database", icon: Database },
-  { name: "Gamepad2", icon: Gamepad2 },
-  // Religion & Ethics
-  { name: "Church", icon: Church },
-  { name: "Scale", icon: Scale },
-  { name: "Users", icon: Users },
-  { name: "HelpCircle", icon: HelpCircle },
-  { name: "Sparkles", icon: Sparkles },
-  // Home Economics & Crafts
-  { name: "Utensils", icon: Utensils },
-  { name: "Home", icon: Home },
-  { name: "Shirt", icon: Shirt },
-  { name: "Hammer", icon: Hammer },
-  { name: "Wrench", icon: Wrench },
-  { name: "Cog", icon: Cog },
-  { name: "Box", icon: Box },
-  // Weather & Nature
-  { name: "Sun", icon: Sun },
-  { name: "Moon", icon: Moon },
-  { name: "Star", icon: Star },
-  { name: "Cloud", icon: Cloud },
-  { name: "Wind", icon: Wind },
-  { name: "Flame", icon: Flame },
-  { name: "Zap", icon: Zap },
-  { name: "Rainbow", icon: Rainbow },
-  // Transportation
-  { name: "Rocket", icon: Rocket },
-  { name: "Plane", icon: Plane },
-  { name: "Car", icon: Car },
-  { name: "Bus", icon: Bus },
-  { name: "Train", icon: Train },
-  { name: "Ship", icon: Ship },
-  // Misc
-  { name: "Puzzle", icon: Puzzle },
-  { name: "Blocks", icon: Blocks },
-  { name: "Gift", icon: Gift },
-  { name: "Key", icon: Key },
-  { name: "Shield", icon: Shield },
-  { name: "Swords", icon: Swords },
-  { name: "Megaphone", icon: Megaphone },
-  { name: "Info", icon: Info },
-  { name: "GraduationCap", icon: GraduationCap },
-];
 
 type ColorKey =
   | "color_blue"
@@ -333,20 +122,11 @@ function addMinutes(time: string, minutes: number): string {
   return `${newHours.toString().padStart(2, "0")}:${newMins.toString().padStart(2, "0")}`;
 }
 
-const DEFAULT_PERIODS: PeriodConfig[] = [
-  { num: 1, start: "08:00", end: "08:45" },
-  { num: 2, start: "08:50", end: "09:35" },
-  { num: 3, start: "09:50", end: "10:35" },
-  { num: 4, start: "10:40", end: "11:25" },
-  { num: 5, start: "11:40", end: "12:25" },
-  { num: 6, start: "12:30", end: "13:15" },
-  { num: 7, start: "14:00", end: "14:45" },
-  { num: 8, start: "14:50", end: "15:35" },
-];
 
 export default function ScheduleSettingsPage() {
   const t = useTranslations("settings.schedule");
   const tCommon = useTranslations("common");
+  const tSchedule = useTranslations("schedule");
   const dateLocale = useDateFnsLocale();
 
   // Localized day names — Monday through Friday (1..5 in date-fns where Mon = day index)
@@ -364,9 +144,9 @@ export default function ScheduleSettingsPage() {
   const updateSubject = useUpdateSubject();
   const deleteSubject = useDeleteSubject();
 
-  // Fetch period configuration from settings
+  // The family's bell times: the list every child without their own follows.
   const { data: savedPeriods, isLoading: periodsLoading } = useSetting<PeriodConfig[]>(
-    "schedule_periods",
+    PERIODS_SETTING_KEY,
     DEFAULT_PERIODS
   );
   const updateSetting = useUpdateSetting<PeriodConfig[]>();
@@ -396,11 +176,6 @@ export default function ScheduleSettingsPage() {
     Sorting by `start` and not by `num`: `num` is an identity that survives
     deletions and therefore has gaps and no chronological meaning.
   */
-  const periods = useMemo(
-    () => [...(savedPeriods || DEFAULT_PERIODS)].sort((a, b) => a.start.localeCompare(b.start)),
-    [savedPeriods],
-  );
-
   // Filter to only children
   const children = useMemo(
     () => allPeople.filter((p) => p.is_child),
@@ -408,11 +183,32 @@ export default function ScheduleSettingsPage() {
   );
 
   const [pickedPerson, setSelectedPerson] = useState<string>("");
+  // Arriving from the timetable's "Bearbeiten" with ?child=: that child.
+  // Read after mounting, so the server render and the first paint agree.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("child");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of the address on arrival
+    if (wanted) setSelectedPerson(wanted);
+  }, []);
   // The child picked here, else the first once the children are loaded.
-  const selectedPerson = pickedPerson || children[0]?.id || "";
+  const selectedChild = children.find((c) => c.id === pickedPerson) ?? children[0];
+  const selectedPerson = selectedChild?.id ?? "";
+
+  /*
+    The bell times this child follows: their own, else the family's (#126).
+    Displayed in clock order, whatever order they were added in (issue #245);
+    sorted by `start` and not by `num`, which is an identity that survives
+    deletions and so has gaps and no chronological meaning.
+  */
+  const { periods, own: ownPeriods } = useMemo(
+    () => childPeriods(selectedChild, savedPeriods),
+    [selectedChild, savedPeriods],
+  );
+  const updatePerson = useUpdatePerson();
+  const queryClient = useQueryClient();
 
   // Fetch schedules for selected person
-  const { data: schedules = [], isLoading: schedulesLoading } = useSchedules(selectedPerson);
+  const { data: schedules = [], isLoading: schedulesLoading } = useSchedules(selectedPerson || undefined);
   const upsertSchedule = useUpsertSchedule();
 
   // Subject dialog state
@@ -436,6 +232,11 @@ export default function ScheduleSettingsPage() {
   // Periods configuration dialog state
   const [periodsDialogOpen, setPeriodsDialogOpen] = useState(false);
   const [editingPeriods, setEditingPeriods] = useState<PeriodConfig[]>([]);
+  // Whose list the dialog edits: the child's own, or the family's.
+  const [editingOwn, setEditingOwn] = useState(false);
+  // The two lists as they stand while the dialog is open, so switching
+  // between them shows each one's times and keeps what was typed.
+  const [draftLists, setDraftLists] = useState<{ own: PeriodConfig[]; family: PeriodConfig[] }>({ own: [], family: [] });
 
   // Pack items setting
   const { data: savedPackItems } = useSetting<PackItemConfig[]>("schedule_pack_items", DEFAULT_PACK_ITEMS);
@@ -469,9 +270,7 @@ export default function ScheduleSettingsPage() {
     return subjects.find((s) => s.name === name);
   };
 
-  const getSubjectIcon = (iconName: string | null): LucideIcon => {
-    return SUBJECT_ICONS.find((i) => i.name === iconName)?.icon || BookOpen;
-  };
+  const getSubjectIcon = (iconName: string | null): LucideIcon => subjectIconByName(iconName);
 
   // Subject handlers
   const openAddSubjectDialog = () => {
@@ -567,9 +366,24 @@ export default function ScheduleSettingsPage() {
   };
 
   // Periods dialog handlers
+  // The family's list as it is saved (or the default), whoever is selected.
+  const familyPeriods = useMemo(() => childPeriods(null, savedPeriods).periods, [savedPeriods]);
+
   const openPeriodsDialog = () => {
-    setEditingPeriods([...periods]);
+    const own = ownPeriods ? [...periods] : [...familyPeriods];
+    setDraftLists({ own, family: [...familyPeriods] });
+    setEditingOwn(ownPeriods);
+    setEditingPeriods(ownPeriods ? own : [...familyPeriods]);
     setPeriodsDialogOpen(true);
+  };
+
+  /* Own times or the family's: each list keeps what was typed into it. */
+  const handlePeriodsSource = (own: boolean) => {
+    if (own === editingOwn) return;
+    const drafts = editingOwn ? { ...draftLists, own: editingPeriods } : { ...draftLists, family: editingPeriods };
+    setDraftLists(drafts);
+    setEditingOwn(own);
+    setEditingPeriods(own ? drafts.own : drafts.family);
   };
 
   /*
@@ -614,17 +428,35 @@ export default function ScheduleSettingsPage() {
     setEditingPeriods(editingPeriods.filter((_, i) => i !== index));
   };
 
+  /*
+    Saving moves the lessons. Each lesson keeps its own copy of its times,
+    which every screen reads; the database rewrites those copies in the same
+    transaction as the bell times (migrations/126_schedule_bell_times.sql):
+    a child's own list moves that child's lessons, the family's list moves
+    every child who follows it. The schedules are read again afterwards.
+  */
   const handleSavePeriods = async () => {
+    if (!selectedChild) return;
+    /*
+      Sorted here rather than while editing: re-sorting live would move a row
+      out from under the cursor as soon as somebody typed an hour that
+      reordered it. The list settles when they press save.
+    */
+    const sorted = [...editingPeriods].sort((a, b) => a.start.localeCompare(b.start));
     try {
-      /*
-        Sorted here rather than while editing: re-sorting live would move a row
-        out from under the cursor as soon as somebody typed an hour that
-        reordered it. The list settles when they press save.
-      */
-      await updateSetting.mutateAsync({
-        key: "schedule_periods",
-        value: [...editingPeriods].sort((a, b) => a.start.localeCompare(b.start)),
-      });
+      if (editingOwn) {
+        await updatePerson.mutateAsync({ id: selectedChild.id, schedule_periods: sorted as unknown as Json });
+      } else {
+        // The family's list first: a child who had their own moves onto it
+        // once it is saved.
+        if (JSON.stringify(sorted) !== JSON.stringify(familyPeriods)) {
+          await updateSetting.mutateAsync({ key: PERIODS_SETTING_KEY, value: sorted });
+        }
+        if (ownPeriods) {
+          await updatePerson.mutateAsync({ id: selectedChild.id, schedule_periods: null });
+        }
+      }
+      void queryClient.invalidateQueries({ queryKey: ["schedules"] });
       setPeriodsDialogOpen(false);
     } catch {
       toast.error(t("toastPeriodSaveFailed"));
@@ -709,6 +541,7 @@ export default function ScheduleSettingsPage() {
     deleteSubject.isPending ||
     upsertSchedule.isPending ||
     updateSetting.isPending ||
+    updatePerson.isPending ||
     updatePackItemsSetting.isPending;
 
   // Loading state
@@ -801,174 +634,57 @@ export default function ScheduleSettingsPage() {
           className="mb-8"
           actions={
             <>
-              <Select value={selectedPerson} onValueChange={setSelectedPerson}>
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder={t("selectChildPlaceholder")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {children.map((person) => (
-                    <SelectItem key={person.id} value={person.id}>
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="size-3 rounded-full"
-                          style={{ backgroundColor: person.color }}
-                        />
-                        {person.name}
-                      </div>
-                    </SelectItem>
+              {/* The same child pills as the timetable page. */}
+              {children.length > 1 && (
+                <ToggleGroup
+                  type="single"
+                  variant="pill"
+                  value={selectedPerson}
+                  onValueChange={(value) => {
+                    if (value) setSelectedPerson(value);
+                  }}
+                  className="flex-wrap justify-end gap-1.5"
+                  aria-label={tSchedule("childSelectorAria")}
+                >
+                  {children.map((child) => (
+                    <ToggleGroupItem key={child.id} value={child.id} className="h-11 gap-2 rounded-full px-3">
+                      <PersonAvatar name={child.name} color={child.color} avatarUrl={child.avatar_url} size={24} />
+                      <span className="hidden sm:inline">{child.name}</span>
+                    </ToggleGroupItem>
                   ))}
-                </SelectContent>
-              </Select>
-              <Button variant="outline" size="icon" onClick={openPeriodsDialog} title={t("editPeriodsTooltip")} aria-label={t("editPeriodsTooltip")}>
-                <Settings className="size-4" />
+                </ToggleGroup>
+              )}
+              <Button variant="outline" className="h-11 gap-2" asChild>
+                <Link href={selectedPerson ? `/schedule?child=${selectedPerson}` : "/schedule"}>
+                  <CalendarDays className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t("backToSchedule")}</span>
+                  <span className="sr-only sm:hidden">{t("backToSchedule")}</span>
+                </Link>
               </Button>
             </>
           }
         />
 
-        {/* Subjects Management */}
+        {/* Timetable Grid */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 }}
           className="mb-6"
         >
-          <Card id="subjects" data-setting="subjects" className="p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold">{t("subjectsHeading")}</h2>
-              <Button variant="outline" size="sm" onClick={openAddSubjectDialog}>
-                <Plus className="size-4 mr-1" />
-                {t("addSubjectButton")}
+          <Card id="timetable" data-setting="timetable" className="p-4 overflow-x-auto">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-semibold">{t("gridHeading", { name: selectedChild?.name ?? "" })}</h2>
+                <p className="text-xs text-muted-foreground" data-bell-times={ownPeriods ? "own" : "family"}>
+                  {ownPeriods ? t("periodsSummaryOwn") : t("periodsSummaryFamily")}
+                </p>
+              </div>
+              <Button variant="outline" className="h-11 gap-2" onClick={openPeriodsDialog}>
+                <Settings className="size-4" aria-hidden="true" />
+                {t("editPeriodsTooltip")}
               </Button>
             </div>
-            {subjects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("subjectsEmpty")}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {subjects.map((subject) => {
-                  const IconComponent = getSubjectIcon(subject.icon);
-                  return (
-                    <div
-                      key={subject.id}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-full border cursor-pointer hover:bg-muted/50 transition-colors"
-                      style={{ borderColor: subject.color }}
-                      {...pressable(() => openEditSubjectDialog(subject))}
-                    >
-                      <IconComponent
-                        className="size-4"
-                        style={{ color: subject.color }}
-                      />
-                      <span
-                        className="text-sm font-medium"
-                        style={{ color: subject.color }}
-                      >
-                        {subject.name}
-                      </span>
-                      <ConfirmDestructive
-                        title={tCommon("confirmDeleteSubjectTitle")}
-                        description={tCommon("confirmDeleteSubjectBody")}
-                        onConfirm={() => handleDeleteSubject(subject.id)}
-                      >
-                        {/* Was a 12px icon in a 2px box that deleted a subject
-                            and its timetable entries on a single tap. It asks
-                            first now, and the target is a real 44px. */}
-                        <button
-                          className="ml-1 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-destructive/20"
-                          onClick={(e) => e.stopPropagation()}
-                          aria-label={tCommon("confirmDeleteSubjectTitle")}
-                        >
-                          <X className="size-4 text-muted-foreground hover:text-destructive" />
-                        </button>
-                      </ConfirmDestructive>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-          {/* School holidays live under Settings → Holidays now (RFC-014 §4.2). */}
-          <p className="mt-6 text-sm text-muted-foreground">
-            {t.rich("holidaysMovedLink", {
-              link: (chunks) => (
-                <Link href="/settings/holidays" className="underline underline-offset-2 hover:text-foreground">
-                  {chunks}
-                </Link>
-              ),
-            })}
-          </p>
-        </motion.div>
-
-        {/* Pack list */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.075 }}
-          className="mb-6"
-        >
-          <Card id="packing-list" data-setting="packing-list" className="p-4">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Backpack className="size-4 text-muted-foreground" />
-                <h2 className="font-semibold">{t("packHeading")}</h2>
-              </div>
-              <Button variant="outline" size="sm" onClick={openAddPackDialog}>
-                <Plus className="size-4 mr-1" />
-                {t("addPackButton")}
-              </Button>
-            </div>
-            {currentPackItems.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("packEmpty")}
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {currentPackItems.map((item) => (
-                  <div
-                    key={item.subject}
-                    className="flex items-center justify-between p-3 rounded-lg bg-muted/30 group"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{item.subject}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {item.items.join(", ")}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-muted-foreground hover:text-foreground"
-                        onClick={() => openEditPackDialog(item)}
-                        aria-label={t("editPackItemAria", { subject: item.subject })}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-destructive hover:text-destructive"
-                        onClick={() => handleDeletePackItem(item.subject)}
-                        aria-label={t("deletePackItemAria", { subject: item.subject })}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </motion.div>
-
-        {/* Timetable Grid */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <Card className="p-4 overflow-x-auto">
             {schedulesLoading ? (
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="size-8 animate-spin text-muted-foreground" />
@@ -1101,6 +817,141 @@ export default function ScheduleSettingsPage() {
                   ))}
                 </tbody>
               </table>
+            )}
+          </Card>
+        </motion.div>
+        {/* Subjects Management */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 }}
+          className="mb-6"
+        >
+          <Card id="subjects" data-setting="subjects" className="p-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-semibold">{t("subjectsHeading")}</h2>
+              <Button variant="outline" size="sm" onClick={openAddSubjectDialog}>
+                <Plus className="size-4 mr-1" />
+                {t("addSubjectButton")}
+              </Button>
+            </div>
+            {subjects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("subjectsEmpty")}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {subjects.map((subject) => {
+                  const IconComponent = getSubjectIcon(subject.icon);
+                  return (
+                    <div
+                      key={subject.id}
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-full border cursor-pointer hover:bg-muted/50 transition-colors"
+                      style={{ borderColor: subject.color }}
+                      {...pressable(() => openEditSubjectDialog(subject))}
+                    >
+                      <IconComponent
+                        className="size-4"
+                        style={{ color: subject.color }}
+                      />
+                      <span
+                        className="text-sm font-medium"
+                        style={{ color: personText(subject.color) }}
+                      >
+                        {subject.name}
+                      </span>
+                      <ConfirmDestructive
+                        title={tCommon("confirmDeleteSubjectTitle")}
+                        description={tCommon("confirmDeleteSubjectBody")}
+                        onConfirm={() => handleDeleteSubject(subject.id)}
+                      >
+                        {/* Was a 12px icon in a 2px box that deleted a subject
+                            and its timetable entries on a single tap. It asks
+                            first now, and the target is a real 44px. */}
+                        <button
+                          className="ml-1 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-destructive/20"
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={tCommon("confirmDeleteSubjectTitle")}
+                        >
+                          <X className="size-4 text-muted-foreground hover:text-destructive" />
+                        </button>
+                      </ConfirmDestructive>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+          {/* School holidays live under Settings → Holidays now (RFC-014 §4.2). */}
+          <p className="mt-6 text-sm text-muted-foreground">
+            {t.rich("holidaysMovedLink", {
+              link: (chunks) => (
+                <Link href="/settings/holidays" className="underline underline-offset-2 hover:text-foreground">
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </p>
+        </motion.div>
+
+        {/* Pack list */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.075 }}
+          className="mb-6"
+        >
+          <Card id="packing-list" data-setting="packing-list" className="p-4">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Backpack className="size-4 text-muted-foreground" />
+                <h2 className="font-semibold">{t("packHeading")}</h2>
+              </div>
+              <Button variant="outline" size="sm" onClick={openAddPackDialog}>
+                <Plus className="size-4 mr-1" />
+                {t("addPackButton")}
+              </Button>
+            </div>
+            {currentPackItems.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("packEmpty")}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {currentPackItems.map((item) => (
+                  <div
+                    key={item.subject}
+                    className="flex items-center justify-between p-3 rounded-lg bg-muted/30 group"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{item.subject}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {item.items.join(", ")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-11 text-muted-foreground hover:text-foreground"
+                        onClick={() => openEditPackDialog(item)}
+                        aria-label={t("editPackItemAria", { subject: item.subject })}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-11 text-destructive hover:text-destructive"
+                        onClick={() => handleDeletePackItem(item.subject)}
+                        aria-label={t("deletePackItemAria", { subject: item.subject })}
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
           </Card>
         </motion.div>
@@ -1375,10 +1226,31 @@ export default function ScheduleSettingsPage() {
       <Dialog open={periodsDialogOpen} onOpenChange={setPeriodsDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>{t("periodsDialogTitle")}</DialogTitle>
+            <DialogTitle>{t("periodsDialogTitle", { name: selectedChild?.name ?? "" })}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4 pt-4">
+            {/* Whose times: the family's (every child without their own) or this child's. */}
+            <ToggleGroup
+              type="single"
+              variant="pill"
+              value={editingOwn ? "own" : "family"}
+              onValueChange={(value) => {
+                if (value) handlePeriodsSource(value === "own");
+              }}
+              className="flex-wrap justify-start gap-1.5"
+              aria-label={t("periodsDialogTitle", { name: selectedChild?.name ?? "" })}
+            >
+              <ToggleGroupItem value="family" className="h-11 rounded-full px-4" data-periods-source="family">
+                {t("periodsSourceFamily")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="own" className="h-11 rounded-full px-4" data-periods-source="own">
+                {t("periodsSourceOwn", { name: selectedChild?.name ?? "" })}
+              </ToggleGroupItem>
+            </ToggleGroup>
             <p className="text-sm text-muted-foreground">
+              {editingOwn
+                ? t("periodsSourceOwnHint", { name: selectedChild?.name ?? "" })
+                : t("periodsSourceFamilyHint")}{" "}
               {t("periodsIntro")}
             </p>
 

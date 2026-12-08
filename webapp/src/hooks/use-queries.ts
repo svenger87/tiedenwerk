@@ -1942,6 +1942,14 @@ export function useUpdateSubject() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.subjects(requireFamilyId(family)),
       });
+      // A rename renames the subject's lessons and its pack-list entry in
+      // the same transaction (migrations/126_schedule_bell_times.sql).
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.schedules(requireFamilyId(family)),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.settings(requireFamilyId(family), "schedule_pack_items"),
+      });
     },
   });
 }

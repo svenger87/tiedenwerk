@@ -2108,6 +2108,7 @@ export type Database = {
           id: string
           is_child: boolean | null
           name: string
+          schedule_periods: Json | null
         }
         Insert: {
           avatar_url?: string | null
@@ -2119,6 +2120,7 @@ export type Database = {
           id?: string
           is_child?: boolean | null
           name: string
+          schedule_periods?: Json | null
         }
         Update: {
           avatar_url?: string | null
@@ -2130,6 +2132,7 @@ export type Database = {
           id?: string
           is_child?: boolean | null
           name?: string
+          schedule_periods?: Json | null
         }
         Relationships: [
           {
@@ -4018,6 +4021,19 @@ export type Database = {
           p_family_id: string
           p_transaction_id: string
           p_manual_only?: boolean
+        }
+        Returns: Json
+      }
+      schedule_family_periods: {
+        Args: {
+          p_family_id: string
+        }
+        Returns: Json
+      }
+      schedule_slots_retimed: {
+        Args: {
+          p_slots: Json
+          p_periods: Json
         }
         Returns: Json
       }
