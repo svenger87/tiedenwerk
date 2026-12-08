@@ -3595,6 +3595,12 @@
         "holiday-region": {
           "title": "Dans quelle région habitez-vous ?",
           "description": "Une fois si personne n'a choisi où vit la famille, et une fois encore si seul le pays a été choisi : demande la région, pour que les jours fériés et les jours sans école soient justes."
+        },
+        "plug-in-reminder": {
+          "title": "Brancher la voiture",
+          "description": "Le soir, signale une voiture peu chargée qui n'est pas branchée. Désactivé tant que vous ne l'activez pas.",
+          "afterHour": "À partir de",
+          "belowPercent": "Quand la charge est sous"
         }
       }
     },
@@ -6366,6 +6372,10 @@
           "title": "Dans quelle région habitez-vous ?",
           "detail": "Seuls les jours fériés de tout le pays sont affichés. Choisissez votre région dans Paramètres → Jours fériés pour avoir aussi ses jours fériés et ses vacances scolaires."
         }
+      },
+      "plug-in-reminder": {
+        "title": "Branchez {name}",
+        "detail": "Chargée à {level} % et non branchée."
       }
     }
   },

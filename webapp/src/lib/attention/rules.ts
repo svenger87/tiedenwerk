@@ -408,6 +408,49 @@ const lockUpBeforeBed: Rule = {
   },
 };
 
+const plugInReminder: Rule = {
+  id: "plug-in-reminder",
+  title: "Plug the car in",
+  description:
+    "In the evening, mentions a car whose charge is low and that is not plugged in.",
+  // Off until a family asks for it: a household that charges at work or only
+  // at the weekend would be told every evening.
+  defaultEnabled: false,
+  contexts: ["evening", "quiet"],
+  defaultConfig: { afterHour: 20, belowPercent: 50 },
+  settings: [
+    { key: "afterHour", kind: "hour", min: 0, max: 23 },
+    { key: "belowPercent", kind: "percent", min: 5, max: 95 },
+  ],
+  // The car's name is the household's own; only the level is shown to an
+  // integration token without home:read (a string never survives redaction).
+  sensitive: { keepParams: ["name", "level"] },
+  evaluate(signals, { config }) {
+    const vehicles = signals.vehicles;
+    if (!vehicles) return [];
+    if (localMinutes(signals.now, signals.timeZone) < num(config, "afterHour", 20) * 60) return [];
+    const below = num(config, "belowPercent", 50);
+    const day = localDay(signals.now, signals.timeZone);
+
+    // Only a car known to be unplugged, known to be low and not charging.
+    // An unknown plug or level is silence, never a guess: a car whose
+    // integration cannot say whether the cable is in must not nag nightly.
+    return vehicles
+      .filter((v) => v.pluggedIn === false && !v.charging && v.batteryPct !== null && v.batteryPct < below)
+      .map((v) => ({
+        key: `plug-in-reminder:${day}:${v.id}`,
+        title: `Plug in ${v.nickname}`,
+        detail: `${v.batteryPct}% charged and not plugged in.`,
+        messageKey: "plug-in-reminder",
+        params: { name: v.nickname, level: v.batteryPct as number },
+        evidence: { vehicleId: v.id, batteryPct: v.batteryPct, belowPercent: below },
+        priority: 30,
+        subjectType: "vehicle",
+        subjectId: v.id,
+      }));
+  },
+};
+
 /**
  * Shipped in a fixed order so the set is reviewable as a list, and so two
  * evaluations cannot differ because of iteration order.
@@ -475,6 +518,7 @@ export const RULES: Rule[] = [
   shoppingBeforeTheWeekend,
   nothingPlannedForDinner,
   holidayRegion,
+  plugInReminder,
 ];
 
 export const RULES_BY_ID: Record<string, Rule> = Object.fromEntries(

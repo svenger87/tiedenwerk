@@ -3595,6 +3595,12 @@
         "holiday-region": {
           "title": "Which state are you in?",
           "description": "Once if nobody has picked where the family lives, and once more if only the country was picked: asks for the state, so holidays and school days are right."
+        },
+        "plug-in-reminder": {
+          "title": "Plug the car in",
+          "description": "In the evening, mentions a car whose charge is low and that is not plugged in. Off until you switch it on.",
+          "afterHour": "From",
+          "belowPercent": "When the charge is below"
         }
       }
     },
@@ -6366,6 +6372,10 @@
           "title": "Which state are you in?",
           "detail": "Only the holidays of the whole country are shown. Pick your state under Settings → Holidays for its own holidays and school holidays."
         }
+      },
+      "plug-in-reminder": {
+        "title": "Plug in {name}",
+        "detail": "{level}% charged and not plugged in."
       }
     }
   },

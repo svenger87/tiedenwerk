@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { callHaService, getHaStates } from "../src/lib/home/ha-client";
-import { fetchHome } from "../src/lib/attention/external-signals";
+import { fetchHome, fetchVehicles } from "../src/lib/attention/external-signals";
 import { getSnapshot } from "../src/lib/ha/snapshot";
 import { HomeUpstreamError } from "../src/lib/home/errors";
 import type { HomeAssistantSettings } from "../src/types/home-assistant";
@@ -117,6 +117,58 @@ test.describe("the server readers share one snapshot", () => {
     expect(await fetchHome(family(), notConnected)).toBeUndefined();
     const unreadable = { ...rig().io, loadSettings: async () => { throw new Error("db down"); } };
     expect(await fetchHome(family(), unreadable)).toBeUndefined();
+  });
+});
+
+test.describe("the plug-in reminder's cars", () => {
+  const CAR_STATES = [
+    { entity_id: "sensor.model_y_battery", state: "30", attributes: { unit_of_measurement: "%" } },
+    { entity_id: "sensor.model_y_charging", state: "disconnected", attributes: {} },
+    { entity_id: "device_tracker.model_y", state: "Arbeit", attributes: { latitude: 52.52, longitude: 13.4 } },
+    { entity_id: "sensor.zoe_battery", state: "12", attributes: { unit_of_measurement: "%" } },
+    { entity_id: "binary_sensor.zoe_charging", state: "off", attributes: {} },
+  ];
+  const ROWS = [
+    {
+      // A Tesla as every existing config has it: no plugged_in entity.
+      id: "car-1", nickname: "Model Y", vendor: "tesla",
+      config: { battery_level: "sensor.model_y_battery", charging_state: "sensor.model_y_charging", location: "device_tracker.model_y" },
+    },
+    {
+      // A generic car with only a binary charging sensor: nothing says whether the cable is in.
+      id: "car-2", nickname: "Zoe", vendor: "generic-ev",
+      config: { battery_level: "sensor.zoe_battery", charging_state: "binary_sensor.zoe_charging" },
+    },
+    // Not set up: no battery entity.
+    { id: "car-3", nickname: "Empty", vendor: "generic-ev", config: {} },
+  ];
+
+  test("a Tesla without a plug entity reads unplugged from \"disconnected\"; a binary charging sensor says nothing", async () => {
+    const r = rig(() => Response.json(CAR_STATES));
+    const cars = await fetchVehicles(family(), { ...r.io, loadVehicleRows: async () => ROWS });
+    expect(cars).toEqual([
+      { id: "car-1", nickname: "Model Y", batteryPct: 30, pluggedIn: false, charging: false },
+      { id: "car-2", nickname: "Zoe", batteryPct: 12, pluggedIn: null, charging: false },
+    ]);
+    expect(r.calls()).toBe(1);
+  });
+
+  test("undefined when Home Assistant is absent or refuses the token; no request without cars", async () => {
+    const refused = rig(() => new Response("no", { status: 401 }));
+    expect(await fetchVehicles(family(), { ...refused.io, loadVehicleRows: async () => ROWS })).toBeUndefined();
+    const notConnected = { ...rig().io, loadSettings: async () => null, loadVehicleRows: async () => ROWS };
+    expect(await fetchVehicles(family(), notConnected)).toBeUndefined();
+    const broken = { ...rig().io, loadVehicleRows: async () => { throw new Error("db down"); } };
+    expect(await fetchVehicles(family(), broken)).toBeUndefined();
+    const none = rig();
+    expect(await fetchVehicles(family(), { ...none.io, loadVehicleRows: async () => [] })).toEqual([]);
+    expect(none.calls()).toBe(0);
+  });
+
+  test("never reads a car's location", () => {
+    const fn = slice(read("lib", "attention", "external-signals.ts"), "export async function fetchVehicles(");
+    expect(fn).not.toMatch(/location/);
+    expect(fn).toContain("pluggedInOf(");
   });
 });
 

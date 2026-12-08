@@ -3595,6 +3595,12 @@
         "holiday-region": {
           "title": "In welchem Bundesland wohnt ihr?",
           "description": "Einmal, wenn noch niemand den Wohnort gewählt hat, und noch einmal, wenn nur das Land gewählt wurde: fragt nach dem Bundesland, damit Feiertage und schulfreie Tage stimmen."
+        },
+        "plug-in-reminder": {
+          "title": "Auto anstecken",
+          "description": "Abends: nennt ein Auto mit niedrigem Akkustand, das nicht angesteckt ist. Aus, bis du es einschaltest.",
+          "afterHour": "Ab",
+          "belowPercent": "Wenn der Akku unter"
         }
       }
     },
@@ -6366,6 +6372,10 @@
           "title": "In welchem Bundesland wohnt ihr?",
           "detail": "Es werden nur die Feiertage des ganzen Landes angezeigt. Wähle unter Einstellungen → Feiertage euer Bundesland, damit auch dessen Feiertage und Schulferien dazukommen."
         }
+      },
+      "plug-in-reminder": {
+        "title": "{name} anstecken",
+        "detail": "{level} % geladen und nicht angesteckt."
       }
     }
   },

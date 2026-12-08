@@ -17,7 +17,7 @@ import type { Signals } from "../src/lib/attention/types";
  * device, so one household can run a German wall tablet and an English phone.
  */
 
-const LOCALES = ["en", "de", "fr"] as const;
+const LOCALES = ["en", "de", "fr", "zh"] as const;
 
 type HintEntry = { title?: string; detail?: string };
 type HintNode = { [key: string]: HintNode | string | undefined };
@@ -106,9 +106,13 @@ test("the params a rule sends are the ones its message interpolates", () => {
       todos: [
         { id: "t1", title: "Müll", dueDate: new Date("2026-08-09T12:00:00+02:00"), completed: false, personId: null, personName: null },
       ],
+      now: new Date("2026-08-10T21:00:00+02:00"),
+      vehicles: [{ id: "car-1", nickname: "Model Y", batteryPct: 30, pluggedIn: false, charging: false }],
     }),
     RULES,
+    { ruleState: { "plug-in-reminder": { enabled: true, config: {} } } },
   );
+  expect(produced.some((i) => i.messageKey === "plug-in-reminder")).toBe(true);
 
   expect(produced.length).toBeGreaterThan(0);
   for (const item of produced) {

@@ -175,9 +175,24 @@ test.describe("Home Assistant hints need home:read", () => {
     expect(blocks.length).toBe(RULES.length);
     for (const block of blocks) {
       const id = /id: "([^"]+)"/.exec(block)![1];
-      if (block.includes("signals.home")) expect(RULES_BY_ID[id].sensitive, id).toBeTruthy();
+      if (block.includes("signals.home") || block.includes("signals.vehicles")) expect(RULES_BY_ID[id].sensitive, id).toBeTruthy();
     }
     expect(RULES_BY_ID["lock-up-before-bed"].sensitive?.keepParams).toEqual(["count"]);
+    expect(RULES_BY_ID["plug-in-reminder"].sensitive?.keepParams).toEqual(["name", "level"]);
+  });
+
+  test("the plug-in reminder names the car only to a token with home:read", () => {
+    const row = {
+      item_key: "plug-in-reminder:2026-12-07:car-1", rule_id: "plug-in-reminder", title: "Plug in Model Y",
+      detail: "30% charged and not plugged in.", message_key: "plug-in-reminder",
+      params: { name: "Model Y", level: 30 }, priority: 30, first_seen_at: "",
+    };
+    for (const locale of ["en", "de", "fr", "zh"]) {
+      const redacted = presentAttention(row as never, locale as never, false);
+      expect(JSON.stringify(redacted), locale).not.toContain("Model Y");
+      expect(redacted.detail).toBeNull();
+      expect(presentAttention(row as never, locale as never, true).title, locale).toContain("Model Y");
+    }
   });
 });
 

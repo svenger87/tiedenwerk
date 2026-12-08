@@ -183,8 +183,8 @@ test.describe("a family without Home Assistant still gets value", () => {
   });
 
   test("most of the shipped rules need nothing beyond Tiedenwerk's own data", () => {
-    const needsIntegration = ["take-an-umbrella", "lock-up-before-bed"];
-    expect(RULES.length).toBe(11);
+    const needsIntegration = ["take-an-umbrella", "lock-up-before-bed", "plug-in-reminder"];
+    expect(RULES.length).toBe(12);
     expect(RULES.filter((r) => !needsIntegration.includes(r.id)).length).toBe(9);
   });
 });
@@ -270,5 +270,95 @@ test.describe("rule ids are a contract", () => {
       // the kind of thing nobody renames casually.
       expect(id).toMatch(/^[a-z][a-z0-9-]*$/);
     }
+  });
+});
+
+test.describe("a rule can ship switched off", () => {
+  const offByDefault = {
+    id: "quiet-one",
+    title: "Quiet",
+    description: "Off until asked for.",
+    defaultEnabled: false,
+    evaluate: () => [{ key: "quiet-one:1", title: "Hello" }],
+  };
+  const input = signals();
+
+  test("with no row it raises nothing; a row switching it on does", () => {
+    expect(evaluate(input, [offByDefault])).toEqual([]);
+    expect(evaluate(input, [offByDefault], { ruleState: { "quiet-one": { enabled: true, config: {} } } })).toHaveLength(1);
+    expect(evaluate(input, [offByDefault], { ruleState: { "quiet-one": { enabled: false, config: {} } } })).toEqual([]);
+  });
+});
+
+test.describe("plug-in reminder", () => {
+  const ON = { "plug-in-reminder": { enabled: true, config: {} } };
+  const car = (over: Partial<NonNullable<Signals["vehicles"]>[number]> = {}) => ({
+    id: "car-1",
+    nickname: "Model Y",
+    batteryPct: 30,
+    pluggedIn: false as boolean | null,
+    charging: false,
+    ...over,
+  });
+  const run = (
+    vehicles: NonNullable<Signals["vehicles"]>,
+    now = "2026-12-07T20:30:00+01:00",
+    state: Record<string, { enabled: boolean; config: Record<string, unknown> }> = ON,
+  ) =>
+    evaluate(signals({ now: at(now), vehicles }), RULES, { ruleState: state }).filter(
+      (i) => i.ruleId === "plug-in-reminder",
+    );
+
+  test("is off by default, and its defaults are 20:00 and below 50 %", () => {
+    const rule = RULES_BY_ID["plug-in-reminder"];
+    expect(rule.defaultEnabled).toBe(false);
+    expect(rule.defaultConfig).toEqual({ afterHour: 20, belowPercent: 50 });
+    expect(rule.contexts).toEqual(["evening", "quiet"]);
+    expect(rule.sensitive?.keepParams).toEqual(["name", "level"]);
+    expect(rule.settings?.map((s) => [s.key, s.kind, s.min, s.max])).toEqual([
+      ["afterHour", "hour", 0, 23],
+      ["belowPercent", "percent", 5, 95],
+    ]);
+    expect(run([car()], undefined, {})).toEqual([]);
+  });
+
+  test("an unplugged car below the level at 20:30 is one item, keyed on the day and the car", () => {
+    const items = run([car()]);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      key: "plug-in-reminder:2026-12-07:car-1",
+      messageKey: "plug-in-reminder",
+      params: { name: "Model Y", level: 30 },
+      subjectType: "vehicle",
+      subjectId: "car-1",
+    });
+  });
+
+  test("silent before the hour, at or above the level, and whenever a reading is unknown", () => {
+    expect(run([car()], "2026-12-07T19:59:00+01:00")).toEqual([]);
+    expect(run([car({ batteryPct: 60 })])).toEqual([]);
+    expect(run([car({ batteryPct: 50 })])).toEqual([]);
+    expect(run([car({ batteryPct: null })])).toEqual([]);
+    expect(run([car({ pluggedIn: null })])).toEqual([]);
+    expect(run([car({ pluggedIn: true })])).toEqual([]);
+    expect(run([car({ charging: true })])).toEqual([]);
+    expect(evaluate(signals({ now: at("2026-12-07T20:30:00+01:00") }), RULES, { ruleState: ON })
+      .filter((i) => i.ruleId === "plug-in-reminder")).toEqual([]);
+  });
+
+  test("the family's own level and hour", () => {
+    const higher = { "plug-in-reminder": { enabled: true, config: { belowPercent: 70 } } };
+    expect(run([car({ batteryPct: 60 })], undefined, higher)).toHaveLength(1);
+    const later = { "plug-in-reminder": { enabled: true, config: { afterHour: 21 } } };
+    expect(run([car()], undefined, later)).toEqual([]);
+    expect(run([car()], "2026-12-07T21:00:00+01:00", later)).toHaveLength(1);
+  });
+
+  test("two unplugged cars are two items", () => {
+    const items = run([car(), car({ id: "car-2", nickname: "Zoe", batteryPct: 12 })]);
+    expect(items.map((i) => i.key).sort()).toEqual([
+      "plug-in-reminder:2026-12-07:car-1",
+      "plug-in-reminder:2026-12-07:car-2",
+    ]);
   });
 });
