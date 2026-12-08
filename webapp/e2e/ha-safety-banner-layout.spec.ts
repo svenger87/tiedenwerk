@@ -15,6 +15,9 @@ import { establishSession } from "./session";
   answers fetches before `page.route` sees them — and every stub counts its
   hits, so a route that never fired cannot be why this is green.
 
+  When the detectors stop, the calm "all clear" strip takes the banner's
+  place, in the same spot, and a tap takes it away.
+
   With SHOT_DIR set it leaves screenshots at 390×844, 1080×1920 and
   1920×1080, light and dark.
 */
@@ -57,7 +60,7 @@ const LAYOUT = {
   updated_at: new Date(now).toISOString(),
 };
 
-async function stub(page: Page, opts: { designed: boolean; layout?: typeof LAYOUT; statesStatus?: () => number }) {
+async function stub(page: Page, opts: { designed: boolean; layout?: typeof LAYOUT; statesStatus?: () => number; states?: () => unknown[] }) {
   const hits = { settings: 0, states: 0, layouts: 0, device: 0 };
   const layout = opts.layout ?? LAYOUT;
   await page.route(/\/api\/settings\?.*key=home_assistant(&|$)/, (route) => {
@@ -77,7 +80,7 @@ async function stub(page: Page, opts: { designed: boolean; layout?: typeof LAYOU
     return route.fulfill({
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
-      body: JSON.stringify({ entities: STATES, fetchedAt: new Date().toISOString() }),
+      body: JSON.stringify({ entities: opts.states?.() ?? STATES, fetchedAt: new Date().toISOString() }),
     });
   });
   if (opts.designed) {
@@ -373,4 +376,59 @@ test("in Settings with a dialog open: the banner stays above the dimming, and th
   await expect(dialog).toHaveCount(0);
   expect(proposals, "the proposal stub was used").toBeGreaterThan(0);
   expect(hits.states, "the family's poll stub was used").toBeGreaterThan(0);
+});
+
+test("all clear: when the alarms stop a calm strip takes the banner's place, phone to wall, and a tap dismisses it", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  let live = true;
+  const stopped = new Date(now + 60_000).toISOString();
+  const hits = await stub(page, {
+    designed: false,
+    states: () => (live ? STATES : STATES.map((e) => (e.attributes.device_class === "door" ? e : { ...e, state: "off", last_changed: stopped }))),
+  });
+  await page.setViewportSize(SIZES[0]);
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/calendar");
+  await expect(page.locator("main#main-content").first()).toBeVisible({ timeout: 60_000 });
+  const seenLive = hits.states;
+  live = false;
+  // The next poll (10 s) answers both detectors off.
+  const strip = page.getByTestId("safety-all-clear");
+  await expect(strip).toBeVisible({ timeout: 30_000 });
+  expect(hits.states).toBeGreaterThan(seenLive);
+  await expect(page.getByTestId("safety-banner")).toHaveCount(0);
+  await expect(strip).toHaveAttribute("role", "status");
+  await expect(strip).toContainText("All clear");
+  await expect(strip.locator("[data-all-clear-line]")).toHaveCount(2);
+  // The name says leak already; the kitchen detector's doesn't say smoke.
+  await expect(strip.locator("[data-all-clear-text]")).toHaveText(["Washing machine leak sensor stopped", "Smoke (Kitchen detector) stopped"]);
+  await expect(strip.locator("[data-all-clear-time]")).toHaveText([/^\d{1,2}:\d{2}/, /^\d{1,2}:\d{2}/]);
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(400);
+    const what = `all clear ${size.width}x${size.height}`;
+    const b = (await strip.boundingBox())!;
+    expect(b.y, `${what}: at the top`).toBeLessThan(40);
+    expect(b.x + b.width, `${what}: inside the screen`).toBeLessThanOrEqual(size.width + 0.5);
+    const main = (await page.locator("main#main-content").first().boundingBox())!;
+    expect(main.y, `${what}: page content below the strip`).toBeGreaterThanOrEqual(b.y + b.height - 0.5);
+    const nav = await navBox(page);
+    expect(nav, `${what}: a navigation bar`).not.toBeNull();
+    expect(overlaps(b, nav!), `${what}: strip clear of the nav`).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 0.5), `${what}: no sideways scroll`).toBe(true);
+    // Every time whole and on screen: a narrow screen cuts the words, never the time.
+    const times = await strip.locator("[data-all-clear-time]").evaluateAll((els) =>
+      els.map((el) => ({ right: el.getBoundingClientRect().right, clipped: el.scrollWidth > el.clientWidth + 0.5, width: el.getBoundingClientRect().width })),
+    );
+    for (const time of times) {
+      expect(time.width, `${what}: a time is drawn`).toBeGreaterThan(0);
+      expect(time.clipped, `${what}: the time is whole`).toBe(false);
+      expect(time.right, `${what}: the time is inside the strip`).toBeLessThanOrEqual(b.x + b.width);
+    }
+    await shoot(page, `safety-all-clear-${engine}-${size.width}x${size.height}`);
+  }
+  await strip.click();
+  await expect(strip).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--safety-banner-h"))).toBe("");
 });

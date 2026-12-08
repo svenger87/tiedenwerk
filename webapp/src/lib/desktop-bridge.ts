@@ -85,6 +85,12 @@ export interface DesktopBridge {
    * left out. The server's switch is api/desktop/notifications.
    */
   notifications?(options: { enabled?: boolean; texts?: DesktopNotificationTexts }): Promise<DesktopNotificationsState>;
+  /**
+   * A live safety alarm: the display stays on, night and presence rules or
+   * not, for a 90 s lease from each `true`; `false` ends it at once. Only
+   * with "alert" in the hello's capabilities (lib/desktop-alert.ts).
+   */
+  alert?(active: boolean): Promise<void>;
 }
 
 declare global {

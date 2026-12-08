@@ -5289,7 +5289,15 @@
         "gas": "Gaz",
         "carbon_monoxide": "Monoxyde de carbone"
       },
-      "stale": "Non confirmé — Home Assistant est injoignable"
+      "stale": "Non confirmé — Home Assistant est injoignable",
+      "allClear": {
+        "title": "Fin d'alerte",
+        "line": "{kind} — {room} : terminé",
+        "lineNamed": "{name} : terminé",
+        "lineKindNamed": "{kind} ({name}) : terminé",
+        "many": "{count, plural, one {# alarme terminée} other {# alarmes terminées}}",
+        "dismiss": "Fermer"
+      }
     }
   },
   "catalogue": {

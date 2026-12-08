@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, createElement, type ComponentProps } from "react";
+import { act, createElement, useEffect, useState, type ComponentProps } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
 import en from "../messages/en.json";
@@ -9,6 +9,16 @@ import { useFamilyStore } from "../src/stores/family-store";
 import { HA_TOKEN_REJECTED } from "../src/lib/ha-connection";
 import { SAFETY_ALERT_CLASSES, isSafetyAlert, safetyAlertsOn, toneFor } from "../src/lib/ha/domains";
 import { screensaverAllowed } from "../src/lib/screensaver-gate";
+import {
+  ALL_CLEAR_MS,
+  NO_TRACKER,
+  dismissAllClear,
+  observeSafety,
+  shownAllClear,
+  type SafetyObservation,
+  type SafetyTracker,
+} from "../src/lib/ha/safety-all-clear";
+import { format as formatDate } from "date-fns";
 import { SETTINGS_KEYS } from "../src/lib/settings-keys";
 import { isSafetyBannerSkipPath } from "../src/lib/constants";
 import { domRender, type DomRender } from "./helpers/dom-render";
@@ -128,9 +138,127 @@ test.describe("the screensaver", () => {
     expect(providers).toMatch(/safetyAlert: [^,\n]*safety[^,\n]*alerts\.length > 0/);
     expect(providers).toContain("<SafetyBanner");
     // Everywhere but joining and setting up: not tied to where the screensaver is skipped.
-    expect(providers).toMatch(/useSafetyAlerts\(\{ enabled: !isSafetyBannerSkipPath\(pathname\) \}\)/);
+    expect(providers).toMatch(/useSafetyAlerts\(\{ enabled: !isSafetyBannerSkipPath\(pathname\), feedAllClear: true \}\)/);
     expect(providers).toMatch(/isSafetyBannerSkipPath\(pathname\) \? null : <SafetyBanner \/>/);
     expect(providers).not.toMatch(/isScreensaverSkipPath\(pathname\) \? null : <SafetyBanner/);
+  });
+});
+
+test.describe("all clear: the rules", () => {
+  const T0 = Date.parse("2026-12-08T03:00:00Z");
+  const smoke = { entityId: "binary_sensor.kitchen_smoke", name: "Smoke alarm", deviceClass: "smoke" as const, room: "Kitchen", since: "2026-12-08T02:58:00Z" };
+  const leak = { entityId: "binary_sensor.washer_leak", name: "Washer leak", deviceClass: "moisture" as const, since: "2026-12-08T02:59:00Z" };
+  type Reading = { state: string; last_changed?: string };
+  const see = (t: SafetyTracker, o: Partial<SafetyObservation> & { states?: Record<string, Reading> }): SafetyTracker =>
+    observeSafety(t, {
+      alerts: o.alerts ?? [],
+      confirmed: o.confirmed ?? true,
+      stateOf: (id) => o.states?.[id],
+      now: o.now ?? T0,
+    });
+  const off = (at: string): Reading => ({ state: "off", last_changed: at });
+
+  test("the last alert clearing on a confirmed poll gives an all clear for two minutes, stamped with when it stopped", () => {
+    expect(ALL_CLEAR_MS).toBe(120_000);
+    let t = see(NO_TRACKER, { alerts: [smoke] });
+    expect(t.allClear).toBeNull();
+    t = see(t, { alerts: [], states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") }, now: T0 + 1000 });
+    expect(t.allClear).toEqual({
+      sensors: [{ entityId: smoke.entityId, name: "Smoke alarm", deviceClass: "smoke", room: "Kitchen", at: "2026-12-08T03:12:00Z" }],
+      until: T0 + 1000 + 120_000,
+    });
+    expect(shownAllClear(t, T0 + 1000 + 119_999)).not.toBeNull();
+    expect(shownAllClear(t, T0 + 1000 + 120_000)).toBeNull();
+  });
+
+  test("a sensor off without a time of its own stopped when the poll saw it", () => {
+    let t = see(NO_TRACKER, { alerts: [leak] });
+    t = see(t, { alerts: [], states: { [leak.entityId]: { state: "off" } }, now: T0 + 5000 });
+    expect(t.allClear?.sensors[0].at).toBe(new Date(T0 + 5000).toISOString());
+  });
+
+  test("stale never becomes all clear: a failed poll keeps the alert, and switching off or disconnecting ends it silently", () => {
+    let t = see(NO_TRACKER, { alerts: [smoke] });
+    // A failed poll or a refused token: the alerts are the last ones known, not confirmed.
+    t = see(t, { alerts: [smoke], confirmed: false });
+    expect(t.allClear).toBeNull();
+    // An unconfirmed empty answer (the switch turned off, Home Assistant disconnected).
+    t = see(t, { alerts: [], confirmed: false, states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(t.allClear).toBeNull();
+    // And the next confirmed poll has nothing to clear.
+    t = see(t, { alerts: [], states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(t.allClear).toBeNull();
+  });
+
+  test("a sensor that went unavailable, unknown or missing is not cleared, and nothing says all clear", () => {
+    for (const reading of [{ state: "unavailable" }, { state: "unknown" }, undefined]) {
+      let t = see(NO_TRACKER, { alerts: [smoke] });
+      t = see(t, { alerts: [], states: reading ? { [smoke.entityId]: reading } : {} });
+      expect(t.allClear, JSON.stringify(reading)).toBeNull();
+    }
+    // One cleared properly, the other vanished: still no all clear.
+    let t = see(NO_TRACKER, { alerts: [leak, smoke] });
+    t = see(t, { alerts: [smoke], states: { [leak.entityId]: { state: "unavailable" }, [smoke.entityId]: { state: "on" } } });
+    t = see(t, { alerts: [], states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(t.allClear).toBeNull();
+  });
+
+  test("every sensor that cleared during the alarm is in it, in the order they stopped", () => {
+    let t = see(NO_TRACKER, { alerts: [leak, smoke] });
+    t = see(t, { alerts: [smoke], states: { [leak.entityId]: off("2026-12-08T03:05:00Z") } });
+    expect(t.allClear, "one still going: no all clear yet").toBeNull();
+    t = see(t, { alerts: [], states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(t.allClear?.sensors.map((s) => [s.entityId, s.at])).toEqual([
+      [leak.entityId, "2026-12-08T03:05:00Z"],
+      [smoke.entityId, "2026-12-08T03:12:00Z"],
+    ]);
+  });
+
+  test("a sensor that goes off again during the alarm counts once, by its last stop", () => {
+    let t = see(NO_TRACKER, { alerts: [leak, smoke] });
+    t = see(t, { alerts: [smoke], states: { [leak.entityId]: off("2026-12-08T03:05:00Z") } });
+    t = see(t, { alerts: [leak, smoke] });
+    t = see(t, { alerts: [], states: { [leak.entityId]: off("2026-12-08T03:20:00Z"), [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(t.allClear?.sensors.map((s) => s.at)).toEqual(["2026-12-08T03:12:00Z", "2026-12-08T03:20:00Z"]);
+  });
+
+  test("a new alert during the all clear takes over, and its own clearing names only it", () => {
+    let t = see(NO_TRACKER, { alerts: [smoke] });
+    t = see(t, { alerts: [], states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(t.allClear).not.toBeNull();
+    t = see(t, { alerts: [leak], now: T0 + 30_000 });
+    expect(t.allClear).toBeNull();
+    t = see(t, { alerts: [], states: { [leak.entityId]: off("2026-12-08T03:14:00Z") }, now: T0 + 60_000 });
+    expect(t.allClear?.sensors.map((s) => s.entityId)).toEqual([leak.entityId]);
+  });
+
+  test("the same answer seen twice (two readers) changes nothing the second time", () => {
+    let t = see(NO_TRACKER, { alerts: [smoke] });
+    const states = { [smoke.entityId]: off("2026-12-08T03:12:00Z") };
+    t = see(t, { alerts: [], states, now: T0 + 1000 });
+    const again = see(t, { alerts: [], states, now: T0 + 1500 });
+    expect(again).toBe(t);
+    const live = see(NO_TRACKER, { alerts: [smoke] });
+    expect(see(live, { alerts: [smoke] })).toBe(live);
+    expect(see(NO_TRACKER, { alerts: [] })).toBe(NO_TRACKER);
+  });
+
+  test("a tap dismisses it at once", () => {
+    let t = see(NO_TRACKER, { alerts: [smoke] });
+    t = see(t, { alerts: [], states: { [smoke.entityId]: off("2026-12-08T03:12:00Z") } });
+    expect(shownAllClear(dismissAllClear(t), T0)).toBeNull();
+  });
+
+  test("the screensaver stays away while it shows", () => {
+    expect(screensaverAllowed({ ...IDLE, safetyAllClear: true })).toBe(false);
+    expect(screensaverAllowed({ ...IDLE, safetyAllClear: false })).toBe(true);
+    const providers = read("app", "providers.tsx");
+    expect(providers).toMatch(/safetyAllClear: !!allClear/);
+    // The provider's reader is the only one that feeds the all clear.
+    const feeders = [read("app", "providers.tsx"), read("components", "home-assistant", "safety-banner.tsx")].map(
+      (src) => (src.match(/feedAllClear: true/g) ?? []).length,
+    );
+    expect(feeders).toEqual([1, 0]);
   });
 });
 
@@ -273,6 +401,17 @@ test.describe("useSafetyAlerts and the banner", () => {
       },
       { key: "probe" },
     );
+  let expireAllClearNow: (now: number) => void = () => {};
+  const probeAllClear = (m: Mod) => {
+    expireAllClearNow = m.hook.expireSafetyAllClear;
+    return createElement(
+      function ProbeAllClear() {
+        const r = m.hook.useSafetyAllClear();
+        return createElement("pre", { "data-probe": "all-clear" }, JSON.stringify(r.allClear));
+      },
+      { key: "probe-all-clear" },
+    );
+  };
   const seen = (): { alerts: Array<Record<string, string>>; stale: boolean } | null => {
     const el = dom.document.querySelector('[data-probe="alerts"]');
     return el ? JSON.parse(el.textContent ?? "null") : null;
@@ -471,5 +610,152 @@ test.describe("useSafetyAlerts and the banner", () => {
     await dom.wait(300);
     expect(familyStates).toBe(1);
     expect(requests.filter((u) => u.startsWith("/api/homeassistant/") && !u.startsWith("/api/homeassistant/family-states"))).toEqual([]);
+  });
+
+  const allClear = () => dom.document.querySelector('[data-testid="safety-all-clear"]');
+  /** The provider's reader: the one that feeds the all clear. */
+  const feeder = (m: Mod) =>
+    createElement(
+      function Feeder() {
+        m.hook.useSafetyAlerts({ feedAllClear: true });
+        return null;
+      },
+      { key: "feeder" },
+    );
+  const lineOf = (el: Element) => ({
+    time: el.querySelector("[data-all-clear-time]")?.textContent,
+    text: el.querySelector("[data-all-clear-text]")?.textContent,
+  });
+  const OFF_AT = "2026-12-08T10:04:00Z";
+  const hhmm = (iso: string) => formatDate(new Date(iso), "HH:mm");
+
+  test("all clear: the last alert stopping puts a calm strip in the banner's place, and a tap takes it away", async () => {
+    states = [SMOKE, DOOR];
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
+    await until(() => banner() !== null);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }, DOOR];
+    await refetch();
+    await until(() => allClear() !== null);
+    expect(banner(), "the red banner is gone").toBeNull();
+    const strip = allClear()!;
+    expect(strip.getAttribute("role")).toBe("status");
+    expect(strip.textContent).toContain(safety.allClear.title);
+    expect(lineOf(strip.querySelector("[data-all-clear-line]")!)).toEqual({ time: hhmm(OFF_AT), text: `${safety.kind.smoke} in Kitchen stopped` });
+    expect(strip.className).not.toMatch(/destructive/);
+    expect(strip.className).toMatch(/z-\[60\]/);
+    expect(dom.document.documentElement.style.getPropertyValue("--safety-banner-h")).not.toBe("");
+    await click(strip.querySelector("button")!);
+    await until(() => allClear() === null);
+    expect(allClear()).toBeNull();
+    expect(dom.document.documentElement.style.getPropertyValue("--safety-banner-h")).toBe("");
+  });
+
+  test("all clear: a detector without a room is named; three or more are counted", async () => {
+    const GAS = state("binary_sensor.boiler_gas", "on", { device_class: "gas", friendly_name: "Boiler gas" }, "2026-12-08T10:03:00Z");
+    states = [SMOKE, LEAK];
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
+    await until(() => (banner()?.querySelectorAll("[data-safety-line]").length ?? 0) === 2);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }, { ...LEAK, state: "off", last_changed: "2026-12-08T10:03:00Z" }];
+    await refetch();
+    await until(() => allClear() !== null);
+    // The time first, so a narrow screen never cuts it off; "Washer leak" already says leak.
+    const lines = Array.from(allClear()!.querySelectorAll("[data-all-clear-line]")).map(lineOf);
+    expect(lines).toEqual([
+      { time: hhmm("2026-12-08T10:03:00Z"), text: "Washer leak stopped" },
+      { time: hhmm(OFF_AT), text: `${safety.kind.smoke} in Kitchen stopped` },
+    ]);
+
+    states = [SMOKE, LEAK, GAS];
+    await refetch();
+    await until(() => banner() !== null);
+    expect(allClear(), "a new alert takes over").toBeNull();
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }, { ...LEAK, state: "off" }, { ...GAS, state: "off", last_changed: "2026-12-08T10:04:30Z" }];
+    await refetch();
+    await until(() => allClear() !== null);
+    expect(allClear()!.querySelectorAll("[data-all-clear-line]")).toHaveLength(0);
+    expect(lineOf(allClear()!.querySelector("[data-all-clear-count]")!)).toEqual({ time: hhmm("2026-12-08T10:04:30Z"), text: "3 alarms stopped" });
+  });
+
+  test("all clear: never out of a failed poll, nor out of a sensor that went unavailable", async () => {
+    states = [SMOKE];
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
+    await until(() => banner() !== null);
+    statesStatus = 500;
+    await refetch();
+    await until(() => (banner()?.textContent ?? "").includes(safety.stale));
+    expect(allClear()).toBeNull();
+    statesStatus = 200;
+    states = [{ ...SMOKE, state: "unavailable" }];
+    await refetch();
+    await until(() => banner() === null);
+    await dom.wait(100);
+    expect(allClear()).toBeNull();
+  });
+
+  test("all clear: it goes by itself after two minutes", async () => {
+    states = [SMOKE];
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m), probeAllClear(m)]);
+    await until(() => banner() !== null);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }];
+    await refetch();
+    await until(() => allClear() !== null);
+    const until_ = JSON.parse(dom.document.querySelector('[data-probe="all-clear"]')!.textContent!).until as number;
+    expect(until_ - Date.now()).toBeGreaterThan(110_000);
+    expect(until_ - Date.now()).toBeLessThanOrEqual(120_000);
+    // Two minutes on: the hook's own timer would fire; run it now.
+    await act(async () => void (await expireAllClearNow(until_)));
+    await until(() => allClear() === null);
+    expect(allClear()).toBeNull();
+  });
+
+  test("all clear: past its time it is not shown, even before its timer fires", async () => {
+    states = [SMOKE];
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
+    await until(() => banner() !== null);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }];
+    await refetch();
+    await until(() => allClear() !== null);
+    const realNow = Date.now;
+    const later = realNow() + 121_000;
+    Date.now = () => later;
+    try {
+      // Any re-render (here the next poll) reads the clock; the 2-minute timer has not fired.
+      await refetch();
+      await until(() => allClear() === null);
+      expect(allClear()).toBeNull();
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("all clear: a reader that does not feed it cannot end it (enabled: false, or the banner alone)", async () => {
+    states = [SMOKE];
+    let m0: Mod | null = null;
+    await mount((m) => (m0 = m) && [
+      createElement(m.banner.SafetyBanner, { key: "banner" }),
+      feeder(m),
+      // Arrives while the alarm is live, like a screen mounted mid-alarm.
+      createElement(
+        function Later() {
+          const [shown, setShown] = useState(false);
+          useEffect(() => {
+            const id = setTimeout(() => setShown(true), 400);
+            return () => clearTimeout(id);
+          }, []);
+          return shown ? createElement(Off) : null;
+        },
+        { key: "later" },
+      ),
+    ]);
+    function Off() {
+      m0!.hook.useSafetyAlerts({ enabled: false });
+      return null;
+    }
+    await until(() => banner() !== null);
+    await dom.wait(600);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }];
+    await refetch();
+    await until(() => allClear() !== null);
+    expect(allClear()).not.toBeNull();
   });
 });

@@ -5289,7 +5289,15 @@
         "gas": "Gas",
         "carbon_monoxide": "Carbon monoxide"
       },
-      "stale": "Not confirmed — Home Assistant isn't reachable"
+      "stale": "Not confirmed — Home Assistant isn't reachable",
+      "allClear": {
+        "title": "All clear",
+        "line": "{kind} in {room} stopped",
+        "lineNamed": "{name} stopped",
+        "lineKindNamed": "{kind} ({name}) stopped",
+        "many": "{count, plural, one {# alarm stopped} other {# alarms stopped}}",
+        "dismiss": "Dismiss"
+      }
     }
   },
   "catalogue": {

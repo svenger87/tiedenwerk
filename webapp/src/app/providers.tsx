@@ -41,7 +41,8 @@ import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
 import { AssistantActionPrompt } from "@/components/assistant-action-prompt";
 import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
 import { SafetyBanner } from "@/components/home-assistant/safety-banner";
-import { useSafetyAlerts } from "@/hooks/use-safety-alerts";
+import { useSafetyAlerts, useSafetyAllClear } from "@/hooks/use-safety-alerts";
+import { useDesktopAlert } from "@/hooks/use-desktop-alert";
 import { FAMILY_STORE_COOKIE, LEGACY_FAMILY_STORE_COOKIES, getCookie, setCookie } from "@/lib/family-store-cookie";
 
 // Migrate localStorage to cookies for cross-PWA sharing. That old copy is
@@ -194,7 +195,13 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // was on. Mounted here for the life of the app, which keeps the family's
   // poll running while the screensaver is up. Every page but join and setup:
   // Settings and a game skip the screensaver, not the alarm.
-  const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname) });
+  const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname), feedAllClear: true });
+  // And the calm "all clear" that follows the last one stopping, for two
+  // minutes: the screensaver does not come back over it.
+  const { allClear } = useSafetyAllClear();
+  // In the desktop app, a wall screen's display stays on for both, at night
+  // too: an alarm on a dark panel is no alarm (lib/desktop-alert.ts).
+  useDesktopAlert(safety.alerts.length > 0 || !!allClear);
 
   // The screensaver is a wall-display feature: a full-bleed photo canvas
   // with an overlaid clock and widgets, laid out for a landscape panel.
@@ -248,6 +255,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     assistantActionNotices,
     cameraTakeover: !!shownCamera,
     safetyAlert: safety.alerts.length > 0,
+    safetyAllClear: !!allClear,
   });
   useEffect(() => {
     if (showScreensaver) {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { create } from "zustand";
 import { useSetting } from "@/hooks/use-queries";
 import { useHaStates } from "@/hooks/use-ha-states";
 import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
@@ -9,6 +10,15 @@ import { useCatalogue } from "@/hooks/use-catalogue";
 import { useRooms } from "@/hooks/use-rooms-table";
 import { isSafetyAlert, safetyAlertsOn, type SafetyAlertClass } from "@/lib/ha/domains";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import {
+  NO_TRACKER,
+  dismissAllClear,
+  observeSafety,
+  shownAllClear,
+  type AllClear,
+  type SafetyObservation,
+  type SafetyTracker,
+} from "@/lib/ha/safety-all-clear";
 import type { HAEntity } from "@/types/home-assistant";
 
 /** A smoke, leak, gas or CO detector that is going off. */
@@ -58,7 +68,18 @@ const sinceOf = (e: HAEntity) => (e.last_changed ? Date.parse(e.last_changed) : 
  * The catalogue and the rooms, for a detector's own name and room, are asked
  * for only while something is going off.
  */
-export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}): SafetyAlerts {
+export function useSafetyAlerts({
+  enabled = true,
+  feedAllClear = false,
+}: {
+  enabled?: boolean;
+  /**
+   * This reader feeds the all clear (useSafetyAllClear). Only one does: the
+   * provider's, mounted for the life of the app. Another reader, enabled or
+   * not, must not end an alarm the provider is following.
+   */
+  feedAllClear?: boolean;
+} = {}): SafetyAlerts {
   // Connected now, not merely once: a disconnect during an alert must take
   // the banner (and its hold on the screensaver) down with it, cache or not.
   const connected = isHaConnected(useHomeAssistantStatus().data);
@@ -110,8 +131,72 @@ export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}):
   const tokenRejected = states.data?.tokenRejected ?? false;
   const failed = states.isError && any;
   const stale = on && (tokenRejected || failed);
+  const result = useMemo(() => (!on ? NONE : { alerts, stale }), [on, alerts, stale]);
 
-  return useMemo(() => (!on ? NONE : { alerts, stale }), [on, alerts, stale]);
+  // The all clear's memory (lib/ha/safety-all-clear.ts) hears every answer
+  // the feeding reader sees. Confirmed only when Home Assistant answered this
+  // time: a failed poll or a refused token leaves the last answer in the
+  // cache, which is "not confirmed", never "all clear".
+  const confirmed = on && states.isSuccess && !!states.data && !tokenRejected;
+  const byId = states.data?.byId;
+  useEffect(() => {
+    if (!feedAllClear) return;
+    observe({
+      alerts: result.alerts,
+      confirmed,
+      stateOf: (id) => byId?.get(id),
+      now: Date.now(),
+    });
+  }, [feedAllClear, result.alerts, confirmed, byId]);
+
+  return result;
+}
+
+/**
+ * The all clear's state, in memory only: a page reload has none. One store
+ * for the app, so the banner that draws it, the screensaver it holds off and
+ * the desktop app's display all see the same one, and a tap that dismisses
+ * it dismisses it everywhere.
+ */
+const useTracker = create<{ t: SafetyTracker }>(() => ({ t: NO_TRACKER }));
+
+function observe(o: SafetyObservation) {
+  useTracker.setState((s) => {
+    const next = observeSafety(s.t, o);
+    return next === s.t ? s : { t: next };
+  });
+}
+
+/** The all clear to show, by the clock now. */
+function shownNow(t: SafetyTracker): AllClear | null {
+  return shownAllClear(t, Date.now());
+}
+
+/** Takes the all clear down once its two minutes are up at `now`. */
+export function expireSafetyAllClear(now: number = Date.now()) {
+  useTracker.setState((s) => (s.t.allClear && !shownAllClear(s.t, now) ? { t: dismissAllClear(s.t) } : s));
+}
+
+function dismiss() {
+  useTracker.setState((s) => (s.t.allClear ? { t: dismissAllClear(s.t) } : s));
+}
+
+/**
+ * The "all clear" after the last smoke, leak, gas or CO alarm stopped
+ * (lib/ha/safety-all-clear.ts): up for two minutes, or until `dismiss`.
+ * It reads what the provider's useSafetyAlerts({ feedAllClear: true }) feeds in.
+ */
+export function useSafetyAllClear(): { allClear: AllClear | null; dismiss: () => void } {
+  const tracker = useTracker((s) => s.t);
+  // Past its time it is not shown, whether or not the timer below has fired
+  // (a suspended tab, a throttled timer).
+  const allClear = shownNow(tracker);
+  useEffect(() => {
+    if (!allClear) return;
+    const id = setTimeout(() => expireSafetyAllClear(), Math.max(0, allClear.until - Date.now()));
+    return () => clearTimeout(id);
+  }, [allClear]);
+  return { allClear, dismiss };
 }
 
 /** The entity behind an alert, as the family's poll last read it (for the detail sheet). */

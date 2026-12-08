@@ -14,6 +14,7 @@
       matchLayout: (size) => invoke('desktop_match_layout', { token, size: size ?? null }),
       exitApp: () => invoke('desktop_exit_app', { token }),
       leaveFullscreen: () => invoke('desktop_leave_fullscreen', { token }),
+      alert: (active) => invoke('desktop_alert', { token, active: active === true }),
       notifications: (options) => invoke('desktop_notifications', {
         token,
         enabled: typeof options?.enabled === 'boolean' ? options.enabled : null,

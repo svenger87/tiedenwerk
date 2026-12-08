@@ -5289,7 +5289,15 @@
         "gas": "Gas",
         "carbon_monoxide": "Kohlenmonoxid"
       },
-      "stale": "Nicht bestätigt – Home Assistant ist nicht erreichbar"
+      "stale": "Nicht bestätigt – Home Assistant ist nicht erreichbar",
+      "allClear": {
+        "title": "Entwarnung",
+        "line": "{room}: {kind} vorbei",
+        "lineNamed": "{name}: vorbei",
+        "lineKindNamed": "{kind} ({name}) vorbei",
+        "many": "{count, plural, one {# Alarm vorbei} other {# Alarme vorbei}}",
+        "dismiss": "Schließen"
+      }
     }
   },
   "catalogue": {
