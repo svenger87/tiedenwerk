@@ -4303,18 +4303,13 @@
       "deleteFailed": "Termin konnte in Google Kalender nicht gelöscht werden"
     },
     "title": "Kalender",
-    "newEventButton": "Termin",
+    "newEventButton": "Neuer Termin",
     "familyZoneHint": "Familienzeit: {zone}",
     "addDialogTitle": "Neuer Termin",
     "editDialogTitle": "Termin bearbeiten",
     "fieldTitle": "Titel",
     "fieldTitlePlaceholder": "Terminname eingeben…",
     "fieldAllDay": "Ganztägig",
-    "fieldStartDate": "Startdatum",
-    "fieldEndDate": "Enddatum",
-    "fieldDate": "Datum",
-    "fieldFrom": "Von",
-    "fieldTo": "Bis",
     "fieldLocation": "Ort (optional)",
     "fieldLocationPlaceholder": "Adresse suchen…",
     "fieldPerson": "Person (optional)",
@@ -4339,16 +4334,11 @@
     "todayButton": "Heute",
     "previousAria": "Zurück",
     "nextAria": "Weiter",
-    "statsEvents": "Termine",
-    "statsHolidays": "Feiertage",
-    "statsAllDay": "ganztägig",
-    "statsActiveDays": "aktive Tage",
     "todayBadge": "Heute",
     "holidayLabel": "Feiertag",
     "schoolHolidayLabel": "Schulferien",
     "noEventsToday": "Keine Termine an diesem Tag",
     "upcomingHeading": "Demnächst",
-    "detailsHeading": "Details",
     "nowBadge": "Jetzt",
     "inMinutes": "in {minutes} Min.",
     "ongoingAria": "läuft gerade",
@@ -4357,7 +4347,7 @@
     "deleteDialogTitle": "Termin löschen?",
     "errorTitle": "Kalenderdaten konnten nicht geladen werden",
     "errorMessage": "Bitte überprüfe deine Verbindung und versuche es erneut.",
-    "toastDateOrder": "Das Enddatum muss nach dem Startdatum liegen",
+    "toastDateOrder": "Das Ende muss nach dem Beginn liegen",
     "toastCreateFailed": "Termin konnte nicht erstellt werden",
     "toastUpdateFailed": "Termin konnte nicht aktualisiert werden",
     "toastDeleteFailed": "Termin konnte nicht gelöscht werden",
@@ -4368,7 +4358,8 @@
     "searchResultsAria": "Suchergebnisse",
     "monthView": {
       "weekHeader": "KW",
-      "moreCount": "+{count} weitere"
+      "moreCount": "+{count} weitere",
+      "eventsCount": "{count, plural, one {# Termin} other {# Termine}}"
     },
     "weekView": {
       "allDayLabel": "Ganztag",
@@ -4418,7 +4409,29 @@
     "scopeThis": "Dieser Termin",
     "scopeFollowing": "Dieser und alle folgenden",
     "scopeAll": "Alle Termine",
-    "seriesDeleted": "Wiederkehrender Termin gelöscht"
+    "seriesDeleted": "Wiederkehrender Termin gelöscht",
+    "fieldStart": "Beginn",
+    "fieldEnd": "Ende",
+    "fieldStartTime": "Uhrzeit Beginn",
+    "fieldEndTime": "Uhrzeit Ende",
+    "toastBadTime": "Bitte eine gültige Uhrzeit eingeben",
+    "readOnlyBadge": "Nur lesen",
+    "readOnlyHint": "Dieser Termin kommt aus einem abonnierten Kalender. Ändern oder löschen lässt er sich nur dort, wo der Kalender herkommt.",
+    "searchOpen": "Termine suchen",
+    "searchClose": "Suche schließen",
+    "searchPast": "Vergangen",
+    "searchMore": "{count, plural, one {# weiteren anzeigen} other {# weitere anzeigen}}",
+    "dayList": {
+      "until": "bis {time}",
+      "loading": "Termine werden geladen…",
+      "loadFailed": "Die Termine dieses Tages konnten nicht geladen werden.",
+      "retry": "Erneut versuchen"
+    },
+    "wall": {
+      "heading": "Die nächsten Tage",
+      "tomorrow": "Morgen",
+      "nothing": "Nichts geplant"
+    }
   },
   "weather": {
     "title": "Wetter",

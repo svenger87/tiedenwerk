@@ -56,9 +56,11 @@ test("it opens events, days and tasks where they live, and is inert in the desig
 
 test("fitted, the week neither scrolls nor uses the page's sizes; the page keeps both", () => {
   const src = code(WEEK);
-  // The page's grid scrolls at 60px an hour; a box shares out the height it has.
-  expect(src).toContain('<ScrollArea className="h-[calc(100vh-400px)]">{grid}</ScrollArea>');
-  expect(src).toMatch(/return fit \? \(\s*<div ref=\{gridRef\}/);
+  // The page's grid scrolls, at 60px an hour or more where the screen has
+  // the room; a box shares out the height it has.
+  expect(src).toMatch(/<div\s+ref=\{scrollerRef\}\s+data-week-scroller/);
+  expect(src).toContain("Math.max(\n        PAGE_HOUR_HEIGHT,");
+  expect(src).toMatch(/return fit \? \(\s*<>\s*\{head\}\s*<div ref=\{gridRef\}/);
   expect(src).toContain("const PAGE_HOUR_HEIGHT = 60;");
   // In a box the text takes the box's roles, the day heads are 48px targets.
   const fitLook = src.slice(src.indexOf("const FIT_LOOK"), src.indexOf("};", src.indexOf("const FIT_LOOK")));

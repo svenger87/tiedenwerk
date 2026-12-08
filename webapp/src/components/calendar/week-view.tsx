@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   format,
@@ -26,7 +26,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { personStrongTint, personText } from "@/lib/person-color";
 import { layoutDayEvents, visibleHourRange } from "@/lib/calendar-layout";
 import { eventCoversDay, lastCoveredInstant, spansSeveralDays } from "@/lib/calendar-event";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWeekStart } from "@/hooks/use-week-start";
 import { TaskDotMark } from "@/components/calendar/task-dot";
@@ -89,7 +88,7 @@ interface WeekViewProps {
  * column is sized in em.
  */
 const PAGE_LOOK = {
-  cols: "grid grid-cols-[2.5rem_repeat(7,1fr)] sm:grid-cols-[4rem_repeat(7,1fr)]",
+  cols: "grid grid-cols-[2.5rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[4rem_repeat(7,minmax(0,1fr))]",
   dayHead: "py-2",
   weekday: "text-xs",
   dayNumber: "text-lg",
@@ -115,7 +114,23 @@ const FIT_LOOK: Record<keyof typeof PAGE_LOOK, string> = {
   meta: "home-label",
 };
 
-const PAGE_HOUR_HEIGHT = 60; // pixels per hour on the page
+const PAGE_HOUR_HEIGHT = 60; // pixels per hour on the page, at least
+
+/*
+  On the page the week is one scroller: the day headers and the all-day row
+  stick to its top, the hour column to its left. It fills the screen down to
+  the navigation — it used to be a fixed 100vh-400px box whose bottom sat
+  under the bottom nav on a laptop and left 500px empty on the portrait wall —
+  and its hours stretch to fill that height when there is more than they need.
+
+  On a phone the seven days are wider than the screen: a column of ~40px
+  showed "Za…", "Kla…". Each day keeps 5.5rem, the scroller pans sideways
+  and opens on today, and the swipe that changes the week leaves it alone
+  (data-swipe-scroll, hooks/use-swipe-navigation.ts).
+*/
+/** Room above the first hour on the page, so its label is not cut off at the top. */
+const PAGE_GRID_TOP = 10;
+const PHONE_WEEK_MIN_WIDTH = "min-w-[41rem] sm:min-w-0"; // 2.5rem + 7 × 5.5rem
 
 // Multi-day, and which days an event is on: by its last covered instant,
 // so an event ending at 00:00 stays on its own day (lib/calendar-event.ts).
@@ -209,11 +224,40 @@ export function WeekView({
   }, [fit]);
   // Half a line above the first hour, so its label is not cut off at the top.
   const fitTop = fitRoom ? Math.round(fitRoom.em * 0.5) : 0;
+  // The page: the scroller's height, measured, less the sticky headers.
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const [pageRoom, setPageRoom] = useState<{ top: number; height: number; head: number } | null>(null);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const head = headRef.current;
+    if (fit || !scroller || !head) return;
+    const read = () => {
+      const top = Math.round(scroller.getBoundingClientRect().top + window.scrollY);
+      const height = scroller.clientHeight;
+      const headHeight = head.offsetHeight;
+      setPageRoom((prev) =>
+        prev && prev.top === top && prev.height === height && prev.head === headHeight ? prev : { top, height, head: headHeight },
+      );
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(scroller);
+    observer.observe(head);
+    window.addEventListener("resize", read);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", read);
+    };
+  }, [fit]);
   const HOUR_HEIGHT = fit
     ? fitRoom
       ? Math.max(1, (fitRoom.height - fitTop) / Math.max(1, hours.length))
       : 0
-    : PAGE_HOUR_HEIGHT;
+    : Math.max(
+        PAGE_HOUR_HEIGHT,
+        pageRoom ? Math.floor((pageRoom.height - pageRoom.head - PAGE_GRID_TOP) / Math.max(1, hours.length)) : 0,
+      );
   const labelEvery = fit && fitRoom ? Math.max(1, Math.ceil((fitRoom.em * 1.1) / Math.max(1, HOUR_HEIGHT))) : 1;
 
   // Get all-day/multi-day events for a specific day
@@ -247,11 +291,40 @@ export function WeekView({
     return (hour - startHour) * HOUR_HEIGHT + (minute / 60) * HOUR_HEIGHT;
   })();
 
-  const body = (
-    <>
+  /*
+    The page opens a week at the current hour (an hour before it, for what
+    has just begun), or, on another week, at its first event — not at 06:00
+    with the evening an inner scroll away. On a phone it also pans to today.
+    Once per week shown, so it does not fight a scroll the reader made.
+  */
+  const weekKey = toLocalDateKey(weekStart);
+  const nowKey = toLocalDateKey(now);
+  const firstEventTop = timedEvents.length > 0
+    ? Math.min(...timedEvents.map((e) => getHours(e.start) + getMinutes(e.start) / 60))
+    : null;
+  const scrolledWeekRef = useRef<string | null>(null);
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (fit || !scroller || !pageRoom) return;
+    if (scrolledWeekRef.current === weekKey) return;
+    scrolledWeekRef.current = weekKey;
+    const showsToday = weekDays.some((day) => toLocalDateKey(day) === nowKey);
+    const hour = showsToday && currentTimeTop !== null
+      ? currentTimeTop / HOUR_HEIGHT + startHour - 1
+      : (firstEventTop ?? 8) - 0.5;
+    scroller.scrollTop = Math.max(0, (hour - startHour) * HOUR_HEIGHT);
+    const today = scroller.querySelector<HTMLElement>("[data-today]");
+    const gutter = scroller.querySelector<HTMLElement>("[data-hour-gutter]");
+    if (today && scroller.scrollWidth > scroller.clientWidth) {
+      scroller.scrollLeft = Math.max(0, today.offsetLeft - (gutter?.offsetWidth ?? 0) - 8);
+    }
+  });
+
+  const head = (
+      <div ref={fit ? undefined : headRef} className={fit ? "contents" : "sticky top-0 z-30 bg-card px-2 pt-2 sm:px-4 sm:pt-4"}>
       {/* Week Header */}
       <div className={`${look.cols} shrink-0 border-b border-border/30 ${fit ? "pb-[0.3em] mb-[0.3em]" : "pb-2 mb-2"}`}>
-        <div /> {/* Time column spacer */}
+        <div className={fit ? undefined : "sticky left-0 z-10 bg-card"} /> {/* Time column spacer */}
         {weekDays.map((day) => {
           const isDayToday = isSameDay(day, now);
           const isSelected = selectedDate && isSameDay(day, selectedDate);
@@ -262,6 +335,7 @@ export function WeekView({
           return (
             <button
               key={day.toISOString()}
+              data-today={isDayToday ? true : undefined}
               onClick={() => onSelectDate(day)}
               aria-label={[
                 format(day, "PPPP", { locale: dateLocale }),
@@ -327,8 +401,8 @@ export function WeekView({
       {(allDayAndMultiDayEvents.length > 0 || weekHasBreak) && (
         <div className={`${look.cols} shrink-0 border-b border-border/30 ${fit ? "pb-[0.3em] mb-[0.3em]" : "pb-2 mb-2"}`}>
           {/* In a box the hour column is too narrow for the word; the bars say it. */}
-          <div className={`${look.allDayLabel} text-muted-foreground py-1`}>
-            <span className={fit ? "sr-only" : undefined}>{t("weekView.allDayLabel")}</span>
+          <div className={`${look.allDayLabel} text-muted-foreground py-1 ${fit ? "" : "sticky left-0 z-10 bg-card"}`}>
+            <span className={fit ? "sr-only" : "max-sm:sr-only"}>{t("weekView.allDayLabel")}</span>
           </div>
           {weekDays.map((day, dayIndex) => {
             const dayEvents = getAllDayEventsForDay(day);
@@ -428,12 +502,15 @@ export function WeekView({
         </div>
       )}
 
-      {/* Time Grid */}
-      {(() => {
+      </div>
+  );
+
+  // Time Grid
+  const body = (() => {
         const grid = (
-        <div className={`${look.cols} relative`} style={fit ? { marginTop: fitTop } : undefined}>
+        <div className={`${look.cols} relative ${fit ? "" : "px-2 pb-2 sm:px-4 sm:pb-4"}`} style={{ marginTop: fit ? fitTop : PAGE_GRID_TOP }}>
           {/* Time Labels */}
-          <div>
+          <div data-hour-gutter className={fit ? undefined : "sticky left-0 z-20 bg-card"}>
             {hours.map((hour, n) => (
               <div
                 key={hour}
@@ -534,7 +611,9 @@ export function WeekView({
                             color: personText(event.color),
                           }}
                         >
-                          <p className={`${look.title} font-semibold truncate leading-tight`}>
+                          {/* On the page a title wraps over the lines its block has: a
+                              phone's column cut "Kinderarzt" to "Kinderarz…". */}
+                          <p className={`${look.title} font-semibold leading-tight ${fit ? "truncate" : "line-clamp-3 break-words [overflow-wrap:anywhere]"}`}>
                             {event.title}
                           </p>
                           {height > 40 && !isNarrow && (
@@ -569,15 +648,31 @@ export function WeekView({
         </div>
         );
         return fit ? (
-          <div ref={gridRef} className="relative min-h-0 flex-1 overflow-hidden" data-week-grid>
-            {fitRoom && grid}
-          </div>
+          <>
+            {head}
+            <div ref={gridRef} className="relative min-h-0 flex-1 overflow-hidden" data-week-grid>
+              {fitRoom && grid}
+            </div>
+          </>
         ) : (
-          <ScrollArea className="h-[calc(100vh-400px)]">{grid}</ScrollArea>
+          <div
+            ref={scrollerRef}
+            data-week-scroller
+            data-swipe-scroll
+            className="overflow-auto overscroll-contain"
+            style={{
+              // Down to the navigation, from wherever the page put the week.
+              height: pageRoom ? `calc(100dvh - var(--nav-spacing) - ${pageRoom.top}px - 1rem)` : "calc(100dvh - 24rem)",
+              minHeight: "22rem",
+            }}
+          >
+            <div className={PHONE_WEEK_MIN_WIDTH}>
+              {head}
+              {grid}
+            </div>
+          </div>
         );
-      })()}
-    </>
-  );
+  })();
 
   if (fit) {
     return (
@@ -588,7 +683,7 @@ export function WeekView({
   }
   return (
     <Card className="overflow-hidden" data-week-view>
-      <CardContent className="p-4">{body}</CardContent>
+      <CardContent className="p-0">{body}</CardContent>
     </Card>
   );
 }

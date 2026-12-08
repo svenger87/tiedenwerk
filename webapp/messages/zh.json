@@ -4303,18 +4303,13 @@
       "deleteFailed": "无法在 Google 日历上删除活动"
     },
     "title": "日历",
-    "newEventButton": "活动",
+    "newEventButton": "新建日程",
     "familyZoneHint": "家庭时间：{zone}",
     "addDialogTitle": "新建活动",
     "editDialogTitle": "编辑活动",
     "fieldTitle": "标题",
     "fieldTitlePlaceholder": "输入活动名称…",
     "fieldAllDay": "全天",
-    "fieldStartDate": "开始日期",
-    "fieldEndDate": "结束日期",
-    "fieldDate": "日期",
-    "fieldFrom": "从",
-    "fieldTo": "到",
     "fieldLocation": "地点（可选）",
     "fieldLocationPlaceholder": "搜索地址…",
     "fieldPerson": "人员（可选）",
@@ -4339,16 +4334,11 @@
     "todayButton": "今天",
     "previousAria": "上一个",
     "nextAria": "下一个",
-    "statsEvents": "活动",
-    "statsHolidays": "假日",
-    "statsAllDay": "全天",
-    "statsActiveDays": "活跃天数",
     "todayBadge": "今天",
     "holidayLabel": "公共假日",
     "schoolHolidayLabel": "学校假期",
     "noEventsToday": "这一天没有活动",
     "upcomingHeading": "即将到来",
-    "detailsHeading": "详情",
     "nowBadge": "现在",
     "inMinutes": "{minutes} 分钟后",
     "ongoingAria": "进行中",
@@ -4357,7 +4347,7 @@
     "deleteDialogTitle": "删除活动？",
     "errorTitle": "无法加载日历数据",
     "errorMessage": "请检查你的连接后重试。",
-    "toastDateOrder": "结束日期必须在开始日期之后",
+    "toastDateOrder": "结束时间必须晚于开始时间",
     "toastCreateFailed": "创建活动失败",
     "toastUpdateFailed": "更新活动失败",
     "toastDeleteFailed": "删除活动失败",
@@ -4368,7 +4358,8 @@
     "searchResultsAria": "搜索结果",
     "monthView": {
       "weekHeader": "周",
-      "moreCount": "+{count} 更多"
+      "moreCount": "+{count} 更多",
+      "eventsCount": "{count, plural, other {# 个日程}}"
     },
     "weekView": {
       "allDayLabel": "全天",
@@ -4418,7 +4409,29 @@
     "scopeThis": "这个活动",
     "scopeFollowing": "这个及之后的活动",
     "scopeAll": "所有活动",
-    "seriesDeleted": "重复活动已删除"
+    "seriesDeleted": "重复活动已删除",
+    "fieldStart": "开始",
+    "fieldEnd": "结束",
+    "fieldStartTime": "开始时间",
+    "fieldEndTime": "结束时间",
+    "toastBadTime": "请输入有效的时间",
+    "readOnlyBadge": "只读",
+    "readOnlyHint": "此日程来自订阅的日历，只能在该日历的来源处修改或删除。",
+    "searchOpen": "搜索日程",
+    "searchClose": "关闭搜索",
+    "searchPast": "已过去",
+    "searchMore": "{count, plural, other {再显示 # 条}}",
+    "dayList": {
+      "until": "至 {time}",
+      "loading": "正在加载日程…",
+      "loadFailed": "无法加载这一天的日程。",
+      "retry": "重试"
+    },
+    "wall": {
+      "heading": "接下来几天",
+      "tomorrow": "明天",
+      "nothing": "暂无安排"
+    }
   },
   "weather": {
     "title": "天气",

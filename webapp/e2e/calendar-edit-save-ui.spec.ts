@@ -1,0 +1,157 @@
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { createOwnFamily, deleteOwnFamilies } from "./helpers/own-family";
+import { establishSession } from "./session";
+import { dbContainer } from "./whole-database";
+
+/**
+ * Saving an edited event from the calendar page, end to end: what lands in
+ * the database and what the page sends on to Google and to CalDAV.
+ *
+ * Both were broken before the 2026-12 redesign, and both slipped past every
+ * spec because nothing ever pressed Save:
+ *
+ * - A timed event over several days lost its end. "Klassenfahrt Harz", Wed
+ *   08:00 to Fri 16:00, renamed and saved, came back as Wed 08:00 to Wed
+ *   16:00 — the form had one date for a timed event and built the end on it —
+ *   and the same cut-down end went to Google with the PATCH.
+ * - In a 12-hour household no timed event could be saved. The form was filled
+ *   with "8:00 AM", which a time input rejects: both times showed empty, and
+ *   Save threw "Invalid time value" and did nothing.
+ *
+ * The family is the spec's own (helpers/own-family.ts) because it switches the
+ * family's clock to 12 hours. Google and CalDAV are stubbed at the page's own
+ * requests; the service worker is blocked, or it would answer them first.
+ */
+const familyCode = process.env.FAMILY_CODE;
+test.skip(!familyCode, "Set FAMILY_CODE for the local stack");
+test.describe.configure({ mode: "serial" });
+test.use({ serviceWorkers: "block", timezoneId: "Europe/Berlin", locale: "en-GB" });
+
+function psql(sql: string): string {
+  return execFileSync(
+    "docker",
+    ["exec", "-i", dbContainer(), "psql", "-U", "postgres", "-d", "postgres", "-tA", "-q", "-c", sql],
+    { encoding: "utf8" },
+  ).trim();
+}
+
+// Wed 9 Dec 2026 08:00 to Fri 11 Dec 16:00 in Berlin (UTC+1).
+const TRIP_START = "2026-12-09T07:00:00.000Z";
+const TRIP_END = "2026-12-11T15:00:00.000Z";
+
+let prefix = "";
+let joinCode = "";
+let familyId = "";
+let googleEventId = "";
+let caldavEventId = "";
+const DEVICE = "claude-calendar-edit-save";
+
+test.beforeAll(async ({}, testInfo) => {
+  prefix = `e2e-calendar-edit-save-${testInfo.project.name}-`;
+  const own = createOwnFamily(prefix);
+  familyId = own.id;
+  joinCode = own.joinCode;
+  psql(`INSERT INTO settings (family_id, key, value) VALUES
+    ('${familyId}', 'locale', '"en"'),
+    ('${familyId}', 'timezone', '"Europe/Berlin"'),
+    ('${familyId}', 'theme', '{"palette":"tiedenwerk","use24Hour":true,"showSeconds":false,"themeOverride":null}')`);
+  const google = psql(`INSERT INTO calendars (family_id, name, color, google_calendar_id)
+    VALUES ('${familyId}', 'Google family', '#0ea5e9', 'claude-google-calendar@group.calendar.google.com') RETURNING id`).split("\n")[0];
+  const caldav = psql(`INSERT INTO calendars (family_id, name, color, caldav_url, caldav_server_url)
+    VALUES ('${familyId}', 'CalDAV family', '#16a34a', 'https://dav.invalid/cal/family/', 'https://dav.invalid/') RETURNING id`).split("\n")[0];
+  googleEventId = psql(`INSERT INTO events (calendar_id, title, start_at, end_at, all_day, google_event_id)
+    VALUES ('${google}', 'Klassenfahrt Harz', '${TRIP_START}', '${TRIP_END}', false, 'claude-google-event') RETURNING id`).split("\n")[0];
+  caldavEventId = psql(`INSERT INTO events (calendar_id, title, start_at, end_at, all_day, google_event_id)
+    VALUES ('${caldav}', 'Skifreizeit Abfahrt', '${TRIP_START}', '${TRIP_END}', false, 'claude-caldav-event.ics') RETURNING id`).split("\n")[0];
+});
+
+test.afterAll(() => {
+  psql(`DELETE FROM devices WHERE hardware_id LIKE 'e2e-${DEVICE}%' OR hardware_id LIKE '${DEVICE}%'`);
+  if (prefix) deleteOwnFamilies(prefix);
+});
+
+const row = (id: string) => {
+  const [title, start, end] = psql(
+    `SELECT title, to_char(start_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), to_char(end_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM events WHERE id = '${id}'`,
+  ).split("|");
+  return { title, start, end };
+};
+
+async function openEdit(page: Page, testInfo: { project: { name: string } }, id: string, when: RegExp = /Fri/) {
+  await establishSession(page, joinCode, `${DEVICE}-${testInfo.project.name}`);
+  await page.goto(`/calendar?event=${id}`, { waitUntil: "domcontentloaded" });
+  const sheet = page.locator("[data-event-sheet]");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  // The sheet says the three days, not the first one's 08:00 – 16:00.
+  await expect(sheet.locator("[data-event-when]")).toContainText(/Wed/);
+  await expect(sheet.locator("[data-event-when]")).toContainText(when);
+  await sheet.getByRole("button", { name: "Edit" }).click();
+  const form = page.locator("[data-edit-sheet]");
+  await expect(form).toBeVisible();
+  return form;
+}
+
+test("a timed trip over three days keeps its end, in the database and in what goes to Google", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const patches: Record<string, unknown>[] = [];
+  await page.route("**/api/google/events", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    patches.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+
+  const form = await openEdit(page, testInfo, googleEventId);
+  await expect(form.locator("#edit-start-time")).toHaveValue("08:00");
+  await expect(form.locator("#edit-end-time")).toHaveValue("16:00");
+  await expect(form.locator("#edit-end-date")).toContainText("11");
+  await form.locator("#edit-title").fill("Klassenfahrt Harz (Bus 7:15)");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden({ timeout: 15_000 });
+
+  await expect.poll(() => patches.length, { message: "the PATCH to Google was sent" }).toBeGreaterThan(0);
+  expect(patches[0]).toMatchObject({ event_id: googleEventId, start_at: TRIP_START, end_at: TRIP_END, all_day: false });
+  expect(row(googleEventId)).toEqual({ title: "Klassenfahrt Harz (Bus 7:15)", start: TRIP_START, end: TRIP_END });
+});
+
+test("a CalDAV event keeps its end too: the server re-reads the row it pushes", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const pushes: Record<string, unknown>[] = [];
+  await page.route("**/api/caldav/events", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    pushes.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+
+  const form = await openEdit(page, testInfo, caldavEventId);
+  await form.locator("#edit-title").fill("Skifreizeit Abfahrt Busbahnhof");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden({ timeout: 15_000 });
+
+  await expect.poll(() => pushes.length, { message: "the CalDAV push was sent" }).toBeGreaterThan(0);
+  expect(pushes[0]).toMatchObject({ event_id: caldavEventId });
+  // What the CalDAV route reads and sends on.
+  expect(row(caldavEventId)).toEqual({ title: "Skifreizeit Abfahrt Busbahnhof", start: TRIP_START, end: TRIP_END });
+});
+
+test("a 12-hour household can edit and save a timed event", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  psql(`UPDATE settings SET value = '{"palette":"tiedenwerk","use24Hour":false,"showSeconds":false,"themeOverride":null}' WHERE family_id = '${familyId}' AND key = 'theme'`);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.route("**/api/google/events", (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 200, contentType: "application/json", body: "{}" }) : route.continue(),
+  );
+
+  // The sheet speaks the family's clock, the form what a time input takes: both times were empty.
+  const form = await openEdit(page, testInfo, googleEventId, /Fri.*4:00\sPM/i);
+  await expect(form.locator("#edit-start-time")).toHaveValue("08:00");
+  await expect(form.locator("#edit-end-time")).toHaveValue("16:00");
+  await form.locator("#edit-title").fill("Klassenfahrt Harz, 12-hour clock");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden({ timeout: 15_000 });
+
+  await expect.poll(() => row(googleEventId).title).toBe("Klassenfahrt Harz, 12-hour clock");
+  expect(row(googleEventId)).toMatchObject({ start: TRIP_START, end: TRIP_END });
+  expect(errors.filter((e) => /Invalid time value/.test(e)), "Save threw").toEqual([]);
+});

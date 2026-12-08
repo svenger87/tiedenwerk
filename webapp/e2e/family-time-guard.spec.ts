@@ -96,6 +96,13 @@ const SCREENS = [
   "app/calendar/page.tsx",
   "components/calendar/week-view.tsx",
   "components/calendar/month-view.tsx",
+  "components/calendar/day-list.tsx",
+  "components/calendar/event-detail.tsx",
+  "components/calendar/event-form-fields.tsx",
+  "components/calendar/wall-agenda.tsx",
+  "lib/calendar-event-form.ts",
+  "lib/calendar-day-list.ts",
+  "lib/calendar-search.ts",
   "lib/calendar-event.ts",
   "lib/calendar-layout.ts",
   // Home, the screensaver and the widgets.
@@ -173,11 +180,6 @@ const ALLOWED: Record<string, { pattern: RegExp; why: string }[]> = {
     { pattern: /: Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone;/, why: "guesses the country from where this device is, for a family that has set no zone" },
   ],
   "lib/all-day.ts": [{ pattern: /./, why: "the helpers themselves; the zone for an all-day row without dates" }],
-  "app/calendar/page.tsx": [
-    { pattern: /useState\(\{ title: "", location: "", startDate: new Date\(\), endDate: new Date\(\)/, why: "the edit form's empty state; every edit fills it from the event" },
-    { pattern: /^\s*(date|endDate): new Date\(\),$/, why: "the new-event form's first state, before the family's zone has loaded; replaced when it arrives" },
-    { pattern: /const deviceToday = new Date\(\);/, why: "recognises that first state, to replace it with the family's day" },
-  ],
   "components/calendar/week-view.tsx": [
     { pattern: /const now = nowProp \?\? new Date\(\);/, why: "the device's clock only where no family clock is passed" },
   ],

@@ -4303,18 +4303,13 @@
       "deleteFailed": "Impossible de supprimer l'événement dans Google Agenda"
     },
     "title": "Calendrier",
-    "newEventButton": "Événement",
+    "newEventButton": "Nouvel événement",
     "familyZoneHint": "Heure de la famille : {zone}",
     "addDialogTitle": "Nouvel événement",
     "editDialogTitle": "Modifier l'événement",
     "fieldTitle": "Titre",
     "fieldTitlePlaceholder": "Saisir le nom de l'événement…",
     "fieldAllDay": "Toute la journée",
-    "fieldStartDate": "Date de début",
-    "fieldEndDate": "Date de fin",
-    "fieldDate": "Date",
-    "fieldFrom": "De",
-    "fieldTo": "À",
     "fieldLocation": "Lieu (optionnel)",
     "fieldLocationPlaceholder": "Rechercher une adresse…",
     "fieldPerson": "Personne (optionnel)",
@@ -4339,16 +4334,11 @@
     "todayButton": "Aujourd'hui",
     "previousAria": "Précédent",
     "nextAria": "Suivant",
-    "statsEvents": "événements",
-    "statsHolidays": "jours fériés",
-    "statsAllDay": "journée",
-    "statsActiveDays": "jours actifs",
     "todayBadge": "Aujourd'hui",
     "holidayLabel": "Jour férié",
     "schoolHolidayLabel": "Vacances scolaires",
     "noEventsToday": "Aucun événement ce jour",
     "upcomingHeading": "À venir",
-    "detailsHeading": "Détails",
     "nowBadge": "Maintenant",
     "inMinutes": "dans {minutes} min",
     "ongoingAria": "en cours",
@@ -4357,7 +4347,7 @@
     "deleteDialogTitle": "Supprimer l'événement ?",
     "errorTitle": "Impossible de charger les données du calendrier",
     "errorMessage": "Veuillez vérifier votre connexion et réessayer.",
-    "toastDateOrder": "La date de fin doit être postérieure à la date de début",
+    "toastDateOrder": "La fin doit être après le début",
     "toastCreateFailed": "Échec de la création de l'événement",
     "toastUpdateFailed": "Échec de la mise à jour de l'événement",
     "toastDeleteFailed": "Échec de la suppression de l'événement",
@@ -4368,7 +4358,8 @@
     "searchResultsAria": "Résultats de la recherche",
     "monthView": {
       "weekHeader": "Sem",
-      "moreCount": "+{count} autres"
+      "moreCount": "+{count} autres",
+      "eventsCount": "{count, plural, one {# événement} other {# événements}}"
     },
     "weekView": {
       "allDayLabel": "Toute la journée",
@@ -4418,7 +4409,29 @@
     "scopeThis": "Cet événement",
     "scopeFollowing": "Celui-ci et les suivants",
     "scopeAll": "Tous les événements",
-    "seriesDeleted": "Événement récurrent supprimé"
+    "seriesDeleted": "Événement récurrent supprimé",
+    "fieldStart": "Début",
+    "fieldEnd": "Fin",
+    "fieldStartTime": "Heure de début",
+    "fieldEndTime": "Heure de fin",
+    "toastBadTime": "Veuillez saisir une heure valide",
+    "readOnlyBadge": "Lecture seule",
+    "readOnlyHint": "Cet événement vient d'un calendrier abonné. Il ne peut être modifié ou supprimé qu'à la source de ce calendrier.",
+    "searchOpen": "Rechercher des événements",
+    "searchClose": "Fermer la recherche",
+    "searchPast": "Passés",
+    "searchMore": "{count, plural, one {Afficher # de plus} other {Afficher # de plus}}",
+    "dayList": {
+      "until": "jusqu'à {time}",
+      "loading": "Chargement des événements…",
+      "loadFailed": "Impossible de charger les événements de ce jour.",
+      "retry": "Réessayer"
+    },
+    "wall": {
+      "heading": "Les prochains jours",
+      "tomorrow": "Demain",
+      "nothing": "Rien de prévu"
+    }
   },
   "weather": {
     "title": "Météo",

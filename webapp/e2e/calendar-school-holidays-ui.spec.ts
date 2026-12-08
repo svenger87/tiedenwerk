@@ -327,7 +327,7 @@ for (const locale of ["de", "fr"] as const) {
     await dayButton(page, locale, "2026-10-03").click();
     await expect(badge).toHaveCount(1);
     await expect(badge).toContainText(locale === "de" ? /Brückenferien · 2\.\s*–\s*3\. Okt\.$/ : /Brückenferien · 2\s*–\s*3\s*oct\.$/);
-    const panel = badge.locator("xpath=ancestor::*[contains(@class,'h-full')][1]");
+    const panel = badge.locator("xpath=ancestor::*[@data-day-panel][1]");
     await expect(panel).toContainText(locale === "de" ? "Tag der Deutschen Einheit" : "Jour de l'unité allemande");
     await shot(panel, testInfo, `panel-${locale}-1280`);
 

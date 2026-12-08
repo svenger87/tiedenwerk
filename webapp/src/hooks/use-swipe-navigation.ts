@@ -7,6 +7,23 @@ interface SwipeConfig {
   threshold?: number; // Minimum swipe distance in pixels
   allowedTime?: number; // Maximum time for swipe in ms
   disableVertical?: boolean; // Disable vertical swipe detection
+  /**
+   * The page's own use of a sideways swipe, in place of moving to the next
+   * page: the calendar turns its month or week. Left is "next".
+   */
+  onSwipe?: (direction: "left" | "right") => void;
+}
+
+/**
+ * Whether a touch began where a sideways swipe belongs to something else:
+ * an open dialog or sheet, or a box that scrolls sideways itself (marked
+ * `data-swipe-scroll`, the calendar's week on a phone).
+ */
+function swipeBelongsElsewhere(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest("[role=dialog],[role=alertdialog]")) return true;
+  const scroller = target.closest<HTMLElement>("[data-swipe-scroll]");
+  return !!scroller && scroller.scrollWidth > scroller.clientWidth;
 }
 
 // Navigation order for swipe between pages
@@ -24,12 +41,17 @@ const PAGE_ORDER = [
  * Swipe left/right to navigate between main pages
  */
 export function useSwipeNavigation(config: SwipeConfig = {}) {
-  const { threshold = 100, allowedTime = 300, disableVertical = true } = config;
+  const { threshold = 100, allowedTime = 300, disableVertical = true, onSwipe } = config;
 
   const router = useRouter();
   const pathname = usePathname();
 
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  // Read at the swipe, so a new handler each render does not re-add the listeners.
+  const onSwipeRef = useRef(onSwipe);
+  useEffect(() => {
+    onSwipeRef.current = onSwipe;
+  });
 
   const getCurrentPageIndex = useCallback(() => {
     // Handle settings sub-pages
@@ -60,6 +82,10 @@ export function useSwipeNavigation(config: SwipeConfig = {}) {
 
   useEffect(() => {
     const handleTouchStart = (e: TouchEvent) => {
+      if (swipeBelongsElsewhere(e.target)) {
+        touchStartRef.current = null;
+        return;
+      }
       const touch = e.touches[0];
       touchStartRef.current = {
         x: touch.clientX,
@@ -99,11 +125,9 @@ export function useSwipeNavigation(config: SwipeConfig = {}) {
       }
 
       // Determine swipe direction
-      if (deltaX < 0) {
-        navigateToPage("left");
-      } else {
-        navigateToPage("right");
-      }
+      const direction = deltaX < 0 ? "left" : "right";
+      if (onSwipeRef.current) onSwipeRef.current(direction);
+      else navigateToPage(direction);
 
       touchStartRef.current = null;
     };
