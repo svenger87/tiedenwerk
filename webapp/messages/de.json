@@ -3598,7 +3598,7 @@
         },
         "plug-in-reminder": {
           "title": "Auto anstecken",
-          "description": "Abends: nennt ein Auto mit niedrigem Akkustand, das nicht angesteckt ist. Aus, bis du es einschaltest.",
+          "description": "Erinnert abends daran, ein Auto mit niedrigem Akkustand anzustecken, das nicht angesteckt ist. Aus, bis du es einschaltest.",
           "afterHour": "Ab",
           "belowPercent": "Wenn der Akku unter"
         }

@@ -412,19 +412,22 @@ const plugInReminder: Rule = {
   id: "plug-in-reminder",
   title: "Plug the car in",
   description:
-    "In the evening, mentions a car whose charge is low and that is not plugged in.",
+    "Reminds you in the evening to plug in a car whose charge is low and that is not plugged in.",
   // Off until a family asks for it: a household that charges at work or only
   // at the weekend would be told every evening.
   defaultEnabled: false,
   contexts: ["evening", "quiet"],
   defaultConfig: { afterHour: 20, belowPercent: 50 },
   settings: [
-    { key: "afterHour", kind: "hour", min: 0, max: 23 },
+    // Evening hours only: the rule speaks in the evening and quiet contexts,
+    // so an earlier hour would wait for 18:00 (or fire at midday) anyway.
+    { key: "afterHour", kind: "hour", min: 17, max: 23 },
     { key: "belowPercent", kind: "percent", min: 5, max: 95 },
   ],
-  // The car's name is the household's own; only the level is shown to an
-  // integration token without home:read (a string never survives redaction).
-  sensitive: { keepParams: ["name", "level"] },
+  // The hint names the household's car. To an integration token without
+  // home:read it is said without the name: the message needs one, so what
+  // that token reads is the rule's own title ("Plug the car in").
+  sensitive: { keepParams: ["level"] },
   evaluate(signals, { config }) {
     const vehicles = signals.vehicles;
     if (!vehicles) return [];

@@ -132,9 +132,9 @@ test.describe("settings: hints with their own settings", () => {
     // A rule that ships on still shows on with no row.
     const birthday = dom.document.querySelector('[role="switch"][aria-label="Birthday today"]')!;
     expect(birthday.getAttribute("aria-checked")).toBe("true");
-    // Hour 0–23, level 5–95 in steps of 5.
+    // Evening hours only (the rule speaks in the evening), level 5–95 in steps of 5.
     expect(Array.from(select("afterHour").options).map((o) => o.value)).toEqual(
-      Array.from({ length: 24 }, (_, h) => String(h)),
+      ["17", "18", "19", "20", "21", "22", "23"],
     );
     expect(Array.from(select("belowPercent").options).map((o) => o.value)).toEqual(
       Array.from({ length: 19 }, (_, i) => String(5 + i * 5)),
@@ -172,5 +172,16 @@ test.describe("settings: hints with their own settings", () => {
     await choose(select("belowPercent"), "70");
     await until(() => upserts.length > 0);
     expect(upserts[0].body).toMatchObject({ enabled: true, config: { afterHour: 22, belowPercent: 70 } });
+  });
+
+  test("a stored hour or level outside the choices is shown as it is, not as an empty select", async () => {
+    rows = [{ rule_id: "plug-in-reminder", enabled: true, config: { afterHour: 6, belowPercent: 42 } }];
+    await mount();
+    await until(() => select("afterHour").value === "6");
+    expect(select("belowPercent").value).toBe("42");
+    expect(Array.from(select("afterHour").options).map((o) => o.value)).toEqual(
+      ["6", "17", "18", "19", "20", "21", "22", "23"],
+    );
+    expect(Array.from(select("belowPercent").options).map((o) => o.value)).toContain("42");
   });
 });

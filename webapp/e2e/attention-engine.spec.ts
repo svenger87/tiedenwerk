@@ -314,9 +314,9 @@ test.describe("plug-in reminder", () => {
     expect(rule.defaultEnabled).toBe(false);
     expect(rule.defaultConfig).toEqual({ afterHour: 20, belowPercent: 50 });
     expect(rule.contexts).toEqual(["evening", "quiet"]);
-    expect(rule.sensitive?.keepParams).toEqual(["name", "level"]);
+    expect(rule.sensitive?.keepParams).toEqual(["level"]);
     expect(rule.settings?.map((s) => [s.key, s.kind, s.min, s.max])).toEqual([
-      ["afterHour", "hour", 0, 23],
+      ["afterHour", "hour", 17, 23],
       ["belowPercent", "percent", 5, 95],
     ]);
     expect(run([car()], undefined, {})).toEqual([]);

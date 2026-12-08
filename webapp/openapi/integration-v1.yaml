@@ -4678,7 +4678,10 @@ components:
             item to dismiss. `top_key` and `items[].key` are the value
             `dismiss_attention` accepts as `attention_id`. At most 10 items are
             read, ordered by priority; `items` is in the same order as `top`,
-            so `items[0]` is the item `top` names.
+            so `items[0]` is the item `top` names. Without `home:read`, a hint
+            built from Home Assistant (open doors and windows, a car to plug
+            in) is titled with the rule's name or a count only, as in
+            `GET /attention`.
           required: [count, top, top_key, items]
           properties:
             count: { type: integer }

@@ -3598,7 +3598,7 @@
         },
         "plug-in-reminder": {
           "title": "Brancher la voiture",
-          "description": "Le soir, signale une voiture peu chargée qui n'est pas branchée. Désactivé tant que vous ne l'activez pas.",
+          "description": "Rappelle le soir de brancher une voiture peu chargée qui n'est pas branchée. Désactivé tant que vous ne l'activez pas.",
           "afterHour": "À partir de",
           "belowPercent": "Quand la charge est sous"
         }

@@ -11,12 +11,18 @@ import { ruleEnabled } from "@/lib/attention/engine";
 import { RULES } from "@/lib/attention/rules";
 import type { Rule, RuleSetting } from "@/lib/attention/types";
 
-/** The choices a setting offers: every hour, or a level in steps of 5. */
-function choices(setting: RuleSetting): number[] {
+/**
+ * The choices a setting offers: its hours, or a level in steps of 5. A stored
+ * value that is not among them (written elsewhere, or under an older range)
+ * is offered too, in order, so the select shows what the rule acts on
+ * rather than an empty field.
+ */
+function choices(setting: RuleSetting, current: number): number[] {
   const step = setting.kind === "percent" ? 5 : 1;
   const out: number[] = [];
   for (let v = setting.min; v <= setting.max; v += step) out.push(v);
-  return out;
+  if (!out.includes(current)) out.push(current);
+  return out.sort((a, b) => a - b);
 }
 
 /** The rule's settings as saved, each falling back to the rule's default. */
@@ -76,76 +82,77 @@ export default function HintsSettingsPage() {
         />
 
         <Card className="divide-y">
-        {RULES.map((rule) => {
-          const row = rows.get(rule.id);
-          const isOn = ruleEnabled(rule, row && { enabled: row.enabled !== false });
-          const values = settingValues(rule, row?.config);
-          return (
-            <div key={rule.id} className="p-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                {/* Translated, falling back to the rule's own English wording.
-                    A German household should not read English rule names in an
-                    otherwise German interface — and the fallback means a rule
-                    added tomorrow still shows something sensible rather than a
-                    missing-key placeholder. */}
-                <p className="font-medium">{t.has(`rules.${rule.id}.title`) ? t(`rules.${rule.id}.title`) : rule.title}</p>
-                <p className="text-muted-foreground mt-0.5 text-sm">
-                  {t.has(`rules.${rule.id}.description`)
-                    ? t(`rules.${rule.id}.description`)
-                    : rule.description}
-                </p>
-                <p className="text-muted-foreground/70 mt-1 text-xs">
-                  <code>{rule.id}</code>
-                </p>
+          {RULES.map((rule) => {
+            const row = rows.get(rule.id);
+            const isOn = ruleEnabled(rule, row && { enabled: row.enabled !== false });
+            const values = settingValues(rule, row?.config);
+            return (
+              <div key={rule.id} className="p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    {/* Translated, falling back to the rule's own English wording.
+                        A German household should not read English rule names in an
+                        otherwise German interface — and the fallback means a rule
+                        added tomorrow still shows something sensible rather than a
+                        missing-key placeholder. */}
+                    <p className="font-medium">{t.has(`rules.${rule.id}.title`) ? t(`rules.${rule.id}.title`) : rule.title}</p>
+                    <p className="text-muted-foreground mt-0.5 text-sm">
+                      {t.has(`rules.${rule.id}.description`)
+                        ? t(`rules.${rule.id}.description`)
+                        : rule.description}
+                    </p>
+                    <p className="text-muted-foreground/70 mt-1 text-xs">
+                      <code>{rule.id}</code>
+                    </p>
+                  </div>
+                  <Switch
+                    checked={isOn}
+                    aria-label={rule.title}
+                    onCheckedChange={(next) =>
+                      setEnabled.mutate({ ruleId: rule.id, enabled: next })
+                    }
+                  />
+                </div>
+                {rule.settings && rule.settings.length > 0 && (
+                  // Changeable while the rule is off, so a family can set it up
+                  // before switching it on. The save writes `enabled` as it is
+                  // (useSetRuleConfig): choosing an hour never switches it on.
+                  <div className={`mt-3 flex flex-wrap gap-x-6 gap-y-3 ${isOn ? "" : "opacity-70"}`}>
+                    {rule.settings.map((setting) => {
+                      const id = `hint-${rule.id}-${setting.key}`;
+                      const current = values[setting.key];
+                      return (
+                        <label key={setting.key} htmlFor={id} className="flex items-center gap-2 text-sm">
+                          <span className="text-muted-foreground">{t(`rules.${rule.id}.${setting.key}`)}</span>
+                          <select
+                            id={id}
+                            name={`${rule.id}.${setting.key}`}
+                            className="min-h-[44px] rounded-lg border border-border bg-background px-2"
+                            value={String(current)}
+                            onChange={(e) =>
+                              setConfig.mutate({
+                                ruleId: rule.id,
+                                enabled: isOn,
+                                config: { ...(row?.config ?? {}), ...values, [setting.key]: Number(e.target.value) },
+                              })
+                            }
+                          >
+                            {choices(setting, current).map((v) => (
+                              <option key={v} value={String(v)}>
+                                {setting.kind === "hour"
+                                  ? formatHourLabel(v)
+                                  : format.number(v / 100, { style: "percent" })}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <Switch
-                checked={isOn}
-                aria-label={rule.title}
-                onCheckedChange={(next) =>
-                  setEnabled.mutate({ ruleId: rule.id, enabled: next })
-                }
-              />
-            </div>
-            {rule.settings && rule.settings.length > 0 && (
-              // Changeable while the rule is off, so a family can set it up
-              // before switching it on. The save writes `enabled` as it is
-              // (useSetRuleConfig): choosing an hour never switches it on.
-              <div className={`mt-3 flex flex-wrap gap-x-6 gap-y-3 ${isOn ? "" : "opacity-70"}`}>
-                {rule.settings.map((setting) => {
-                  const id = `hint-${rule.id}-${setting.key}`;
-                  return (
-                    <label key={setting.key} htmlFor={id} className="flex items-center gap-2 text-sm">
-                      <span className="text-muted-foreground">{t(`rules.${rule.id}.${setting.key}`)}</span>
-                      <select
-                        id={id}
-                        name={`${rule.id}.${setting.key}`}
-                        className="min-h-[44px] rounded-lg border border-border bg-background px-2"
-                        value={String(values[setting.key])}
-                        onChange={(e) =>
-                          setConfig.mutate({
-                            ruleId: rule.id,
-                            enabled: isOn,
-                            config: { ...(row?.config ?? {}), ...values, [setting.key]: Number(e.target.value) },
-                          })
-                        }
-                      >
-                        {choices(setting).map((v) => (
-                          <option key={v} value={String(v)}>
-                            {setting.kind === "hour"
-                              ? formatHourLabel(v)
-                              : format.number(v / 100, { style: "percent" })}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-            </div>
-          );
-        })}
+            );
+          })}
         </Card>
       </div>
     </main>

@@ -178,7 +178,7 @@ test.describe("Home Assistant hints need home:read", () => {
       if (block.includes("signals.home") || block.includes("signals.vehicles")) expect(RULES_BY_ID[id].sensitive, id).toBeTruthy();
     }
     expect(RULES_BY_ID["lock-up-before-bed"].sensitive?.keepParams).toEqual(["count"]);
-    expect(RULES_BY_ID["plug-in-reminder"].sensitive?.keepParams).toEqual(["name", "level"]);
+    expect(RULES_BY_ID["plug-in-reminder"].sensitive?.keepParams).toEqual(["level"]);
   });
 
   test("the plug-in reminder names the car only to a token with home:read", () => {

@@ -3598,7 +3598,7 @@
         },
         "plug-in-reminder": {
           "title": "给车插上充电线",
-          "description": "晚上提醒电量低且未插电的车。默认关闭，需你手动开启。",
+          "description": "晚上提醒你给电量低且未插电的车插上充电线。默认关闭，需你手动开启。",
           "afterHour": "从",
           "belowPercent": "电量低于"
         }

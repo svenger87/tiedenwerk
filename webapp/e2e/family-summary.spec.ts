@@ -6,6 +6,7 @@ import {
   ATTENTION_COLUMNS,
   ATTENTION_ITEMS_MAX,
   daysUntilNextBirthday,
+  type AttentionRow,
   summariseAttention,
 } from "../src/app/api/integration/v1/family/summary/route";
 import { dayOfWeekOf, normalizeSlots } from "../src/lib/school-days";
@@ -124,34 +125,36 @@ test.describe("day of week", () => {
 });
 
 test.describe("attention says which item to dismiss", () => {
+  const plain = { rule_id: "overdue-tasks", message_key: null, params: {} };
   const rows = [
-    { item_key: "lock-up-before-bed:2026-10-01", title: "Lock up", priority: 10 },
-    { item_key: "bins-out:2026-10-02", title: "Bins out", priority: 50 },
+    { item_key: "lock-up-before-bed:2026-10-01", title: "Lock up", priority: 10, ...plain },
+    { item_key: "bins-out:2026-10-02", title: "Bins out", priority: 50, ...plain },
   ];
+  const FULL = { canSeeHome: true, locale: "en" } as const;
 
   test("top_key is the key of the item top names", () => {
-    const summary = summariseAttention(rows);
+    const summary = summariseAttention(rows, FULL);
     expect(summary.top).toBe("Lock up");
     expect(summary.top_key).toBe("lock-up-before-bed:2026-10-01");
     expect(summary.count).toBe(2);
   });
 
   test("items keep the query's order and carry key, title and priority", () => {
-    expect(summariseAttention(rows).items).toEqual([
+    expect(summariseAttention(rows, FULL).items).toEqual([
       { key: "lock-up-before-bed:2026-10-01", title: "Lock up", priority: 10 },
       { key: "bins-out:2026-10-02", title: "Bins out", priority: 50 },
     ]);
   });
 
   test("the original fields are unchanged and nothing is null-padded", () => {
-    expect(summariseAttention([])).toEqual({ count: 0, top: null, top_key: null, items: [] });
+    expect(summariseAttention([], FULL)).toEqual({ count: 0, top: null, top_key: null, items: [] });
   });
 
   test("items are capped at ten", () => {
     const many = Array.from({ length: 14 }, (_, i) => ({
-      item_key: `rule:${i}`, title: `Item ${i}`, priority: i,
+      item_key: `rule:${i}`, title: `Item ${i}`, priority: i, ...plain,
     }));
-    const summary = summariseAttention(many);
+    const summary = summariseAttention(many, FULL);
     expect(ATTENTION_ITEMS_MAX).toBe(10);
     expect(summary.items).toHaveLength(10);
     expect(summary.items[0].key).toBe(summary.top_key);
@@ -160,8 +163,44 @@ test.describe("attention says which item to dismiss", () => {
   test("the key is read in the same query as the title", () => {
     // No second round trip: the key comes from the one attention_items select.
     expect(ATTENTION_COLUMNS.split(",").map((c) => c.trim())).toEqual(
-      expect.arrayContaining(["item_key", "title", "priority"]),
+      expect.arrayContaining(["item_key", "title", "priority", "rule_id", "message_key", "params"]),
     );
+  });
+
+  test("a hint built from Home Assistant, or from a rule this build does not know, names nothing without home:read", () => {
+    const sensitive: AttentionRow[] = [
+      {
+        item_key: "plug-in-reminder:2026-12-07:car-1", rule_id: "plug-in-reminder", title: "Plug in Model Y",
+        message_key: "plug-in-reminder", params: { name: "Model Y", level: 30 }, priority: 30,
+      },
+      {
+        item_key: "gone:1", rule_id: "a-rule-this-build-does-not-know", title: "Plug in Model Y",
+        message_key: null, params: {}, priority: 40,
+      },
+      {
+        item_key: "lock-up-before-bed:2026-12-07", rule_id: "lock-up-before-bed", title: "2 still open",
+        message_key: "lock-up-before-bed", params: { count: 2, entities: "binary_sensor.haustur, cover.garage" }, priority: 20,
+      },
+      { item_key: "overdue:1", rule_id: "overdue-tasks", title: "Müll is overdue", message_key: null, params: {}, priority: 50 },
+    ];
+    for (const locale of ["en", "de"] as const) {
+      const redacted = summariseAttention(sensitive, { canSeeHome: false, locale });
+      const text = JSON.stringify(redacted);
+      expect(text, locale).not.toContain("Model Y");
+      expect(text, locale).not.toMatch(/binary_sensor|cover\.garage/);
+      expect(redacted.items.map((i) => i.key)).toEqual(sensitive.map((r) => r.item_key));
+      // A hint not built from Home Assistant is unchanged.
+      expect(redacted.items[3].title).toBe("Müll is overdue");
+    }
+    const full = summariseAttention(sensitive, { canSeeHome: true, locale: "en" });
+    expect(full.top).toBe("Plug in Model Y");
+    expect(full.items[1].title).toBe("Plug in Model Y");
+  });
+
+  test("the route passes the token's home:read and reads the columns the redaction needs", () => {
+    const src = readFileSync(join(__dirname, "..", "src", "app", "api", "integration", "v1", "family", "summary", "route.ts"), "utf8");
+    expect(src).toMatch(/summariseAttention\(attentionItems, \{[^}]*canSeeHome[^}]*\}\)/);
+    expect(src).toContain('context.scopes.includes("home:read")');
   });
 
   test("the OpenAPI schema documents top_key and items", () => {

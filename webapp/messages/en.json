@@ -3598,7 +3598,7 @@
         },
         "plug-in-reminder": {
           "title": "Plug the car in",
-          "description": "In the evening, mentions a car whose charge is low and that is not plugged in. Off until you switch it on.",
+          "description": "Reminds you in the evening to plug in a car whose charge is low and that is not plugged in. Off until you switch it on.",
           "afterHour": "From",
           "belowPercent": "When the charge is below"
         }
