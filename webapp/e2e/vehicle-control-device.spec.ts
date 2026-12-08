@@ -287,15 +287,13 @@ test.describe("only the car's own entities make a device the car's", () => {
     });
   });
 
-  test("a charge limit on a device the car's own keys did not bring in adds no device; the limit itself is still refused", async () => {
-    // Once the car has a device, a charge key never adds another (the
-    // Powerwall on the same account looks exactly like this split device).
+  test("a charge limit on a second device of the body's integration brings it in: its charge-port door is refused", async () => {
+    // Some car integrations put charging on a device of its own.
     const cars = vehiclesLoader([
       { nickname: "Model Y", config: { locked: "lock.model_y_lock", charge_limit: "number.model_y_charge_limit" } },
     ]);
     const devices = devicesLoader(registryMap());
-    expect((await checkVehicleCommand(FAMILY, "cover", { entity_id: "cover.model_y_charge_port" }, cars.load, devices.load)).ok).toBe(true);
-    expect((await checkVehicleCommand(FAMILY, "number", { entity_id: "number.model_y_charge_limit", value: 80 }, cars.load, devices.load)).ok).toBe(false);
+    expect((await checkVehicleCommand(FAMILY, "cover", { entity_id: "cover.model_y_charge_port" }, cars.load, devices.load)).ok).toBe(false);
   });
 
   test("charging power on a wall connector next to a car-integration lock: the wallbox's current limit goes", async () => {
@@ -317,6 +315,13 @@ test.describe("only the car's own entities make a device the car's", () => {
   });
 
   test("a generic car reading its range and odometer from evcc: evcc's mode select goes with control off", async () => {
+    // And with a body on a car integration beside it: evcc is never pulled in.
+    const withBody = vehiclesLoader([
+      { nickname: "Zoe", config: { locked: "lock.model_y_lock", battery_range: "sensor.evcc_vehicle_range", odometer: "sensor.evcc_vehicle_odometer" } },
+    ]);
+    expect(
+      await checkVehicleCommand(FAMILY, "select", { entity_id: "select.evcc_loadpoint_mode", option: "pv" }, withBody.load, devicesLoader(registryMap()).load),
+    ).toEqual({ ok: true });
     const cars = vehiclesLoader([
       { nickname: "Zoe", config: { battery_range: "sensor.evcc_vehicle_range", odometer: "sensor.evcc_vehicle_odometer" } },
     ]);
@@ -326,14 +331,17 @@ test.describe("only the car's own entities make a device the car's", () => {
     ).toEqual({ ok: true });
   });
 
-  test("a Tesla whose charge limit points at the Powerwall: the Powerwall's mode goes, the car's horn is refused", async () => {
+  test("a Tesla whose charge limit points at the Powerwall: the Powerwall is over-guarded by design, the horn refused", async () => {
+    // Same integration as the car's body, so its device counts as the car's:
+    // failing closed costs a Powerwall setting while the car's control is
+    // off; failing open could cost a car's split charging device.
     const cars = vehiclesLoader([
       { nickname: "Model Y", config: { locked: "lock.model_y_lock", charge_limit: "number.powerwall_backup_reserve" } },
     ]);
     const devices = devicesLoader(registryMap());
     expect(
-      await checkVehicleCommand(FAMILY, "select", { entity_id: "select.powerwall_operation_mode", option: "self_consumption" }, cars.load, devices.load),
-    ).toEqual({ ok: true });
+      (await checkVehicleCommand(FAMILY, "select", { entity_id: "select.powerwall_operation_mode", option: "self_consumption" }, cars.load, devices.load)).ok,
+    ).toBe(false);
     expect(await checkVehicleCommand(FAMILY, "button", { entity_id: "button.model_y_honk_horn" }, cars.load, devices.load)).toEqual({
       ok: false,
       reason: "control_off",

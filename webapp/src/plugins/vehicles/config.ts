@@ -330,11 +330,13 @@ const CAR_DEVICE_KEYS = [
 /**
  * The odometer, the range, the battery and the charging keys. Their entity is
  * the car's on one car and a wallbox's, evcc's (which reports the connected
- * car's range and odometer too), a Shelly's, a home battery's or a Powerwall's
- * on the next. So they never add a device to a car that already has one from
- * its body (`CAR_DEVICE_KEYS`); for a car with none, they bring in their
- * device when a known car integration made it (`CAR_INTEGRATION_PLATFORMS`).
- * The entity itself is guarded either way (`vehicleControlEntityIds`).
+ * car's range and odometer too), a Shelly's or a home battery's on the next.
+ * They bring in their device when the integration that made it is the body's
+ * (`CAR_DEVICE_KEYS`) — a car integration that puts charging on a second
+ * device keeps it guarded — or, for a car without a body device, a known car
+ * integration (`CAR_INTEGRATION_PLATFORMS`). This fails closed: a Tesla whose
+ * charge key points at a Powerwall on the same account guards the Powerwall
+ * too. The entity itself is guarded either way (`vehicleControlEntityIds`).
  */
 const CHARGE_DEVICE_KEYS = [
   "odometer", "battery_range",
@@ -364,8 +366,10 @@ export const NOT_A_CAR_PLATFORMS: ReadonlySet<string> = new Set([
 
 /**
  * The Home Assistant devices that are this car: those of its body
- * (`CAR_DEVICE_KEYS`); for a car without any, those of its other keys
- * (`CHARGE_DEVICE_KEYS`) that a car integration made.
+ * (`CAR_DEVICE_KEYS`), and those of its other keys (`CHARGE_DEVICE_KEYS`)
+ * already among them, made by the body's integration, or — with no body
+ * device — made by a car integration. Never a charger's or an energy
+ * manager's (`NOT_A_CAR_PLATFORMS`).
  */
 export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<string> {
   const normalised = normaliseVehicleConfig(config);
@@ -374,14 +378,27 @@ export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<s
     const entry = typeof value === "string" ? devices.get(canonical(value)) : undefined;
     return entry && !(entry.platform && NOT_A_CAR_PLATFORMS.has(entry.platform)) ? entry : undefined;
   };
+  const bodyPlatforms = new Set<string>();
   for (const key of CAR_DEVICE_KEYS) {
     const entry = entryOf(normalised[key]);
-    if (entry) out.add(entry.device);
+    if (!entry) continue;
+    out.add(entry.device);
+    if (entry.platform) bodyPlatforms.add(entry.platform);
   }
-  if (out.size > 0) return out;
+  const hasBody = out.size > 0;
+  // Read against the body's devices only, so the order of the keys never matters.
+  const body = new Set(out);
   for (const key of CHARGE_DEVICE_KEYS) {
     const entry = entryOf(normalised[key]);
-    if (entry?.platform && CAR_INTEGRATION_PLATFORMS.has(entry.platform)) out.add(entry.device);
+    if (!entry) continue;
+    const platform = entry.platform;
+    if (
+      body.has(entry.device) ||
+      (platform !== null && bodyPlatforms.has(platform)) ||
+      (!hasBody && platform !== null && CAR_INTEGRATION_PLATFORMS.has(platform))
+    ) {
+      out.add(entry.device);
+    }
   }
   return out;
 }
