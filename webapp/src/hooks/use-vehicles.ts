@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { invalidateHaStates } from "./use-ha-states";
+import { isPinRequired } from "@/lib/pin-session";
 import type { Vehicle, VehicleInsert } from "@/types/database";
 
 const VEHICLES_KEY = "vehicles";
@@ -52,6 +53,8 @@ export function useSaveVehicle() {
         body: JSON.stringify(body),
       });
       if (!r.ok) {
+        // "pin_required" when the change touches what screens may do with the
+        // car; the settings pages ask for the PIN and retry.
         const e = (await r.json().catch(() => ({}))) as { error?: string };
         throw new Error(e.error ?? `save: ${r.status}`);
       }
@@ -75,7 +78,13 @@ export function useDeleteVehicle() {
       const r = await fetch(`/api/vehicles/${id}?family_id=${family?.id ?? ""}`, {
         method: "DELETE",
       });
-      if (!r.ok) throw new Error(`delete: ${r.status}`);
+      if (!r.ok) {
+        // A car that holds a guard needs the settings PIN to go
+        // (app/api/vehicles/[id]); the settings pages ask for it and retry
+        // (components/settings/settings-pin-retry.tsx).
+        if (await isPinRequired(r)) throw new Error("pin_required");
+        throw new Error(`delete: ${r.status}`);
+      }
     },
     onSuccess: () => {
       void invalidateHaStates(qc, family?.id);

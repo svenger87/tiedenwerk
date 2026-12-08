@@ -80,7 +80,8 @@
       "digitAria": "Ziffer {position}",
       "statusUnavailableTitle": "Einstellungen nicht verfügbar",
       "statusUnavailableBody": "Tiedenwerk konnte nicht prüfen, ob eine PIN gesetzt ist. Die Einstellungen bleiben deshalb gesperrt. Prüfe die Verbindung und versuche es erneut.",
-      "pinRequiredAgain": "Gib die Einstellungs-PIN noch einmal ein, um das zu ändern."
+      "pinRequiredAgain": "Gib die Einstellungs-PIN noch einmal ein, um das zu ändern.",
+      "retryDescription": "Diese Änderung braucht die Einstellungs-PIN. Gib sie ein, dann wird die Änderung ausgeführt."
     },
     "shortcuts": {
       "title": "Tastenkürzel",
@@ -503,7 +504,6 @@
     "notes": "Notizen",
     "homeAutomation": "Automation",
     "energy": "Energie",
-    "tesla": "Tesla",
     "vehicles": "Fahrzeuge",
     "cameras": "Kameras",
     "settings": "Einstellungen",
@@ -2606,92 +2606,149 @@
         "generic-ev": "Jedes Auto, mit dem Home Assistant sprechen kann — VW, BMW, Kia, Polestar, Volvo, OBD2-Dongles. Wähle die Entitäten aus, die gelesen werden sollen; alle sind optional."
       },
       "image": "Bild",
-      "imageHint": "Optional. PNG, JPG oder WebP bis 5 MB. Ohne Bild wird ein generisches Tesla-Rendering oder ein Fahrzeugsymbol angezeigt.",
+      "imageHint": "Optional. PNG, JPG oder WebP bis 5 MB. Ohne Bild zeigt die Karte ein Standardbild oder ein Auto-Symbol.",
       "uploadImage": "Bild hochladen",
       "uploading": "Wird hochgeladen…",
       "removeImage": "Bild entfernen",
       "imageUploadError": "Bild konnte nicht hochgeladen werden. Versuche eine kleinere Datei.",
-      "createFailed": "Fahrzeug konnte nicht angelegt werden. Bitte erneut versuchen."
-    },
-    "tesla": {
-      "_note": "Strings used by the Tesla driver in webapp/src/plugins/vehicles/drivers/tesla.tsx. The /settings/tesla route is now a redirect (see app/settings/tesla/page.tsx); these keys live on for the driver's TeslaConfigForm + inline EntitySelector. Do NOT delete this namespace.",
-      "title": "Tesla-Konfiguration",
-      "subtitle": "Konfiguriere deine Tesla-Sensoren",
-      "subtitleLoading": "Laden...",
-      "loadingHint": "Wird geladen...",
-      "entityPlaceholder": "Entität auswählen...",
-      "searchPlaceholder": "Suchen...",
-      "noneOption": "Keine Auswahl",
-      "moreCount": "+{count} weitere — Suche nutzen",
-      "backLink": "Zurück",
-      "notConnectedTitle": "Nicht verbunden",
-      "notConnectedDescription": "Verbinde zuerst Home Assistant, um die Tesla-Konfiguration einzurichten.",
-      "saveFailed": "Einstellungen konnten nicht gespeichert werden",
-      "batteryHeading": "Batterie & Laden",
-      "batteryLevelLabel": "Batteriestand (%)",
-      "batteryLevelDescription": "Sensor für den aktuellen Batteriestand",
-      "rangeLabel": "Reichweite (km)",
-      "rangeDescription": "Sensor für die geschätzte Reichweite",
-      "chargeRateLabel": "Ladeleistung (kW)",
-      "chargeRateDescription": "Sensor für die aktuelle Ladeleistung",
-      "chargeStateLabel": "Ladestatus",
-      "chargeStateDescription": "Sensor für den aktuellen Ladestatus",
-      "chargeLimitLabel": "Ladelimit (%)",
-      "chargeLimitDescription": "Sensor für das eingestellte Ladelimit",
-      "timeToFullLabel": "Zeit bis voll",
-      "timeToFullDescription": "Sensor für die verbleibende Ladezeit",
-      "chargerPowerLabel": "Ladeleistung (W)",
-      "chargerPowerDescription": "Sensor für die Ladeleistung in Watt",
-      "chargeEnergyAddedLabel": "Geladene Energie (kWh)",
-      "chargeEnergyAddedDescription": "Sensor für die in dieser Sitzung geladene Energie",
-      "climateHeading": "Klima",
-      "insideTempLabel": "Innentemperatur",
-      "insideTempDescription": "Sensor für die Innentemperatur des Fahrzeugs",
-      "outsideTempLabel": "Außentemperatur",
-      "outsideTempDescription": "Sensor für die Außentemperatur",
-      "climateStateLabel": "Klimaanlage",
-      "climateStateDescription": "Sensor oder Climate-Entität für den HVAC-Status",
-      "vehicleStatusHeading": "Fahrzeugstatus",
-      "lockedLabel": "Verriegelung",
-      "lockedDescription": "Lock- oder Binary-Sensor für den Verriegelungsstatus",
-      "windowsLabel": "Fenster",
-      "windowsDescription": "Binary-Sensor für den Fensterstatus",
-      "doorsLabel": "Türen",
-      "doorsDescription": "Binary-Sensor für den Türenstatus",
-      "trunkLabel": "Kofferraum",
-      "trunkDescription": "Binary-Sensor für den Kofferraumstatus",
-      "frunkLabel": "Frunk",
-      "frunkDescription": "Binary-Sensor für den Frunk-Status",
-      "tirePressureHeading": "Reifendruck",
-      "tireFLLabel": "Vorne Links",
-      "tireFLDescription": "Reifendruck vorne links",
-      "tireFRLabel": "Vorne Rechts",
-      "tireFRDescription": "Reifendruck vorne rechts",
-      "tireRLLabel": "Hinten Links",
-      "tireRLDescription": "Reifendruck hinten links",
-      "tireRRLabel": "Hinten Rechts",
-      "tireRRDescription": "Reifendruck hinten rechts",
-      "vehicleInfoHeading": "Fahrzeuginfo",
-      "odometerLabel": "Kilometerstand",
-      "odometerDescription": "Sensor für den Kilometerstand",
-      "locationLabel": "Standort",
-      "locationDescription": "Device-Tracker oder Sensor für den Fahrzeugstandort",
-      "stateLabel": "Fahrzeugstatus",
-      "stateDescription": "Sensor für den Fahrzeugstatus (online/asleep/driving)",
-      "displayScreensaverLabel": "Auf Bildschirmschoner anzeigen",
-      "displayScreensaverDescription": "Tesla-Daten im Bildschirmschoner anzeigen",
-      "displayDashboardLabel": "Auf Dashboard anzeigen",
-      "displayDashboardDescription": "Tesla-Daten auf dem Dashboard anzeigen",
-      "costsHeading": "Kosten",
-      "costPerKwhLabel": "Stromkosten pro kWh",
-      "costPerKwhPlaceholder": "0.35",
-      "currencyLabel": "Währung",
-      "currencyPlaceholder": "€",
-      "saveButton": "Speichern",
-      "savingLabel": "Speichern...",
-      "tirePressureUnitLabel": "Einheit für den Reifendruck",
-      "tirePressureUnitDescription": "Wie der Reifendruck angezeigt wird. Standard ist das, was die Sensoren melden; alles andere wird umgerechnet.",
-      "tirePressureUnitSource": "Wie vom Sensor gemeldet"
+      "createFailed": "Fahrzeug konnte nicht angelegt werden. Bitte erneut versuchen.",
+      "form": {
+        "intro": "Wähle die Home-Assistant-Entitäten für dieses Auto. Alles ist optional — die Karte zeigt, was du einträgst. Sobald die erste Entität gewählt ist, beschränken sich die Vorschläge auf dieses Auto.",
+        "notConnectedTitle": "Home Assistant ist nicht verbunden",
+        "notConnectedDescription": "Verbinde zuerst Home Assistant und wähle dann, welche Entitäten dieses Auto liest.",
+        "notConnectedAction": "Home-Assistant-Einstellungen",
+        "entityPlaceholder": "Entität auswählen…",
+        "searchPlaceholder": "Suchen…",
+        "noneOption": "Keine Auswahl",
+        "moreCount": "+{count} weitere — Suche verwenden",
+        "section": {
+          "battery": "Akku & Laden",
+          "climate": "Klima",
+          "status": "Schloss, Türen & Fenster",
+          "tyres": "Reifendruck",
+          "info": "Kilometerstand, Standort & Zustand",
+          "control": "Steuerung",
+          "display": "Wo es erscheint",
+          "costs": "Ladekosten"
+        },
+        "field": {
+          "battery_level": {
+            "label": "Akkustand",
+            "description": "Wie voll der Akku ist, in %"
+          },
+          "battery_range": {
+            "label": "Reichweite",
+            "description": "Wie weit das Auto mit dem Akkuinhalt kommt"
+          },
+          "charging_rate": {
+            "label": "Ladegeschwindigkeit",
+            "description": "Wie schnell das Auto gerade lädt"
+          },
+          "charger_power": {
+            "label": "Ladeleistung",
+            "description": "Die Leistung, die ins Auto fließt, in W oder kW — genutzt, wenn es keine Ladegeschwindigkeit gibt"
+          },
+          "charging_state": {
+            "label": "Ladezustand",
+            "description": "Ob das Auto lädt, als Zustand oder binärer Sensor"
+          },
+          "plugged_in": {
+            "label": "Eingesteckt",
+            "description": "Ob das Kabel im Auto steckt. Ohne diesen Sensor antwortet der Ladezustand, wenn er kann"
+          },
+          "charge_limit": {
+            "label": "Ladelimit",
+            "description": "Der Stand, bei dem das Laden aufhört, in %"
+          },
+          "time_to_full_charge": {
+            "label": "Voll um",
+            "description": "Wann die Ladung fertig ist, als Uhrzeit oder Dauer"
+          },
+          "charge_energy_added": {
+            "label": "Geladene Energie",
+            "description": "In dieser Ladesitzung geladene Energie, in kWh"
+          },
+          "charge_switch_entity": {
+            "label": "Ladeschalter",
+            "description": "Ein Schalter, der das Laden startet und stoppt. Nur bedienbar, wenn unten Steuerung erlaubt ist"
+          },
+          "inside_temperature": {
+            "label": "Innentemperatur",
+            "description": "Die Temperatur im Auto"
+          },
+          "outside_temperature": {
+            "label": "Außentemperatur",
+            "description": "Die Temperatur außerhalb des Autos"
+          },
+          "climate_state": {
+            "label": "Klima",
+            "description": "Die Klimaanlage, als Klima-Entität oder Sensor"
+          },
+          "locked": {
+            "label": "Schloss",
+            "description": "Das Schloss des Autos oder ein binärer Sensor, der sagt, ob es verriegelt ist"
+          },
+          "doors": {
+            "label": "Türen",
+            "description": "Ob eine Tür offen ist"
+          },
+          "windows": {
+            "label": "Fenster",
+            "description": "Ob ein Fenster offen ist"
+          },
+          "trunk": {
+            "label": "Kofferraum",
+            "description": "Ob der Kofferraum offen ist"
+          },
+          "frunk": {
+            "label": "Frontkofferraum",
+            "description": "Ob der Frontkofferraum offen ist"
+          },
+          "tire_pressure_fl": {
+            "label": "Vorne links",
+            "description": "Reifendruck vorne links"
+          },
+          "tire_pressure_fr": {
+            "label": "Vorne rechts",
+            "description": "Reifendruck vorne rechts"
+          },
+          "tire_pressure_rl": {
+            "label": "Hinten links",
+            "description": "Reifendruck hinten links"
+          },
+          "tire_pressure_rr": {
+            "label": "Hinten rechts",
+            "description": "Reifendruck hinten rechts"
+          },
+          "odometer": {
+            "label": "Kilometerstand",
+            "description": "Die Strecke, die das Auto gefahren ist"
+          },
+          "location": {
+            "label": "Standort",
+            "description": "Ein Device Tracker oder eine Person. Die Karte zeigt den Namen der Zone, nie Koordinaten"
+          },
+          "state": {
+            "label": "Fahrzeugzustand",
+            "description": "Ob das Auto online ist, schläft oder fährt"
+          }
+        },
+        "tyreUnitLabel": "Einheit des Reifendrucks",
+        "tyreUnitDescription": "Wie der Reifendruck angezeigt wird. Standardmäßig so, wie die Sensoren ihn melden; alles andere wird umgerechnet.",
+        "tyreUnitSource": "Wie vom Sensor gemeldet",
+        "allowControlLabel": "Steuerung aus Tiedenwerk erlauben",
+        "allowControlDescription": "Schloss, Klima und Laden lassen sich dann von jedem Bildschirm des Haushalts und vom Assistenten aus bedienen. Entriegeln fragt trotzdem vorher nach. Zum Ändern braucht es die Einstellungs-PIN.",
+        "screensaverLabel": "Im Bildschirmschoner zeigen",
+        "screensaverDescription": "Akkustand und Reichweite dieses Autos im Bildschirmschoner zeigen",
+        "costPerKwhLabel": "Preis pro kWh",
+        "costPerKwhDescription": "Mit einem Preis zeigt die Karte, was eine Ladung gekostet hat. Ohne Preis zeigt sie keine Kosten.",
+        "costPerKwhPlaceholder": "0,35",
+        "costUnit": "{currency}/kWh",
+        "currencyLabel": "Währung",
+        "currencyDescription": "Leer nimmt die Währung des Haushalts ({currency})."
+      },
+      "notSavedNoPin": "Nicht gespeichert — diese Änderung braucht die Einstellungs-PIN.",
+      "notDeletedNoPin": "Nicht gelöscht — zum Löschen dieses Autos braucht es die Einstellungs-PIN."
     },
     "schedule": {
       "title": "Stundenplan",
@@ -3105,7 +3162,7 @@
         "notes": "Notizen"
       },
       "description": {
-        "vehicles": "Fahrzeuge im Haushalt über Home-Assistant-Entitäten verfolgen. Tesla- und Generic-EV-Treiber sind im Kern enthalten.",
+        "vehicles": "Die Autos des Haushalts über Home Assistant im Blick: Akku, Reichweite, Laden, Schloss und Klima — dieselbe Karte für jedes Auto.",
         "energy": "Solar-, Batterie- und Netzfluss-Dashboard auf Basis von Home-Assistant-Entitäten.",
         "cameras": "Live-WebRTC-Streams deiner Überwachungskameras über go2rtc.",
         "stonks": "Aktien, ETFs, Krypto, Indizes und Forex in einer Watchlist mit Candlestick-Charts verfolgen. Daten von Yahoo Finance.",
@@ -3877,7 +3934,7 @@
           "news": "Nachrichten",
           "lessons": "Stundenplan",
           "energy": "Energie",
-          "vehicles": "Tesla",
+          "vehicles": "Fahrzeuge",
           "photoCount": "Fotoanzahl",
           "photoInfo": "Fotoinformationen"
         },
@@ -5432,33 +5489,6 @@
       "chartNoData": "Kein Verlauf für diesen Zeitraum",
       "chartLineChargingPower": "Ladeleistung",
       "batteryHeading": "Akku"
-    },
-    "drivers": {
-      "generic-ev": {
-        "showOnScreensaver": "Auf Bildschirmschoner anzeigen",
-        "showOnScreensaverDescription": "Ladestand und Reichweite dieses Autos auf dem Bildschirmschoner zeigen",
-        "section": {
-          "entities": "Entitäten",
-          "entitiesHint": "Wähle die Home-Assistant-Entitäten für dieses Auto. Alles ist optional — die Karte zeigt, was du ausfüllst. Sobald die erste Entität gewählt ist, werden die Vorschläge auf dieses Auto eingegrenzt."
-        },
-        "field": {
-          "batteryLevel": "Akkustand",
-          "range": "Reichweite",
-          "chargingState": "Ladestatus",
-          "chargePower": "Ladeleistung",
-          "timeToFull": "Ladeende",
-          "chargeLimit": "Ladelimit",
-          "insideTemperature": "Innentemperatur",
-          "outsideTemperature": "Außentemperatur",
-          "locked": "Verriegelung",
-          "doors": "Türen",
-          "windows": "Fenster",
-          "trunk": "Kofferraum",
-          "odometer": "Kilometerstand",
-          "location": "Standort",
-          "state": "Fahrzeugstatus"
-        }
-      }
     },
     "saving": "Wird gespeichert…",
     "saveError": "Konnte nicht gespeichert werden. Bitte erneut versuchen."

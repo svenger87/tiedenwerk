@@ -43,10 +43,15 @@ export interface EntitySelectorProps {
    *  inside the component and would otherwise be unknown to the caller. */
   moreCountLabel: (count: number) => string;
   /** Optional substring matched against `entity_id` to float matching entries
-   *  to the top of the list before alphabetical sort. Vendor-specific callers
-   *  (e.g. Tesla settings) can pass `"tesla"`; generic callers omit it for
-   *  plain alphabetical ordering. */
+   *  up before the alphabetical sort: the device a form is about, e.g. a
+   *  car's `model_y` taken from the entities already picked for it
+   *  (plugins/vehicles/components/vehicle-config-form.tsx). Callers with
+   *  nothing to go on omit it for plain alphabetical ordering. */
   priorityPattern?: string;
+  /** The entities that fit this slot (a domain, a device class), listed
+   *  first. The rest stay listed after them, so a pick the guess missed is
+   *  still a scroll or a search away. Ranks above `priorityPattern`. */
+  suggested?: (entity: HAEntity) => boolean;
 }
 
 export function EntitySelector({
@@ -66,6 +71,7 @@ export function EntitySelector({
   selectPlaceholder,
   moreCountLabel,
   priorityPattern,
+  suggested,
 }: EntitySelectorProps) {
   const [search, setSearch] = useState("");
 
@@ -138,6 +144,11 @@ export function EntitySelector({
           {filteredEntities
             .filter((entity) => entity.entity_id)
             .sort((a, b) => {
+              if (suggested) {
+                const aS = suggested(a) ? 0 : 1;
+                const bS = suggested(b) ? 0 : 1;
+                if (aS !== bS) return aS - bS;
+              }
               if (priorityPattern) {
                 const pat = priorityPattern.toLowerCase();
                 const aP = a.entity_id.toLowerCase().includes(pat) ? 0 : 1;
@@ -150,7 +161,7 @@ export function EntitySelector({
             .map((entity) => {
               const reason = unavailableReason?.(entity);
               return (
-                <SelectItem key={entity.entity_id} value={entity.entity_id} disabled={!!reason}>
+                <SelectItem key={entity.entity_id} value={entity.entity_id} disabled={!!reason} data-entity-id={entity.entity_id}>
                   <div className="flex flex-col">
                     <span>{entity.name}</span>
                     <span className="text-xs text-muted-foreground">

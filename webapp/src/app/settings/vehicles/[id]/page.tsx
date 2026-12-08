@@ -9,8 +9,8 @@ import { toast } from "sonner";
 import { useVehicle, useSaveVehicle, useDeleteVehicle } from "@/hooks/use-vehicles";
 import { useVehicleImageUpload } from "@/hooks/use-vehicle-image-upload";
 import { getDriver } from "@/plugins/vehicles/drivers/registry";
-import { TeslaConfigForm } from "@/plugins/vehicles/components/tesla-config-form";
-import { GenericEvConfigForm } from "@/plugins/vehicles/components/generic-ev-config-form";
+import { VehicleConfigForm } from "@/plugins/vehicles/components/vehicle-config-form";
+import { PinNotEnteredError, useSettingsPinRetry } from "@/components/settings/settings-pin-retry";
 import type { Json, Vehicle } from "@/types/database";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,10 @@ export default function EditVehiclePage({
   const { data: vehicle, isPending } = useVehicle(id);
   const { mutateAsync: save, isPending: isSaving } = useSaveVehicle();
   const { mutateAsync: del } = useDeleteVehicle();
+  // Turning control on, repointing the lock, deleting a car that guards
+  // anything: the server wants the settings PIN for those, asked here in
+  // place so what was typed survives (components/settings/settings-pin-retry.tsx).
+  const { withSettingsPin, pinPrompt } = useSettingsPinRetry();
 
   const [nickname, setNickname] = useState("");
   const [color, setColor] = useState<string>("");
@@ -100,22 +104,26 @@ export default function EditVehiclePage({
     // A rejected save used to throw out of here unhandled: the success toast
     // never fired and nothing else did either, so a failed save was silent and
     // looked identical to no interaction at all.
+    const input = { id: vehicle.id, nickname, color: color || undefined, config: config as Json, image_url: imageUrl };
     try {
-      fill(await save({ id: vehicle.id, nickname, color: color || undefined, config: config as Json, image_url: imageUrl }));
+      fill(await withSettingsPin(() => save(input)));
       toast.success(t("saved"));
-    } catch {
-      toast.error(t("saveError"));
+    } catch (err) {
+      // Cancelled at the PIN: the form keeps what was typed.
+      toast.error(err instanceof PinNotEnteredError ? t("notSavedNoPin") : t("saveError"));
     }
   }
 
   async function handleDelete() {
     if (!vehicle) return;
-    await del(vehicle.id);
-    router.replace("/settings/vehicles");
+    const carId = vehicle.id;
+    try {
+      await withSettingsPin(() => del(carId));
+      router.replace("/settings/vehicles");
+    } catch (err) {
+      toast.error(err instanceof PinNotEnteredError ? t("notDeletedNoPin") : t("deleteFailed"));
+    }
   }
-
-  // One form per vendor until the one settings form for every car lands.
-  const ConfigForm = driver.id === "tesla" ? TeslaConfigForm : GenericEvConfigForm;
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -180,8 +188,8 @@ export default function EditVehiclePage({
         <Card>
           <div className="p-6 flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <Label>{t("nickname")}</Label>
-              <Input value={nickname} onChange={(e) => setNickname(e.target.value)} />
+              <Label htmlFor="vehicle-nickname">{t("nickname")}</Label>
+              <Input id="vehicle-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} />
             </div>
             <div className="flex flex-col gap-2">
               <Label>{t("color")}</Label>
@@ -195,16 +203,10 @@ export default function EditVehiclePage({
           </div>
         </Card>
 
-        <Card>
-          <div className="p-6">
-            <ConfigForm
-              vehicle={{ ...vehicle, config: config as typeof vehicle.config }}
-              onConfigChange={(next) =>
-                setConfig(next as Record<string, unknown>)
-              }
-            />
-          </div>
-        </Card>
+        <VehicleConfigForm
+          vehicle={{ ...vehicle, config: config as typeof vehicle.config }}
+          onConfigChange={(next) => setConfig(next as Record<string, unknown>)}
+        />
 
         <div className="flex items-center justify-between">
           <Button asChild variant="ghost" size="sm">
@@ -227,6 +229,7 @@ export default function EditVehiclePage({
           </div>
         </div>
       </div>
+      {pinPrompt}
     </main>
   );
 }

@@ -14,12 +14,15 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { PinNotEnteredError, useSettingsPinRetry } from "@/components/settings/settings-pin-retry";
 
 export default function VehiclesSettingsPage() {
   const t = useTranslations("settings.vehicles");
   const router = useRouter();
   const { data: vehicles = [] } = useVehicles();
   const { mutateAsync: deleteVehicle, isPending: deleting } = useDeleteVehicle();
+  // Deleting a car that guards its lock or its device needs the settings PIN.
+  const { withSettingsPin, pinPrompt } = useSettingsPinRetry();
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -84,12 +87,12 @@ export default function VehiclesSettingsPage() {
                           pending={deleting}
                           onConfirm={async () => {
                             try {
-                              await deleteVehicle(v.id);
-                            } catch {
+                              await withSettingsPin(() => deleteVehicle(v.id));
+                            } catch (err) {
                               // The dialog closes either way, so without
                               // this a failed DELETE looked exactly like
                               // a successful one.
-                              toast.error(t("deleteFailed"));
+                              toast.error(err instanceof PinNotEnteredError ? t("notDeletedNoPin") : t("deleteFailed"));
                             }
                           }}
                         >
@@ -111,6 +114,7 @@ export default function VehiclesSettingsPage() {
           </div>
         </Card>
       </div>
+      {pinPrompt}
     </main>
   );
 }
