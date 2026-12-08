@@ -1,4 +1,5 @@
-import { readNumber, type HaEntityLike } from "@/plugins/vehicles/entity-read";
+import type { LiveEnergy } from "@/plugins/energy/model";
+import type { EnergyConfig } from "@/types/home-assistant";
 
 /**
  * One figure of the screensaver's energy card: a number, "unavailable" when
@@ -11,11 +12,22 @@ import { readNumber, type HaEntityLike } from "@/plugins/vehicles/entity-read";
  */
 export type ScreensaverFigure = number | "unavailable" | null;
 
-export function screensaverFigure(
-  entityId: string | undefined,
-  entities: ReadonlyArray<HaEntityLike & { entity_id: string }> | undefined,
-): ScreensaverFigure {
-  if (!entityId) return null;
-  const reading = readNumber(entities?.find((e) => e.entity_id === entityId));
-  return reading ? reading.value : "unavailable";
+/**
+ * The screensaver's three energy rows, read off the energy model
+ * (`liveEnergy`), as the energy page, the Home box and the Home menu read
+ * them: power in watts whatever unit the sensor reports ("1.2 kW" for a kW
+ * sensor), the sign as configured (`invert`), and the grid from whichever of
+ * its sensors are set up — the combined one or import and export apart.
+ */
+export function screensaverEnergyFigures(
+  config: EnergyConfig | null | undefined,
+  live: LiveEnergy,
+): { solarPower: ScreensaverFigure; batterySoc: ScreensaverFigure; gridPower: ScreensaverFigure } {
+  const figure = (configured: boolean, value: number | null): ScreensaverFigure =>
+    configured ? (value ?? "unavailable") : null;
+  return {
+    solarPower: figure(!!config?.solar_power, live.solarW),
+    batterySoc: figure(!!config?.battery_soc, live.socPct),
+    gridPower: figure(live.nodes.has("grid"), live.gridW),
+  };
 }

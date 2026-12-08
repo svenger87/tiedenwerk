@@ -1,358 +1,242 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Sun, Battery, Home, Zap, type LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Sun, Battery, Home, Zap, Car, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { formatNumber } from "@/i18n/format-number";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { formatPercent, formatPowerW } from "@/plugins/energy/components/energy-now-line";
+import type { LiveEnergy } from "@/plugins/energy/model";
 
-// Theme-following energy colors as CSS-var strings (light + dark variants live in globals.css).
-// solar=amber, battery=green, grid=blue, consumption/home=orange.
-const FLOW_COLOR = {
+// Theme-following energy colours (light and dark variants live in globals.css).
+const COLOR = {
   solar: "hsl(var(--energy-solar))",
   battery: "hsl(var(--energy-battery))",
   grid: "hsl(var(--energy-grid))",
   home: "hsl(var(--energy-consumption))",
+  ev: "hsl(var(--energy-consumption))",
 } as const;
+const MUTED = "hsl(var(--muted-foreground))";
+
+type Satellite = "solar" | "grid" | "battery" | "ev";
+
+/*
+  The geometry, in viewBox units. 320 wide so that at a phone's 390 px — the
+  card's content is about 326 px there — a unit is a pixel, and the smallest
+  text (15) renders at 15 px. The house is the hub in the middle; what feeds
+  it sits above (sun, grid), what it feeds or stores sits below (battery,
+  car). Every line runs between a node and the house, so no line crosses a
+  label: the upper labels sit above their icons, the lower ones below.
+*/
+const W = 320;
+const R = 24; // node circle radius
+const FONT = { label: 15, value: 18, sub: 15 } as const;
+const HUB = { x: 160, y: 198, w: 140, h: 96 } as const;
+const TOP_Y = 104;
+const BOTTOM_Y = 300;
+const POS: Record<Satellite, { x: number; y: number; row: "top" | "bottom" }> = {
+  solar: { x: 70, y: TOP_Y, row: "top" },
+  grid: { x: 250, y: TOP_Y, row: "top" },
+  battery: { x: 70, y: BOTTOM_Y, row: "bottom" },
+  ev: { x: 250, y: BOTTOM_Y, row: "bottom" },
+};
+const HEIGHT_WITH_BOTTOM = 408;
+const HEIGHT_TOP_ONLY = HUB.y + HUB.h / 2 + 12;
+
+/** Below this a flow is noise, not a flow. */
+const MIN_FLOW_W = 30;
+
+/** The line between a node and the house: from the node's circle to the house's edge. */
+function link(key: Satellite): { d: string; reverse: string } {
+  const p = POS[key];
+  const dx = HUB.x - p.x;
+  const dy = HUB.y - p.y;
+  const len = Math.hypot(dx, dy);
+  const sx = p.x + (dx / len) * R;
+  const sy = p.y + (dy / len) * R;
+  // Where the straight line to the house's centre leaves its box.
+  const tBox = Math.min(HUB.w / 2 / Math.abs(dx), HUB.h / 2 / Math.abs(dy));
+  const ex = HUB.x - dx * tBox;
+  const ey = HUB.y - dy * tBox;
+  return { d: `M ${sx} ${sy} L ${ex} ${ey}`, reverse: `M ${ex} ${ey} L ${sx} ${sy}` };
+}
+
+interface NodeView {
+  key: Satellite;
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  sub: string | null;
+  color: string;
+  /** null: no reading — no line at all. */
+  flow: null | { towardHome: boolean; watts: number };
+}
 
 /**
- * Figures in watts (the state of charge in percent). `null` is a sensor
- * without a reading: its node shows a dash and carries no flow, rather than
- * a 0 that reads as a fact.
+ * The energy flow: only what the family has. A sensor that is not configured
+ * is not drawn at all (no battery node for a house without one); a configured
+ * one without a reading is drawn with "—" and no line; the car appears while
+ * a car is charging (`evW`, watts; null when it charges at an unknown rate).
  */
-interface EnergyFlowProps {
-  solarPower?: number | null;
-  batteryPower?: number | null;
-  batterySoc?: number | null;
-  gridPower?: number | null;
-  homePower?: number | null;
-  gridToBatteryPower?: number;
-  className?: string;
-}
+export function EnergyFlow({ live, evW, className }: { live: LiveEnergy; evW?: number | null; className?: string }) {
+  const t = useTranslations("homeAutomation.charts");
+  const locale = useIntlLocale();
+  const dash = "—";
+  const power = (w: number | null) => (w === null ? dash : formatPowerW(Math.abs(w), locale));
 
-// ── SVG coordinate system ────────────────────────────────────────────
-const R = 20; // Node circle radius
-
-const NODES = {
-  solar:   { x: 100, y: 30 },
-  battery: { x: 32,  y: 105 },
-  grid:    { x: 168, y: 105 },
-  home:    { x: 100, y: 180 },
-} as const;
-
-// Flow paths with curvature (positive = left of travel direction, negative = right)
-const FLOW_PATHS = [
-  { id: "solar-battery", from: "solar",   to: "battery", curve: 18 },
-  { id: "solar-home",    from: "solar",   to: "home",    curve: 0 },
-  { id: "solar-grid",    from: "solar",   to: "grid",    curve: -18 },
-  { id: "battery-home",  from: "battery", to: "home",    curve: 18 },
-  { id: "grid-home",     from: "grid",    to: "home",    curve: -18 },
-  { id: "grid-battery",  from: "grid",    to: "battery", curve: -12 },
-] as const;
-
-type NodeKey = "solar" | "battery" | "grid" | "home";
-
-const NODE_META: Record<NodeKey, { icon: LucideIcon; labelKey: "nodeSolar" | "nodeBattery" | "nodeGrid" | "nodeHome" }> = {
-  solar:   { icon: Sun,     labelKey: "nodeSolar" },
-  battery: { icon: Battery, labelKey: "nodeBattery" },
-  grid:    { icon: Zap,     labelKey: "nodeGrid" },
-  home:    { icon: Home,    labelKey: "nodeHome" },
-};
-
-// ── Path calculation (edge-to-edge using trigonometry) ───────────────
-function edgePath(fromKey: string, toKey: string, curvature: number): string {
-  const f = NODES[fromKey as keyof typeof NODES];
-  const t = NODES[toKey as keyof typeof NODES];
-  const dx = t.x - f.x;
-  const dy = t.y - f.y;
-  const angle = Math.atan2(dy, dx);
-
-  // Start/end exactly at circle circumference
-  const sx = f.x + Math.cos(angle) * R;
-  const sy = f.y + Math.sin(angle) * R;
-  const ex = t.x - Math.cos(angle) * R;
-  const ey = t.y - Math.sin(angle) * R;
-
-  if (curvature === 0) {
-    return `M ${sx} ${sy} L ${ex} ${ey}`;
+  const nodes: NodeView[] = [];
+  if (live.nodes.has("solar")) {
+    nodes.push({
+      key: "solar",
+      icon: Sun,
+      label: t("nodeSolar"),
+      value: power(live.solarW),
+      sub: null,
+      color: COLOR.solar,
+      flow: live.solarW === null ? null : { towardHome: true, watts: live.solarW },
+    });
+  }
+  if (live.nodes.has("grid")) {
+    const g = live.gridW;
+    nodes.push({
+      key: "grid",
+      icon: Zap,
+      label: t("nodeGrid"),
+      value: power(g),
+      sub: g === null || g === 0 ? null : g > 0 ? t("gridImporting") : t("gridExporting"),
+      color: COLOR.grid,
+      flow: g === null ? null : { towardHome: g >= 0, watts: Math.abs(g) },
+    });
+  }
+  if (live.nodes.has("battery")) {
+    const b = live.batteryW;
+    const soc = live.socPct === null ? null : formatPercent(live.socPct, locale);
+    const subBits: string[] = [];
+    if (b !== null && soc) subBits.push(soc);
+    if (b !== null && b > 0) subBits.push(t("batteryCharging"));
+    if (b !== null && b < 0) subBits.push(t("batteryDischarging"));
+    nodes.push({
+      key: "battery",
+      icon: Battery,
+      label: t("nodeBattery"),
+      // No power reading (a battery set up with only its charge level, or a
+      // power sensor that is offline): the level, if that is known.
+      value: b === null && soc ? soc : power(b),
+      sub: subBits.length > 0 ? subBits.join(" · ") : null,
+      color: COLOR.battery,
+      flow: b === null ? null : { towardHome: b <= 0, watts: Math.abs(b) },
+    });
+  }
+  if (evW !== undefined) {
+    nodes.push({
+      key: "ev",
+      icon: Car,
+      label: t("nodeEv"),
+      value: power(evW),
+      sub: null,
+      color: COLOR.ev,
+      flow: evW === null ? null : { towardHome: false, watts: evW },
+    });
   }
 
-  // Quadratic Bézier with perpendicular control-point offset
-  const mx = (sx + ex) / 2;
-  const my = (sy + ey) / 2;
-  const px = -Math.sin(angle);
-  const py = Math.cos(angle);
-  return `M ${sx} ${sy} Q ${mx + px * curvature} ${my + py * curvature} ${ex} ${ey}`;
-}
-
-// ── Helpers (unchanged logic) ────────────────────────────────────────
-function formatPower(power: number, locale: string): string {
-  if (Math.abs(power) >= 1000) return `${formatNumber(power / 1000, locale, 1)} kW`;
-  return `${formatNumber(Math.round(power), locale)} W`;
-}
-
-
-// ── Component ────────────────────────────────────────────────────────
-export function EnergyFlow({
-  solarPower: solarReading = 0,
-  batteryPower: batteryReading = 0,
-  batterySoc: socReading = 0,
-  gridPower: gridReading = 0,
-  homePower: homeReading = 0,
-  gridToBatteryPower,
-  className,
-}: EnergyFlowProps) {
-  const t = useTranslations("homeAutomation.charts");
-  const intlLocale = useIntlLocale();
-  // The flows are drawn from what is known; an unknown figure carries none.
-  const solarPower = solarReading ?? 0;
-  const batteryPower = batteryReading ?? 0;
-  const gridPower = gridReading ?? 0;
-  const homePower = homeReading ?? 0;
-  const NO_READING = "—";
-
-  // The dashes march only while the numbers are actually moving. On an
-  // always-on kitchen display, perpetual motion in the corner is the kind of
-  // thing that stops being informative and starts being a tic (audit KB-54).
-  // A settled flow keeps the dashed paths — direction is still readable — but
-  // stops animating them after a short quiet period.
-  const flowSignature = [solarPower, batteryPower, gridPower, homePower]
-    .map((v) => Math.round(v / 25))
-    .join(",");
+  // The dashes march only while the numbers move. On an always-on kitchen
+  // display, perpetual motion in the corner stops being information and
+  // becomes a tic (audit KB-54): a settled flow keeps its dashed lines, still.
+  const signature = nodes.map((n) => (n.flow ? Math.round(n.flow.watts / 25) * (n.flow.towardHome ? 1 : -1) : "x")).join(",");
   const [flowing, setFlowing] = useState(true);
-  // A new signature starts the dashes again, during render, so the moving
-  // numbers are never drawn still; the effect below only times the quiet.
-  const [lastSignature, setLastSignature] = useState(flowSignature);
-  if (flowSignature !== lastSignature) {
-    setLastSignature(flowSignature);
+  const [lastSignature, setLastSignature] = useState(signature);
+  if (signature !== lastSignature) {
+    setLastSignature(signature);
     setFlowing(true);
   }
   useEffect(() => {
     const timer = setTimeout(() => setFlowing(false), 30_000);
     return () => clearTimeout(timer);
-  }, [flowSignature]);
+  }, [signature]);
 
-  // Calculate active flows and their power levels
-  const activeFlows = useMemo(() => {
-    const flows: Record<string, { active: boolean; power: number; color: string }> = {};
-    const minPower = 30;
-
-    flows["solar-battery"] = {
-      active: solarPower > minPower && batteryPower > minPower,
-      power: Math.min(solarPower, Math.max(batteryPower, 0)),
-      color: FLOW_COLOR.solar,
-    };
-
-    const solarToHome = solarPower - Math.max(batteryPower, 0);
-    flows["solar-home"] = {
-      active: solarPower > minPower && solarToHome > minPower,
-      power: Math.max(solarToHome, 0),
-      color: FLOW_COLOR.solar,
-    };
-
-    flows["solar-grid"] = {
-      active: solarPower > minPower && gridPower < -minPower,
-      power: Math.abs(Math.min(gridPower, 0)),
-      color: FLOW_COLOR.grid,
-    };
-
-    flows["battery-home"] = {
-      active: batteryPower < -minPower,
-      power: Math.abs(Math.min(batteryPower, 0)),
-      color: FLOW_COLOR.battery,
-    };
-
-    flows["grid-home"] = {
-      active: gridPower > minPower,
-      power: Math.max(gridPower, 0),
-      color: FLOW_COLOR.grid,
-    };
-
-    let g2b = 0;
-    if (gridToBatteryPower !== undefined) {
-      g2b = gridToBatteryPower;
-    } else if (gridPower > minPower && batteryPower > minPower) {
-      const charge = Math.max(batteryPower, 0);
-      g2b = Math.max(0, charge - Math.min(solarPower, charge));
-    }
-    flows["grid-battery"] = {
-      active: g2b > minPower,
-      power: g2b,
-      color: FLOW_COLOR.grid,
-    };
-
-    return flows;
-  }, [solarPower, batteryPower, gridPower, gridToBatteryPower]);
-
-  // Pre-compute all SVG paths once
-  const paths = useMemo(() => {
-    const p: Record<string, string> = {};
-    for (const { id, from, to, curve } of FLOW_PATHS) {
-      p[id] = edgePath(from, to, curve);
-    }
-    return p;
-  }, []);
-
-  // Node highlight colors based on power state (token strings, theme-following).
-  const nodeColors = useMemo(
-    () => ({
-      solar: solarPower > 0 ? FLOW_COLOR.solar : null,
-      battery: batteryPower !== 0 ? FLOW_COLOR.battery : null,
-      grid: gridPower !== 0 ? FLOW_COLOR.grid : null,
-      home: homePower > 0 ? FLOW_COLOR.home : null,
-    }),
-    [solarPower, batteryPower, gridPower, homePower],
-  );
+  const hasBottom = nodes.some((n) => POS[n.key].row === "bottom");
+  const height = hasBottom ? HEIGHT_WITH_BOTTOM : HEIGHT_TOP_ONLY;
+  const homeKnown = live.homeW !== null;
+  const homeColor = homeKnown && live.homeW! > 0 ? COLOR.home : MUTED;
 
   return (
-    <div className={// Steps up once it has the card to itself. A 200x228 viewBox does not
-      // want to be full-bleed, but max-w-md left most of a wide card empty.
-      cn("w-full max-w-md lg:max-w-lg xl:max-w-xl mx-auto", className)} data-flowing={flowing ? "true" : "false"}>
-      <svg
-        viewBox="0 0 200 228"
-        className="w-full"
-        role="img"
-        aria-label={t("energyFlowAria")}
-      >
-        {/* ── Dim background paths (always visible, inactive look) ── */}
-        {FLOW_PATHS.map(({ id }) => (
-          <path
-            key={`bg-${id}`}
-            d={paths[id]}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            strokeOpacity={0.08}
-            className="text-muted-foreground"
-          />
-        ))}
-
-        {/* ── Active flows: marching dashed lines (replaces traveling dots) ── */}
-        {FLOW_PATHS.map(({ id }) => {
-          const f = activeFlows[id];
-          if (!f?.active) return null;
-          const sw = Math.min(2.5, 1 + f.power / 1500);
+    <div className={cn("mx-auto w-full max-w-lg", className)} data-flowing={flowing ? "true" : "false"}>
+      <svg viewBox={`0 0 ${W} ${height}`} className="w-full" role="img" aria-label={t("energyFlowAria")} data-energy-flow>
+        {/* Lines first, so the nodes sit on top of their ends. */}
+        {nodes.map((n) => {
+          if (!n.flow) return null;
+          const { d, reverse } = link(n.key);
+          const active = n.flow.watts > MIN_FLOW_W;
           return (
-            <path
-              key={`flow-${id}`}
-              d={paths[id]}
-              fill="none"
-              stroke={f.color}
-              strokeWidth={sw}
-              strokeDasharray="4 3"
-              className="flow-dash"
-            />
+            <g key={`link-${n.key}`} data-link={n.key}>
+              <path d={d} fill="none" stroke={MUTED} strokeOpacity={0.18} strokeWidth={2} />
+              {active && (
+                <path
+                  d={n.flow.towardHome ? d : reverse}
+                  fill="none"
+                  stroke={n.color}
+                  strokeWidth={Math.min(4, 2 + n.flow.watts / 2000)}
+                  strokeDasharray="6 5"
+                  strokeLinecap="round"
+                  className="flow-dash"
+                  data-active-link={n.key}
+                />
+              )}
+            </g>
           );
         })}
 
-        {/* ── Nodes: rounded icon-badge style ── */}
-        {(Object.keys(NODES) as Array<keyof typeof NODES>).map((key) => {
-          const { x, y } = NODES[key];
-          const color = nodeColors[key];
-          const { icon: Icon, labelKey } = NODE_META[key];
-          const label = t(labelKey);
-          const active = color !== null;
-          const badge = color ?? "hsl(var(--muted-foreground))";
-
+        {nodes.map((n) => {
+          const { x, y, row } = POS[n.key];
+          const lit = n.flow !== null && n.flow.watts > MIN_FLOW_W;
+          const tone = lit ? n.color : MUTED;
+          const Icon = n.icon;
+          // Upper row: label, value, sub above the icon; lower row: below it.
+          const lines =
+            row === "top"
+              ? { label: y - R - 52, value: y - R - 28, sub: y - R - 8 }
+              : { label: y + R + 22, value: y + R + 46, sub: y + R + 68 };
           return (
-            <g key={key}>
-              {/* Rounded badge background — accent tint when active, muted when idle */}
-              <rect
-                x={x - R}
-                y={y - R}
-                width={R * 2}
-                height={R * 2}
-                rx={12}
-                ry={12}
-                fill={badge}
-                fillOpacity={active ? 0.14 : 0.06}
-                stroke={badge}
-                strokeWidth={active ? 1.5 : 1}
-                strokeOpacity={active ? 0.5 : 0.25}
-              />
-
-              {/* Icon (embedded HTML via foreignObject; stroke 1.75 from lucide default) */}
-              <foreignObject x={x - 11} y={y - 11} width={22} height={22}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    width: "100%",
-                    height: "100%",
-                  }}
-                >
-                  <Icon
-                    strokeWidth={1.75}
-                    style={{ width: "100%", height: "100%", color: badge }}
-                  />
-                </div>
-              </foreignObject>
-
-              {/* Label (neutral, legible in both themes) */}
-              <text
-                x={x}
-                y={y + R + 13}
-                textAnchor="middle"
-                fontSize={7}
-                fontWeight={500}
-                fill="hsl(var(--muted-foreground))"
-              >
-                {label}
+            <g key={n.key} data-node={n.key}>
+              <circle cx={x} cy={y} r={R} fill={tone} fillOpacity={lit ? 0.16 : 0.07} stroke={tone} strokeOpacity={lit ? 0.6 : 0.3} strokeWidth={1.5} />
+              <Icon x={x - 12} y={y - 12} width={24} height={24} color={tone} strokeWidth={1.75} aria-hidden="true" />
+              <text x={x} y={lines.label} textAnchor="middle" fontSize={FONT.label} fontWeight={500} fill={MUTED}>
+                {n.label}
               </text>
-
-              {/* Power value — display font, tabular figures */}
-              <text
-                x={x}
-                y={y + R + 24}
-                textAnchor="middle"
-                fontSize={8}
-                fontWeight={700}
-                className="font-display tabular-nums"
-                fill={badge}
-              >
-                {key === "solar" && (solarReading === null ? NO_READING : formatPower(solarPower, intlLocale))}
-                {key === "battery" &&
-                  (batteryReading === null
-                    ? NO_READING
-                    : `${formatPower(Math.abs(batteryPower), intlLocale)}${batteryPower > 0 ? " ↓" : batteryPower < 0 ? " ↑" : ""}`)}
-                {key === "grid" &&
-                  (gridReading === null
-                    ? NO_READING
-                    : `${formatPower(Math.abs(gridPower), intlLocale)}${gridPower > 0 ? " ←" : gridPower < 0 ? " →" : ""}`)}
-                {key === "home" && (homeReading === null ? NO_READING : formatPower(homePower, intlLocale))}
+              <text x={x} y={lines.value} textAnchor="middle" fontSize={FONT.value} fontWeight={700} className="font-display tabular-nums" fill={lit ? n.color : "hsl(var(--foreground))"} data-node-value>
+                {n.value}
               </text>
-
-              {/* Battery SoC */}
-              {key === "battery" && (
-                <text
-                  x={x}
-                  y={y + R + 34}
-                  textAnchor="middle"
-                  fontSize={6}
-                  className="tabular-nums"
-                  fill="hsl(var(--muted-foreground))"
-                >
-                  {socReading === null ? NO_READING : `${Math.round(socReading)}%`}
-                </text>
-              )}
-
-              {/* Grid status label */}
-              {key === "grid" && gridPower !== 0 && (
-                <text
-                  x={x}
-                  y={y + R + 34}
-                  textAnchor="middle"
-                  fontSize={6}
-                  fill="hsl(var(--muted-foreground))"
-                >
-                  {gridPower > 0 ? t("gridImporting") : t("gridExporting")}
+              {n.sub && (
+                <text x={x} y={lines.sub} textAnchor="middle" fontSize={FONT.sub} className="tabular-nums" fill={MUTED}>
+                  {n.sub}
                 </text>
               )}
             </g>
           );
         })}
+
+        {/* The house: the hub every line runs to. */}
+        <g data-node="home">
+          <rect
+            x={HUB.x - HUB.w / 2}
+            y={HUB.y - HUB.h / 2}
+            width={HUB.w}
+            height={HUB.h}
+            rx={20}
+            fill="hsl(var(--card))"
+            stroke={homeColor}
+            strokeOpacity={homeKnown ? 0.55 : 0.3}
+            strokeWidth={1.5}
+          />
+          <rect x={HUB.x - HUB.w / 2} y={HUB.y - HUB.h / 2} width={HUB.w} height={HUB.h} rx={20} fill={homeColor} fillOpacity={0.1} />
+          <Home x={HUB.x - 12} y={HUB.y - HUB.h / 2 + 10} width={24} height={24} color={homeColor} strokeWidth={1.75} aria-hidden="true" />
+          <text x={HUB.x} y={HUB.y + 10} textAnchor="middle" fontSize={FONT.label} fontWeight={500} fill={MUTED}>
+            {t("nodeHome")}
+          </text>
+          <text x={HUB.x} y={HUB.y + 34} textAnchor="middle" fontSize={FONT.value} fontWeight={700} className="font-display tabular-nums" fill={homeKnown ? homeColor : "hsl(var(--foreground))"} data-node-value>
+            {power(live.homeW)}
+          </text>
+        </g>
       </svg>
     </div>
   );

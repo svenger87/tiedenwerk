@@ -50,6 +50,7 @@ export type HomeWidgetKey =
   | "tasks"
   | "shopping"
   | "vehicles"
+  | "energy"
   | "stonks"
   | "pocketMoney"
   | "creatures"

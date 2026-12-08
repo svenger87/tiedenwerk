@@ -16,6 +16,7 @@ import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-short
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { hasEntity, type CatalogueEntityRow } from "@/lib/ha/room-rows";
 import { CarsLine, useConfiguredCars } from "@/plugins/vehicles/components/cars-line";
+import { EnergyLine, useEnergyConfigured } from "@/plugins/energy/components/energy-line";
 import type { CatalogueItem, Room } from "@/types/database";
 import type { HAEntity } from "@/types/home-assistant";
 
@@ -48,14 +49,16 @@ const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-st
  * catalogue carried over from the old dashboard cards keeps all of them, so a
  * family with nothing but those opens there instead of on an empty list.
  *
- * Above the favourites, one line says how the cars are doing and opens
- * /vehicles (`CarsLine`).
+ * Above the favourites, one line says what the house's energy is doing right
+ * now and opens /energy (`EnergyLine`), and under it one says how the cars
+ * are doing and opens /vehicles (`CarsLine`).
  *
  * Shown only when Home Assistant is connected and there is something to show:
- * a catalogue row with a device behind it, or a car set up with the vehicles
- * plugin on. A family with cars and no devices gets the menu with the cars
- * line alone — no tabs, no favourites, no badge. There is no fallback to the
- * old dashboard light cards any more.
+ * a catalogue row with a device behind it, a car set up with the vehicles
+ * plugin on, or energy sensors set up with the energy plugin on. A family
+ * with cars or energy and no devices gets the menu with those lines alone —
+ * no tabs, no favourites, no badge. There is no fallback to the old
+ * dashboard light cards any more.
  */
 export function FloatingLightsFab() {
   const t = useTranslations("homeAutomation.fab");
@@ -66,6 +69,7 @@ export function FloatingLightsFab() {
   const { run, runMany, displayState, dialog: confirmDialog } = ha.action;
   const intlLocale = useIntlLocale();
   const cars = useConfiguredCars();
+  const energy = useEnergyConfigured();
 
   /** Each device once, as the catalogue names it: the badge counts entities, not rows. */
   const entityIds = useMemo(
@@ -112,7 +116,7 @@ export function FloatingLightsFab() {
   const lightsOn = entityIds.filter((id) => domainOf(id) === "light" && shown(id)?.state === "on").length;
 
   const hasDevices = entityIds.length > 0;
-  if (!isConnected || (!hasDevices && cars.length === 0)) return null;
+  if (!isConnected || (!hasDevices && cars.length === 0 && !energy)) return null;
 
   /** A room's entities as its tiles show them, each once, for its "All off" and its facts. */
   const shownEntities = (items: readonly CatalogueEntityRow[]): HAEntity[] => {
@@ -254,7 +258,7 @@ export function FloatingLightsFab() {
               </SheetTitle>
               {lightsOn > 0 && <Badge variant="outline">{t("lightsOnBadge", { count: lightsOn })}</Badge>}
               <div className="ml-auto flex items-center gap-1">
-                {/* With only cars there is no room screen to open; the cog stays, to add devices. */}
+                {/* With only cars or energy there is no room screen to open; the cog stays, to add devices. */}
                 {hasDevices && (
                   <Button variant="ghost" className="min-h-11" asChild>
                     <Link href="/home-automation" onClick={() => setIsOpen(false)}>
@@ -325,6 +329,7 @@ export function FloatingLightsFab() {
                     </div>
                   )}
 
+                  <EnergyLine onNavigate={() => setIsOpen(false)} />
                   <CarsLine onNavigate={() => setIsOpen(false)} />
 
                   {hasDevices && (

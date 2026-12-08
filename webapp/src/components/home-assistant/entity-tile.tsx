@@ -825,6 +825,7 @@ export function ValueTile({
   tone,
   size,
   onOpen,
+  detail,
 }: {
   icon: LucideIcon;
   label: string;
@@ -832,6 +833,8 @@ export function ValueTile({
   tone: Tone;
   size: TileSize;
   onOpen?(): void;
+  /** A quieter line under the value: yesterday's figure beside today's. */
+  detail?: string;
 }) {
   const f = FRAME[size];
   return (
@@ -843,6 +846,7 @@ export function ValueTile({
           <p className={`truncate font-medium ${f.line}`} style={{ color: TONE_TOKEN[tone] }}>
             {value}
           </p>
+          {detail && <p data-tile-detail className={`truncate text-muted-foreground ${f.line}`}>{detail}</p>}
         </div>
       </div>
     </TileFrame>

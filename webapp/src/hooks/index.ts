@@ -246,6 +246,7 @@ export {
   useEnergyStatistics,
   useEnergyDailyStats,
   useEnergyPeriodStats,
+  useEnergySeries,
   type EnergyDailyStats,
   // Service Calls
   useCallService,

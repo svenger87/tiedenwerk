@@ -214,6 +214,49 @@ test.describe("screensaver car and energy boxes", () => {
     expect(energy).toContain("420 W");
     expect(energy).not.toContain("NaN");
   });
+
+  test("a grid sensor in kW reads 1.2 kW on the row, not 1.2 W", async () => {
+    stub = {
+      settings: { ...HA, energy_config: { show_on_screensaver: true, solar_power: "sensor.solar", grid_power: "sensor.grid" } },
+      vehicles: [],
+      entities: [ent("sensor.solar", "0.8", "kW"), ent("sensor.grid", "1.2", "kW")],
+    };
+    const { energy } = await show();
+    expect(energy).toContain("Grid import1.2 kW");
+    expect(energy).toContain("Solar800 W");
+    expect(energy).not.toMatch(/1\.2 W|1 W/);
+  });
+
+  test("the rows read the energy model: a grid set up as import and export sensors has its row", async () => {
+    stub = {
+      settings: {
+        ...HA,
+        energy_config: {
+          show_on_screensaver: true,
+          solar_power: "sensor.solar",
+          grid_import_power: "sensor.imp",
+          grid_export_power: "sensor.exp",
+        },
+      },
+      vehicles: [],
+      entities: [ent("sensor.solar", "3000", "W"), ent("sensor.imp", "0", "W"), ent("sensor.exp", "1.5", "kW")],
+    };
+    const { energy } = await show();
+    expect(energy).toContain("Grid export1.5 kW");
+  });
+
+  test("an inverted grid sensor flips import and export on the row", async () => {
+    stub = {
+      settings: {
+        ...HA,
+        energy_config: { show_on_screensaver: true, solar_power: "sensor.solar", grid_power: "sensor.grid", invert: { grid_power: true } },
+      },
+      vehicles: [],
+      entities: [ent("sensor.solar", "3000", "W"), ent("sensor.grid", "700", "W")],
+    };
+    const { energy } = await show();
+    expect(energy).toContain("Grid export700 W");
+  });
 });
 
 test("nothing reads settings.tesla_config any more", () => {

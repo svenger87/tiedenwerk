@@ -13,8 +13,8 @@ import { useTimeFormat } from "@/hooks/use-time-format";
 import { useToday } from "@/hooks/use-today";
 import { LIST_MORE_CLASS } from "@/components/layouts/list-box";
 import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
-import { formatNumber } from "@/i18n/format-number";
 import { formatReading, READING_DIGITS } from "@/plugins/vehicles/entity-read";
+import { formatPercent, formatPowerW } from "@/plugins/energy/components/energy-now-line";
 
 /**
  * The rows the screensaver lists, drawn by the built-in screensaver and by the
@@ -342,8 +342,8 @@ function Stat({
   );
 }
 
-const watts = (w: number, locale: string) =>
-  w >= 1000 ? `${formatNumber(w / 1000, locale, 1)} kW` : `${formatNumber(Math.round(w), locale)} W`;
+/** Watts as the energy page and Home write them: W below 1 kW, then kW with one decimal. */
+const watts = formatPowerW;
 
 /** What a sensor without a reading shows: a dash, never "NaN W". */
 const NO_READING = "—";
@@ -372,7 +372,7 @@ export function EnergyRows({
       {/* Battery SOC */}
       {batterySoc !== null && (
         <Stat icon={Battery} tint="bg-energy-battery/20" color="text-energy-battery" label={t("energyBattery")} scale={scale}>
-          {typeof batterySoc === "number" ? `${Math.round(batterySoc)}%` : NO_READING}
+          {typeof batterySoc === "number" ? formatPercent(batterySoc, intlLocale) : NO_READING}
         </Stat>
       )}
 

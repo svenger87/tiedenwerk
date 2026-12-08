@@ -1,0 +1,125 @@
+/**
+ * Per-day energy from the recorder's raw history, for a sensor Home Assistant
+ * keeps no long-term statistics for (no `state_class`). Separate from
+ * `fetchHaStatistics`, whose one-period-per-range output the assistant relies
+ * on. Server-only.
+ */
+
+import { HomeUpstreamError } from "@/lib/home/errors";
+import { haUrl, readJsonAtMost } from "@/lib/home/ha-client";
+import { HaStatisticsError } from "@/lib/home/ha-statistics";
+import { toKWh } from "@/plugins/energy/model";
+
+export interface Sample {
+  t: number;
+  value: number;
+}
+
+/**
+ * Growth of a counter per bucket. `edges` are the bucket starts (ascending);
+ * the last bucket ends at the last sample. Growth follows Home Assistant's
+ * `total_increasing` rule: a fall of more than 10% is a reset (the new value
+ * counts), a smaller fall counts nothing — so a step never goes negative, and
+ * it affects only the bucket it falls in. Samples before the first edge only
+ * serve as the reference. A bucket with no sample after the first reference
+ * stays 0.
+ */
+export function bucketedGrowth(samples: readonly Sample[], edges: readonly number[]): number[] {
+  const growth = edges.map(() => 0);
+  let prev: number | null = null;
+  for (const s of samples) {
+    if (prev !== null && s.t >= edges[0]) {
+      let idx = -1;
+      for (let i = 0; i < edges.length; i++) if (s.t >= edges[i]) idx = i;
+      if (idx >= 0) {
+        if (s.value >= prev) growth[idx] += s.value - prev;
+        else if (s.value < 0.9 * prev) growth[idx] += s.value;
+        // A small dip counts nothing and keeps the reference, so the
+        // recovery is not counted a second time.
+        else continue;
+      }
+    }
+    prev = s.value;
+  }
+  return growth;
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+export interface BucketedHistoryRequest {
+  base: URL;
+  token: string;
+  ids: readonly string[];
+  startTime: string;
+  endTime?: string;
+  /** Bucket starts in epoch ms; every 24 h from `startTime` when absent. */
+  edges?: readonly number[];
+  fetch?: typeof fetch;
+}
+
+export interface BucketOut {
+  start: number;
+  end: number;
+  /** `null` for a bucket with no data: not yet reached, or before the first sample. */
+  change: number | null;
+}
+
+/** kWh per bucket for each id; an id without a numeric state is absent. */
+export async function fetchBucketedHistory(req: BucketedHistoryRequest): Promise<Record<string, BucketOut[]>> {
+  const doFetch = req.fetch ?? fetch;
+  const startMs = Date.parse(req.startTime);
+  const endTime = req.endTime ?? new Date().toISOString();
+  const edges = req.edges && req.edges.length > 0
+    ? [...req.edges]
+    : Array.from({ length: Math.max(1, Math.ceil((Date.parse(endTime) - startMs) / 86_400_000)) }, (_, i) => startMs + i * 86_400_000);
+
+  const url = haUrl(req.base, `/api/history/period/${encodeURIComponent(req.startTime)}`);
+  url.search = new URLSearchParams({ filter_entity_id: req.ids.join(","), end_time: endTime }).toString() + "&minimal_response";
+  let response: Response;
+  try {
+    response = await doFetch(url, {
+      headers: { Authorization: `Bearer ${req.token}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(20_000),
+      cache: "no-store",
+      redirect: "follow",
+    });
+  } catch {
+    throw new HaStatisticsError("connection", 0);
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new HaStatisticsError("history", response.status);
+  }
+  const raw = await readJsonAtMost(response, Number.POSITIVE_INFINITY);
+  if (!Array.isArray(raw)) throw new HomeUpstreamError("Home Assistant returned an unexpected answer");
+
+  const wanted = new Set(req.ids);
+  const out: Record<string, BucketOut[]> = {};
+  for (const states of raw) {
+    if (!Array.isArray(states) || !isObj(states[0])) continue;
+    const id = states[0].entity_id;
+    if (typeof id !== "string" || !wanted.has(id)) continue;
+    const attrs = states[0].attributes;
+    const unit = isObj(attrs) && typeof attrs.unit_of_measurement === "string" ? attrs.unit_of_measurement : null;
+    const samples: Sample[] = [];
+    for (const s of states) {
+      if (!isObj(s)) continue;
+      const v = typeof s.state === "string" && s.state.trim() !== "" ? Number(s.state) : NaN;
+      const t = Date.parse(String(s.last_changed ?? s.last_updated ?? ""));
+      if (Number.isFinite(v) && Number.isFinite(t)) samples.push({ t, value: v });
+    }
+    if (samples.length === 0) continue;
+    const growth = bucketedGrowth(samples, edges);
+    const now = Date.parse(endTime);
+    const first = samples[0].t;
+    out[id] = growth.map((g, i) => {
+      const end = i + 1 < edges.length ? edges[i + 1] : now;
+      // No data yet (edge at or after now), or none before the bucket ends.
+      const noData = edges[i] >= now || end <= first;
+      return { start: edges[i], end, change: noData ? null : toKWh(g, unit) };
+    });
+  }
+  return out;
+}

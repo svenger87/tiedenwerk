@@ -11,6 +11,7 @@ import { ScheduleWidget } from "@/components/widgets/schedule-widget";
 import { BirthdayWidget } from "@/components/widgets/birthday-widget";
 import { HolidayWidget } from "@/components/widgets/holiday-widget";
 import { VehiclesWidget } from "@/components/widgets/vehicles-widget";
+import { EnergyWidget } from "@/components/widgets/energy-widget";
 import { StonksWidget } from "@/components/widgets/stonks-widget";
 import { PhotosWidget } from "@/components/widgets/photos-widget";
 import { PocketMoneyWidget, usePocketMoneyChildren } from "@/components/widgets/pocket-money-widget";
@@ -160,6 +161,7 @@ function BuiltInHome() {
     shopping: <ShoppingWidget maxItems={4} />,
     notes: <NotesWidget maxItems={3} />,
     vehicles: <VehiclesWidget />,
+    energy: <EnergyWidget />,
     stonks: <StonksWidget />,
     pocketMoney: pmPerChild.length > 0
       ? pmPerChild.map((c) => <PocketMoneyWidget key={c.personId} personId={c.personId} />)

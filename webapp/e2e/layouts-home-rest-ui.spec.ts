@@ -174,7 +174,7 @@ async function problems(page: Page) {
 // The PWA's service worker answers fetches before page.route sees them.
 test.use({ serviceWorkers: "block" });
 
-const EXPECTED = ["weekOverview", "schedule", "vehicles", "stonks", "pocketMoney", "creatures", "photos", "timers", "media"];
+const EXPECTED = ["weekOverview", "schedule", "vehicles", "energy", "stonks", "pocketMoney", "creatures", "photos", "timers", "media"];
 
 for (const size of ["min", "large"] as const) {
   for (const text of ["S", "XL"] as const) {
