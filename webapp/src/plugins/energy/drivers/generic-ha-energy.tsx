@@ -94,6 +94,8 @@ function EnergyConfigForm() {
   // What is typed in the price fields, so "0," and an emptied field stay as typed.
   const [priceText, setPriceText] = useState<{ import: string; export: string }>({ import: "", export: "" });
 
+  const [priceInvalid, setPriceInvalid] = useState<{ import: boolean; export: boolean }>({ import: false, export: false });
+
   // The form takes the saved configuration as it loads or changes, during
   // render (query data keeps its identity while unchanged).
   const [configSeen, setConfigSeen] = useState<EnergyConfig | undefined>(undefined);
@@ -101,6 +103,7 @@ function EnergyConfigForm() {
     setConfigSeen(existingConfig);
     if (existingConfig) {
       setConfig(existingConfig);
+      setPriceInvalid({ import: false, export: false });
       setPriceText({
         import: existingConfig.cost_per_kwh_import === undefined ? "" : String(existingConfig.cost_per_kwh_import),
         export: existingConfig.cost_per_kwh_export === undefined ? "" : String(existingConfig.cost_per_kwh_export),
@@ -128,7 +131,6 @@ function EnergyConfigForm() {
 
   // Empty removes the price; a number (0 included) is the price; anything
   // else keeps the stored price and says why, instead of quietly deleting it.
-  const [priceInvalid, setPriceInvalid] = useState<{ import: boolean; export: boolean }>({ import: false, export: false });
   const setPrice = (kind: "import" | "export", text: string) => {
     setPriceText((prev) => ({ ...prev, [kind]: text }));
     const field = kind === "import" ? "cost_per_kwh_import" : "cost_per_kwh_export";
@@ -552,7 +554,7 @@ function EnergyConfigForm() {
 
       {/* Save Button */}
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={saveConfig.isPending}>
+        <Button onClick={handleSave} disabled={saveConfig.isPending || priceInvalid.import || priceInvalid.export}>
           {saveConfig.isPending ? (
             <>
               <Loader2 className="size-4 mr-2 animate-spin" />

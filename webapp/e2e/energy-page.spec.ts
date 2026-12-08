@@ -514,9 +514,14 @@ test.describe("settings form", () => {
     await dom.type(importField, "abc");
     expect(dom.document.getElementById("energy-price-import-error")?.textContent).toBe(f.costInvalid);
     expect(importField.getAttribute("aria-invalid")).toBe("true");
-    expect((await save()).cost_per_kwh_import).toBe(0.3);
+    const saveButton = () => [...dom.document.querySelectorAll("button")].find((b) => b.textContent?.includes(f.saveButton)) as HTMLButtonElement;
+    expect(saveButton().disabled).toBe(true);
+    click(saveButton());
+    await dom.wait(200);
+    expect(saved).toHaveLength(0);
     await dom.type(importField, "0,25");
     expect(dom.document.getElementById("energy-price-import-error")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
     expect((await save()).cost_per_kwh_import).toBe(0.25);
   });
 

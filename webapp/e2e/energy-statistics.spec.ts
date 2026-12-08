@@ -110,6 +110,16 @@ test.describe("series fallback", () => {
     expect(r.missing).toEqual(["b"]);
     expect(r.statistics.b).toBeUndefined();
   });
+
+  test("a year whose socket threw is an error, not missing statistics", async () => {
+    let fb = 0;
+    await expect(collectStatistics({
+      ...base, period: "month", ids: ["a"],
+      ws: async () => { throw new Error("socket down"); },
+      history: async () => { fb++; return {}; },
+    })).rejects.toMatchObject({ stage: "connection" });
+    expect(fb).toBe(0);
+  });
 });
 
 test.describe("per-day history", () => {
@@ -136,7 +146,41 @@ test.describe("per-day history", () => {
       { t: 0, value: 50 }, { t: 10, value: 53 },
       { t: 100, value: 52 }, // a small dip: nothing
       { t: 200, value: 55 },
-    ], [0, 100])).toEqual([3, 3]);
+    ], [0, 100])).toEqual([3, 2]);
+  });
+
+  test("a small dip does not make the recovery count twice", () => {
+    expect(bucketedGrowth([
+      { t: 0, value: 53 }, { t: 10, value: 52 }, { t: 20, value: 55 },
+    ], [0])).toEqual([2]);
+  });
+
+  test("a drop of more than 10% is a reset: the new value is growth, in its own day", () => {
+    const g = bucketedGrowth([
+      { t: 0, value: 100 }, { t: 10, value: 110 },
+      { t: 100, value: 5 }, // reset
+      { t: 110, value: 8 },
+    ], [0, 100]);
+    expect(g).toEqual([10, 8]);
+    expect(g.every((x) => x >= 0)).toBe(true);
+  });
+
+  test("days with no data are absent, not 0", async () => {
+    const DAYS = 7;
+    const mon = Date.UTC(2026, 11, 7); // Monday
+    const wed = mon + 2 * DAY + 12 * 3_600_000;
+    const edges = Array.from({ length: DAYS }, (_, i) => mon + i * DAY);
+    const body = mk("sensor.a", "kWh", [[mon + DAY + 1000, "10"], [mon + DAY + 5000, "12"], [wed - 1000, "15"]]);
+    const out = await fetchBucketedHistory({
+      base: BASE, token: "t", ids: ["sensor.a"], startTime: new Date(mon).toISOString(),
+      endTime: new Date(wed).toISOString(), edges, fetch: fakeFetch(body),
+    });
+    const changes = out["sensor.a"].map((b) => b.change);
+    expect(changes).toHaveLength(DAYS);
+    expect(changes[0]).toBeNull(); // before the first sample
+    expect(changes[1]).not.toBeNull();
+    expect(changes[2]).not.toBeNull(); // Wednesday, today
+    for (const i of [3, 4, 5, 6]) expect(changes[i]).toBeNull(); // Thursday to Sunday
   });
 
   test("a Wh counter shows kWh", async () => {
@@ -186,6 +230,19 @@ test.describe("route handler", () => {
     const res = await statisticsHandler(url("statistic_ids=sensor.a&period=day&source=statistics&units=energy:kWh"), deps);
     expect(sent[0]).toMatchObject({ units: { energy: "kWh" }, period: "day", types: ["change"] });
     expect((await res.json()).source).toBe("statistics");
+  });
+
+  test("a year whose socket threw is the route's error status with 0 history calls; a socket without the id is missing", async () => {
+    let hist = 0;
+    const history = (async () => { hist++; return {}; }) as never;
+    const mk2 = (ws: never) => mkDeps({ collect: ((r: never) => collectStatistics({ ...(r as object), ws, history } as never)) as never }).deps;
+    const down = await statisticsHandler(url("statistic_ids=sensor.a&period=month&source=statistics"), mk2((async () => { throw new Error("down"); }) as never));
+    expect(down.status).toBe(500);
+    expect(hist).toBe(0);
+    const empty = await statisticsHandler(url("statistic_ids=sensor.a&period=month&source=statistics"), mk2((async () => ({})) as never));
+    expect(empty.status).toBe(200);
+    expect((await empty.json()).missing).toEqual(["sensor.a"]);
+    expect(hist).toBe(0);
   });
 
   test("an unauthenticated request is refused, by the stub and by the real route", async () => {

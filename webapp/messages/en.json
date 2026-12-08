@@ -5409,7 +5409,7 @@
     "insightGridToBattery": "Grid → battery",
     "insightSolarChargingRatio": "Solar charging ratio",
     "insightGridChargingCost": "Grid charging cost",
-    "footerAutoRefresh": "Auto-refreshes every 30 seconds",
+    "footerAutoRefresh": "Live values update about every 10 seconds",
     "now": {
       "solar": "Solar {power}",
       "home": "Home {power}",

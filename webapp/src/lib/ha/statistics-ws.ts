@@ -136,6 +136,7 @@ export async function collectStatistics(req: CollectRequest): Promise<CollectedS
   const history = req.history ?? fetchBucketedHistory;
 
   let fromSocket: Record<string, StatisticsBucket[]> = {};
+  let socketFailed = false;
   if (STATISTICS_PERIODS.includes(req.period)) {
     try {
       fromSocket = await ws({
@@ -150,6 +151,7 @@ export async function collectStatistics(req: CollectRequest): Promise<CollectedS
       });
     } catch {
       fromSocket = {};
+      socketFailed = true;
     }
   }
 
@@ -161,6 +163,9 @@ export async function collectStatistics(req: CollectRequest): Promise<CollectedS
     else lacking.push(id);
   }
   if (lacking.length === 0) return { statistics, source: "statistics", missing: [] };
+  // A failed socket is an outage, not "no long-term statistics": only the day
+  // view has a per-day history to fall back to.
+  if (socketFailed && req.period !== "day") throw new HaStatisticsError("connection", 0);
   if (req.period !== "day") return { statistics, source: "statistics", missing: lacking };
 
   const rest = await history({

@@ -34,6 +34,9 @@ export function bucketedGrowth(samples: readonly Sample[], edges: readonly numbe
       if (idx >= 0) {
         if (s.value >= prev) growth[idx] += s.value - prev;
         else if (s.value < 0.9 * prev) growth[idx] += s.value;
+        // A small dip counts nothing and keeps the reference, so the
+        // recovery is not counted a second time.
+        else continue;
       }
     }
     prev = s.value;
@@ -59,7 +62,8 @@ export interface BucketedHistoryRequest {
 export interface BucketOut {
   start: number;
   end: number;
-  change: number;
+  /** `null` for a bucket with no data: not yet reached, or before the first sample. */
+  change: number | null;
 }
 
 /** kWh per bucket for each id; an id without a numeric state is absent. */
@@ -108,11 +112,14 @@ export async function fetchBucketedHistory(req: BucketedHistoryRequest): Promise
     }
     if (samples.length === 0) continue;
     const growth = bucketedGrowth(samples, edges);
-    out[id] = growth.map((g, i) => ({
-      start: edges[i],
-      end: i + 1 < edges.length ? edges[i + 1] : Date.parse(endTime),
-      change: toKWh(g, unit),
-    }));
+    const now = Date.parse(endTime);
+    const first = samples[0].t;
+    out[id] = growth.map((g, i) => {
+      const end = i + 1 < edges.length ? edges[i + 1] : now;
+      // No data yet (edge at or after now), or none before the bucket ends.
+      const noData = edges[i] >= now || end <= first;
+      return { start: edges[i], end, change: noData ? null : toKWh(g, unit) };
+    });
   }
   return out;
 }
