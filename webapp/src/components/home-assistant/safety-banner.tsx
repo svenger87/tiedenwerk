@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { ChevronRight, WifiOff } from "lucide-react";
-import { useSafetyAlerts, useSafetyEntity, type SafetyAlert } from "@/hooks/use-safety-alerts";
+import { ChevronRight, ShieldCheck, WifiOff, X } from "lucide-react";
+import { useSafetyAlerts, useSafetyAllClear, useSafetyEntity, type SafetyAlert } from "@/hooks/use-safety-alerts";
+import { useTimeFormat } from "@/hooks/use-time-format";
+import { ALL_CLEAR_MAX_LINES, type AllClear, type ClearedSensor } from "@/lib/ha/safety-all-clear";
 import { useHaStates } from "@/hooks/use-ha-states";
 import { useEntityAction } from "@/hooks/use-entity-action";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
@@ -27,13 +29,18 @@ const NO_STATES: ReadonlyMap<string, HAEntity> = new Map();
  *
  * Tapping a line opens that detector's detail sheet (state, history,
  * attributes; nothing to drive on a binary sensor).
+ *
+ * When the last one stops (confirmed off, lib/ha/safety-all-clear.ts), a calm
+ * green "all clear" takes its place for two minutes, naming what stopped and
+ * when; a tap dismisses it, and a new alert puts the red banner back at once.
  */
 export function SafetyBanner() {
   const t = useTranslations("homeAutomation.safety");
   const { alerts, stale } = useSafetyAlerts();
+  const { allClear, dismiss } = useSafetyAllClear();
   const [openId, setOpenId] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const shown = alerts.length > 0;
+  const mode = alerts.length > 0 ? "alert" : allClear ? "clear" : null;
 
   // The page under it is one banner shorter (a designed Home fits the screen exactly).
   useEffect(() => {
@@ -51,11 +58,26 @@ export function SafetyBanner() {
       ro.disconnect();
       root.style.removeProperty(HEIGHT_VAR);
     };
-  }, [shown]);
+  }, [mode]);
 
   const opened = alerts.find((a) => a.entityId === openId) ?? null;
 
-  if (!shown) return null;
+  if (mode === null) return null;
+
+  if (mode === "clear") {
+    return (
+      <div
+        ref={ref}
+        role="status"
+        data-testid="safety-all-clear"
+        // Where the banner was, at its z-index, opaque over the page.
+        className="sticky z-[60] border-b border-success/40 bg-background text-foreground elev-md"
+        style={{ top: "var(--safe-top, 0px)" }}
+      >
+        <AllClearStrip allClear={allClear!} onDismiss={dismiss} />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -89,6 +111,46 @@ export function SafetyBanner() {
       </div>
       {opened && <SafetySheet alert={opened} onClose={() => setOpenId(null)} />}
     </>
+  );
+}
+
+/** The all clear: one line per detector that stopped, or a count of them. A tap anywhere dismisses it. */
+function AllClearStrip({ allClear, onDismiss }: { allClear: AllClear; onDismiss: () => void }) {
+  const t = useTranslations("homeAutomation.safety");
+  const { formatTime } = useTimeFormat();
+  const { sensors } = allClear;
+  const last = sensors[sensors.length - 1];
+  const line = (s: ClearedSensor) =>
+    s.room
+      ? t("allClear.line", { kind: t(`kind.${s.deviceClass}`), room: s.room, time: formatTime(s.at) })
+      : t("allClear.lineNamed", { kind: t(`kind.${s.deviceClass}`), name: s.name, time: formatTime(s.at) });
+
+  return (
+    <button
+      type="button"
+      onClick={onDismiss}
+      className="flex min-h-12 w-full items-center gap-3 bg-success/15 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-success md:gap-4 md:px-6 lg:px-8"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground">
+        <ShieldCheck className="size-5" strokeWidth={2} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-semibold text-success-strong md:text-lg lg:text-xl">{t("allClear.title")}</span>
+        {sensors.length <= ALL_CLEAR_MAX_LINES ? (
+          sensors.map((s) => (
+            <span key={s.entityId} data-all-clear-line className="block truncate text-sm md:text-base">
+              {line(s)}
+            </span>
+          ))
+        ) : (
+          <span className="block truncate text-sm md:text-base">
+            {t("allClear.many", { count: sensors.length, time: formatTime(last.at) })}
+          </span>
+        )}
+      </span>
+      <X className="size-5 shrink-0 opacity-60" aria-hidden="true" />
+      <span className="sr-only">{t("allClear.dismiss")}</span>
+    </button>
   );
 }
 

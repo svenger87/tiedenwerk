@@ -41,7 +41,7 @@ import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
 import { AssistantActionPrompt } from "@/components/assistant-action-prompt";
 import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
 import { SafetyBanner } from "@/components/home-assistant/safety-banner";
-import { useSafetyAlerts } from "@/hooks/use-safety-alerts";
+import { useSafetyAlerts, useSafetyAllClear } from "@/hooks/use-safety-alerts";
 import { FAMILY_STORE_COOKIE, LEGACY_FAMILY_STORE_COOKIES, getCookie, setCookie } from "@/lib/family-store-cookie";
 
 // Migrate localStorage to cookies for cross-PWA sharing. That old copy is
@@ -195,6 +195,9 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // poll running while the screensaver is up. Every page but join and setup:
   // Settings and a game skip the screensaver, not the alarm.
   const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname) });
+  // And the calm "all clear" that follows the last one stopping, for two
+  // minutes: the screensaver does not come back over it.
+  const { allClear } = useSafetyAllClear();
 
   // The screensaver is a wall-display feature: a full-bleed photo canvas
   // with an overlaid clock and widgets, laid out for a landscape panel.
@@ -248,6 +251,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     assistantActionNotices,
     cameraTakeover: !!shownCamera,
     safetyAlert: safety.alerts.length > 0,
+    safetyAllClear: !!allClear,
   });
   useEffect(() => {
     if (showScreensaver) {

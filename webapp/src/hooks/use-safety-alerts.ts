@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { create } from "zustand";
 import { useSetting } from "@/hooks/use-queries";
 import { useHaStates } from "@/hooks/use-ha-states";
 import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
@@ -9,6 +10,15 @@ import { useCatalogue } from "@/hooks/use-catalogue";
 import { useRooms } from "@/hooks/use-rooms-table";
 import { isSafetyAlert, safetyAlertsOn, type SafetyAlertClass } from "@/lib/ha/domains";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import {
+  NO_TRACKER,
+  dismissAllClear,
+  observeSafety,
+  shownAllClear,
+  type AllClear,
+  type SafetyObservation,
+  type SafetyTracker,
+} from "@/lib/ha/safety-all-clear";
 import type { HAEntity } from "@/types/home-assistant";
 
 /** A smoke, leak, gas or CO detector that is going off. */
@@ -110,8 +120,64 @@ export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}):
   const tokenRejected = states.data?.tokenRejected ?? false;
   const failed = states.isError && any;
   const stale = on && (tokenRejected || failed);
+  const result = useMemo(() => (!on ? NONE : { alerts, stale }), [on, alerts, stale]);
 
-  return useMemo(() => (!on ? NONE : { alerts, stale }), [on, alerts, stale]);
+  // The all clear's memory (lib/ha/safety-all-clear.ts) hears every answer.
+  // Confirmed only when Home Assistant answered this time: a failed poll or a
+  // refused token leaves the last answer in the cache, which is "not
+  // confirmed", never "all clear". Every reader feeds it; the same answer
+  // seen twice changes nothing.
+  const confirmed = on && states.isSuccess && !!states.data && !tokenRejected;
+  const byId = states.data?.byId;
+  useEffect(() => {
+    observe({
+      alerts: result.alerts,
+      confirmed,
+      stateOf: (id) => byId?.get(id),
+      now: Date.now(),
+    });
+  }, [result.alerts, confirmed, byId]);
+
+  return result;
+}
+
+/**
+ * The all clear's state, in memory only: a page reload has none. One store
+ * for the app, so the banner that draws it, the screensaver it holds off and
+ * the desktop app's display all see the same one, and a tap that dismisses
+ * it dismisses it everywhere.
+ */
+const useTracker = create<{ t: SafetyTracker }>(() => ({ t: NO_TRACKER }));
+
+function observe(o: SafetyObservation) {
+  useTracker.setState((s) => {
+    const next = observeSafety(s.t, o);
+    return next === s.t ? s : { t: next };
+  });
+}
+
+/** Takes the all clear down once its two minutes are up at `now`. */
+export function expireSafetyAllClear(now: number = Date.now()) {
+  useTracker.setState((s) => (s.t.allClear && !shownAllClear(s.t, now) ? { t: dismissAllClear(s.t) } : s));
+}
+
+function dismiss() {
+  useTracker.setState((s) => (s.t.allClear ? { t: dismissAllClear(s.t) } : s));
+}
+
+/**
+ * The "all clear" after the last smoke, leak, gas or CO alarm stopped
+ * (lib/ha/safety-all-clear.ts): up for two minutes, or until `dismiss`.
+ * It reads what useSafetyAlerts feeds in; mount that too.
+ */
+export function useSafetyAllClear(): { allClear: AllClear | null; dismiss: () => void } {
+  const allClear = useTracker((s) => s.t.allClear);
+  useEffect(() => {
+    if (!allClear) return;
+    const id = setTimeout(() => expireSafetyAllClear(), Math.max(0, allClear.until - Date.now()));
+    return () => clearTimeout(id);
+  }, [allClear]);
+  return { allClear, dismiss };
 }
 
 /** The entity behind an alert, as the family's poll last read it (for the detail sheet). */

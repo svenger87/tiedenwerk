@@ -56,6 +56,8 @@ export function screensaverAllowed(state: {
   cameraTakeover?: boolean;
   /** A smoke, leak, gas or CO detector is on, and the family has the safety banner on. */
   safetyAlert?: boolean;
+  /** The calm "all clear" after one stopped, for its two minutes (lib/ha/safety-all-clear.ts). */
+  safetyAllClear?: boolean;
 }): boolean {
   return state.isIdle
     && !state.skipPath
@@ -65,7 +67,8 @@ export function screensaverAllowed(state: {
     && state.pendingAssistantActions === 0
     && (state.assistantActionNotices ?? 0) === 0
     && !state.cameraTakeover
-    && !state.safetyAlert;
+    && !state.safetyAlert
+    && !state.safetyAllClear;
 }
 
 /**
