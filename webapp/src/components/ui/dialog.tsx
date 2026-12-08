@@ -78,7 +78,7 @@ const DialogContent = React.forwardRef<
         // safety-banner.tsx) the box is centred in what is left under it:
         // half the banner down, the whole banner shorter. The variable is
         // unset, so 0, when no alarm is going.
-        "modal-safe-area max-h-[calc(100dvh-2rem-var(--safety-banner-h,0px))] mt-[calc(var(--safety-banner-h,0px)/2)] overflow-y-auto",
+        "modal-safe-area max-h-[calc(100dvh-2rem-var(--safety-banner-offset,0px))] mt-[calc(var(--safety-banner-offset,0px)/2)] overflow-y-auto",
         "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg [&>*]:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-background p-6 elev-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-2xl",
         className
       )}

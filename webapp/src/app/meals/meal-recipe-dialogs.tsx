@@ -166,7 +166,7 @@ export function MealRecipeDetailDialog({
     <>
     {/* Recipe Detail Dialog */}
     <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-w-2xl max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ChefHat className="size-5 text-primary" />

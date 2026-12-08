@@ -19,7 +19,7 @@
 import { createAdminClient } from "@/lib/db/server";
 import { getMergedSettingOrThrow } from "@/lib/integration-secrets";
 import { homeAssistantBase } from "@/lib/integration-energy";
-import { haWebSocketCommand } from "@/lib/ha-websocket";
+import { haWebSocketCommands } from "@/lib/ha-websocket";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
 
 export const AREA_REGISTRY_TIMEOUT_MS = 10_000;
@@ -153,8 +153,12 @@ async function settingsConnection(familyId: string): Promise<{ base: URL; token:
   return base ? { base, token } : null;
 }
 
-const websocketRegistry: RegistryFetch = (base, token, type) =>
-  haWebSocketCommand<unknown>(base.toString(), token, { type }, AREA_REGISTRY_TIMEOUT_MS);
+/** The three registries over one socket (one handshake, not three), keyed by command. */
+async function websocketRegistries(base: URL, token: string, types: readonly AreaCommand[]): Promise<RegistryFetch> {
+  const results = await haWebSocketCommands(base.toString(), token, types.map((type) => ({ type })), AREA_REGISTRY_TIMEOUT_MS);
+  const byType = new Map(types.map((type, i) => [type, results[i]]));
+  return async (_base, _token, type) => byType.get(type);
+}
 
 async function defaultItems(familyId: string) {
   const { data, error } = await createAdminClient()
@@ -182,11 +186,17 @@ async function defaultRooms(familyId: string) {
 export async function proposeRoomImport(familyId: string, deps: ProposeDeps = {}): Promise<RoomImportProposal> {
   const connection = await (deps.connect ?? (() => settingsConnection(familyId)))();
   if (!connection) throw new HaNotConnectedError();
-  const fetchRegistry = deps.fetchRegistry ?? websocketRegistry;
 
   let areas: Array<{ areaId: string; name: string }>;
   let entityAreas: Map<string, string>;
   try {
+    const fetchRegistry =
+      deps.fetchRegistry ??
+      (await websocketRegistries(connection.base, connection.token, [
+        "config/area_registry/list",
+        "config/device_registry/list",
+        "config/entity_registry/list",
+      ]));
     const [areaList, deviceList, entityList] = await Promise.all([
       fetchRegistry(connection.base, connection.token, "config/area_registry/list"),
       fetchRegistry(connection.base, connection.token, "config/device_registry/list"),

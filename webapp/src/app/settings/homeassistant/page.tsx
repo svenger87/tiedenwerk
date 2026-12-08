@@ -443,7 +443,7 @@ function HomeAssistantSettingsContent() {
                     <Plus className="size-4 mr-2" />
                     {t("addCardButton")}
                   </Button>
-                  <DialogContent className="max-w-3xl max-h-[80vh] overflow-hidden flex flex-col">
+                  <DialogContent className="max-w-3xl max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-hidden flex flex-col">
                     <DialogHeader>
                       <DialogTitle>
                         {t("addCardDialogTitle", { name: currentDashboard?.name ?? "" })}

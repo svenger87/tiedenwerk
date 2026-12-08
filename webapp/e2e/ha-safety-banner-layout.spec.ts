@@ -378,6 +378,111 @@ test("in Settings with a dialog open: the banner stays above the dimming, and th
   expect(hits.states, "the family's poll stub was used").toBeGreaterThan(0);
 });
 
+test("the room import at 390 px under the banner: a room you have is text, and a fade says the list goes on", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  const hits = await stub(page, { designed: false });
+  let proposals = 0;
+  await page.route(/\/api\/catalogue\/import-rooms\?/, (route) => {
+    proposals++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(PROPOSAL) });
+  });
+  await page.setViewportSize(SIZES[0]);
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/settings/catalogue");
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+  await page.getByRole("button", { name: /Fill in rooms/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("li").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(500);
+  // Kitchen exists: its name is text, with no field to type in. Living room is new: a field.
+  await expect(dialog.locator('li[data-area="kitchen"] input[type="text"], li[data-area="kitchen"] input:not([type])')).toHaveCount(0);
+  await expect(dialog.locator('li[data-area="kitchen"] [data-room-name]')).toHaveText("Kitchen");
+  await expect(dialog.locator('li[data-area="living"] input')).toHaveCount(1);
+  // At 390x844 under a banner the five rooms do not fit: the cue shows, and goes at the end.
+  const cue = dialog.locator("[data-import-scroll-cue]");
+  await expect(cue).toBeVisible();
+  await shoot(page, `safety-import-cue-${engine}-390x844`);
+  await dialog.locator("[data-import-list]").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(cue).toHaveCount(0);
+  await shoot(page, `safety-import-end-${engine}-390x844`);
+  expect(proposals).toBeGreaterThan(0);
+  expect(hits.states).toBeGreaterThan(0);
+});
+
+const LONG = "Upstairs bathroom floor water leak detector behind the washing machine";
+
+test("long sensor names wrap to two lines at 390 px, in the banner and in the all clear, with time and label whole", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  let live = true;
+  const stopped = new Date(now + 60_000).toISOString();
+  const long = ent("binary_sensor.layout_long_leak", "on", { friendly_name: LONG, device_class: "moisture" }, 3);
+  const hits = await stub(page, {
+    designed: false,
+    states: () => (live ? [STATES[0], long] : [{ ...STATES[0], state: "off", last_changed: stopped }, { ...long, state: "off", last_changed: stopped }]),
+  });
+  await page.setViewportSize(SIZES[0]);
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/calendar");
+  await expect(page.locator("main#main-content").first()).toBeVisible({ timeout: 60_000 });
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+
+  const banner = page.getByTestId("safety-banner");
+  const title = banner.locator("[data-safety-title]").nth(1);
+  await expect(title).toContainText(LONG);
+  const lines = (sel: ReturnType<Page["locator"]>) =>
+    sel.evaluate((el) => {
+      const lh = parseFloat(getComputedStyle(el).lineHeight);
+      return { lines: Math.round(el.getBoundingClientRect().height / lh), clamped: el.scrollHeight > el.clientHeight + 1, right: el.getBoundingClientRect().right };
+    });
+  const t = await lines(title);
+  expect(t.lines, "the banner name takes a second line").toBe(2);
+  expect(t.right, "inside the screen").toBeLessThanOrEqual(390.5);
+  await expect(banner.locator("[data-safety-line]").nth(1)).toContainText("ago");
+  await shoot(page, `safety-long-name-banner-${engine}-390x844`);
+
+  live = false;
+  const strip = page.getByTestId("safety-all-clear");
+  await expect(strip).toBeVisible({ timeout: 30_000 });
+  const text = strip.locator("[data-all-clear-text]").nth(1);
+  const a = await lines(text);
+  expect(a.lines, "the all clear name wraps to two lines, not one cut mid-word").toBe(2);
+  const time = await strip.locator("[data-all-clear-time]").nth(1).evaluate((el) => ({ clipped: el.scrollWidth > el.clientWidth + 0.5, w: el.getBoundingClientRect().width }));
+  expect(time.clipped).toBe(false);
+  expect(time.w).toBeGreaterThan(0);
+  await expect(strip).toContainText("All clear");
+  expect(hits.states).toBeGreaterThan(0);
+  await shoot(page, `safety-long-name-clear-${engine}-390x844`);
+});
+
+test("on a notched screen the banner offset includes the safe-area top, so a top sheet clears the banner", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  const hits = await stub(page, { designed: false });
+  await page.setViewportSize(SIZES[0]);
+  await page.addInitScript(() => {
+    // A headless browser reports env(safe-area-inset-top) as 0; --safe-top is what the app reads.
+    const style = document.createElement("style");
+    style.textContent = ":root{--safe-top:44px !important}";
+    document.addEventListener("DOMContentLoaded", () => document.head.appendChild(style));
+  });
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/calendar");
+  await expect(page.locator("main#main-content").first()).toBeVisible({ timeout: 60_000 });
+  expect(hits.states).toBeGreaterThan(0);
+  const r = await page.evaluate(() => {
+    const banner = document.querySelector('[data-testid="safety-banner"]')!.getBoundingClientRect();
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;left:0;width:10px;height:10px;top:var(--safety-banner-offset,0px)";
+    document.body.appendChild(probe);
+    const top = probe.getBoundingClientRect().top;
+    probe.remove();
+    return { bannerTop: banner.top, bannerBottom: banner.bottom, probeTop: top, safeTop: getComputedStyle(document.documentElement).getPropertyValue("--safe-top") };
+  });
+  expect(r.bannerTop, "the banner sits below the notch").toBeGreaterThanOrEqual(43.5);
+  expect(r.probeTop, "what a top-pinned sheet uses starts exactly at the banner's bottom").toBeCloseTo(r.bannerBottom, 0);
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+  await shoot(page, `safety-notch-${engine}-390x844`);
+});
+
 test("all clear: when the alarms stop a calm strip takes the banner's place, phone to wall, and a tap dismisses it", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
   test.setTimeout(180_000);

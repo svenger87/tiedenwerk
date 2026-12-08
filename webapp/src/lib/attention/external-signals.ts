@@ -143,15 +143,8 @@ export async function fetchHome(
           continue;
         }
         // A battery level: the slow low-battery hint. A non-number is no reading.
-        const level = Number(entity.state);
-        if (
-          id.startsWith("sensor.") &&
-          entity.attributes.device_class === "battery" &&
-          entity.state.trim() !== "" &&
-          Number.isFinite(level)
-        ) {
-          batteries[id] = level;
-        }
+        const level = batteryPercent(entity);
+        if (level !== null) batteries[id] = level;
       }
     } catch {
       /* no used set: neither hint */
@@ -160,6 +153,21 @@ export async function fetchHome(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A battery sensor's level in percent, or null when it is not one. Home
+ * Assistant expects the unit `%` for device_class battery; a sensor reporting
+ * volts, or with no unit at all, is not a percentage and a "below 20" check
+ * on it would name a healthy 3 V cell. Those are left out rather than guessed.
+ */
+export function batteryPercent(entity: Pick<HaState, "entity_id" | "state" | "attributes">): number | null {
+  if (!entity.entity_id.startsWith("sensor.")) return null;
+  if (entity.attributes.device_class !== "battery") return null;
+  if (entity.attributes.unit_of_measurement !== "%") return null;
+  if (entity.state.trim() === "") return null;
+  const level = Number(entity.state);
+  return Number.isFinite(level) ? level : null;
 }
 
 /** A `vehicles` row, as much of it as the plug-in reminder reads. */

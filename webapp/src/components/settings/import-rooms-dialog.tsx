@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
@@ -48,7 +48,9 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
   const proposal = useRoomImportProposal(open);
 
   let body: React.ReactNode;
-  if (proposal.isLoading) {
+  // Retry: the failure is replaced by the loading line while it asks again, so
+  // a second failure reads as a new answer and not as a button that did nothing.
+  if (proposal.isLoading || (proposal.error && proposal.isFetching)) {
     body = (
       <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status">
         <Loader2 className="size-4 animate-spin" />
@@ -66,7 +68,13 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
               ? t("importReadFailed")
               : t("importUnreachable")}
         </p>
-        <Button variant="outline" className="min-h-11 self-start" onClick={() => void proposal.refetch()}>
+        <Button
+          variant="outline"
+          className="min-h-11 self-start"
+          disabled={proposal.isFetching}
+          onClick={() => void proposal.refetch()}
+        >
+          {proposal.isFetching && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />}
           {t("importRetry")}
         </Button>
       </div>
@@ -77,7 +85,7 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-h,0px)))] flex-col">
+      <DialogContent className="flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col">
         <DialogHeader>
           <DialogTitle>{t("importTitle")}</DialogTitle>
           <DialogDescription>{t("importIntro")}</DialogDescription>
@@ -98,6 +106,43 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
 /** A room the family has already, with nothing to move into it, starts off: importing it would do nothing. */
 function defaultEdit(room: ProposedRoom): Edit {
   return { name: room.name, include: !room.existingRoomId || room.assign.length > 0 };
+}
+
+/**
+ * A scrolling list that says so: a fade over its bottom edge while there is more
+ * below, gone at the end. At 390 px the dialog's own height cuts the list off and
+ * nothing else shows it goes on.
+ */
+function ScrollCue({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (el) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [measure, children]);
+  return (
+    <div className="relative flex min-h-0 flex-col">
+      <ul ref={ref} onScroll={measure} data-import-list className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">
+        {children}
+      </ul>
+      {more && (
+        <div
+          aria-hidden="true"
+          data-import-scroll-cue
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background to-transparent"
+        />
+      )}
+    </div>
+  );
 }
 
 function ProposalForm({
@@ -161,7 +206,7 @@ function ProposalForm({
 
   return (
     <>
-      <ul className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">
+      <ScrollCue>
         {proposal.rooms.map((room) => {
           const edit = editOf(room);
           const empty = edit.include && edit.name.trim() === "";
@@ -176,17 +221,26 @@ function ProposalForm({
                     aria-label={t("importInclude", { name: room.name })}
                   />
                 </label>
-                <Input
-                  value={edit.name}
-                  maxLength={NAME_MAX}
-                  // A room that exists keeps its name: it is only filled.
-                  readOnly={!!room.existingRoomId}
-                  disabled={!edit.include}
-                  aria-invalid={empty}
-                  aria-label={t("importRoomName", { name: room.name })}
-                  className="h-11 min-w-0 flex-1 text-base"
-                  onChange={(e) => change(room, { name: e.target.value })}
-                />
+                {room.existingRoomId ? (
+                  // A room that exists keeps its name: it is only filled, so it is
+                  // text, not a field that looks editable and is not.
+                  <p
+                    data-room-name
+                    className={`flex h-11 min-w-0 flex-1 items-center text-base font-medium ${edit.include ? "" : "text-muted-foreground"}`}
+                  >
+                    <span className="truncate">{room.name}</span>
+                  </p>
+                ) : (
+                  <Input
+                    value={edit.name}
+                    maxLength={NAME_MAX}
+                    disabled={!edit.include}
+                    aria-invalid={empty}
+                    aria-label={t("importRoomName", { name: room.name })}
+                    className="h-11 min-w-0 flex-1 text-base"
+                    onChange={(e) => change(room, { name: e.target.value })}
+                  />
+                )}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 pl-[3.25rem] text-xs text-muted-foreground">
                 <Badge variant={room.existingRoomId ? "secondary" : "outline"}>
@@ -210,7 +264,7 @@ function ProposalForm({
             </li>
           );
         })}
-      </ul>
+      </ScrollCue>
       {failed && (
         <p role="alert" className="text-sm text-destructive">
           {t("importFailed")}

@@ -658,7 +658,7 @@ export function CameraViewer({
           if (!open) onClose?.();
         }}
       >
-        <DialogContent className="sm:max-w-5xl max-h-[95vh] p-0">
+        <DialogContent className="sm:max-w-5xl max-h-[min(95vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0">
           <DialogHeader className="p-4 pb-0 pr-12">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">

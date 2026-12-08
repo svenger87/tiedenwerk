@@ -426,23 +426,46 @@ export async function getStoredSecrets(
 }
 
 /**
- * The one call server routes should use: the setting's value with real
- * secrets merged back in. Returns null when the setting row doesn't exist.
+ * The one read behind both getters below: the setting's value with the stored
+ * secrets merged back in, and whether either table failed to answer. A failed
+ * read is told apart from a missing row here, once; what each getter does
+ * about it is the only difference between them.
  */
-export async function getMergedSetting<T>(
+async function readMergedSetting(
   familyId: string,
   key: string
-): Promise<T | null> {
+): Promise<{ value: unknown; unreadable: boolean }> {
   const db = createAdminClient();
-  const { data } = await db
+  const { data, error } = await db
     .from("settings")
     .select("value")
     .eq("family_id", familyId)
     .eq("key", key)
     .maybeSingle();
-  if (!data || data.value === null || data.value === undefined) return null;
-  const secrets = await getStoredSecrets(familyId, key);
-  return mergeSecrets(key, data.value, secrets) as T;
+  if (error) return { value: null, unreadable: true };
+  if (!data || data.value === null || data.value === undefined) return { value: null, unreadable: false };
+  const secrets = await db
+    .from("integration_secrets")
+    .select("value")
+    .eq("family_id", familyId)
+    .eq("key", key)
+    .maybeSingle();
+  return {
+    value: mergeSecrets(key, data.value, (secrets.data?.value as JsonObject) ?? null),
+    unreadable: Boolean(secrets.error),
+  };
+}
+
+/**
+ * The one call server routes should use: the setting's value with real
+ * secrets merged back in. Returns null when the setting row doesn't exist
+ * (or could not be read: see getMergedSettingOrThrow).
+ */
+export async function getMergedSetting<T>(
+  familyId: string,
+  key: string
+): Promise<T | null> {
+  return (await readMergedSetting(familyId, key)).value as T | null;
 }
 
 /** The settings or secrets table could not be read: not the same as "nothing saved". */
@@ -460,23 +483,9 @@ export class SettingUnreadableError extends Error {
  * secrets throws SettingUnreadableError (no database text in it).
  */
 export async function getMergedSettingOrThrow<T>(familyId: string, key: string): Promise<T | null> {
-  const db = createAdminClient();
-  const { data, error } = await db
-    .from("settings")
-    .select("value")
-    .eq("family_id", familyId)
-    .eq("key", key)
-    .maybeSingle();
-  if (error) throw new SettingUnreadableError();
-  if (!data || data.value === null || data.value === undefined) return null;
-  const secrets = await db
-    .from("integration_secrets")
-    .select("value")
-    .eq("family_id", familyId)
-    .eq("key", key)
-    .maybeSingle();
-  if (secrets.error) throw new SettingUnreadableError();
-  return mergeSecrets(key, data.value, (secrets.data?.value as JsonObject) ?? null) as T;
+  const { value, unreadable } = await readMergedSetting(familyId, key);
+  if (unreadable) throw new SettingUnreadableError();
+  return value as T | null;
 }
 
 /**

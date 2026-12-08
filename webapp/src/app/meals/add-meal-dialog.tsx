@@ -111,7 +111,7 @@ export function AddMealDialog({
       was simply never given it.
     */}
     <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-w-2xl max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>{t("addDialogTitle")}</DialogTitle>
           <DialogDescription>

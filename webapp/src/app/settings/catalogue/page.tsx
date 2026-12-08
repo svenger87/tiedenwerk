@@ -694,7 +694,7 @@ export default function CataloguePage() {
       <ImportRoomsDialog open={importOpen} onOpenChange={setImportOpen} />
 
       <Dialog open={addOpen} onOpenChange={onAddOpenChange}>
-        <DialogContent className="flex max-h-[80vh] flex-col">
+        <DialogContent className="flex max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col">
           <DialogHeader>
             <DialogTitle>{t("addDevice")}</DialogTitle>
             <DialogDescription>{t("search")}</DialogDescription>
