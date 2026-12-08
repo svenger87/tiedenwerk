@@ -9,7 +9,7 @@ Tiedenwerk talks to Home Assistant via its REST + WebSocket API to display entit
 - Browse all your HA entities, group them into Tiedenwerk "Rooms" + "Dashboards", or fill the rooms in from your Home Assistant areas
 - Real-time entity state (lights, switches, sensors, climate, covers, locks, alarms, media players, scenes, vacuums, weather, person trackers)
 - One tile per device with the right control on it (slider for lights, set-point for climate, etc.), favourites and your own order
-- A red banner on every screen when a smoke, leak or gas sensor goes off
+- A red banner on every page (except the join and setup pages) when a smoke, leak or gas sensor goes off
 - Cars (battery, charging, and control you switch on per car)
 - Dedicated **energy dashboard** wiring solar / battery / grid / home-consumption sensors → live power flow, charts, daily/weekly/monthly aggregates
 
@@ -107,7 +107,7 @@ Each device gets a tile with the right control on it: slider for lights, set-poi
 
 ## Smoke, leak and gas alerts
 
-Every smoke, water-leak, gas and carbon monoxide sensor in Home Assistant raises a banner on every Tiedenwerk screen while it reports an alarm, wakes a screen from the screensaver, and clears by itself when the sensor does. There is no dismiss button. It is on by default; the switch is **Settings → Home Assistant → Show on every screen** under *Smoke, leak and gas alarms*, and it needs the settings PIN. Details: [Smart-Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
+Every smoke, water-leak, gas and carbon monoxide sensor in Home Assistant raises a banner on every Tiedenwerk page except the join and setup pages while it reports an alarm, wakes a screen from the screensaver, and clears by itself when the sensor does. There is no dismiss button. It is on by default; the switch is **Settings → Home Assistant → Show on every screen** under *Smoke, leak and gas alarms*, and it needs the settings PIN. Details: [Smart-Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
 
 ## Hints from Home Assistant
 

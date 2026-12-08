@@ -41,7 +41,7 @@ If your rooms already exist as areas in Home Assistant, **Fill in rooms from Hom
 
 ### On the Home screen
 
-The device menu on Home is this same screen in miniature: favourites and scenes first, then tabs for **All**, one per room and **No room** (only when some devices have none). The tiles are the same, and so are **All off** and the details. Two lines at the bottom lead on: your energy figures (to the energy page) and your cars (to the car's page). **Open room screen** and a cog to Things in your house sit beside them. A household that has set up only energy or only cars still gets the menu, with just those lines.
+The device menu on Home is this same screen in miniature. At the top, the header has the title, **Open room screen** and a cog to Things in your house. Under it come your energy line (to the energy page) and your cars line (to the cars page), when you have them. Then favourites and scenes, then tabs for **All**, one per room and **No room** (only when some devices have none). The tiles are the same, and so are **All off** and the details. A household that has set up only energy or only cars still gets the menu, with just those lines.
 
 ### Home Assistant dashboards
 
@@ -89,7 +89,7 @@ Dashboards are the legacy surface (predates rooms in the codebase). The room scr
 
 ## Smoke, leak and gas alerts
 
-If a smoke, water-leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen shows a red banner at the top, whatever page it is on, and a screen on the [screensaver](Screensaver) wakes up to show it. Every such sensor counts, whether or not you added it to Things in your house. The banner names the detector and its room and says how long ago it started; tap it to see the sensor. It has no close button: it stays while any of these sensors reports an alarm and goes by itself when all of them are clear. A sensor that is merely unavailable doesn't raise it (the "A device has gone quiet" [hint](Home-Assistant#hints-from-home-assistant) is for that). If Home Assistant can't be reached while an alarm is showing, the banner stays and says it isn't confirmed.
+If a smoke, water-leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen shows a red banner at the top of every page except the join and setup pages, and a screen on the [screensaver](Screensaver) wakes up to show it. Every such sensor counts, whether or not you added it to Things in your house. The banner names the detector and its room and says how long ago it started; tap it to see the sensor. It has no close button: it stays while any of these sensors reports an alarm and goes by itself when all of them are clear. A sensor that is merely unavailable doesn't raise it (the "A device has gone quiet" [hint](Home-Assistant#hints-from-home-assistant) is for that). If Home Assistant can't be reached while an alarm is showing, the banner stays and says it isn't confirmed.
 
 It is on by default. To switch it off: **Settings → Home Assistant → Smoke, leak and gas alarms → Show on every screen**. Changing it needs the settings PIN. Off means no banner and no waking, so leave it on unless something else already looks after your smoke alarms.
 

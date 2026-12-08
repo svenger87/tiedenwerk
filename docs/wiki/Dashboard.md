@@ -72,7 +72,7 @@ Every value on the dashboard updates within ~100 ms of a database change anywher
 
 ## Alerts
 
-If a smoke, leak or gas sensor in Home Assistant goes off, a red banner sits at the top of this page and of every other, with no way to close it until the sensor clears. See [Smart Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
+If a smoke, leak or gas sensor in Home Assistant goes off, a red banner sits at the top of this page and of every page except the join and setup pages, with no way to close it until the sensor clears. See [Smart Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
 
 ## Behavior on the kiosk
 

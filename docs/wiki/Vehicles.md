@@ -62,7 +62,7 @@ A hint, off until you switch it on in **Settings → Hints**: from an evening ho
 
 ## On Home and the screensaver
 
-- The device menu on Home has a cars line ("Model Y · 64 % · charging") that opens the car's page. A household with cars but no devices gets the menu with only that line.
+- The device menu on Home has a cars line ("Model Y · 64 % · charging") that opens the cars page. A household with cars but no devices gets the menu with only that line.
 - The Home vehicles widget and the screensaver show each car you ticked *Show on screensaver* for, with its own name, range unit and charging power.
 
 ---
