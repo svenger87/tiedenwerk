@@ -18,6 +18,7 @@ import type {
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { requestErrorFrom } from "@/lib/user-error";
 import { useEntitiesQuery } from "./use-ha-states";
+import { toKWh, type PeriodTotals } from "@/plugins/energy/model";
 import { serviceErrorFrom } from "@/lib/ha/service-error";
 
 // ============================================================================
@@ -1144,11 +1145,27 @@ export interface EnergyDailyStats {
   refetch: () => void;
 }
 
+/** A period's totals in kWh; an id Home Assistant gave no result for is null, never 0. */
+export interface EnergyPeriodStats {
+  solarToday: number | null;
+  gridImport: number | null;
+  gridExport: number | null;
+  batteryIn: number | null;
+  batteryOut: number | null;
+  gridToBattery: number | null;
+  /** The same figures under the energy model's names (plugins/energy/model.ts). */
+  totals: PeriodTotals;
+  isLoading: boolean;
+  error: Error | null;
+  /** Ask Home Assistant again (the energy page's refresh button). */
+  refetch: () => void;
+}
+
 // Hook to get energy values for a specific period (today, week, month)
 export function useEnergyPeriodStats(
   config: EnergyConfig | undefined,
   period: "today" | "week" | "month" = "today"
-): EnergyDailyStats {
+): EnergyPeriodStats {
   const { family } = useFamilyStore();
 
   // Track current date so stats reset at midnight
@@ -1196,8 +1213,13 @@ export function useEnergyPeriodStats(
       ].filter((id): id is string => !!id)
     : [];
 
+  // The unit each counter reports, from the shared snapshot: a Wh counter's
+  // change is Wh, not kWh.
+  const { data: unitEntities } = useEntitiesQuery(entityIds, entityIds.length > 0 && !!config);
+  const unitKey = (unitEntities ?? []).map((e) => `${e.entity_id}=${e.attributes?.unit_of_measurement ?? ""}`).join("|");
+
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, period, startTime],
+    queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, period, startTime, unitKey],
     queryFn: async (): Promise<Record<string, number>> => {
       if (!family?.id || entityIds.length === 0) return {};
 
@@ -1216,33 +1238,49 @@ export function useEnergyPeriodStats(
       const responseData = await response.json();
       const statistics: Record<string, StatisticsPeriod[]> = responseData.statistics || {};
 
-      // Sum up changes across all periods for each entity
+      // Sum up changes across all periods for each entity, in kWh. An id
+      // with no result (or no change in it) is left out: null, not 0.
+      const units = new Map(
+        unitKey.split("|").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]),
+      );
       const totals: Record<string, number> = {};
       for (const [entityId, periods] of Object.entries(statistics)) {
         let total = 0;
-        for (const p of periods) {
-          if (p.change !== undefined) {
+        let any = false;
+        for (const p of periods ?? []) {
+          if (typeof p.change === "number" && Number.isFinite(p.change)) {
             total += p.change;
+            any = true;
           }
         }
-        totals[entityId] = total;
+        if (any) totals[entityId] = toKWh(total, units.get(entityId));
       }
 
       return totals;
     },
     enabled: !!family?.id && entityIds.length > 0 && !!config,
-    staleTime: 60000,
-    refetchInterval: 60000,
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
     retry: 1,
   });
 
+  const of = (id: string | undefined): number | null => (id && data ? (data[id] ?? null) : null);
+  const totals: PeriodTotals = {
+    solarKWh: of(config?.solar_energy_today),
+    importKWh: of(config?.grid_import),
+    exportKWh: of(config?.grid_export),
+    batteryInKWh: of(config?.battery_energy_in),
+    batteryOutKWh: of(config?.battery_energy_out),
+    gridToBatteryKWh: of(config?.grid_to_battery_energy),
+  };
   return {
-    solarToday: config?.solar_energy_today && data ? (data[config.solar_energy_today] ?? 0) : 0,
-    gridImport: config?.grid_import && data ? (data[config.grid_import] ?? 0) : 0,
-    gridExport: config?.grid_export && data ? (data[config.grid_export] ?? 0) : 0,
-    batteryIn: config?.battery_energy_in && data ? (data[config.battery_energy_in] ?? 0) : 0,
-    batteryOut: config?.battery_energy_out && data ? (data[config.battery_energy_out] ?? 0) : 0,
-    gridToBattery: config?.grid_to_battery_energy && data ? (data[config.grid_to_battery_energy] ?? 0) : 0,
+    solarToday: totals.solarKWh,
+    gridImport: totals.importKWh,
+    gridExport: totals.exportKWh,
+    batteryIn: totals.batteryInKWh,
+    batteryOut: totals.batteryOutKWh,
+    gridToBattery: totals.gridToBatteryKWh,
+    totals,
     isLoading,
     error: error as Error | null,
     refetch: () => void refetch(),

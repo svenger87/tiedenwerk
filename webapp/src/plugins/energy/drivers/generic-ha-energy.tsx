@@ -126,12 +126,12 @@ function EnergyCard() {
     gridToBattery: gridToBatteryPower,
   } = live;
 
-  const solarTotal = periodStats.solarToday;
-  const gridImport = periodStats.gridImport;
-  const gridExport = periodStats.gridExport;
-  const batteryIn = periodStats.batteryIn;
-  const batteryOut = periodStats.batteryOut;
-  const gridToBattery = periodStats.gridToBattery;
+  const solarTotal = periodStats.solarToday ?? 0;
+  const gridImport = periodStats.gridImport ?? 0;
+  const gridExport = periodStats.gridExport ?? 0;
+  const batteryIn = periodStats.batteryIn ?? 0;
+  const batteryOut = periodStats.batteryOut ?? 0;
+  const gridToBattery = periodStats.gridToBattery ?? 0;
 
   const selfConsumption = solarTotal > 0 ? ((solarTotal - gridExport) / solarTotal) * 100 : 0;
   const periodHomeConsumption = gridImport + solarTotal + batteryOut - gridExport - batteryIn;

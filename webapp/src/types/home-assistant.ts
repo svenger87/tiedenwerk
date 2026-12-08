@@ -266,6 +266,13 @@ export interface EnergyConfig {
   // Battery state
   battery_soc?: string;
 
+  /**
+   * Flip the sign of a sensor that counts the other way (a battery that is
+   * negative while charging, a grid meter that is negative for import). Off
+   * unless set, so a stored config reads exactly as before.
+   */
+  invert?: Partial<Record<"battery_power" | "grid_power" | "solar_power" | "home_consumption", boolean>>;
+
   // Cost configuration
   cost_per_kwh_import?: number;
   cost_per_kwh_export?: number;

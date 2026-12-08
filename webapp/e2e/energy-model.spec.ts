@@ -1,0 +1,105 @@
+import { test, expect } from "@playwright/test";
+import { liveEnergy, configuredNodes, energyNowParts, periodFigures, toKWh, type PeriodTotals } from "../src/plugins/energy/model";
+import { livePower } from "../src/plugins/energy/live-power";
+import { screensaverFigure } from "../src/lib/screensaver-energy";
+import type { EnergyConfig } from "../src/types/home-assistant";
+
+/* The energy model on the shared reader: units, sign and "unknown" read the same everywhere. */
+
+type Entity = { entity_id: string; state: string; attributes: Record<string, unknown> };
+const ent = (entity_id: string, state: string, unit?: string): Entity => ({
+  entity_id,
+  state,
+  attributes: unit ? { unit_of_measurement: unit } : {},
+});
+const map = (...entities: Entity[]) => new Map(entities.map((e) => [e.entity_id, e]));
+
+test.describe("liveEnergy", () => {
+  const config: EnergyConfig = { solar_power: "sensor.solar", grid_power: "sensor.grid", home_consumption: "sensor.home" };
+
+  test("units are read through the shared reader", () => {
+    const live = liveEnergy(config, map(ent("sensor.solar", "3.2", "kW"), ent("sensor.home", "1100", "W"), ent("sensor.grid", "-1.4", "kW")));
+    expect(live.solarW).toBe(3200);
+    expect(live.homeW).toBe(1100);
+    expect(live.gridW).toBe(-1400);
+  });
+
+  test("invert flips one sensor; without it the numbers are today's", () => {
+    const entities = map(ent("sensor.solar", "1200", "W"), ent("sensor.home", "900", "W"), ent("sensor.grid", "1.4", "kW"));
+    expect(liveEnergy({ ...config, invert: { grid_power: true } }, entities).gridW).toBe(-1400);
+    const plain = liveEnergy(config, entities);
+    const old = livePower(config, entities);
+    expect(plain.gridW).toBe(old.grid);
+    expect(plain.solarW).toBe(old.solar);
+    expect(plain.homeW).toBe(old.home);
+    expect(plain.gridW).toBe(1400);
+  });
+
+  test("an unconfigured battery is absent; a configured, unavailable one is known to exist", () => {
+    const entities = map(ent("sensor.solar", "1", "kW"), ent("sensor.grid", "0", "W"), ent("sensor.bat", "unavailable", "W"));
+    const without = liveEnergy(config, entities);
+    expect(without.nodes.has("battery")).toBe(false);
+    expect(without.batteryW).toBeNull();
+    const withBat = liveEnergy({ ...config, battery_power: "sensor.bat" }, entities);
+    expect(withBat.nodes.has("battery")).toBe(true);
+    expect(withBat.batteryW).toBeNull();
+    expect(configuredNodes(undefined).size).toBe(0);
+  });
+
+  test("home is the balance only when the house sensor is absent and every input is known", () => {
+    const c: EnergyConfig = { solar_power: "sensor.solar", grid_power: "sensor.grid", battery_power: "sensor.bat" };
+    const known = liveEnergy(c, map(ent("sensor.solar", "2000", "W"), ent("sensor.grid", "500", "W"), ent("sensor.bat", "-300", "W")));
+    expect(known.homeW).toBe(2800);
+    const unknown = liveEnergy(c, map(ent("sensor.solar", "2000", "W"), ent("sensor.grid", "500", "W"), ent("sensor.bat", "unknown")));
+    expect(unknown.homeW).toBeNull();
+  });
+
+  test("split sensors combine", () => {
+    const c: EnergyConfig = { grid_import_power: "sensor.in", grid_export_power: "sensor.out" };
+    expect(liveEnergy(c, map(ent("sensor.in", "100", "W"), ent("sensor.out", "0.4", "kW"))).gridW).toBe(-300);
+  });
+});
+
+test.describe("energyNowParts", () => {
+  test("leaves out unknowns, in the order solar, home, battery, grid", () => {
+    const parts = energyNowParts({ solarW: 100, batteryW: null, gridW: -50, homeW: 70, gridToBatteryW: null, socPct: 80, nodes: new Set() });
+    expect(parts.map((p) => p.key)).toEqual(["solar", "home", "battery", "grid"]);
+    expect(parts[2]).toEqual({ key: "battery", socPct: 80 });
+    expect(parts[3]).toEqual({ key: "grid", valueW: 50, direction: "export" });
+    const none = energyNowParts({ solarW: null, batteryW: null, gridW: null, homeW: null, gridToBatteryW: null, socPct: null, nodes: new Set() });
+    expect(none).toEqual([]);
+  });
+});
+
+test.describe("period totals", () => {
+  const totals: PeriodTotals = { solarKWh: 10, importKWh: 4, exportKWh: 2, batteryInKWh: null, batteryOutKWh: null, gridToBatteryKWh: null };
+
+  test("a Wh counter is converted", () => {
+    expect(toKWh(12000, "Wh")).toBe(12);
+    expect(toKWh(3, "MWh")).toBe(3000);
+    expect(toKWh(5, "kWh")).toBe(5);
+    expect(toKWh(5, undefined)).toBe(5);
+  });
+
+  test("a missing grid sensor is not 100 % autarky", () => {
+    expect(periodFigures({ ...totals, importKWh: null }, {}).autarkyPct).toBeNull();
+    expect(periodFigures(totals, {}).autarkyPct).toBeCloseTo(((12 - 4) / 12) * 100);
+  });
+
+  test("prices: absent is null, 0 is entered", () => {
+    expect(periodFigures(totals, {}).costImport).toBeNull();
+    expect(periodFigures(totals, { import: 0, export: 0 }).costImport).toBe(0);
+    expect(periodFigures(totals, { import: 0.3 }).costImport).toBeCloseTo(1.2);
+    expect(periodFigures(totals, { import: 0.3 }).revenueExport).toBeNull();
+  });
+});
+
+test.describe("screensaver figure", () => {
+  test("a kW grid sensor is 1200 W, not 1", () => {
+    expect(screensaverFigure("sensor.grid", [ent("sensor.grid", "1.2", "kW")])).toBe(1200);
+    expect(screensaverFigure("sensor.grid", [ent("sensor.grid", "unavailable", "kW")])).toBe("unavailable");
+    expect(screensaverFigure(undefined, [])).toBeNull();
+    expect(screensaverFigure("sensor.soc", [ent("sensor.soc", "64", "%")], "percent")).toBe(64);
+    expect(screensaverFigure("sensor.grid", [ent("sensor.grid", "1.2", "kW")], "power", true)).toBe(-1200);
+  });
+});

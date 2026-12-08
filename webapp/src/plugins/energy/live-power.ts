@@ -18,26 +18,12 @@
  * `null` (the page shows a dash), and a power reported in kW is read as kW.
  */
 
-import { readNumber, type HaEntityLike } from "@/plugins/vehicles/entity-read";
+import type { HaEntityLike } from "@/lib/ha/reading";
+import { readPowerW as readPowerWModel, configuredNodes, liveEnergy } from "./model";
 import type { EnergyConfig } from "@/types/home-assistant";
 
 /** A power reading in watts, whatever unit the sensor reports it in; null without a reading. */
-export function readPowerW(entity: HaEntityLike | undefined): number | null {
-  const reading = readNumber(entity);
-  if (!reading) return null;
-  // Home Assistant's power units are case-sensitive: MW is mega, mW milli.
-  switch (reading.unit) {
-    case "kW":
-    case "kw":
-      return reading.value * 1000;
-    case "MW":
-      return reading.value * 1_000_000;
-    case "mW":
-      return reading.value / 1000;
-    default:
-      return reading.value;
-  }
-}
+export const readPowerW: (entity: HaEntityLike | undefined) => number | null = readPowerWModel;
 
 /**
  * Is there anything for the energy page to show? One answer, for the page and
@@ -94,41 +80,19 @@ export interface LivePower {
 
 type Lookup = { get(id: string): HaEntityLike | undefined };
 
-/** The live figures. A sensor that is not configured counts as nothing flowing (0). */
+/** The live figures, in the page's older shape: a sensor that is not configured counts as nothing flowing (0). */
 export function livePower(config: EnergyConfig | null | undefined, entities: Lookup): LivePower {
-  const read = (id: string | undefined): number | null => (id ? readPowerW(entities.get(id)) : 0);
-  const percent = (id: string | undefined): number | null =>
-    id ? (readNumber(entities.get(id))?.value ?? null) : 0;
   const c = config ?? {};
-
-  const solar = read(c.solar_power);
-
-  // Each side from its own sensor where there is one, else from the signed one.
-  const signedBattery = read(c.battery_power);
-  const charge = c.battery_charge_power
-    ? read(c.battery_charge_power)
-    : signedBattery === null ? null : Math.max(signedBattery, 0);
-  const discharge = c.battery_discharge_power
-    ? read(c.battery_discharge_power)
-    : signedBattery === null ? null : Math.abs(Math.min(signedBattery, 0));
-  const battery = charge === null || discharge === null ? null : charge - discharge;
-
-  const signedGrid = read(c.grid_power);
-  const gridIn = c.grid_import_power
-    ? read(c.grid_import_power)
-    : signedGrid === null ? null : Math.max(signedGrid, 0);
-  const gridOut = c.grid_export_power
-    ? read(c.grid_export_power)
-    : signedGrid === null ? null : Math.abs(Math.min(signedGrid, 0));
-  const grid = gridIn === null || gridOut === null ? null : gridIn - gridOut;
-
-  const home = c.home_consumption
-    ? read(c.home_consumption)
-    : grid === null || solar === null || battery === null
-      ? null
-      : Math.max(0, grid + solar - battery);
-
-  const gridToBattery = c.grid_to_battery_power ? (read(c.grid_to_battery_power) ?? undefined) : undefined;
-
-  return { solar, batterySoc: percent(c.battery_soc), battery, grid, home, gridToBattery };
+  const live = liveEnergy(c, entities);
+  const nodes = configuredNodes(c);
+  const orZero = (node: "solar" | "battery" | "grid", v: number | null) => (nodes.has(node) ? v : 0);
+  const homeInputs = nodes.has("solar") || nodes.has("grid") || !!c.home_consumption;
+  return {
+    solar: orZero("solar", live.solarW),
+    batterySoc: c.battery_soc ? live.socPct : 0,
+    battery: orZero("battery", live.batteryW),
+    grid: orZero("grid", live.gridW),
+    home: homeInputs ? live.homeW : 0,
+    gridToBattery: live.gridToBatteryW ?? undefined,
+  };
 }

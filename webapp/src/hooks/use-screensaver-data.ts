@@ -258,15 +258,15 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
   // Parse energy values. A configured sensor without a reading is
   // "unavailable" (a dash on screen), never NaN.
   const solarPower = useMemo(
-    () => (energyEntities ? screensaverFigure(energyConfig?.solar_power, energyEntities) : null),
+    () => (energyEntities ? screensaverFigure(energyConfig?.solar_power, energyEntities, "power", energyConfig?.invert?.solar_power) : null),
     [energyConfig, energyEntities],
   );
   const batterySoc = useMemo(
-    () => (energyEntities ? screensaverFigure(energyConfig?.battery_soc, energyEntities) : null),
+    () => (energyEntities ? screensaverFigure(energyConfig?.battery_soc, energyEntities, "percent") : null),
     [energyConfig, energyEntities],
   );
   const gridPower = useMemo(
-    () => (energyEntities ? screensaverFigure(energyConfig?.grid_power, energyEntities) : null),
+    () => (energyEntities ? screensaverFigure(energyConfig?.grid_power, energyEntities, "power", energyConfig?.invert?.grid_power) : null),
     [energyConfig, energyEntities],
   );
 
