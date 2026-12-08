@@ -216,6 +216,11 @@ const SIZES = [
 test("two cars: a strip on the wall, tabs on a phone, and the picked car is the card", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
   test.setTimeout(180_000);
+  // 22:00 on the screen's clock: two and a half hours of charging end
+  // tomorrow, so the day variant of "Full at" is the one on screen, every run.
+  const evening = new Date();
+  evening.setHours(22, 0, 0, 0);
+  await page.clock.setFixedTime(evening);
   const hits = await stub(page, () => [BLITZ, ZOE]);
   await page.setViewportSize({ width: SIZES[0].width, height: SIZES[0].height });
   await open(page, baseURL, `claude-ha-vehicles-${testInfo.project.name}`);
@@ -234,7 +239,7 @@ test("two cars: a strip on the wall, tabs on a phone, and the picked car is the 
     if (strip) await expect(page.getByTestId("vehicle-strip").getByTestId("vehicle-compact")).toHaveCount(2);
 
     // The card: charging says when it is full, where it is by name, controls on.
-    await expect(card(page).getByTestId("vehicle-charging")).toHaveText(/^Full\sat\s\S+$/);
+    await expect(card(page).getByTestId("vehicle-charging")).toHaveText(/^Full\s(?:\S+\s)?at\s\S+$/);
     await expect(card(page)).toContainText("Arbeit");
     await expect(card(page).getByRole("switch", { name: "Air conditioning" })).toBeVisible();
     await expect(card(page).getByTestId("vehicle-history")).toBeVisible();
