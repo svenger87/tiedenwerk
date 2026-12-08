@@ -27,6 +27,11 @@ system clock therefore still agrees with the other devices and with the server.
 - A kiosk device rings when a timer ends, on whatever page it shows: two
   beeps every three seconds until somebody dismisses the timer, for at most
   two minutes. The red **Time's up** stays after the sound stops.
+- In the desktop app, a ringing timer also switches the wall screen's display
+  on, at night or with nobody in front of it, for as long as it rings (the
+  same two minutes), so the alarm is not drawn on a dark panel. Afterwards the
+  screen's own night and presence rules apply again. Older versions of the app
+  are not asked.
 - Devices subscribed to Tiedenwerk notifications receive a push alert.
 - Several timers ending together ring as one, not as overlapping sounds.
 

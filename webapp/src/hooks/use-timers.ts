@@ -6,6 +6,7 @@ import { useFamilyStore } from "@/stores/family-store";
 import type { Timer } from "@/types/database";
 import { timerState } from "@/lib/timer-math";
 import { applyOffset } from "@/lib/server-clock";
+import { alarmRinging } from "@/lib/timer-alarm";
 import { useServerClockOffset } from "./use-server-clock";
 
 const KEY = "timers";
@@ -52,16 +53,21 @@ export function useTimers() {
 }
 
 /**
- * True while any not-yet-dismissed timer has passed its end.
+ * What a wall display needs to know about timers that have run out, off one
+ * clock: `finished`, any not-yet-dismissed timer has passed its end (however
+ * long ago, so the screensaver stays off until somebody dismisses it), and
+ * `ringing`, one ran out less than RING_FOR_MS ago, the window the tone keeps
+ * repeating in (lib/timer-alarm.ts). A desktop display is held on only for
+ * `ringing`: a timer nobody dismissed must not keep a panel lit all night.
  *
  * Exists so `ScreensaverProvider` can hold the screensaver off during an
  * alarm — see the call site in providers.tsx. It needs its own clock: unlike
  * the widget, nothing else re-renders this hook's caller on a tick, so it
  * runs a 1-second interval of its own, active only while there is a timer
- * that has not yet ended (mirrors `hasRunning` in timer-widget.tsx), and
- * cleaned up once there isn't.
+ * that has not yet ended or is still ringing (mirrors `hasRunning` in
+ * timer-widget.tsx), and cleaned up once there isn't.
  */
-export function useRingingTimer(): boolean {
+export function useTimerAlarms(): { finished: boolean; ringing: boolean } {
   const { data: timers = [] } = useTimers();
   const [now, setNow] = useState(() => new Date());
   // The same clock the widget rings on. Reading the browser's own clock here
@@ -69,14 +75,20 @@ export function useRingingTimer(): boolean {
   // that long underneath the screensaver this is supposed to hold off.
   const serverNow = applyOffset(now, useServerClockOffset());
 
-  const hasPending = timers.some((x) => timerState(x, serverNow) === "running");
+  const ringing = alarmRinging(timers, serverNow);
+  const hasPending = ringing || timers.some((x) => timerState(x, serverNow) === "running");
   useEffect(() => {
     if (!hasPending) return;
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, [hasPending]);
 
-  return timers.some((x) => timerState(x, serverNow) === "finished");
+  return { finished: timers.some((x) => timerState(x, serverNow) === "finished"), ringing };
+}
+
+/** True while any not-yet-dismissed timer has passed its end (see useTimerAlarms). */
+export function useRingingTimer(): boolean {
+  return useTimerAlarms().finished;
 }
 
 export function useStartTimer() {

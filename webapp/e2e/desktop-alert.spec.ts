@@ -5,6 +5,7 @@ import { createElement } from "react";
 import {
   DESKTOP_ALERT_CAPABILITY,
   DESKTOP_ALERT_RENEW_MS,
+  desktopAlertHeld,
   desktopAlertSender,
   helloRetryDelay,
   supportsDesktopAlert,
@@ -90,9 +91,30 @@ test.describe("the page's side of the display wake", () => {
     expect([0, 1, 2, 3, 4, 5, 6, 10].map(helloRetryDelay)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
   });
 
-  test("the provider holds it for the banner and its all clear", () => {
+  test("the display is held for an alarm, its all clear or a ringing timer, and for nothing else", () => {
+    const none = { safetyAlerts: 0, allClear: false, timerRinging: false };
+    expect(desktopAlertHeld(none)).toBe(false);
+    expect(desktopAlertHeld({ ...none, safetyAlerts: 2 })).toBe(true);
+    expect(desktopAlertHeld({ ...none, allClear: true })).toBe(true);
+    expect(desktopAlertHeld({ ...none, timerRinging: true })).toBe(true);
+    // The alarm ending while a timer still rings (or the reverse) must not let go.
+    expect(desktopAlertHeld({ safetyAlerts: 0, allClear: false, timerRinging: true })).toBe(true);
+    expect(desktopAlertHeld({ safetyAlerts: 1, allClear: false, timerRinging: false })).toBe(true);
+  });
+
+  test("one sender speaks for every reason: the provider calls useDesktopAlert once, with the combination", () => {
     const providers = read("webapp", "src", "app", "providers.tsx");
-    expect(providers).toMatch(/useDesktopAlert\(safety\.alerts\.length > 0 \|\| !!allClear\)/);
+    expect(providers).toMatch(
+      /useDesktopAlert\(desktopAlertHeld\(\{ safetyAlerts: safety\.alerts\.length, allClear: !!allClear, timerRinging \}\)\)/,
+    );
+    expect(providers.match(/useDesktopAlert\(/g)).toHaveLength(1);
+    // Nothing else in the app holds the lease on its own: two senders would drop it on each other.
+    for (const file of ["components/timer-alarm.tsx", "hooks/use-timers.ts", "components/home-assistant/safety-banner.tsx"]) {
+      expect(read("webapp", "src", file), file).not.toContain("useDesktopAlert");
+    }
+    // The timer holds it for the ring window only: an undismissed timer must not light a panel all night.
+    expect(providers).toMatch(/ringing: timerRinging/);
+    expect(read("webapp", "src", "hooks", "use-timers.ts")).toMatch(/const ringing = alarmRinging\(timers, serverNow\)/);
   });
 });
 
