@@ -254,11 +254,14 @@ export function FloatingLightsFab() {
               </SheetTitle>
               {lightsOn > 0 && <Badge variant="outline">{t("lightsOnBadge", { count: lightsOn })}</Badge>}
               <div className="ml-auto flex items-center gap-1">
-                <Button variant="ghost" className="min-h-11" asChild>
-                  <Link href="/home-automation" onClick={() => setIsOpen(false)}>
-                    {t("openRoomScreen")}
-                  </Link>
-                </Button>
+                {/* With only cars there is no room screen to open; the cog stays, to add devices. */}
+                {hasDevices && (
+                  <Button variant="ghost" className="min-h-11" asChild>
+                    <Link href="/home-automation" onClick={() => setIsOpen(false)}>
+                      {t("openRoomScreen")}
+                    </Link>
+                  </Button>
+                )}
                 <Button variant="ghost" size="icon" className="size-11" asChild>
                   <Link href="/settings/catalogue" aria-label={t("settingsAria")} onClick={() => setIsOpen(false)}>
                     <Settings className="size-5" aria-hidden="true" />

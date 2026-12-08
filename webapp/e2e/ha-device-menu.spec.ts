@@ -654,6 +654,10 @@ test.describe("the Home screen's device menu", () => {
     // No lights, no lights badge, on the button or in the header.
     expect(panel().textContent).not.toContain("lights on");
     expect(trigger()!.querySelector(".bg-state-light")).toBeNull();
+    // No devices, no room screen to open; the cog to add some stays.
+    const links = Array.from(panel().querySelectorAll("a"));
+    expect(links.some((l) => l.textContent?.trim() === fab.openRoomScreen), "no Open room screen").toBe(false);
+    expect(panel().querySelector(`a[aria-label="${fab.settingsAria}"]`)?.getAttribute("href")).toBe("/settings/catalogue");
   });
 
   test("no device in the catalogue and no configured car: no menu", async () => {
