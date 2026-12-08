@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,8 @@ export function useSettingsPinRetry(): {
   pinPrompt: ReactNode;
 } {
   const [open, setOpen] = useState(false);
+  // Each prompt is a fresh dialog (its key): no error or check left over from the last one.
+  const [prompt, setPrompt] = useState(0);
   const answer = useRef<((entered: boolean) => void) | null>(null);
 
   const settle = useCallback((entered: boolean) => {
@@ -70,13 +72,16 @@ export function useSettingsPinRetry(): {
     answer.current?.(false);
     const entered = await new Promise<boolean>((resolve) => {
       answer.current = resolve;
+      setPrompt((n) => n + 1);
       setOpen(true);
     });
     if (!entered) throw new PinNotEnteredError();
     return action();
   }, []);
 
-  const pinPrompt = <SettingsPinDialog open={open} onUnlocked={() => settle(true)} onCancel={() => settle(false)} />;
+  const pinPrompt = (
+    <SettingsPinDialog key={prompt} open={open} onUnlocked={() => settle(true)} onCancel={() => settle(false)} />
+  );
   return { withSettingsPin, pinPrompt };
 }
 
@@ -94,9 +99,30 @@ function SettingsPinDialog({
   const digits = useRef<PinDigitsHandle>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<Exclude<PinCheck, "valid"> | null>(null);
+  // Whether this prompt is still the one asking. A check that answers after
+  // Cancel (or after the next prompt replaced this one) neither unlocks nor
+  // settles anything.
+  const asking = useRef(open);
+  useEffect(() => {
+    asking.current = open;
+    return () => {
+      asking.current = false;
+    };
+  }, [open]);
+
+  const cancel = () => {
+    asking.current = false;
+    onCancel();
+  };
 
   const check = async (pin: string) => {
-    if (!familyId || checking) return;
+    if (checking) return;
+    if (!familyId) {
+      // No family on this screen to check the PIN for: say so, rather than nothing.
+      setError("unavailable");
+      digits.current?.reset();
+      return;
+    }
     setChecking(true);
     setError(null);
     let outcome: PinCheck;
@@ -110,6 +136,7 @@ function SettingsPinDialog({
     } catch {
       outcome = "unavailable";
     }
+    if (!asking.current) return;
     setChecking(false);
     if (outcome === "valid") {
       grantUnlock(familyId);
@@ -124,8 +151,7 @@ function SettingsPinDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onCancel();
-        else setError(null);
+        if (!next) cancel();
       }}
     >
       <DialogContent className="sm:max-w-sm">
@@ -154,7 +180,7 @@ function SettingsPinDialog({
           </p>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" onClick={cancel}>
             {t("cancel")}
           </Button>
         </DialogFooter>

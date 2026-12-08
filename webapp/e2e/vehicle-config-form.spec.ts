@@ -106,6 +106,8 @@ test.describe("the vehicle settings", () => {
   let unlocked: boolean;
   let toasts: { success: string[]; error: string[] };
   let replaced: string[];
+  /** While set, the PIN check's answer waits for it (a slow network). */
+  let holdPin: Promise<void> | null;
   const realFetch = globalThis.fetch;
   const realSuccess = toast.success;
   const realError = toast.error;
@@ -128,6 +130,7 @@ test.describe("the vehicle settings", () => {
     unlocked = false;
     toasts = { success: [], error: [] };
     replaced = [];
+    holdPin = null;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as never });
     (toast as { success: unknown }).success = (m: unknown) => (toasts.success.push(String(m)), 0);
     (toast as { error: unknown }).error = (m: unknown) => (toasts.error.push(String(m)), 0);
@@ -142,7 +145,10 @@ test.describe("the vehicle settings", () => {
       if (url.pathname.includes("/rest/")) return json([]);
       if (url.pathname === "/api/homeassistant/states") return json({ entities: haEntities });
       if (url.pathname === "/api/homeassistant/family-states") return json({ entities: [] });
-      if (url.pathname === "/api/pin" && method === "POST") return json({ valid: (unlocked = body?.pin === "1234") });
+      if (url.pathname === "/api/pin" && method === "POST") {
+        if (holdPin) await holdPin;
+        return json({ valid: (unlocked = body?.pin === "1234") });
+      }
       if (url.pathname === "/api/pin") return json({ set: true });
       if (url.pathname === "/api/vehicles" && method === "GET") return json({ vehicles: [stored] });
       if (url.pathname === `/api/vehicles/${stored.id}`) {
@@ -384,6 +390,79 @@ test.describe("the vehicle settings", () => {
     expect(methodCount("PATCH")).toBe(1);
     expect(dom.document.querySelector<HTMLInputElement>("#vehicle-nickname")?.value).toBe("Blitzi");
     expect(switchNamed(f.allowControlLabel)?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("a second prompt after a wrong PIN and Cancel starts clean, without the old error", async () => {
+    await mountPage();
+    await click(switchNamed(f.allowControlLabel));
+    await click(buttonWithText(sv.save));
+    await enterPin("9999");
+    await until(() => (pinDialog()?.textContent ?? "").includes(en.components.pin.incorrect));
+    await click(buttonWithText(en.components.pin.cancel, pinDialog()!));
+    await until(() => pinDialog() === null);
+    await click(buttonWithText(sv.save));
+    await until(() => pinDialog() !== null);
+    await dom.wait(100);
+    expect(pinDialog()?.textContent).not.toContain(en.components.pin.incorrect);
+  });
+
+  test("a PIN check that answers after Cancel neither unlocks nor answers the next prompt", async () => {
+    const realStorage = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+    await mountPage();
+    (globalThis as { sessionStorage?: Storage }).sessionStorage = dom.window.sessionStorage;
+    try {
+      let release!: () => void;
+      holdPin = new Promise<void>((resolve) => (release = resolve));
+      await click(switchNamed(f.allowControlLabel));
+      await click(buttonWithText(sv.save));
+      await enterPin("1234");
+      await click(buttonWithText(en.components.pin.cancel, pinDialog()!));
+      await until(() => toasts.error.length > 0);
+      expect(toasts.error).toEqual([sv.notSavedNoPin]);
+      // Saved again: a new prompt is up when the first check finally answers.
+      await click(buttonWithText(sv.save));
+      await until(() => pinDialog() !== null);
+      holdPin = null;
+      release();
+      await dom.wait(200);
+      expect(pinDialog(), "the new prompt waits for its own PIN").not.toBeNull();
+      expect(methodCount("PATCH"), "nothing saved on the old answer").toBe(2);
+      expect(toasts.success).toEqual([]);
+      expect(dom.window.sessionStorage.getItem("tiedenwerk_settings_unlock")).toBeNull();
+      // The new prompt still takes a PIN of its own.
+      const digits = Array.from(pinDialog()!.querySelectorAll<HTMLInputElement>("input"));
+      expect(digits.every((d) => !d.disabled), "its digits are not stuck on the old check").toBe(true);
+    } finally {
+      (globalThis as { sessionStorage?: Storage }).sessionStorage = realStorage;
+    }
+  });
+
+  test("with no family on the screen, the PIN prompt says it could not check instead of doing nothing", async () => {
+    useFamilyStore.setState({ family: null });
+    await mount(
+      () => {
+        const { useSettingsPinRetry } = require("../src/components/settings/settings-pin-retry") as typeof import("../src/components/settings/settings-pin-retry");
+        function Harness() {
+          const { withSettingsPin, pinPrompt } = useSettingsPinRetry();
+          const refused = async () => {
+            throw new Error("pin_required");
+          };
+          return createElement(
+            "div",
+            null,
+            createElement("button", { onClick: () => void withSettingsPin(refused).catch(() => {}) }, "Change"),
+            pinPrompt,
+          );
+        }
+        return createElement(Harness);
+      },
+      () => buttonWithText("Change") !== null,
+    );
+    await click(buttonWithText("Change"));
+    await enterPin("1234");
+    await until(() => (pinDialog()?.textContent ?? "").includes(en.components.pin.pinUnavailable));
+    expect(pinDialog()?.textContent).toContain(en.components.pin.pinUnavailable);
+    expect(requests.some((r) => r.path === "/api/pin" && r.method === "POST")).toBe(false);
   });
 
   test("a nickname alone never asks for the PIN", async () => {
