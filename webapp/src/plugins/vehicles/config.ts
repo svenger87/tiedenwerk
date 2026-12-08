@@ -132,10 +132,23 @@ const isCommandable = (id: string) => id.includes(".") && COMMANDABLE_DOMAINS.ha
  * an entity list with Python's `strip()`, so `"\u001clock.car"` reaches
  * `lock.car` there; it has to here too.
  */
-const PY_EDGE_SPACE = /^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g;
+const PY_SPACE = /[\s\u001c-\u001f\u0085]/;
+
+/**
+ * Python's `strip()`, walked from both ends: a regex ending in `[…]+$` retries
+ * a long inner run of spaces from every start position (quadratic), and the
+ * payload is the caller's.
+ */
+function pyStrip(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && PY_SPACE.test(value[start])) start++;
+  while (end > start && PY_SPACE.test(value[end - 1])) end--;
+  return value.slice(start, end);
+}
 
 /** As Home Assistant reads an entity id (cv.entity_id strips and lowercases): stripped, lower case. */
-const canonical = (id: string) => id.replace(PY_EDGE_SPACE, "").toLowerCase();
+const canonical = (id: string) => pyStrip(id).toLowerCase();
 
 /** C0 and C1 control characters, U+0000–U+001F and U+007F–U+009F. */
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;

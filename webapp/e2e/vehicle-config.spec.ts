@@ -172,6 +172,19 @@ test.describe("what a service call reaches", () => {
     expect(refused({ add_entities: ["\u001clock.model_y_lock"] })).toBe(true);
   });
 
+  test("a long run of whitespace inside an id is stripped in linear time", () => {
+    // A regex ending in `[\s…]+$` retries the run from every start: 40 000 tabs
+    // and a letter took seconds that way (CodeQL js/polynomial-redos).
+    const run = "\t".repeat(40_000);
+    const started = performance.now();
+    const values = (entityId: string) => serviceCallReach({ entity_id: entityId }).ids.filter((id) => id !== "entity_id");
+    expect(values(`${run}x`)).toEqual(["x"]);
+    expect(values(`x${run}`)).toEqual(["x"]);
+    expect(values(`x${run}y`)).toEqual([`x${run}y`]);
+    expect(values(run)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   test("a control character anywhere, in a value or a key, is found", () => {
     for (const ch of ["\u0000", "\u001c", "\u001f", "\u007f", "\u0085", "\u009f"]) {
       expect(payloadHasControlCharacter({ entity_id: `lock.x${ch}` }), JSON.stringify(ch)).toBe(true);
