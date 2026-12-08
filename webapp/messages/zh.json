@@ -3625,12 +3625,12 @@
         },
         "low-battery": {
           "title": "电池电量低",
-          "description": "每天一次，提醒 Home Assistant 中电量低于你所选水平的电池。在你打开之前保持关闭。",
+          "description": "每天一次，提醒屏幕所用设备中电量低于你所选水平的电池。在你打开之前保持关闭。",
           "belowPercent": "电量低于"
         },
         "unavailable-long": {
           "title": "有设备没有响应",
-          "description": "当屏幕所用的设备被 Home Assistant 报告为不可用的时间超过你设定的时长时提醒。在你打开之前保持关闭。",
+          "description": "当屏幕所用的设备或烟雾、漏水、燃气探测器被 Home Assistant 报告为不可用的时间超过你设定的时长时提醒。在你打开之前保持关闭。",
           "days": "至少不可用"
         }
       }
@@ -5321,6 +5321,7 @@
     "importNone": "Home Assistant 里还没有区域。",
     "importNotConnected": "Home Assistant 未连接。请先在设置中连接。",
     "importUnreachable": "Home Assistant 没有响应。请确认它正在运行，然后重试。",
+    "importReadFailed": "Tiedenwerk 无法读取你的房间和设备。没有任何更改，请重试。",
     "importRetry": "重试",
     "importInclude": "导入 {name}",
     "importRoomName": "{name} 的房间名称",
@@ -5331,7 +5332,7 @@
     "importNameRequired": "房间需要一个名称",
     "importAction": "导入",
     "importFailed": "导入未能完成。没有丢失任何内容，请重试。",
-    "importDone": "{rooms, plural, =0 {没有新房间} other {# 个新房间}}，{devices, plural, =0 {没有放置设备} other {已放置 # 台设备}}",
+    "importDone": "{rooms, plural, =0 {没有新房间} other {# 个新房间}}，{devices, plural, =0 {没有放置设备} other {已放置 # 台设备}}{skipped, plural, =0 {} other {，# 台设备已有房间}}",
     "roomPicker": "房间",
     "noRoomsYet": "你尚未设置任何房间。",
     "noRoomsLink": "设置房间",

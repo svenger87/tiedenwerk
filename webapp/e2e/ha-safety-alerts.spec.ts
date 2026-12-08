@@ -10,6 +10,7 @@ import { HA_TOKEN_REJECTED } from "../src/lib/ha-connection";
 import { SAFETY_ALERT_CLASSES, isSafetyAlert, safetyAlertsOn, toneFor } from "../src/lib/ha/domains";
 import { screensaverAllowed } from "../src/lib/screensaver-gate";
 import { SETTINGS_KEYS } from "../src/lib/settings-keys";
+import { isSafetyBannerSkipPath } from "../src/lib/constants";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import type { CatalogueItem, Family, Room } from "../src/types/database";
 import type { HAEntity } from "../src/types/home-assistant";
@@ -126,8 +127,20 @@ test.describe("the screensaver", () => {
     const providers = read("app", "providers.tsx");
     expect(providers).toMatch(/safetyAlert: [^,\n]*safety[^,\n]*alerts\.length > 0/);
     expect(providers).toContain("<SafetyBanner");
-    // Not where the screensaver is skipped (join, shopping).
-    expect(providers).toMatch(/useSafetyAlerts\(\{ enabled: !skipScreensaver \}\)/);
+    // Everywhere but joining and setting up: not tied to where the screensaver is skipped.
+    expect(providers).toMatch(/useSafetyAlerts\(\{ enabled: !isSafetyBannerSkipPath\(pathname\) \}\)/);
+    expect(providers).toMatch(/isSafetyBannerSkipPath\(pathname\) \? null : <SafetyBanner \/>/);
+    expect(providers).not.toMatch(/isScreensaverSkipPath\(pathname\) \? null : <SafetyBanner/);
+  });
+});
+
+test.describe("where the banner shows", () => {
+  test("everywhere but joining and setting up, their sub-pages included", () => {
+    for (const path of ["/join", "/join/abc", "/setup", "/setup/people"]) expect(isSafetyBannerSkipPath(path), path).toBe(true);
+    // Settings, games and the shopping app skip the screensaver; a smoke alarm is not hidden there.
+    for (const path of ["/", "/settings", "/settings/catalogue", "/games", "/games/memory", "/einkaufen", "/calendar", "/joiner", "/setups"]) {
+      expect(isSafetyBannerSkipPath(path), path).toBe(false);
+    }
   });
 });
 
@@ -393,6 +406,40 @@ test.describe("useSafetyAlerts and the banner", () => {
     expect(banner()).toBeNull();
     expect(seen()).toEqual({ alerts: [], stale: false });
     expect(familyStates).toBe(0);
+  });
+
+  test("without Home Assistant connected, the safety switch is not even read", async () => {
+    haConnected = false;
+    await mount((m) => [probe(m)]);
+    await until(() => requests.some((u) => u.startsWith("/api/settings")));
+    await dom.wait(300);
+    expect(requests.filter((u) => u.includes(SETTINGS_KEYS.haSafetyAlerts))).toEqual([]);
+    expect(familyStates).toBe(0);
+  });
+
+  test("with Home Assistant connected, the safety switch is read once", async () => {
+    await mount((m) => [probe(m)]);
+    await until(() => (seen()?.alerts.length ?? 0) === 2);
+    expect(requests.filter((u) => u.includes(SETTINGS_KEYS.haSafetyAlerts))).toHaveLength(1);
+  });
+
+  test("settings that cannot be read (the route's 500) keep the alerts, not confirmed, never all clear", async () => {
+    await mount((m) => [probe(m)]);
+    await until(() => (seen()?.alerts.length ?? 0) === 2);
+    statesStatus = 500;
+    await refetch();
+    await until(() => seen()?.stale === true);
+    expect(seen()?.alerts).toHaveLength(2);
+    expect(seen()?.stale).toBe(true);
+  });
+
+  test("the banner sits above dialogs and sheets (z-50) while it has a line", async () => {
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" })]);
+    await until(() => banner() !== null);
+    const z = /(?:^|\s)z-\[(\d+)\](?:\s|$)/.exec(banner()!.className);
+    expect(z, banner()!.className).not.toBeNull();
+    expect(Number(z![1])).toBeGreaterThan(50);
+    expect(Number(z![1]), "under the assistant prompt (90) and the screensaver (100)").toBeLessThan(90);
   });
 
   test("not asked where it is not wanted (enabled: false)", async () => {

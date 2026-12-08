@@ -3625,12 +3625,12 @@
         },
         "low-battery": {
           "title": "Low battery",
-          "description": "Once a day, mentions a battery in Home Assistant that has fallen below the level you choose. Off until you switch it on.",
+          "description": "Once a day, mentions a battery of a device the screens use that has fallen below the level you choose. Off until you switch it on.",
           "belowPercent": "When the battery is below"
         },
         "unavailable-long": {
           "title": "A device has gone quiet",
-          "description": "Mentions a device the screens use that Home Assistant has reported unavailable for longer than you choose. Off until you switch it on.",
+          "description": "Mentions a device the screens use, or a smoke, leak or gas sensor, that Home Assistant has reported unavailable for longer than you choose. Off until you switch it on.",
           "days": "Unavailable for at least"
         }
       }
@@ -5321,6 +5321,7 @@
     "importNone": "Home Assistant has no areas yet.",
     "importNotConnected": "Home Assistant is not connected. Connect it in settings first.",
     "importUnreachable": "Home Assistant did not answer. Check that it is running, then try again.",
+    "importReadFailed": "Tiedenwerk could not read your rooms and devices. Nothing was changed; try again.",
     "importRetry": "Try again",
     "importInclude": "Import {name}",
     "importRoomName": "Room name for {name}",
@@ -5331,7 +5332,7 @@
     "importNameRequired": "A room needs a name",
     "importAction": "Import",
     "importFailed": "The import did not finish. Nothing was lost; try again.",
-    "importDone": "{rooms, plural, =0 {No new rooms} one {# new room} other {# new rooms}}, {devices, plural, =0 {no devices placed} one {# device placed} other {# devices placed}}",
+    "importDone": "{rooms, plural, =0 {No new rooms} one {# new room} other {# new rooms}}, {devices, plural, =0 {no devices placed} one {# device placed} other {# devices placed}}{skipped, plural, =0 {} one {, # already had a room} other {, # already had a room}}",
     "roomPicker": "Room",
     "noRoomsYet": "You have not set up any rooms yet.",
     "noRoomsLink": "Set up rooms",

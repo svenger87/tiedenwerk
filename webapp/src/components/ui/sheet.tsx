@@ -54,12 +54,17 @@ const sheetVariants = cva(
         //
         // `dvh` rather than `vh` so a phone's URL bar does not push the far
         // edge out of sight.
-        top: "inset-x-0 top-0 max-h-[calc(100dvh-2rem)] overflow-y-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+        //
+        // A sheet pinned to the top, left or right starts under the live
+        // safety banner, which sits above every sheet (safety-banner.tsx);
+        // the variable is unset, so 0, when no alarm is going. Left and right
+        // take their height from top and bottom rather than `h-full`.
+        top: "inset-x-0 top-[var(--safety-banner-h,0px)] max-h-[calc(100dvh-2rem-var(--safety-banner-h,0px))] overflow-y-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
         bottom:
           "inset-x-0 bottom-0 max-h-[calc(100dvh-2rem)] overflow-y-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-        left: "inset-y-0 left-0 h-full w-3/4 overflow-y-auto border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+        left: "inset-y-0 top-[var(--safety-banner-h,0px)] left-0 w-3/4 overflow-y-auto border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
         right:
-          "inset-y-0 right-0 h-full w-3/4 overflow-y-auto border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+          "inset-y-0 top-[var(--safety-banner-h,0px)] right-0 w-3/4 overflow-y-auto border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
       },
     },
     defaultVariants: {

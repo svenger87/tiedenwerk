@@ -33,7 +33,7 @@ import { WhatsNewNotice } from "@/components/whats-new-notice";
 import { PageShell } from "@/components/page-shell";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
-import { isScreensaverSkipPath } from "@/lib/constants";
+import { isSafetyBannerSkipPath, isScreensaverSkipPath } from "@/lib/constants";
 import { previewLayoutOf, screensaverAllowed, SCREENSAVER_PREVIEW_EVENT, wakesScreen, type PreviewLayout } from "@/lib/screensaver-gate";
 import { promptShownOn } from "@/lib/home/action-prompt";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
@@ -192,8 +192,9 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // ringing timer it holds the screensaver off — and closes it if it is up —
   // and the banner (SafetyBannerSlot) is on top of whatever page the screen
   // was on. Mounted here for the life of the app, which keeps the family's
-  // poll running while the screensaver is up.
-  const safety = useSafetyAlerts({ enabled: !skipScreensaver });
+  // poll running while the screensaver is up. Every page but join and setup:
+  // Settings and a game skip the screensaver, not the alarm.
+  const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname) });
 
   // The screensaver is a wall-display feature: a full-bleed photo canvas
   // with an overlaid clock and widgets, laid out for a landscape panel.
@@ -276,12 +277,13 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The live safety banner, above every page but the ones the screensaver
- * skips (join, shopping): it is what a screen woken by a detector shows.
+ * The live safety banner, above every page but join and setup (Settings,
+ * games and the shopping app included): it is what a screen woken by a
+ * detector shows, and what somebody busy in Settings must not miss.
  */
 function SafetyBannerSlot() {
   const pathname = usePathname();
-  return isScreensaverSkipPath(pathname) ? null : <SafetyBanner />;
+  return isSafetyBannerSkipPath(pathname) ? null : <SafetyBanner />;
 }
 
 export function Providers({ children }: { children: ReactNode }) {

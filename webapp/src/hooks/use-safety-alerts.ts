@@ -51,18 +51,20 @@ const sinceOf = (e: HAEntity) => (e.last_changed ? Date.parse(e.last_changed) : 
  *
  * Nothing is asked with the family's `ha_safety_alerts` switched off, until
  * that setting has been read, or with Home Assistant not connected (the poll's
- * own rule). A setting that cannot be read counts as on: missing is on.
+ * own rule); the setting itself is read only once Home Assistant is
+ * connected. A setting that cannot be read counts as on: missing is on.
  * `enabled: false` asks nothing either, for a route that has no banner.
  *
  * The catalogue and the rooms, for a detector's own name and room, are asked
  * for only while something is going off.
  */
 export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}): SafetyAlerts {
-  // Kept fresh by the change feed (use-realtime.ts invalidates every setting).
-  const setting = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null);
   // Connected now, not merely once: a disconnect during an alert must take
   // the banner (and its hold on the screensaver) down with it, cache or not.
   const connected = isHaConnected(useHomeAssistantStatus().data);
+  // Kept fresh by the change feed (use-realtime.ts invalidates every setting).
+  // Read only with Home Assistant connected: a family without one asks nothing.
+  const setting = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null, { enabled: enabled && connected });
   const on = enabled && connected && (setting.isSuccess ? safetyAlertsOn(setting.data) : setting.isError);
   const states = useHaStates(on);
 

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { act, createElement, type ComponentProps, type ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, environmentManager, focusManager } from "@tanstack/react-query";
 import { NextRequest } from "next/server";
 import { toast } from "sonner";
 import { WebSocketServer } from "ws";
@@ -15,7 +15,7 @@ import { SESSION_COOKIE } from "../src/lib/session";
 import { POST as createFamily } from "../src/app/api/session/create/route";
 import { POST as addItem } from "../src/app/api/catalogue/route";
 import { GET as propose, POST as applyImport } from "../src/app/api/catalogue/import-rooms/route";
-import { proposeRoomImport, type RegistryFetch } from "../src/lib/ha/area-registry";
+import { proposalFailure, proposeRoomImport, roomKey, type RegistryFetch } from "../src/lib/ha/area-registry";
 import { useFamilyStore } from "../src/stores/family-store";
 import type { Family } from "../src/types/database";
 
@@ -75,6 +75,58 @@ test.describe("the proposal", () => {
     expect(kitchen.existingRoomId).toBe("r-1");
     expect(kitchen.name).toBe("küche");
     expect(p.rooms.find((r) => r.areaId === "hall")!.existingRoomId).toBeUndefined();
+  });
+
+  test("room names are compared trimmed, with runs of whitespace as one space, in any case", () => {
+    expect(roomKey("  Living \t  Room ")).toBe("living room");
+    expect(roomKey("living room")).toBe(roomKey("Living  Room"));
+  });
+
+  test("an existing room with doubled spaces is matched by the area's single-spaced name", async () => {
+    const p = await proposeRoomImport("fam", {
+      connect,
+      fetchRegistry: async (_b, _t, type) =>
+        type === "config/area_registry/list" ? [{ area_id: "living", name: "living room" }] : [],
+      loadItems: async () => [],
+      loadRooms: async () => [{ id: "r-living", name: "Living  Room" }],
+    });
+    expect(p.rooms).toEqual([{ areaId: "living", name: "living room", existingRoomId: "r-living", assign: [] }]);
+  });
+
+  test("a database failure while reading the catalogue or the rooms is import_failed, not ha_unreachable, and logs the class only", async () => {
+    const logged: unknown[][] = [];
+    const realError = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args);
+    try {
+      for (const broken of ["items", "rooms"] as const) {
+        const fail = async () => {
+          const err = new Error("relation catalogue_items: SECRET-DB-DETAIL");
+          err.name = "PostgrestError";
+          throw err;
+        };
+        const err = await proposeRoomImport("fam", {
+          connect,
+          fetchRegistry: stubFetch,
+          loadItems: broken === "items" ? fail : async () => [],
+          loadRooms: broken === "rooms" ? fail : async () => [],
+        }).catch((e: unknown) => e);
+        expect(proposalFailure(err), broken).toEqual({ status: 500, error: "import_failed" });
+      }
+    } finally {
+      console.error = realError;
+    }
+    expect(logged.length, "the failure is logged").toBeGreaterThan(0);
+    const text = JSON.stringify(logged.flat().map(String));
+    expect(text).toContain("PostgrestError");
+    expect(text).not.toContain("SECRET-DB-DETAIL");
+  });
+
+  test("each failure has its own answer", async () => {
+    const notConnected = await proposeRoomImport("fam", { connect: async () => null }).catch((e: unknown) => e);
+    expect(proposalFailure(notConnected)).toEqual({ status: 409, error: "ha_not_connected" });
+    const unreachable = await proposeRoomImport("fam", { connect, fetchRegistry: async () => "nope" }).catch((e: unknown) => e);
+    expect(proposalFailure(unreachable)).toEqual({ status: 502, error: "ha_unreachable" });
+    expect(proposalFailure(new Error("anything else"))).toEqual({ status: 500, error: "import_failed" });
   });
 
   test("an area with no candidate devices is listed with an empty assign", async () => {
@@ -251,7 +303,7 @@ test.describe("the routes", () => {
       { areaId: "hall", name: "Hall", include: false, assign: [ids["light.hall_spots"]] },
     ]);
     expect(res.status, await res.clone().text()).toBe(200);
-    expect(await res.json()).toMatchObject({ createdRooms: 1, assigned: 1 });
+    expect(await res.json()).toEqual({ createdRooms: 1, assigned: 1, skipped: 2 });
     const garden = (await roomsOf(home)).find((r) => r.name === "Back garden")!;
     expect(garden, "the edited name, tidied").toBeTruthy();
     expect(await roomOf(ids["light.lamp"])).toBe(garden.id);
@@ -264,11 +316,20 @@ test.describe("the routes", () => {
   test("an existing room is found by name, not duplicated or renamed; a second POST places nothing more", async () => {
     const rooms = [{ areaId: "x", name: "OCCUPIED", include: true, assign: [ids["switch.kettle"]] }];
     const res = await post(home, rooms);
-    expect(await res.json()).toMatchObject({ createdRooms: 0, assigned: 1 });
+    expect(await res.json()).toEqual({ createdRooms: 0, assigned: 1, skipped: 0 });
     const occupied = (await roomsOf(home)).filter((r) => r.name.toLowerCase() === "occupied");
     expect(occupied.map((r) => r.name)).toEqual(["Occupied"]);
     expect(await roomOf(ids["switch.kettle"])).toBe(occupied[0].id);
-    expect(await (await post(home, rooms)).json()).toMatchObject({ createdRooms: 0, assigned: 0 });
+    expect(await (await post(home, rooms)).json()).toEqual({ createdRooms: 0, assigned: 0, skipped: 1 });
+  });
+
+  test("a room with doubled spaces is found by the single-spaced name: no second room", async () => {
+    const living = (await db.from("rooms").insert({ family_id: home.family, name: "Living  Room" }).select("id").single()).data.id;
+    const res = await post(home, [{ areaId: "living", name: "living room", include: true, assign: [ids["light.hall_spots"]] }]);
+    expect(await res.json()).toEqual({ createdRooms: 0, assigned: 1, skipped: 0 });
+    const matching = (await roomsOf(home)).filter((r) => roomKey(r.name) === "living room");
+    expect(matching.map((r) => r.name)).toEqual(["Living  Room"]);
+    expect(await roomOf(ids["light.hall_spots"])).toBe(living);
   });
 });
 
@@ -291,6 +352,10 @@ test.describe("the dialog", () => {
   let getStatus: number;
   let postStatus: number;
   let success: string[];
+  let skipped: number;
+  let gets: number;
+  let proposal: typeof PROPOSAL;
+  let client: QueryClient;
   const realFetch = globalThis.fetch;
   const realSuccess = toast.success;
   const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = { locale: "en", messages: en, timeZone: "UTC" };
@@ -319,7 +384,7 @@ test.describe("the dialog", () => {
     const { ImportRoomsDialog } = require("../src/components/settings/import-rooms-dialog") as {
       ImportRoomsDialog: (p: { open: boolean; onOpenChange: (o: boolean) => void }) => ReactNode;
     };
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await dom.render(
       createElement(
         QueryClientProvider,
@@ -339,6 +404,9 @@ test.describe("the dialog", () => {
     getStatus = 200;
     postStatus = 200;
     success = [];
+    skipped = 0;
+    gets = 0;
+    proposal = PROPOSAL;
     closed = 0;
     useFamilyStore.setState({ family: { id: FAMILY, name: "T" } as Family });
     (toast as { success: unknown }).success = (m: unknown) => (success.push(String(m)), 0);
@@ -348,9 +416,11 @@ test.describe("the dialog", () => {
       if (String(input).startsWith("/api/catalogue/import-rooms")) {
         if (init?.method === "POST") {
           posts.push({ url: String(input), body: JSON.parse(String(init.body)) });
-          return postStatus === 200 ? json({ createdRooms: 2, assigned: 3 }) : json({ error: "import_failed" }, postStatus);
+          return postStatus === 200 ? json({ createdRooms: 2, assigned: 3, skipped }) : json({ error: "import_failed" }, postStatus);
         }
-        return getStatus === 200 ? json(PROPOSAL) : json({ error: getStatus === 409 ? "ha_not_connected" : "ha_unreachable" }, getStatus);
+        gets++;
+        if (getStatus === 200) return json(proposal);
+        return json({ error: getStatus === 409 ? "ha_not_connected" : getStatus === 500 ? "import_failed" : "ha_unreachable" }, getStatus);
       }
       return json({}, 404);
     }) as typeof fetch;
@@ -397,6 +467,59 @@ test.describe("the dialog", () => {
     });
     await until(() => closed > 0);
     expect(success).toEqual(["2 new rooms, 3 devices placed"]);
+  });
+
+  test("devices that had a room by the time Import was pressed are counted in the toast", async () => {
+    skipped = 1;
+    await mount();
+    await click(button(en.catalogue.importAction)!);
+    await until(() => success.length > 0);
+    expect(success).toEqual(["2 new rooms, 3 devices placed, 1 already had a room"]);
+  });
+
+  test("the proposal is not read again when the window gets focus", async () => {
+    // As in a browser: react-query ignores focus where it thinks it is on a server.
+    environmentManager.setIsServer(() => false);
+    try {
+      await mount();
+      expect(gets).toBe(1);
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await dom.wait(150);
+      expect(gets).toBe(1);
+    } finally {
+      focusManager.setFocused(undefined);
+      environmentManager.setIsServer(() => typeof window === "undefined" || "Deno" in globalThis);
+    }
+  });
+
+  test("a new area in a fresh proposal is shown without losing what was typed", async () => {
+    await mount();
+    await act(async () => void (await dom.type(nameInput("hall"), "Hallway")));
+    proposal = { ...PROPOSAL, rooms: [...PROPOSAL.rooms, { areaId: "attic", name: "Attic", assign: [{ catalogueItemId: "c9", title: "Attic light" }] }] };
+    await act(async () => void (await client.refetchQueries()));
+    await until(() => dialog()?.querySelector('li[data-area="attic"]') != null);
+    expect(nameInput("attic").value).toBe("Attic");
+    expect(nameInput("hall").value, "the edit is kept").toBe("Hallway");
+    await click(button(en.catalogue.importAction)!);
+    await until(() => posts.length > 0);
+    expect(posts[0].body.rooms.map((r: { areaId: string; name: string }) => [r.areaId, r.name])).toEqual([
+      ["kitchen", "Kitchen"],
+      ["hall", "Hallway"],
+      ["garden", "Garden"],
+      ["attic", "Attic"],
+    ]);
+  });
+
+  test("a failure reading the family's own rooms says so, apart from Home Assistant not answering", async () => {
+    getStatus = 500;
+    await mount();
+    await until(() => dialog()!.textContent!.includes(en.catalogue.importReadFailed));
+    expect(dialog()!.textContent).toContain(en.catalogue.importReadFailed);
+    expect(dialog()!.textContent).not.toContain(en.catalogue.importUnreachable);
+    expect(button(en.catalogue.importRetry)).toBeTruthy();
   });
 
   test("an empty name disables Import until it is filled in or the room is switched off", async () => {

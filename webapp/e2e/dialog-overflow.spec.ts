@@ -39,14 +39,14 @@ test.describe("the base components", () => {
       dialog,
       "DialogContent has no height ceiling, so a long dialog grows past both " +
         "edges of a scroll-locked page",
-    ).toMatch(/max-h-\[calc\(100dvh-2rem\)\]/);
+    ).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-h,0px\))?\)\]/);
     expect(dialog).toMatch(/overflow-y-auto/);
   });
 
   test("it uses dvh, not vh", () => {
     // On a phone the browser chrome makes `vh` taller than the visible area,
     // which would put the bottom of a full-height dialog back under the URL bar.
-    const rule = dialog.match(/max-h-\[calc\(100(d?)vh-2rem\)\]/);
+    const rule = dialog.match(/max-h-\[calc\(100(d?)vh-2rem(?:-var\(--safety-banner-h,0px\))?\)\]/);
     expect(rule?.[1], "the dialog ceiling should be in dvh").toBe("d");
   });
 
@@ -73,14 +73,33 @@ test.describe("the base components", () => {
     for (const side of ["top", "bottom"]) {
       const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
       expect(m, `could not find the ${side} sheet variant`).toBeTruthy();
-      expect(m![1], `a ${side} sheet needs a ceiling`).toMatch(/max-h-\[calc\(100dvh-2rem\)\]/);
+      expect(m![1], `a ${side} sheet needs a ceiling`).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-h,0px\))?\)\]/);
       expect(m![1], `a ${side} sheet needs to scroll`).toContain("overflow-y-auto");
     }
     for (const side of ["left", "right"]) {
       const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
       expect(m, `could not find the ${side} sheet variant`).toBeTruthy();
-      // These are already h-full, so they clip rather than run off — same result.
+      // Pinned top and bottom, so they clip rather than run off — same result.
       expect(m![1], `a ${side} sheet needs to scroll`).toContain("overflow-y-auto");
+    }
+  });
+});
+
+test.describe("the live safety banner sits above every modal", () => {
+  // safety-banner.tsx is z-60 over the z-50 modals and sets --safety-banner-h
+  // while it has a line; unset, every term below is 0.
+  test("a centred dialog or confirmation is centred in what is left under it", () => {
+    for (const [name, src] of [["dialog", dialog], ["alert dialog", alertDialog]] as const) {
+      expect(src, name).toContain("max-h-[calc(100dvh-2rem-var(--safety-banner-h,0px))]");
+      expect(src, name).toContain("mt-[calc(var(--safety-banner-h,0px)/2)]");
+    }
+  });
+
+  test("a sheet pinned to the top, left or right starts under it", () => {
+    for (const side of ["top", "left", "right"]) {
+      const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
+      expect(m![1], side).toContain("top-[var(--safety-banner-h,0px)]");
+      expect(m![1], `${side}: no h-full past the bottom`).not.toContain("h-full");
     }
   });
 });

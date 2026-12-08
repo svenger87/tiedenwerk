@@ -57,8 +57,9 @@ const LAYOUT = {
   updated_at: new Date(now).toISOString(),
 };
 
-async function stub(page: Page, opts: { designed: boolean }) {
+async function stub(page: Page, opts: { designed: boolean; layout?: typeof LAYOUT; statesStatus?: () => number }) {
   const hits = { settings: 0, states: 0, layouts: 0, device: 0 };
+  const layout = opts.layout ?? LAYOUT;
   await page.route(/\/api\/settings\?.*key=home_assistant(&|$)/, (route) => {
     hits.settings++;
     return route.fulfill({
@@ -69,6 +70,10 @@ async function stub(page: Page, opts: { designed: boolean }) {
   });
   await page.route(/\/api\/homeassistant\/family-states\?/, (route) => {
     hits.states++;
+    const status = opts.statesStatus?.() ?? 200;
+    if (status !== 200) {
+      return route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: "Could not read the Home Assistant settings" }) });
+    }
     return route.fulfill({
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -78,13 +83,13 @@ async function stub(page: Page, opts: { designed: boolean }) {
   if (opts.designed) {
     await page.route(/\/rest\/v1\/layouts\?/, (route) => {
       hits.layouts++;
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([LAYOUT]) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([layout]) });
     });
     // This device as a kiosk with the layout: the designed Home's own decision.
     await page.route(/\/rest\/v1\/devices\?.*select=id%2Cis_kiosk|\/rest\/v1\/devices\?.*select=id,is_kiosk/, (route) => {
       hits.device++;
       const one = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
-      const row = { id: "stub-device", is_kiosk: true, layout_id: LAYOUT_ID, has_presence_sensor: false, display_policy: null };
+      const row = { id: "stub-device", is_kiosk: true, layout_id: layout.id, has_presence_sensor: false, display_policy: null };
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(one ? row : [row]) });
     });
   }
@@ -170,6 +175,9 @@ const PAGES = [
   { name: "home", path: "/", ready: 'main [data-festival-anchor="clock"]' },
   { name: "room-screen", path: "/home-automation", ready: "main#main-content" },
   { name: "calendar", path: "/calendar", ready: "main#main-content" },
+  // Both skip the screensaver because somebody is using them: not the alarm.
+  { name: "settings", path: "/settings", ready: "main#main-content" },
+  { name: "games", path: "/games", ready: "main#main-content" },
 ];
 
 for (const p of PAGES) {
@@ -237,4 +245,132 @@ test("safety banner on a designed Home: above the layout, the notices strip unde
   expect(hits.states, "the family's poll stub was used").toBeGreaterThan(0);
   expect(hits.layouts, "the layouts stub was used").toBeGreaterThan(0);
   expect(hits.device, "the device stub was used").toBeGreaterThan(0);
+});
+
+/** The same Home drawn for a portrait wall panel (1080×1920). */
+const PORTRAIT_LAYOUT = {
+  ...LAYOUT,
+  id: "c0ffee00-0000-4000-8000-00000000a1e8",
+  name: "claude-safety-layout-portrait",
+  width: 1080,
+  height: 1920,
+  home: [
+    { id: "clock", widget: "clock", x: 0, y: 0, w: 48, h: 8, text: "L" },
+    { id: "weather", widget: "weather", x: 0, y: 8, w: 48, h: 8, text: "M" },
+    { id: "tasks", widget: "tasks", x: 0, y: 16, w: 48, h: 24, text: "M" },
+  ],
+};
+
+test("safety banner on a portrait designed Home (1080×1920): the layout is one banner shorter, nothing clipped or scrolled", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewport; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  const hits = await stub(page, { designed: true, layout: PORTRAIT_LAYOUT });
+  await page.setViewportSize({ width: 1080, height: 1920 });
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/");
+  await expect(page.getByTestId("designed-home")).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(800);
+  await checkPlacement(page, "designed portrait");
+  const b = (await page.getByTestId("safety-banner").boundingBox())!;
+  const home = (await page.getByTestId("designed-home").boundingBox())!;
+  const nav = (await navBox(page))!;
+  expect(home.y, "layout under the banner").toBeGreaterThanOrEqual(b.y + b.height - 0.5);
+  expect(home.y + home.height, "layout ends at the nav").toBeLessThanOrEqual(nav.y + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1), "nothing scrolls").toBe(true);
+  // Every widget box is inside the layout: none cut off at the bottom by the banner's height.
+  const boxes = await page.getByTestId("designed-home").evaluate((el) => {
+    const outer = el.getBoundingClientRect();
+    const grid = el.querySelector('[data-testid="designed-home-grid"]')!;
+    // The placed boxes: LayoutGrid positions each absolutely.
+    return Array.from(grid.querySelectorAll<HTMLElement>("*"))
+      .filter((n) => n !== grid && getComputedStyle(n).position === "absolute" && n.getBoundingClientRect().height > 0)
+      .map((n) => ({ bottom: n.getBoundingClientRect().bottom, limit: outer.bottom }));
+  });
+  expect(boxes.length, "placed widget boxes").toBeGreaterThan(0);
+  for (const box of boxes) expect(box.bottom, "a widget inside the layout").toBeLessThanOrEqual(box.limit + 1);
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+  await shoot(page, `safety-designed-home-portrait-${engine}-1080x1920`);
+  expect(hits.layouts, "the layouts stub was used").toBeGreaterThan(0);
+  expect(hits.device, "the device stub was used").toBeGreaterThan(0);
+});
+
+test("not confirmed: a failed poll keeps the lines and says so, phone and wall", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  let status = 200;
+  const hits = await stub(page, { designed: false, statesStatus: () => status });
+  await page.setViewportSize(SIZES[0]);
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/calendar");
+  await expect(page.locator("main#main-content").first()).toBeVisible({ timeout: 60_000 });
+  const seenOk = hits.states;
+  status = 500;
+  // The next poll (10 s) fails.
+  await expect(page.getByTestId("safety-banner")).toContainText("isn't reachable", { timeout: 30_000 });
+  expect(hits.states).toBeGreaterThan(seenOk);
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+  for (const size of [SIZES[0], SIZES[2]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(400);
+    await checkPlacement(page, `stale ${size.width}x${size.height}`);
+    await shoot(page, `safety-stale-${engine}-${size.width}x${size.height}`);
+  }
+});
+
+const PROPOSAL = {
+  rooms: [
+    { areaId: "kitchen", name: "Kitchen", existingRoomId: "r1", assign: [{ catalogueItemId: "1", title: "Kettle" }, { catalogueItemId: "2", title: "Kitchen spots" }] },
+    {
+      areaId: "living",
+      name: "Living room",
+      assign: ["Sofa lamp", "TV plug", "Floor lamp", "Ceiling light", "Bookshelf strip", "Window blinds", "Soundbar", "Reading light"].map((title, i) => ({ catalogueItemId: `l${i}`, title })),
+    },
+    { areaId: "hall", name: "Hall", existingRoomId: "r2", assign: [] },
+    { areaId: "garden", name: "Garden", assign: [] },
+    { areaId: "bath", name: "Bathroom", assign: [{ catalogueItemId: "b1", title: "Mirror light" }] },
+  ],
+  unassignedAreas: 2,
+};
+
+test("in Settings with a dialog open: the banner stays above the dimming, and the dialog still takes every click", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(180_000);
+  const hits = await stub(page, { designed: false });
+  let proposals = 0;
+  await page.route(/\/api\/catalogue\/import-rooms\?/, (route) => {
+    proposals++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(PROPOSAL) });
+  });
+  await page.setViewportSize(SIZES[2]);
+  await open(page, baseURL, `claude-ha-safety-${testInfo.project.name}`, "/settings/catalogue");
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+  await page.getByRole("button", { name: /Fill in rooms/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("li").first()).toBeVisible({ timeout: 30_000 });
+
+  for (const size of [SIZES[2], SIZES[1]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(500);
+    const what = `dialog ${size.width}x${size.height}`;
+    // Above the overlay, in the same stacking order the page uses.
+    const z = await page.evaluate(() => {
+      const banner = document.querySelector('[data-testid="safety-banner"]')!;
+      const overlay = Array.from(document.querySelectorAll<HTMLElement>("[data-state=open]")).find(
+        (el) => getComputedStyle(el).position === "fixed" && el.getAttribute("role") !== "dialog",
+      );
+      return { banner: Number(getComputedStyle(banner).zIndex), overlay: overlay ? Number(getComputedStyle(overlay).zIndex) : null };
+    });
+    expect(z.overlay, `${what}: an overlay`).not.toBeNull();
+    expect(z.banner, `${what}: banner above the overlay`).toBeGreaterThan(z.overlay!);
+    // The dialog is clear of the banner, and a click on its title lands in the dialog.
+    const b = (await page.getByTestId("safety-banner").boundingBox())!;
+    const d = (await dialog.boundingBox())!;
+    expect(d.y, `${what}: dialog below the banner`).toBeGreaterThanOrEqual(b.y + b.height - 0.5);
+    const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[role="dialog"]'), { x: d.x + d.width / 2, y: d.y + 12 });
+    expect(hit, `${what}: the dialog's top takes the click`).toBe(true);
+    await shoot(page, `safety-settings-import-dialog-${engine}-${size.width}x${size.height}`);
+  }
+  // Still usable: Cancel closes it.
+  await dialog.getByRole("button", { name: "Cancel" }).first().click();
+  await expect(dialog).toHaveCount(0);
+  expect(proposals, "the proposal stub was used").toBeGreaterThan(0);
+  expect(hits.states, "the family's poll stub was used").toBeGreaterThan(0);
 });

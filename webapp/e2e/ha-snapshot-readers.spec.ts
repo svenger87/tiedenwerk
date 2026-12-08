@@ -105,7 +105,16 @@ test.describe("the server readers share one snapshot", () => {
       ]),
     );
     const used = {
-      query: async () => ({ catalogue: [{ family_id: fam, kind: "ha_entity", entity_id: "light.hall" }, { family_id: fam, kind: "ha_entity", entity_id: "light.nodate" }], vehicles: [], mediaPlayers: [] }),
+      query: async () => ({
+        catalogue: [
+          { family_id: fam, kind: "ha_entity", entity_id: "light.hall" },
+          { family_id: fam, kind: "ha_entity", entity_id: "light.nodate" },
+          { family_id: fam, kind: "ha_entity", entity_id: "sensor.door_battery" },
+          { family_id: fam, kind: "ha_entity", entity_id: "sensor.phone_battery" },
+        ],
+        vehicles: [],
+        mediaPlayers: [],
+      }),
       settings: null,
     };
     const home = await fetchHome(fam, { ...r.io, used });
@@ -115,10 +124,45 @@ test.describe("the server readers share one snapshot", () => {
     expect(home?.unavailable).toEqual({ "light.hall": long, "binary_sensor.smoke_hall": long });
   });
 
+  test("low battery reads only the batteries the family uses: a phone's from the companion app is not asked about", async () => {
+    const fam = family();
+    const r = rig(() =>
+      Response.json([
+        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery" } },
+        { entity_id: "sensor.annas_iphone_battery_level", state: "8", attributes: { device_class: "battery" } },
+      ]),
+    );
+    const used = {
+      query: async () => ({ catalogue: [{ family_id: fam, kind: "ha_entity", entity_id: "sensor.door_battery" }], vehicles: [], mediaPlayers: [] }),
+      settings: null,
+    };
+    const home = await fetchHome(fam, { ...r.io, used });
+    expect(home?.batteries).toEqual({ "sensor.door_battery": 12 });
+  });
+
+  test("a dead smoke detector counts as unavailable even with the safety banner switched off", async () => {
+    const fam = family();
+    const long = "2026-12-06T08:00:00+00:00";
+    const r = rig(() =>
+      Response.json([
+        { entity_id: "binary_sensor.smoke_hall", state: "unavailable", attributes: { device_class: "smoke" }, last_changed: long },
+        { entity_id: "binary_sensor.window", state: "unavailable", attributes: { device_class: "window" }, last_changed: long },
+      ]),
+    );
+    const used = {
+      query: async () => ({ catalogue: [], vehicles: [], mediaPlayers: [], safetyAlerts: false }),
+      settings: null,
+    };
+    const home = await fetchHome(fam, { ...r.io, used });
+    expect(home?.unavailable).toEqual({ "binary_sensor.smoke_hall": long });
+  });
+
   test("fetchHome still answers, without the unavailable list, when the used set cannot be read", async () => {
     const used = { query: async () => { throw new Error("db down"); }, settings: null };
     const home = await fetchHome(family(), { ...rig().io, used });
     expect(home?.unavailable).toEqual({});
+    // Nor a battery list: which batteries count is the used set's to say.
+    expect(home?.batteries).toEqual({});
     expect(home?.states["binary_sensor.front_door"]).toBe("off");
   });
 

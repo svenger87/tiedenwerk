@@ -2516,14 +2516,18 @@ export async function fetchSetting<T>(
   return (data as { value: unknown }).value as T;
 }
 
-export function useSetting<T>(key: string, defaultValue: T, options: { refetchInterval?: number; gcTime?: number } = {}) {
+export function useSetting<T>(
+  key: string,
+  defaultValue: T,
+  options: { refetchInterval?: number; gcTime?: number; enabled?: boolean } = {},
+) {
   const db = createClient();
   const { family } = useFamilyStore();
 
   return useQuery({
     queryKey: queryKeys.settings(family?.id ?? "", key),
     queryFn: async () => fetchSetting<T>(db, requireFamilyId(family), key, defaultValue),
-    enabled: !!family?.id,
+    enabled: !!family?.id && (options.enabled ?? true),
     refetchInterval: options.refetchInterval,
     ...(options.gcTime !== undefined ? { gcTime: options.gcTime } : {}),
   });

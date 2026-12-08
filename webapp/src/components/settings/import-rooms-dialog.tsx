@@ -20,6 +20,7 @@ import {
   RoomImportError,
   useImportCatalogueRooms,
   useRoomImportProposal,
+  type ProposedRoom,
   type RoomImportProposal,
 } from "@/hooks/use-catalogue";
 
@@ -59,7 +60,11 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
     body = (
       <div className="flex flex-col gap-3 py-4">
         <p role="alert" className="text-sm text-destructive">
-          {reason === "ha_not_connected" ? t("importNotConnected") : t("importUnreachable")}
+          {reason === "ha_not_connected"
+            ? t("importNotConnected")
+            : reason === "import_failed"
+              ? t("importReadFailed")
+              : t("importUnreachable")}
         </p>
         <Button variant="outline" className="min-h-11 self-start" onClick={() => void proposal.refetch()}>
           {t("importRetry")}
@@ -72,7 +77,7 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col">
+      <DialogContent className="flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-h,0px)))] flex-col">
         <DialogHeader>
           <DialogTitle>{t("importTitle")}</DialogTitle>
           <DialogDescription>{t("importIntro")}</DialogDescription>
@@ -90,6 +95,11 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
   );
 }
 
+/** A room the family has already, with nothing to move into it, starts off: importing it would do nothing. */
+function defaultEdit(room: ProposedRoom): Edit {
+  return { name: room.name, include: !room.existingRoomId || room.assign.length > 0 };
+}
+
 function ProposalForm({
   proposal,
   onDone,
@@ -102,22 +112,18 @@ function ProposalForm({
   const t = useTranslations("catalogue");
   const tCommon = useTranslations("common");
   const apply = useImportCatalogueRooms();
-  // A room the family has already, with nothing to move into it, is left out
-  // to begin with: importing it would do nothing.
-  const [edits, setEdits] = useState<Record<string, Edit>>(() =>
-    Object.fromEntries(
-      proposal.rooms.map((r) => [
-        r.areaId,
-        { name: r.name, include: !r.existingRoomId || r.assign.length > 0 },
-      ]),
-    ),
-  );
+  // Only what the household changed is kept, by area; anything else is the
+  // proposal's own default. A fresh proposal (Retry, a refetch) can bring an
+  // area that was not there when the dialog opened: it gets its default, and
+  // what was typed for the others stays.
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [failed, setFailed] = useState(false);
 
-  const change = (areaId: string, patch: Partial<Edit>) =>
-    setEdits((prev) => ({ ...prev, [areaId]: { ...prev[areaId], ...patch } }));
-  const included = proposal.rooms.filter((r) => edits[r.areaId].include);
-  const blank = included.some((r) => edits[r.areaId].name.trim() === "");
+  const editOf = (room: ProposedRoom): Edit => edits[room.areaId] ?? defaultEdit(room);
+  const change = (room: ProposedRoom, patch: Partial<Edit>) =>
+    setEdits((prev) => ({ ...prev, [room.areaId]: { ...(prev[room.areaId] ?? defaultEdit(room)), ...patch } }));
+  const included = proposal.rooms.filter((r) => editOf(r).include);
+  const blank = included.some((r) => editOf(r).name.trim() === "");
   const canImport = included.length > 0 && !blank && !apply.isPending;
 
   async function submit() {
@@ -126,12 +132,14 @@ function ProposalForm({
       const result = await apply.mutateAsync(
         proposal.rooms.map((r) => ({
           areaId: r.areaId,
-          name: edits[r.areaId].name.trim(),
-          include: edits[r.areaId].include,
+          name: editOf(r).name.trim(),
+          include: editOf(r).include,
           assign: r.assign.map((a) => a.catalogueItemId),
         })),
       );
-      toast.success(t("importDone", { rooms: result.createdRooms, devices: result.assigned }));
+      toast.success(
+        t("importDone", { rooms: result.createdRooms, devices: result.assigned, skipped: result.skipped ?? 0 }),
+      );
       onDone();
     } catch {
       setFailed(true);
@@ -155,7 +163,7 @@ function ProposalForm({
     <>
       <ul className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">
         {proposal.rooms.map((room) => {
-          const edit = edits[room.areaId];
+          const edit = editOf(room);
           const empty = edit.include && edit.name.trim() === "";
           const titles = room.assign.map((a) => a.title);
           return (
@@ -164,7 +172,7 @@ function ProposalForm({
                 <label className="flex size-11 shrink-0 items-center justify-center">
                   <Switch
                     checked={edit.include}
-                    onCheckedChange={(include) => change(room.areaId, { include })}
+                    onCheckedChange={(include) => change(room, { include })}
                     aria-label={t("importInclude", { name: room.name })}
                   />
                 </label>
@@ -177,7 +185,7 @@ function ProposalForm({
                   aria-invalid={empty}
                   aria-label={t("importRoomName", { name: room.name })}
                   className="h-11 min-w-0 flex-1 text-base"
-                  onChange={(e) => change(room.areaId, { name: e.target.value })}
+                  onChange={(e) => change(room, { name: e.target.value })}
                 />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 pl-[3.25rem] text-xs text-muted-foreground">

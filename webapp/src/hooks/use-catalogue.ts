@@ -178,13 +178,15 @@ export function useReorderCatalogue() {
   });
 }
 
+export interface ProposedRoom {
+  areaId: string;
+  name: string;
+  existingRoomId?: string;
+  assign: Array<{ catalogueItemId: string; title: string }>;
+}
+
 export interface RoomImportProposal {
-  rooms: Array<{
-    areaId: string;
-    name: string;
-    existingRoomId?: string;
-    assign: Array<{ catalogueItemId: string; title: string }>;
-  }>;
+  rooms: ProposedRoom[];
   unassignedAreas: number;
 }
 
@@ -215,6 +217,10 @@ export function useRoomImportProposal(enabled: boolean) {
     staleTime: 0,
     gcTime: 0,
     retry: false,
+    // Not again on focus: a fresh proposal under the open dialog would reset
+    // nothing the household typed (the dialog keeps edits by area), but it
+    // would move the list while they read it.
+    refetchOnWindowFocus: false,
     queryFn: async (): Promise<RoomImportProposal> => {
       const r = await fetch(`/api/catalogue/import-rooms?family_id=${family!.id}`);
       if (!r.ok) {
@@ -231,7 +237,8 @@ export function useImportCatalogueRooms() {
   const qc = useQueryClient();
   const { family } = useFamilyStore();
   return useMutation({
-    mutationFn: async (rooms: RoomImportChoice[]): Promise<{ createdRooms: number; assigned: number }> => {
+    /** `skipped`: listed devices that had a room by the time Import was pressed (or are not the family's). */
+    mutationFn: async (rooms: RoomImportChoice[]): Promise<{ createdRooms: number; assigned: number; skipped: number }> => {
       const r = await fetch("/api/catalogue/import-rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

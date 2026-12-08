@@ -512,7 +512,7 @@ const doorOpenLong: Rule = {
 const lowBattery: Rule = {
   id: "low-battery",
   title: "Low battery",
-  description: "Once a day, mentions a battery in Home Assistant that has fallen below the level you choose.",
+  description: "Once a day, mentions a battery of a device the screens use that has fallen below the level you choose.",
   defaultEnabled: false,
   defaultConfig: { belowPercent: 20 },
   settings: [{ key: "belowPercent", kind: "percent", min: 5, max: 50 }],
@@ -542,7 +542,7 @@ const lowBattery: Rule = {
 const unavailableLong: Rule = {
   id: "unavailable-long",
   title: "A device has gone quiet",
-  description: "Mentions a device the screens use that Home Assistant has reported unavailable for longer than you choose.",
+  description: "Mentions a device the screens use, or a smoke, leak or gas sensor, that Home Assistant has reported unavailable for longer than you choose.",
   defaultEnabled: false,
   defaultConfig: { days: 1 },
   settings: [{ key: "days", kind: "days", min: 1, max: 7 }],

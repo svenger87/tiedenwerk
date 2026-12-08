@@ -116,8 +116,8 @@ Tiedenwerk can raise a few hints from what Home Assistant reports. They are list
 | Hint | Says | You choose |
 |---|---|---|
 | **Door or window open for a while** | a door, window or garage door has been open for longer than the limit | 10 to 120 minutes (30 to start with) |
-| **Low battery** | once a day, a battery has fallen below the level | 5 to 50 % (20 to start with) |
-| **A device has gone quiet** | a device the screens use has been unavailable for longer than the limit | 1 to 7 days (1 to start with) |
+| **Low battery** | once a day, a battery of a device the screens use has fallen below the level (a phone's battery from the companion app is left out) | 5 to 50 % (20 to start with) |
+| **A device has gone quiet** | a device the screens use, or any smoke, leak or gas sensor (even with the banner switched off), has been unavailable for longer than the limit | 1 to 7 days (1 to start with) |
 
 A fourth, **Plug the car in**, is off until you switch it on too: from an evening hour you choose (17 to 23) it reminds you of a car below a charge you choose that isn't plugged in. "Lock up before bed" is on by default. A connection for an assistant sees only how many doors, batteries or devices, not which, unless it may read the home.
 

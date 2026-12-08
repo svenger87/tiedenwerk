@@ -3625,12 +3625,12 @@
         },
         "low-battery": {
           "title": "Batterie schwach",
-          "description": "Erwähnt einmal am Tag eine Batterie in Home Assistant, die unter die gewählte Stufe gefallen ist. Aus, bis du es einschaltest.",
+          "description": "Erwähnt einmal am Tag die Batterie eines Geräts, das die Bildschirme nutzen, wenn sie unter die gewählte Stufe gefallen ist. Aus, bis du es einschaltest.",
           "belowPercent": "Wenn die Batterie unter"
         },
         "unavailable-long": {
           "title": "Ein Gerät meldet sich nicht",
-          "description": "Erwähnt ein Gerät, das die Bildschirme nutzen und das Home Assistant länger als gewählt als nicht verfügbar meldet. Aus, bis du es einschaltest.",
+          "description": "Erwähnt ein Gerät, das die Bildschirme nutzen, oder einen Rauch-, Wasser- oder Gasmelder, den Home Assistant länger als gewählt als nicht verfügbar meldet. Aus, bis du es einschaltest.",
           "days": "Nicht verfügbar seit mindestens"
         }
       }
@@ -5321,6 +5321,7 @@
     "importNone": "In Home Assistant gibt es noch keine Bereiche.",
     "importNotConnected": "Home Assistant ist nicht verbunden. Verbinde es zuerst in den Einstellungen.",
     "importUnreachable": "Home Assistant hat nicht geantwortet. Prüfe, ob es läuft, und versuche es noch einmal.",
+    "importReadFailed": "Tiedenwerk konnte deine Räume und Geräte nicht lesen. Es wurde nichts geändert; versuche es noch einmal.",
     "importRetry": "Noch einmal versuchen",
     "importInclude": "{name} importieren",
     "importRoomName": "Raumname für {name}",
@@ -5331,7 +5332,7 @@
     "importNameRequired": "Ein Raum braucht einen Namen",
     "importAction": "Importieren",
     "importFailed": "Der Import ist nicht fertig geworden. Nichts ging verloren; versuche es noch einmal.",
-    "importDone": "{rooms, plural, =0 {Keine neuen Räume} one {# neuer Raum} other {# neue Räume}}, {devices, plural, =0 {keine Geräte eingeordnet} one {# Gerät eingeordnet} other {# Geräte eingeordnet}}",
+    "importDone": "{rooms, plural, =0 {Keine neuen Räume} one {# neuer Raum} other {# neue Räume}}, {devices, plural, =0 {keine Geräte eingeordnet} one {# Gerät eingeordnet} other {# Geräte eingeordnet}}{skipped, plural, =0 {} one {, # hatte schon einen Raum} other {, # hatten schon einen Raum}}",
     "roomPicker": "Raum",
     "noRoomsYet": "Du hast noch keine Räume angelegt.",
     "noRoomsLink": "Räume anlegen",

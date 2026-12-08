@@ -63,7 +63,12 @@ export function SafetyBanner() {
         ref={ref}
         role="alert"
         data-testid="safety-banner"
-        className="sticky z-40 border-b border-destructive bg-destructive text-destructive-foreground elev-md"
+        // z-60: above a dialog or sheet and its dimming overlay (z-50), so an
+        // alarm is not greyed out behind whatever was open; under the
+        // assistant prompt (z-90) and the screensaver (z-100, never up with a
+        // line here). It takes no clicks from an open modal: Radix makes the
+        // page under a modal inert to the pointer, the banner included.
+        className="sticky z-[60] border-b border-destructive bg-destructive text-destructive-foreground elev-md"
         style={{ top: "var(--safe-top, 0px)" }}
       >
         {/* Read out with the lines, not instead of them (a label on an alert can replace its text). */}

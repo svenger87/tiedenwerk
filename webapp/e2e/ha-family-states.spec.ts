@@ -364,6 +364,39 @@ test.describe("the route", () => {
     expect(upstream).toEqual([]);
   });
 
+  test("settings that cannot be read are a 500, never the not-configured 401 that reads as all clear", async () => {
+    used("light.kitchen");
+    const stubbed = globalThis.fetch;
+    let refused = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.origin === STUB_DB_ORIGIN && url.pathname.endsWith("/settings")) {
+        refused++;
+        return Response.json({ code: "57P01", message: "terminating connection due to administrator command" }, { status: 503 });
+      }
+      return stubbed(input, init);
+    }) as typeof fetch;
+    const res = await get();
+    expect(refused, "the settings read was refused").toBeGreaterThan(0);
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).not.toMatch(/not configured/);
+    expect(upstream).toEqual([]);
+  });
+
+  test("the secrets that cannot be read are a 500 as well", async () => {
+    used("light.kitchen");
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.origin === STUB_DB_ORIGIN && url.pathname.endsWith("/integration_secrets")) {
+        return Response.json({ code: "57P01", message: "down" }, { status: 503 });
+      }
+      return stubbed(input, init);
+    }) as typeof fetch;
+    const res = await get();
+    expect(res.status).toBe(500);
+  });
+
   test("Home Assistant not configured is the states route's 401", async () => {
     rows.settings = [];
     const res = await get();
@@ -402,7 +435,9 @@ test.describe("the used set is dropped when a source is written", () => {
 
   test("the route passes the settings it loaded to both readers", () => {
     const route = read("app", "api", "homeassistant", "family-states", "route.ts");
-    expect(route.match(/getMergedSetting\b/g)?.length).toBe(2); // the import and the one call
+    // The read that tells "could not read" from "not set" (a 500, not the 401 that clears the banner).
+    expect(route.match(/getMergedSettingOrThrow\b/g)?.length).toBe(2); // the import and the one call
+    expect(route).not.toMatch(/getMergedSetting\b/);
     expect(route).toMatch(/getSnapshot\(familyId, \{\s*settings:/);
     // The snapshot and the used set are read side by side; the snapshot's safety sensors are added after.
     expect(route).toMatch(/Promise\.all\(\[\s*getSnapshot\(familyId, \{\s*settings:[^\]]*usedEntityBase\(familyId, \{\s*settings: haSettings \}\)/);

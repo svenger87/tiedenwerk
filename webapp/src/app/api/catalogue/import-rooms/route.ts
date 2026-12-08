@@ -3,10 +3,11 @@ import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import {
-  HaNotConnectedError,
   ROOM_NAME_MAX,
   proposeRoomImport,
+  proposalFailure,
   roomKey,
+  tidyRoomName,
 } from "@/lib/ha/area-registry";
 
 export const dynamic = "force-dynamic";
@@ -40,8 +41,8 @@ export async function GET(request: NextRequest) {
   try {
     return NextResponse.json(await proposeRoomImport(s.familyId));
   } catch (err) {
-    if (err instanceof HaNotConnectedError) return NextResponse.json({ error: "ha_not_connected" }, { status: 409 });
-    return NextResponse.json({ error: "ha_unreachable" }, { status: 502 });
+    const { status, error } = proposalFailure(err);
+    return NextResponse.json({ error }, { status });
   }
 }
 
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "invalid room" }, { status: 400 });
     }
     if (!raw.include) continue;
-    const name = typeof raw.name === "string" ? raw.name.trim().replace(/\s+/g, " ") : "";
+    const name = typeof raw.name === "string" ? tidyRoomName(raw.name) : "";
     if (name.length < 1 || name.length > ROOM_NAME_MAX) {
       return NextResponse.json({ error: `room names are 1-${ROOM_NAME_MAX} characters` }, { status: 400 });
     }

@@ -117,18 +117,6 @@ export async function fetchHome(
     const batteries: Record<string, number> = {};
     for (const entity of snapshot.states) {
       const id = entity.entity_id;
-      if (id.startsWith("sensor.")) {
-        // A battery level: the slow low-battery hint. A non-number is no reading.
-        const level = Number(entity.state);
-        if (
-          entity.attributes.device_class === "battery" &&
-          entity.state.trim() !== "" &&
-          Number.isFinite(level)
-        ) {
-          batteries[id] = level;
-        }
-        continue;
-      }
       if (!id.startsWith("binary_sensor.") && !id.startsWith("input_boolean.")) continue;
       states[id] = entity.state;
       const deviceClass = entity.attributes.device_class;
@@ -136,20 +124,37 @@ export async function fetchHome(
       if (typeof entity.last_changed === "string") lastChanged[id] = entity.last_changed;
     }
 
-    // Which entities have been `unavailable`, among those the family uses.
-    // The safety sensors count: a dead smoke detector is what this is for.
-    // Without the used set (the database unreadable) there is no answer, and
-    // none is guessed.
+    // The two hints about the family's own devices read only the entities the
+    // family uses (its screens, cars, energy, media players): a phone's
+    // battery from the companion app is somebody's phone, not a device in
+    // the house, and would be named every evening. Without the used set (the
+    // database unreadable) there is no answer for either, and none is guessed.
     const unavailable: Record<string, string> = {};
     try {
       const base = await usedEntityBase(familyId, io.used);
-      const used = withSafety(base, snapshot.states);
+      // The safety sensors count for "unavailable" whatever the banner switch
+      // says: a dead smoke detector matters most when nobody would see it go off.
+      const used = withSafety({ ...base, safety: true }, snapshot.states);
       for (const entity of snapshot.states) {
-        if (entity.state !== "unavailable" || !used.has(entity.entity_id)) continue;
-        if (typeof entity.last_changed === "string") unavailable[entity.entity_id] = entity.last_changed;
+        const id = entity.entity_id;
+        if (!used.has(id)) continue;
+        if (entity.state === "unavailable") {
+          if (typeof entity.last_changed === "string") unavailable[id] = entity.last_changed;
+          continue;
+        }
+        // A battery level: the slow low-battery hint. A non-number is no reading.
+        const level = Number(entity.state);
+        if (
+          id.startsWith("sensor.") &&
+          entity.attributes.device_class === "battery" &&
+          entity.state.trim() !== "" &&
+          Number.isFinite(level)
+        ) {
+          batteries[id] = level;
+        }
       }
     } catch {
-      /* no used set: no unavailable hint */
+      /* no used set: neither hint */
     }
     return { states, deviceClasses, lastChanged, batteries, unavailable };
   } catch {

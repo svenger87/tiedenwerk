@@ -12,12 +12,12 @@
  *
  * Server-only: the token is read from the family's settings and goes nowhere
  * but Home Assistant. Not cached — the import is a one-off. A failure says
- * which kind it was and never carries Home Assistant's own words: its error
- * text is not ours to log.
+ * which kind it was (`proposalFailure`) and never carries Home Assistant's
+ * own words, nor the database's: only the error's class is logged.
  */
 
 import { createAdminClient } from "@/lib/db/server";
-import { getMergedSetting } from "@/lib/integration-secrets";
+import { getMergedSettingOrThrow } from "@/lib/integration-secrets";
 import { homeAssistantBase } from "@/lib/integration-energy";
 import { haWebSocketCommand } from "@/lib/ha-websocket";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
@@ -68,9 +68,36 @@ export class HaUnreachableError extends Error {
   }
 }
 
-/** The key the rooms table is unique on: `lower(trim(name))`. */
+/** Our own database (the settings, the catalogue or the rooms) could not be read. */
+export class RoomImportReadError extends Error {
+  constructor() {
+    super("the family's rooms and devices could not be read");
+    this.name = "RoomImportReadError";
+  }
+}
+
+/** The proposal route's answer for a failure: each kind its own code. */
+export function proposalFailure(err: unknown): { status: number; error: string } {
+  if (err instanceof HaNotConnectedError) return { status: 409, error: "ha_not_connected" };
+  if (err instanceof HaUnreachableError) return { status: 502, error: "ha_unreachable" };
+  return { status: 500, error: "import_failed" };
+}
+
+const errorClass = (err: unknown) => (err instanceof Error ? err.name : "error");
+
+/** A room name as it is stored: trimmed, every run of whitespace one space. */
+export function tidyRoomName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+/**
+ * How the import tells two room names apart: tidied (`tidyRoomName`) and in
+ * lower case, so "Living  Room" and "living room" are one room. Stricter than
+ * the rooms table's unique index (`lower(trim(name))`), which would let the
+ * import create the second.
+ */
 export function roomKey(name: string): string {
-  return name.trim().toLowerCase();
+  return tidyRoomName(name).toLowerCase();
 }
 
 const asList = (list: unknown): Record<string, unknown>[] => {
@@ -115,7 +142,11 @@ export function parseEntityAreas(list: unknown, deviceAreas: Map<string, string>
 }
 
 async function settingsConnection(familyId: string): Promise<{ base: URL; token: string } | null> {
-  const settings = await getMergedSetting<HomeAssistantSettings>(familyId, "home_assistant");
+  // A settings read that failed is not "not connected".
+  const settings = await getMergedSettingOrThrow<HomeAssistantSettings>(familyId, "home_assistant").catch((err: unknown) => {
+    console.error("[catalogue] import-rooms: settings could not be read", errorClass(err));
+    throw new RoomImportReadError();
+  });
   const token = settings?.access_token;
   if (!settings || typeof settings.url !== "string" || typeof token !== "string" || token === "") return null;
   const base = homeAssistantBase(settings.url);
@@ -145,7 +176,8 @@ async function defaultRooms(familyId: string) {
 /**
  * What the import would do. Throws HaNotConnectedError when the family has no
  * usable Home Assistant, HaUnreachableError when it does not answer or sends
- * something that is not a registry.
+ * something that is not a registry, RoomImportReadError when our own
+ * database could not be read.
  */
 export async function proposeRoomImport(familyId: string, deps: ProposeDeps = {}): Promise<RoomImportProposal> {
   const connection = await (deps.connect ?? (() => settingsConnection(familyId)))();
@@ -164,14 +196,22 @@ export async function proposeRoomImport(familyId: string, deps: ProposeDeps = {}
     entityAreas = parseEntityAreas(entityList, parseDeviceAreas(deviceList));
   } catch (err) {
     // The class only: the message may be Home Assistant's own words.
-    console.error("[catalogue] import-rooms: Home Assistant could not be read", err instanceof Error ? err.name : "error");
+    console.error("[catalogue] import-rooms: Home Assistant could not be read", errorClass(err));
     throw new HaUnreachableError();
   }
 
-  const [items, rooms] = await Promise.all([
-    (deps.loadItems ?? defaultItems)(familyId),
-    (deps.loadRooms ?? defaultRooms)(familyId),
-  ]);
+  let items: Array<{ id: string; name: string; entity_id: string | null }>;
+  let rooms: Array<{ id: string; name: string }>;
+  try {
+    [items, rooms] = await Promise.all([
+      (deps.loadItems ?? defaultItems)(familyId),
+      (deps.loadRooms ?? defaultRooms)(familyId),
+    ]);
+  } catch (err) {
+    // Our own database, not Home Assistant: not ha_unreachable.
+    console.error("[catalogue] import-rooms: catalogue or rooms could not be read", errorClass(err));
+    throw new RoomImportReadError();
+  }
   const roomByKey = new Map(rooms.map((r) => [roomKey(r.name), r.id]));
   const byArea = new Map<string, Array<{ catalogueItemId: string; title: string }>>();
   for (const item of items) {
