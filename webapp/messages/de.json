@@ -5292,9 +5292,10 @@
       "stale": "Nicht bestätigt – Home Assistant ist nicht erreichbar",
       "allClear": {
         "title": "Entwarnung",
-        "line": "{kind} in {room} – vorbei seit {time}",
-        "lineNamed": "{kind} – {name}: vorbei seit {time}",
-        "many": "{count, plural, one {# Alarm vorbei} other {# Alarme vorbei}}, der letzte um {time}",
+        "line": "{room}: {kind} vorbei",
+        "lineNamed": "{name}: vorbei",
+        "lineKindNamed": "{kind} ({name}) vorbei",
+        "many": "{count, plural, one {# Alarm vorbei} other {# Alarme vorbei}}",
         "dismiss": "Schließen"
       }
     }

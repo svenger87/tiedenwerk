@@ -6,6 +6,7 @@ import {
   DESKTOP_ALERT_CAPABILITY,
   DESKTOP_ALERT_RENEW_MS,
   desktopAlertSender,
+  helloRetryDelay,
   supportsDesktopAlert,
 } from "../src/lib/desktop-alert";
 import { domRender, type DomRender } from "./helpers/dom-render";
@@ -85,6 +86,10 @@ test.describe("the page's side of the display wake", () => {
     await new Promise((r) => setTimeout(r, 10));
   });
 
+  test("a hello that failed is asked again, backing off to half a minute", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 10].map(helloRetryDelay)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  });
+
   test("the provider holds it for the banner and its all clear", () => {
     const providers = read("webapp", "src", "app", "providers.tsx");
     expect(providers).toMatch(/useDesktopAlert\(safety\.alerts\.length > 0 \|\| !!allClear\)/);
@@ -104,10 +109,12 @@ test.describe("useDesktopAlert in a page", () => {
     dom.close();
   });
 
-  function bridge(opts: { capabilities: string[]; alert: boolean }) {
+  function bridge(opts: { capabilities: string[]; alert: boolean; failHellos?: number }) {
+    let failures = opts.failHellos ?? 0;
     (dom.window as unknown as { __TIEDENWERK_DESKTOP__: unknown }).__TIEDENWERK_DESKTOP__ = {
       hello: async () => {
         calls.push("hello");
+        if (failures-- > 0) throw new Error("not-verified");
         return { version: "1.53.0", capabilities: opts.capabilities, kiosk_supported: true };
       },
       setMode: async () => {},
@@ -140,6 +147,29 @@ test.describe("useDesktopAlert in a page", () => {
     expect(calls).toEqual(["hello", "alert:true"]);
     await rerender(false);
     expect(calls).toEqual(["hello", "alert:true", "alert:false"]);
+  });
+
+  test("nothing is asked before there is an alarm", async () => {
+    bridge({ capabilities: ["display", "alert"], alert: true });
+    await show(false);
+    expect(calls).toEqual([]);
+  });
+
+  test("a hello that fails (the page not verified yet) is asked again while the alarm is live", async () => {
+    bridge({ capabilities: ["display", "alert"], alert: true, failHellos: 1 });
+    await show(true);
+    expect(calls).toEqual(["hello"]);
+    // The first retry is a second later.
+    for (let waited = 0; !calls.includes("alert:true") && waited < 3000; waited += 100) await dom.wait(100);
+    expect(calls).toEqual(["hello", "hello", "alert:true"]);
+  });
+
+  test("an alarm that ends stops the retries", async () => {
+    bridge({ capabilities: ["display", "alert"], alert: true, failHellos: 5 });
+    const rerender = await show(true);
+    await rerender(false);
+    await dom.wait(1500);
+    expect(calls).toEqual(["hello"]);
   });
 
   test("an older app without the capability is never asked", async () => {

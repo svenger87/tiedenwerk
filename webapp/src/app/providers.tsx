@@ -195,7 +195,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // was on. Mounted here for the life of the app, which keeps the family's
   // poll running while the screensaver is up. Every page but join and setup:
   // Settings and a game skip the screensaver, not the alarm.
-  const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname) });
+  const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname), feedAllClear: true });
   // And the calm "all clear" that follows the last one stopping, for two
   // minutes: the screensaver does not come back over it.
   const { allClear } = useSafetyAllClear();

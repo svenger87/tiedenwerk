@@ -13,12 +13,24 @@
  * and the reloaded page asks again if the alarm is still going.
  *
  * Only an app whose hello lists DESKTOP_ALERT_CAPABILITY is asked. An older
- * app keeps its own rules.
+ * app keeps its own rules. The hello is asked when an alarm starts, and asked
+ * again with a backoff while it fails (helloRetryDelay). An `alert(true)` the
+ * app refuses is sent again with the next renewal.
  */
 
 export const DESKTOP_ALERT_CAPABILITY = "alert";
 /** A third of the app's 90 s lease: two renewals can go missing. */
 export const DESKTOP_ALERT_RENEW_MS = 30_000;
+
+/**
+ * How long to wait before asking a hello that failed again: 1 s, doubling,
+ * at most 30 s. The app answers nothing until it has checked the page's
+ * server (up to 10 s, VERIFY_WAIT in bridge.rs), so a first hello during an
+ * alarm can fail, and the display must still be held once it can be.
+ */
+export function helloRetryDelay(attempt: number): number {
+  return Math.min(30_000, 1000 * 2 ** attempt);
+}
 
 export function supportsDesktopAlert(hello: { capabilities?: unknown } | null | undefined): boolean {
   return Array.isArray(hello?.capabilities) && hello.capabilities.includes(DESKTOP_ALERT_CAPABILITY);

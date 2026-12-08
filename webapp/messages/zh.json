@@ -5292,9 +5292,10 @@
       "stale": "未确认 — 无法连接 Home Assistant",
       "allClear": {
         "title": "警报解除",
-        "line": "{room}的{kind}警报已于 {time} 解除",
-        "lineNamed": "{name}（{kind}）已于 {time} 解除",
-        "many": "{count, plural, other {# 个警报已解除}}，最后一个于 {time}",
+        "line": "{room}的{kind}警报已解除",
+        "lineNamed": "{name}已恢复正常",
+        "lineKindNamed": "{name}的{kind}警报已解除",
+        "many": "{count, plural, other {# 个警报已解除}}",
         "dismiss": "关闭"
       }
     }

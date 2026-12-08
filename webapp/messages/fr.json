@@ -5292,9 +5292,10 @@
       "stale": "Non confirmé — Home Assistant est injoignable",
       "allClear": {
         "title": "Fin d'alerte",
-        "line": "{kind} — {room} : terminé à {time}",
-        "lineNamed": "{kind} — {name} : terminé à {time}",
-        "many": "{count, plural, one {# alarme terminée} other {# alarmes terminées}}, la dernière à {time}",
+        "line": "{kind} — {room} : terminé",
+        "lineNamed": "{name} : terminé",
+        "lineKindNamed": "{kind} ({name}) : terminé",
+        "many": "{count, plural, one {# alarme terminée} other {# alarmes terminées}}",
         "dismiss": "Fermer"
       }
     }

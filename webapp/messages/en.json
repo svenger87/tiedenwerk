@@ -5292,9 +5292,10 @@
       "stale": "Not confirmed — Home Assistant isn't reachable",
       "allClear": {
         "title": "All clear",
-        "line": "{kind} in {room} stopped at {time}",
-        "lineNamed": "{kind} — {name} stopped at {time}",
-        "many": "{count, plural, one {# alarm stopped} other {# alarms stopped}}, the last at {time}",
+        "line": "{kind} in {room} stopped",
+        "lineNamed": "{name} stopped",
+        "lineKindNamed": "{kind} ({name}) stopped",
+        "many": "{count, plural, one {# alarm stopped} other {# alarms stopped}}",
         "dismiss": "Dismiss"
       }
     }

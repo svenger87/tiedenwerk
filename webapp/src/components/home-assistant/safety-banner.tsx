@@ -114,16 +114,31 @@ export function SafetyBanner() {
   );
 }
 
-/** The all clear: one line per detector that stopped, or a count of them. A tap anywhere dismisses it. */
+/**
+ * The all clear: one line per detector that stopped, or a count of them. The
+ * time comes first and never shrinks, so a narrow screen cuts the words, not
+ * the time. A tap anywhere dismisses it.
+ */
 function AllClearStrip({ allClear, onDismiss }: { allClear: AllClear; onDismiss: () => void }) {
   const t = useTranslations("homeAutomation.safety");
   const { formatTime } = useTimeFormat();
   const { sensors } = allClear;
   const last = sensors[sensors.length - 1];
-  const line = (s: ClearedSensor) =>
-    s.room
-      ? t("allClear.line", { kind: t(`kind.${s.deviceClass}`), room: s.room, time: formatTime(s.at) })
-      : t("allClear.lineNamed", { kind: t(`kind.${s.deviceClass}`), name: s.name, time: formatTime(s.at) });
+  const text = (s: ClearedSensor) => {
+    const kind = t(`kind.${s.deviceClass}`);
+    if (s.room) return t("allClear.line", { kind, room: s.room });
+    // "Washer leak" already says leak: no "Leak — Washer leak".
+    return s.name.toLocaleLowerCase().includes(kind.toLocaleLowerCase())
+      ? t("allClear.lineNamed", { name: s.name })
+      : t("allClear.lineKindNamed", { kind, name: s.name });
+  };
+  const row = (time: string, words: string, attrs: Record<string, string>) => (
+    <span {...attrs} className="flex min-w-0 items-baseline gap-2 text-sm md:text-base">
+      <span data-all-clear-time className="shrink-0 font-medium tabular-nums">{time}</span>
+      <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
+      <span data-all-clear-text className="min-w-0 truncate">{words}</span>
+    </span>
+  );
 
   return (
     <button
@@ -138,14 +153,12 @@ function AllClearStrip({ allClear, onDismiss }: { allClear: AllClear; onDismiss:
         <span className="block text-base font-semibold text-success-strong md:text-lg lg:text-xl">{t("allClear.title")}</span>
         {sensors.length <= ALL_CLEAR_MAX_LINES ? (
           sensors.map((s) => (
-            <span key={s.entityId} data-all-clear-line className="block truncate text-sm md:text-base">
-              {line(s)}
+            <span key={s.entityId} className="block">
+              {row(formatTime(s.at), text(s), { "data-all-clear-line": "" })}
             </span>
           ))
         ) : (
-          <span className="block truncate text-sm md:text-base">
-            {t("allClear.many", { count: sensors.length, time: formatTime(last.at) })}
-          </span>
+          <span className="block">{row(formatTime(last.at), t("allClear.many", { count: sensors.length }), { "data-all-clear-count": "" })}</span>
         )}
       </span>
       <X className="size-5 shrink-0 opacity-60" aria-hidden="true" />

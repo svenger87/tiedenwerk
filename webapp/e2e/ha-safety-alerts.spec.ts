@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, createElement, type ComponentProps } from "react";
+import { act, createElement, useEffect, useState, type ComponentProps } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider, environmentManager } from "@tanstack/react-query";
 import en from "../messages/en.json";
@@ -138,7 +138,7 @@ test.describe("the screensaver", () => {
     expect(providers).toMatch(/safetyAlert: [^,\n]*safety[^,\n]*alerts\.length > 0/);
     expect(providers).toContain("<SafetyBanner");
     // Everywhere but joining and setting up: not tied to where the screensaver is skipped.
-    expect(providers).toMatch(/useSafetyAlerts\(\{ enabled: !isSafetyBannerSkipPath\(pathname\) \}\)/);
+    expect(providers).toMatch(/useSafetyAlerts\(\{ enabled: !isSafetyBannerSkipPath\(pathname\), feedAllClear: true \}\)/);
     expect(providers).toMatch(/isSafetyBannerSkipPath\(pathname\) \? null : <SafetyBanner \/>/);
     expect(providers).not.toMatch(/isScreensaverSkipPath\(pathname\) \? null : <SafetyBanner/);
   });
@@ -254,6 +254,11 @@ test.describe("all clear: the rules", () => {
     expect(screensaverAllowed({ ...IDLE, safetyAllClear: false })).toBe(true);
     const providers = read("app", "providers.tsx");
     expect(providers).toMatch(/safetyAllClear: !!allClear/);
+    // The provider's reader is the only one that feeds the all clear.
+    const feeders = [read("app", "providers.tsx"), read("components", "home-assistant", "safety-banner.tsx")].map(
+      (src) => (src.match(/feedAllClear: true/g) ?? []).length,
+    );
+    expect(feeders).toEqual([1, 0]);
   });
 });
 
@@ -608,12 +613,25 @@ test.describe("useSafetyAlerts and the banner", () => {
   });
 
   const allClear = () => dom.document.querySelector('[data-testid="safety-all-clear"]');
+  /** The provider's reader: the one that feeds the all clear. */
+  const feeder = (m: Mod) =>
+    createElement(
+      function Feeder() {
+        m.hook.useSafetyAlerts({ feedAllClear: true });
+        return null;
+      },
+      { key: "feeder" },
+    );
+  const lineOf = (el: Element) => ({
+    time: el.querySelector("[data-all-clear-time]")?.textContent,
+    text: el.querySelector("[data-all-clear-text]")?.textContent,
+  });
   const OFF_AT = "2026-12-08T10:04:00Z";
   const hhmm = (iso: string) => formatDate(new Date(iso), "HH:mm");
 
   test("all clear: the last alert stopping puts a calm strip in the banner's place, and a tap takes it away", async () => {
     states = [SMOKE, DOOR];
-    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" })]);
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
     await until(() => banner() !== null);
     states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }, DOOR];
     await refetch();
@@ -622,7 +640,7 @@ test.describe("useSafetyAlerts and the banner", () => {
     const strip = allClear()!;
     expect(strip.getAttribute("role")).toBe("status");
     expect(strip.textContent).toContain(safety.allClear.title);
-    expect(strip.textContent).toContain(`${safety.kind.smoke} in Kitchen stopped at ${hhmm(OFF_AT)}`);
+    expect(lineOf(strip.querySelector("[data-all-clear-line]")!)).toEqual({ time: hhmm(OFF_AT), text: `${safety.kind.smoke} in Kitchen stopped` });
     expect(strip.className).not.toMatch(/destructive/);
     expect(strip.className).toMatch(/z-\[60\]/);
     expect(dom.document.documentElement.style.getPropertyValue("--safety-banner-h")).not.toBe("");
@@ -635,15 +653,16 @@ test.describe("useSafetyAlerts and the banner", () => {
   test("all clear: a detector without a room is named; three or more are counted", async () => {
     const GAS = state("binary_sensor.boiler_gas", "on", { device_class: "gas", friendly_name: "Boiler gas" }, "2026-12-08T10:03:00Z");
     states = [SMOKE, LEAK];
-    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" })]);
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
     await until(() => (banner()?.querySelectorAll("[data-safety-line]").length ?? 0) === 2);
     states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }, { ...LEAK, state: "off", last_changed: "2026-12-08T10:03:00Z" }];
     await refetch();
     await until(() => allClear() !== null);
-    const lines = Array.from(allClear()!.querySelectorAll("[data-all-clear-line]")).map((l) => l.textContent);
+    // The time first, so a narrow screen never cuts it off; "Washer leak" already says leak.
+    const lines = Array.from(allClear()!.querySelectorAll("[data-all-clear-line]")).map(lineOf);
     expect(lines).toEqual([
-      `${safety.kind.moisture} — Washer leak stopped at ${hhmm("2026-12-08T10:03:00Z")}`,
-      `${safety.kind.smoke} in Kitchen stopped at ${hhmm(OFF_AT)}`,
+      { time: hhmm("2026-12-08T10:03:00Z"), text: "Washer leak stopped" },
+      { time: hhmm(OFF_AT), text: `${safety.kind.smoke} in Kitchen stopped` },
     ]);
 
     states = [SMOKE, LEAK, GAS];
@@ -654,12 +673,12 @@ test.describe("useSafetyAlerts and the banner", () => {
     await refetch();
     await until(() => allClear() !== null);
     expect(allClear()!.querySelectorAll("[data-all-clear-line]")).toHaveLength(0);
-    expect(allClear()!.textContent).toContain(`3 alarms stopped, the last at ${hhmm("2026-12-08T10:04:30Z")}`);
+    expect(lineOf(allClear()!.querySelector("[data-all-clear-count]")!)).toEqual({ time: hhmm("2026-12-08T10:04:30Z"), text: "3 alarms stopped" });
   });
 
   test("all clear: never out of a failed poll, nor out of a sensor that went unavailable", async () => {
     states = [SMOKE];
-    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" })]);
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
     await until(() => banner() !== null);
     statesStatus = 500;
     await refetch();
@@ -675,7 +694,7 @@ test.describe("useSafetyAlerts and the banner", () => {
 
   test("all clear: it goes by itself after two minutes", async () => {
     states = [SMOKE];
-    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), probeAllClear(m)]);
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m), probeAllClear(m)]);
     await until(() => banner() !== null);
     states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }];
     await refetch();
@@ -687,5 +706,56 @@ test.describe("useSafetyAlerts and the banner", () => {
     await act(async () => void (await expireAllClearNow(until_)));
     await until(() => allClear() === null);
     expect(allClear()).toBeNull();
+  });
+
+  test("all clear: past its time it is not shown, even before its timer fires", async () => {
+    states = [SMOKE];
+    await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" }), feeder(m)]);
+    await until(() => banner() !== null);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }];
+    await refetch();
+    await until(() => allClear() !== null);
+    const realNow = Date.now;
+    const later = realNow() + 121_000;
+    Date.now = () => later;
+    try {
+      // Any re-render (here the next poll) reads the clock; the 2-minute timer has not fired.
+      await refetch();
+      await until(() => allClear() === null);
+      expect(allClear()).toBeNull();
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("all clear: a reader that does not feed it cannot end it (enabled: false, or the banner alone)", async () => {
+    states = [SMOKE];
+    let m0: Mod | null = null;
+    await mount((m) => (m0 = m) && [
+      createElement(m.banner.SafetyBanner, { key: "banner" }),
+      feeder(m),
+      // Arrives while the alarm is live, like a screen mounted mid-alarm.
+      createElement(
+        function Later() {
+          const [shown, setShown] = useState(false);
+          useEffect(() => {
+            const id = setTimeout(() => setShown(true), 400);
+            return () => clearTimeout(id);
+          }, []);
+          return shown ? createElement(Off) : null;
+        },
+        { key: "later" },
+      ),
+    ]);
+    function Off() {
+      m0!.hook.useSafetyAlerts({ enabled: false });
+      return null;
+    }
+    await until(() => banner() !== null);
+    await dom.wait(600);
+    states = [{ ...SMOKE, state: "off", last_changed: OFF_AT }];
+    await refetch();
+    await until(() => allClear() !== null);
+    expect(allClear()).not.toBeNull();
   });
 });

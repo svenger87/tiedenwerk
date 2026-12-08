@@ -400,8 +400,9 @@ test("all clear: when the alarms stop a calm strip takes the banner's place, pho
   await expect(strip).toHaveAttribute("role", "status");
   await expect(strip).toContainText("All clear");
   await expect(strip.locator("[data-all-clear-line]")).toHaveCount(2);
-  await expect(strip).toContainText("Smoke — Kitchen detector stopped at");
-  await expect(strip).toContainText("Leak — Washing machine leak sensor stopped at");
+  // The name says leak already; the kitchen detector's doesn't say smoke.
+  await expect(strip.locator("[data-all-clear-text]")).toHaveText(["Washing machine leak sensor stopped", "Smoke (Kitchen detector) stopped"]);
+  await expect(strip.locator("[data-all-clear-time]")).toHaveText([/^\d{1,2}:\d{2}/, /^\d{1,2}:\d{2}/]);
   const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
   for (const size of SIZES) {
     await page.setViewportSize(size);
@@ -416,6 +417,15 @@ test("all clear: when the alarms stop a calm strip takes the banner's place, pho
     expect(nav, `${what}: a navigation bar`).not.toBeNull();
     expect(overlaps(b, nav!), `${what}: strip clear of the nav`).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 0.5), `${what}: no sideways scroll`).toBe(true);
+    // Every time whole and on screen: a narrow screen cuts the words, never the time.
+    const times = await strip.locator("[data-all-clear-time]").evaluateAll((els) =>
+      els.map((el) => ({ right: el.getBoundingClientRect().right, clipped: el.scrollWidth > el.clientWidth + 0.5, width: el.getBoundingClientRect().width })),
+    );
+    for (const time of times) {
+      expect(time.width, `${what}: a time is drawn`).toBeGreaterThan(0);
+      expect(time.clipped, `${what}: the time is whole`).toBe(false);
+      expect(time.right, `${what}: the time is inside the strip`).toBeLessThanOrEqual(b.x + b.width);
+    }
     await shoot(page, `safety-all-clear-${engine}-${size.width}x${size.height}`);
   }
   await strip.click();
