@@ -21,7 +21,13 @@ import {
   RefreshCw,
   LayoutDashboard,
   Play,
+  Siren,
 } from "lucide-react";
+import { useSetting, useUpdateSetting } from "@/hooks/use-queries";
+import { invalidateHaStates } from "@/hooks/use-ha-states";
+import { useFamilyStore } from "@/stores/family-store";
+import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { safetyAlertsOn } from "@/lib/ha/domains";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +82,10 @@ function HomeAssistantSettingsContent() {
   const disconnectMutation = useDisconnectHomeAssistant();
   const removeCard = useRemoveCardFromDashboard();
   const addCard = useAddCardToDashboard();
+  // The live smoke, leak, gas and CO banner on every screen: on unless saved as off.
+  const { data: safetySetting } = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null);
+  const updateSetting = useUpdateSetting();
+  const familyId = useFamilyStore((s) => s.family?.id);
 
   const [url, setUrl] = useState("");
   const [accessToken, setAccessToken] = useState("");
@@ -603,6 +613,40 @@ function HomeAssistantSettingsContent() {
                     void saveSettings
                       .mutateAsync({ tile_run_tap_twice: on })
                       .catch(() => toast.error(t("tileRunSaveFailed")))
+                  }
+                />
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* The live safety banner: smoke, leak, gas and CO on every screen */}
+        {isConnected && (
+          <Card id="safety-alerts" data-setting="safety-alerts">
+            <div className="p-6 flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-destructive/10">
+                  <Siren className="size-5 text-destructive" />
+                </div>
+                <div>
+                  <h2 className="font-medium">{t("safetyAlertsHeading")}</h2>
+                  <p className="text-sm text-muted-foreground">{t("safetyAlertsHint")}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Label htmlFor="ha-safety-alerts" className="text-sm">
+                  {t("safetyAlertsLabel")}
+                </Label>
+                <Switch
+                  id="ha-safety-alerts"
+                  checked={safetyAlertsOn(safetySetting)}
+                  disabled={updateSetting.isPending}
+                  onCheckedChange={(on) =>
+                    void updateSetting
+                      .mutateAsync({ key: SETTINGS_KEYS.haSafetyAlerts, value: on })
+                      // The family's poll answers the detectors, or stops answering them, at once.
+                      .then(() => invalidateHaStates(queryClient, familyId))
+                      .catch(() => toast.error(t("safetyAlertsSaveFailed")))
                   }
                 />
               </div>

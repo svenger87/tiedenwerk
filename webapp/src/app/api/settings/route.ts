@@ -31,6 +31,12 @@ import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } fr
 // The session decides which family this route may touch; family_id is now only
 // allowed to agree with it.
 
+// The settings the screens' used set (lib/ha/used-entities.ts) reads: the Home
+// Assistant setting (energy_config, tesla_config) and the safety banner's
+// switch, which adds or drops every smoke, leak, gas and CO detector.
+const USED_ENTITY_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.homeAssistant, SETTINGS_KEYS.haSafetyAlerts]);
+const usesEntities = (key: unknown): boolean => typeof key === "string" && USED_ENTITY_KEYS.has(key);
+
 // Keys this generic route must not write, because a dedicated route guards
 // them with more than a session (RFC-010 §3.5). settings_pin is in
 // SECRET_FIELDS, so a PUT here would upsert the PIN and a DELETE would
@@ -278,9 +284,8 @@ export async function PUT(request: NextRequest) {
   // A snapshot of Home Assistant's states taken with the old address or token
   // is of no further use (lib/ha/snapshot.ts).
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
-  // The screens' used set (lib/ha/used-entities.ts) reads energy_config,
-  // tesla_config and the legacy dashboards out of this setting.
-  if (key === SETTINGS_KEYS.homeAssistant) invalidateUsedEntities(family_id);
+  // The screens' used set reads this setting (USED_ENTITY_KEYS).
+  if (usesEntities(key)) invalidateUsedEntities(family_id);
 
   if (SECRET_FIELDS[key]) {
     const secrets = await getStoredSecrets(family_id, key);
@@ -345,9 +350,8 @@ export async function DELETE(request: NextRequest) {
   }
 
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
-  // The screens' used set (lib/ha/used-entities.ts) reads energy_config,
-  // tesla_config and the legacy dashboards out of this setting.
-  if (key === SETTINGS_KEYS.homeAssistant) invalidateUsedEntities(family_id);
+  // The screens' used set reads this setting (USED_ENTITY_KEYS).
+  if (usesEntities(key)) invalidateUsedEntities(family_id);
 
   return NextResponse.json({ success: true });
 }

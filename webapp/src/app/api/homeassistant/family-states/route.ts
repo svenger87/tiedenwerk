@@ -39,8 +39,9 @@ function toEntity(state: HaState): HAEntity {
 /**
  * GET: the states of the entities this family's screens show, out of the
  * family's shared snapshot. Every screen polls this; it answers only what the
- * family's catalogue, cars, media players and energy settings name
- * (lib/ha/used-entities.ts), never the whole house, and never a position.
+ * family's catalogue, cars, media players and energy settings name, and its
+ * smoke, leak, gas and CO detectors while the safety banner is on
+ * (lib/ha/used-entities.ts) — never the whole house, and never a position.
  */
 export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
@@ -67,10 +68,11 @@ export async function GET(request: NextRequest) {
   let snapshot: Snapshot;
   let used: Set<string>;
   try {
-    [snapshot, used] = await Promise.all([
-      getSnapshot(familyId, { settings: async () => connection }),
-      usedEntityIds(familyId, { settings: haSettings }),
-    ]);
+    snapshot = await getSnapshot(familyId, { settings: async () => connection });
+    // After the snapshot, which the used set takes the safety sensors from
+    // (every smoke, leak, gas and CO detector, for the banner on every
+    // screen). Both are cached for seconds, so this is one wait, not two.
+    used = await usedEntityIds(familyId, { settings: haSettings, states: snapshot.states });
   } catch (err) {
     // Not connected after all (an address that is not http(s), or settings
     // that could not be read): the not-configured answer above, not a fault.

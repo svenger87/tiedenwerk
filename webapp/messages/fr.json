@@ -2119,7 +2119,11 @@
       "tileRunHeading": "Scripts et scènes sur les vignettes",
       "tileRunLabel": "Toucher deux fois",
       "tileRunHint": "Le premier toucher arme le bouton pendant 3 secondes et le second le lance : un toucher par erreur n'ouvre ni portail ni porte. Désactivé : un seul toucher le lance.",
-      "tileRunSaveFailed": "Échec de l'enregistrement. Réessayez."
+      "tileRunSaveFailed": "Échec de l'enregistrement. Réessayez.",
+      "safetyAlertsHeading": "Alarmes fumée, fuite d'eau et gaz",
+      "safetyAlertsLabel": "Afficher sur tous les écrans",
+      "safetyAlertsHint": "Quand un détecteur de fumée, de fuite d'eau, de gaz ou de monoxyde de carbone se déclenche dans Home Assistant, chaque écran se réveille et l'affiche en haut jusqu'à ce que le détecteur revienne au calme. Impossible de le fermer depuis l'écran.",
+      "safetyAlertsSaveFailed": "Échec de l'enregistrement. Réessayez."
     },
     "homeassistantRooms": {
       "backAria": "Retour",
@@ -4231,6 +4235,7 @@
       "photos_search-terms": "termes de recherche, mensuel, Unsplash, thèmes, mots-clés",
       "homeassistant_dashboard-cards": "cartes du tableau de bord, Lovelace, cartes, tableau de bord Home Assistant",
       "homeassistant_tile-run": "toucher deux fois, second toucher, confirmer, script, scène, portail, par erreur, lancer",
+      "homeassistant_safety-alerts": "fumée, détecteur de fumée, fuite, eau, gaz, monoxyde de carbone, CO, incendie, détecteur, sécurité, alarme, bandeau",
       "integrations_assistants": "assistants IA, IA, ChatGPT, Claude, MCP, OAuth, connecter un assistant",
       "integrations_create-token": "nouveau jeton, créer un jeton, clé API, accès",
       "integrations_tokens": "jetons existants, révoquer, clés API, accès",
@@ -5260,6 +5265,16 @@
       "motion": "Mouvement",
       "allOff": "Tout éteindre",
       "allOffLabel": "Tout éteindre : éteint {what, select, lights {{lights, plural, one {# lumière} other {# lumières}}} switches {{switches, plural, one {# interrupteur} other {# interrupteurs}}} other {{lights, plural, one {# lumière} other {# lumières}} et {switches, plural, one {# interrupteur} other {# interrupteurs}}}} dans {room}"
+    },
+    "safety": {
+      "label": "Alerte de sécurité",
+      "kind": {
+        "smoke": "Fumée",
+        "moisture": "Fuite d'eau",
+        "gas": "Gaz",
+        "carbon_monoxide": "Monoxyde de carbone"
+      },
+      "stale": "Non confirmé — Home Assistant est injoignable"
     }
   },
   "catalogue": {

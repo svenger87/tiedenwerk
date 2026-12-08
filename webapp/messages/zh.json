@@ -2119,7 +2119,11 @@
       "tileRunHeading": "图块上的脚本和场景",
       "tileRunLabel": "点击两次",
       "tileRunHint": "第一次点击使按钮进入待发状态 3 秒，第二次点击才运行，这样误触不会打开大门或解锁门锁。关闭：一次点击即运行。",
-      "tileRunSaveFailed": "无法保存。请重试。"
+      "tileRunSaveFailed": "无法保存。请重试。",
+      "safetyAlertsHeading": "烟雾、漏水和燃气警报",
+      "safetyAlertsLabel": "在所有屏幕上显示",
+      "safetyAlertsHint": "当 Home Assistant 中的烟雾、漏水、燃气或一氧化碳传感器触发时，每块屏幕都会唤醒并在顶部显示，直到传感器恢复正常。无法在屏幕上关闭。",
+      "safetyAlertsSaveFailed": "无法保存。请重试。"
     },
     "homeassistantRooms": {
       "backAria": "返回",
@@ -4225,6 +4229,7 @@
       "photos_search-terms": "搜索词，每月，Unsplash，主题，关键词",
       "homeassistant_dashboard-cards": "仪表盘卡片，Lovelace，卡片，Home Assistant 仪表盘",
       "homeassistant_tile-run": "点击两次，第二次点击，确认，脚本，场景，大门，误触，运行",
+      "homeassistant_safety-alerts": "烟雾，烟雾报警器，漏水，水，燃气，一氧化碳，CO，火灾，探测器，安全，警报，横幅",
       "integrations_assistants": "AI 助手，ChatGPT，Claude，MCP，OAuth，连接助手",
       "integrations_create-token": "新令牌，创建令牌，API 密钥，访问",
       "integrations_tokens": "现有令牌，撤销，API 密钥，访问",
@@ -5260,6 +5265,16 @@
       "motion": "有人活动",
       "allOff": "全部关闭",
       "allOffLabel": "全部关闭：关闭{room}的{what, select, lights {{lights, plural, other {# 盏灯}}} switches {{switches, plural, other {# 个开关}}} other {{lights, plural, other {# 盏灯}}和{switches, plural, other {# 个开关}}}}"
+    },
+    "safety": {
+      "label": "安全警报",
+      "kind": {
+        "smoke": "烟雾",
+        "moisture": "漏水",
+        "gas": "燃气",
+        "carbon_monoxide": "一氧化碳"
+      },
+      "stale": "未确认 — 无法连接 Home Assistant"
     }
   },
   "catalogue": {

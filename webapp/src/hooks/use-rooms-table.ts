@@ -57,11 +57,12 @@ export class RoomDuplicateError extends Error {
   }
 }
 
-export function useRooms() {
+/** `enabled: false` asks nothing (what is already cached is still read). */
+export function useRooms({ enabled = true }: { enabled?: boolean } = {}) {
   const { family } = useFamilyStore();
   const query = useQuery({
     queryKey: [KEY, family?.id],
-    enabled: Boolean(family?.id),
+    enabled: Boolean(family?.id) && enabled,
     queryFn: async (): Promise<Room[]> => {
       const r = await fetch(`/api/rooms?family_id=${family!.id}`);
       if (!r.ok) throw new Error(`rooms: ${r.status}`);

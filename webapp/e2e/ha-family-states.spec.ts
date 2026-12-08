@@ -111,6 +111,45 @@ test.describe("usedEntityIds", () => {
     expect(calls).toBe(1);
   });
 
+  test("safety: every smoke, leak, gas and CO binary sensor in the snapshot, unless switched off", async () => {
+    const states = [
+      { entity_id: "binary_sensor.smoke_x", state: "off", attributes: { device_class: "smoke" } },
+      { entity_id: "binary_sensor.leak", state: "on", attributes: { device_class: "moisture" } },
+      { entity_id: "binary_sensor.gas", state: "unavailable", attributes: { device_class: "gas" } },
+      { entity_id: "binary_sensor.co", state: "on", attributes: { device_class: "carbon_monoxide" } },
+      // Not a safety sensor: a door, a problem, a sensor.* with a gas class, no class at all.
+      { entity_id: "binary_sensor.door", state: "on", attributes: { device_class: "door" } },
+      { entity_id: "binary_sensor.problem", state: "on", attributes: { device_class: "problem" } },
+      { entity_id: "sensor.gas_meter", state: "123", attributes: { device_class: "gas" } },
+      { entity_id: "binary_sensor.plain", state: "on", attributes: {} },
+    ];
+    const SAFETY = ["binary_sensor.co", "binary_sensor.gas", "binary_sensor.leak", "binary_sensor.smoke_x"];
+    const withSetting = (value: unknown) => async (): Promise<UsedEntityRows> => ({
+      ...NO_ROWS,
+      catalogue: [],
+      ...(value === undefined ? {} : { safetyAlerts: value }),
+    });
+    // Missing means on.
+    expect([...(await usedEntityIds(family(), { query: withSetting(undefined), settings: null, states }))].sort()).toEqual(SAFETY);
+    expect([...(await usedEntityIds(family(), { query: withSetting(true), settings: null, states }))].sort()).toEqual(SAFETY);
+    expect([...(await usedEntityIds(family(), { query: withSetting(false), settings: null, states }))]).toEqual([]);
+    // Without a snapshot to look in, only the sources.
+    expect([...(await usedEntityIds(family(), { query: withSetting(true), settings: null }))]).toEqual([]);
+  });
+
+  test("safety: the snapshot is read on every call, the cached set is not changed by it", async () => {
+    const fam = family();
+    let t = 2_000_000;
+    const query = async (): Promise<UsedEntityRows> => ({ ...NO_ROWS, catalogue: [{ family_id: fam, kind: "ha_entity", entity_id: "light.a" }] });
+    const deps = { query, settings: null, now: () => t };
+    const smoke = { entity_id: "binary_sensor.smoke_new", state: "on", attributes: { device_class: "smoke" } };
+    expect([...(await usedEntityIds(fam, { ...deps, states: [] }))]).toEqual(["light.a"]);
+    t += 1_000;
+    // A detector added in Home Assistant a second later is there at once, inside the cache's 5 s.
+    expect([...(await usedEntityIds(fam, { ...deps, states: [smoke] }))].sort()).toEqual(["binary_sensor.smoke_new", "light.a"]);
+    expect([...(await usedEntityIds(fam, { ...deps, states: [] }))]).toEqual(["light.a"]);
+  });
+
   test("a failed query is not cached", async () => {
     const fam = family();
     let calls = 0;
@@ -265,6 +304,36 @@ test.describe("the route", () => {
     expect(body.entities.find((e) => e.entity_id === "light.kitchen")?.attributes).toEqual({ friendly_name: "Kitchen", brightness: 200 });
   });
 
+  test("a smoke detector the catalogue does not name is answered, with no placing keys", async () => {
+    used("light.kitchen");
+    haAnswer = () =>
+      Response.json([
+        ...STATES,
+        {
+          entity_id: "binary_sensor.smoke_x",
+          state: "on",
+          attributes: { friendly_name: "Hall smoke", device_class: "smoke", latitude: 53.5, longitude: 10.0 },
+          last_changed: "2026-12-07T09:00:00Z",
+        },
+        { entity_id: "binary_sensor.door", state: "on", attributes: { friendly_name: "Door", device_class: "door" }, last_changed: "2026-12-07T09:00:00Z" },
+      ]);
+    const body = (await (await get()).json()) as { entities: Array<{ entity_id: string; attributes: Record<string, unknown> }> };
+    expect(body.entities.map((e) => e.entity_id).sort()).toEqual(["binary_sensor.smoke_x", "light.kitchen"]);
+    expect(body.entities.find((e) => e.entity_id === "binary_sensor.smoke_x")?.attributes).toEqual({ friendly_name: "Hall smoke", device_class: "smoke" });
+  });
+
+  test("with safety alerts switched off, the detector is not answered", async () => {
+    used("light.kitchen");
+    rows.settings.push({ family_id: STUB_FAMILY, key: "ha_safety_alerts", value: false });
+    haAnswer = () =>
+      Response.json([
+        ...STATES,
+        { entity_id: "binary_sensor.smoke_x", state: "on", attributes: { friendly_name: "Hall smoke", device_class: "smoke" }, last_changed: "2026-12-07T09:00:00Z" },
+      ]);
+    const body = (await (await get()).json()) as { entities: Array<{ entity_id: string }> };
+    expect(body.entities.map((e) => e.entity_id)).toEqual(["light.kitchen"]);
+  });
+
   test("an unusable saved address is the not-configured 401, not a 500", async () => {
     used("light.kitchen");
     rows.settings = [{ family_id: STUB_FAMILY, key: "home_assistant", value: { url: "ftp://ha.family-states.invalid", access_token: "long-lived-token" } }];
@@ -325,14 +394,16 @@ test.describe("the used set is dropped when a source is written", () => {
     });
   }
 
-  test("settings: both the save and the removal of the Home Assistant setting", () => {
-    expect(read("app", "api", "settings", "route.ts").match(/SETTINGS_KEYS\.homeAssistant\) invalidateUsedEntities\(family_id\)/g)?.length).toBe(2);
+  test("settings: both the save and the removal of the Home Assistant setting and the safety switch", () => {
+    const route = read("app", "api", "settings", "route.ts");
+    expect(route.match(/usesEntities\(key\)\) invalidateUsedEntities\(family_id\)/g)?.length).toBe(2);
+    expect(route).toMatch(/USED_ENTITY_KEYS[^\n]*= new Set<string>\(\[SETTINGS_KEYS\.homeAssistant, SETTINGS_KEYS\.haSafetyAlerts\]\)/);
   });
 
   test("the route passes the settings it loaded to both readers", () => {
     const route = read("app", "api", "homeassistant", "family-states", "route.ts");
     expect(route.match(/getMergedSetting\b/g)?.length).toBe(2); // the import and the one call
     expect(route).toMatch(/getSnapshot\(familyId, \{\s*settings:/);
-    expect(route).toMatch(/usedEntityIds\(familyId, \{\s*settings:/);
+    expect(route).toMatch(/usedEntityIds\(familyId, \{\s*settings: haSettings, states: snapshot\.states/);
   });
 });

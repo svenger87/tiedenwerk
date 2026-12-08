@@ -4,7 +4,8 @@ import type { LayoutItem } from "@/lib/layouts/types";
  * Whether the screensaver may cover the screen right now. It is right about
  * idleness and wrong about what idleness means while something needs a
  * person: a ringing timer, a message being said to the house, a camera put
- * on the wall because the doorbell rang (#335), or an
+ * on the wall because the doorbell rang (#335), a smoke, leak, gas or CO
+ * detector going off in Home Assistant (the safety banner), or an
  * assistant waiting for someone to allow a door or an alarm (RFC-011 §4.3),
  * or the outcome of one somebody allowed and has not read yet —
  * each of those arrives precisely when nobody is standing at the board, and
@@ -53,6 +54,8 @@ export function screensaverAllowed(state: {
   assistantActionNotices?: number;
   /** A camera `show_camera` put on this screen and showing: not closed here, and the camera still set up. */
   cameraTakeover?: boolean;
+  /** A smoke, leak, gas or CO detector is on, and the family has the safety banner on. */
+  safetyAlert?: boolean;
 }): boolean {
   return state.isIdle
     && !state.skipPath
@@ -61,7 +64,8 @@ export function screensaverAllowed(state: {
     && !state.takeoverMessage
     && state.pendingAssistantActions === 0
     && (state.assistantActionNotices ?? 0) === 0
-    && !state.cameraTakeover;
+    && !state.cameraTakeover
+    && !state.safetyAlert;
 }
 
 /**

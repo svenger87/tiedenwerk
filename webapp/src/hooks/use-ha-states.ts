@@ -113,9 +113,12 @@ export function invalidateHaStates(qc: QueryClient, familyId: string | undefined
 
 const whole = (snapshot: HaSnapshot) => snapshot;
 
-/** The family's entity states, by id, and whether Home Assistant refused the token. */
-export function useHaStates(): UseQueryResult<HaStates> {
-  const query = useHaStatesQuery(whole);
+/**
+ * The family's entity states, by id, and whether Home Assistant refused the
+ * token. `enabled: false` asks nothing (what is already cached is still read).
+ */
+export function useHaStates(enabled = true): UseQueryResult<HaStates> {
+  const query = useHaStatesQuery(whole, enabled);
   const tokenRejected = isHaTokenRejected(query.error);
   const data = useMemo(
     () => (query.data || tokenRejected ? { ...(query.data ?? NOTHING), tokenRejected } : undefined),

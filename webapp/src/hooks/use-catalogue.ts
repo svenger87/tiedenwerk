@@ -41,11 +41,12 @@ export class CatalogueDuplicateError extends Error {
   }
 }
 
-export function useCatalogue() {
+/** `enabled: false` asks nothing (what is already cached is still read). */
+export function useCatalogue({ enabled = true }: { enabled?: boolean } = {}) {
   const { family } = useFamilyStore();
   const query = useQuery({
     queryKey: [KEY, family?.id],
-    enabled: Boolean(family?.id),
+    enabled: Boolean(family?.id) && enabled,
     queryFn: async (): Promise<CatalogueItem[]> => {
       const r = await fetch(`/api/catalogue?family_id=${family!.id}`);
       if (!r.ok) throw new Error(`catalogue: ${r.status}`);
