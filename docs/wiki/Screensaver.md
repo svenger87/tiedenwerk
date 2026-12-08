@@ -11,12 +11,14 @@ Top → bottom:
 3. **Photo credit** (bottom-center) — photographer name + location, small text
 4. **Upcoming events** (bottom-right) — the next 4 by default; 1 to 5 under **Settings → Screensaver → Events**
 5. **Birthdays** (under the events) — those in the next 30 days, 3 by default; **Settings → Screensaver → Birthdays** turns them off or sets 1 to 5
-6. **Solar widget** — if energy integration on screensaver is toggled, current solar production
-7. **Tesla widget** — if Tesla integration on screensaver is toggled (battery, range)
+6. **Energy widget** — if the energy display on screensaver is toggled, the live figures: solar, battery and grid (a reading that is missing shows a dash)
+7. **Cars widget** — each car with *Show on screensaver* ticked in its settings: name, battery, range, and charging power
 8. **News headlines** — RSS-fed news headlines, slowly rotating
 9. **"Touch to unlock" hint** — subtle, top-center
 
 Tapping anywhere dismisses the screensaver and returns to the dashboard.
+
+**Safety alerts wake it.** If a smoke, leak, gas or carbon monoxide sensor in Home Assistant goes off, the screensaver closes by itself, the way it does for a ringing timer, and the red alert banner shows at the top of whatever page the screen was on. The banner stays while the sensor reports the alarm. The switch for this is under Settings → Home Assistant (*Smoke, leak and gas alarms*). See [Smart Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
 
 **Your own arrangement.** The list above is the built-in screensaver. Under **Settings → Layouts** a family can arrange it themselves: place and size each widget on a grid, pick its text size, and assign the layout to a wall screen or make it the default for portrait or landscape screens. See [Layouts](Layouts).
 
@@ -122,7 +124,9 @@ Tapping the screensaver doesn't dismiss it when a news modal is open — only th
 | Night: a dim clock only, during the family's bedtime | Settings → Screensaver → Night (times under Settings → Creatures) |
 | The children's creatures along the bottom | Settings → Creatures → Creatures on the screensaver |
 | Birthdays on or off, and how many (1–5) | Settings → Screensaver → Birthdays |
-| Show solar / Tesla widgets on screensaver | Settings → Home Assistant → Energy / Settings → Tesla |
+| Show the energy widget on screensaver | Settings → Home Assistant → Energy |
+| Show a car on screensaver | Settings → Vehicles → the car → Show on screensaver |
+| Wake the screen for smoke, leak and gas alarms | Settings → Home Assistant → Smoke, leak and gas alarms (needs the settings PIN to change) |
 
 ## Patterns that work well
 

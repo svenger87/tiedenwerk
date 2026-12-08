@@ -33,7 +33,7 @@ A **Home | Screensaver** switch at the top picks which face you are arranging. E
 
 - **Move** a widget by dragging it; it snaps to the grid (and to other boxes, see Tools). A widget cannot be dropped on top of another.
 - **Resize** it by dragging its corner. Each widget has a minimum size (the inspector shows it); it will not go smaller.
-- **Palette** (left) — the widgets not yet on the screen. On the screensaver: clock, date, next event, weather now, forecast, events, birthdays, holidays, news, lessons, energy, Tesla and the photo count. On Home: see [Home](#home) below. Click one to add it in the first free space; each widget appears once (on Home, once per child where it is per child).
+- **Palette** (left) — the widgets not yet on the screen. On the screensaver: clock, date, next event, weather now, forecast, events, birthdays, holidays, news, lessons, energy, vehicles and the photo count. On Home: see [Home](#home) below. Click one to add it in the first free space; each widget appears once (on Home, once per child where it is per child).
 - **Inspector** (right) — the selected widget's position and size (X, Y, W, H, in steps; the minimum size is shown), its **text size** (Small, Medium, Large, Extra large) and **Remove**.
 - **Undo / Redo** — every change in this session, also with Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y).
 - **Keyboard** — see the table under Tools; Delete removes the selection, Escape deselects.
@@ -67,11 +67,11 @@ After an update to Tiedenwerk, reload screens and editors that were open: an edi
 
 - **Lists** (events, birthdays, holidays, news, lessons) show as many whole entries as fit and end with "+3 more" for the rest. A taller box shows more entries; the text stays at its size.
 - **Single values** (clock, date, next event, weather now, photo count) grow to fill their box.
-- **The forecast** shows as many forecast slots as the box is wide enough for. **Energy** and **Tesla** can be as small as half a cell high: in a flat box their figures sit side by side, otherwise they are stacked. They use the box's text size and get smaller only when that does not fit.
+- **The forecast** shows as many forecast slots as the box is wide enough for. **Energy** and **Vehicles** can be as small as half a cell high: in a flat box their figures sit side by side, otherwise they are stacked. They use the box's text size and get smaller only when that does not fit.
 
 Text sizes follow the screen's short side, so a layout looks the same on every screen of its shape.
 
-A widget whose feature is not set up — no weather service, the Tesla plugin switched off, no lessons — shows a hint in the editor and an empty space on the screen. Nothing moves to fill it.
+A widget whose feature is not set up — no weather service, the vehicles plugin switched off, no lessons — shows a hint in the editor and an empty space on the screen. Nothing moves to fill it.
 
 ## Home
 
@@ -91,7 +91,7 @@ Home is the face people touch: they tick off a task, start a timer, open an even
 
 - **One screen, never scrolling.** Everything sits on the grid between the top of the screen and the navigation bar. A list that has more entries than its box shows ends with **"+3 more"**, and tapping that opens the full page (tasks → Tasks, shopping → Shopping), as a card's title does today. Want to see more? Make the box bigger.
 - **The clock block, taken apart.** The block at the top of today's Home is five widgets you place on their own: **clock** (with seconds if you have them on under Settings → Design), **date and week**, **greeting**, **family members** (the avatars with their counts) and **today strip**. A new layout starts with them across the top, where they are today; move them apart, shrink them, or leave one out.
-- **The cards of Settings → Widgets** — weather, upcoming events, schedule, birthdays, holidays, week overview, meal plan, waste collection, notes, tasks, shopping, vehicles, stonks, pocket money, creatures, photos, timers, media player, messages and countdowns.
+- **The cards of Settings → Widgets** — weather, upcoming events, schedule, birthdays, holidays, week overview, meal plan, waste collection, notes, tasks, shopping, vehicles, energy, stonks, pocket money, creatures, photos, timers, media player, messages and countdowns.
 - **The calendar.** Only a designed Home has this one: the Calendar page's week, the same view with its hours, all-day row and the day markers you switched on under Settings → Calendar, so it can sit beside Tasks and Shopping on a wall screen. It shows seven days starting today. Tap an event to open it in the calendar, a day to open that day there; it doesn't page through weeks, the Calendar page does that.
 - **One widget per child.** The schedule and pocket money appear in the palette once for each child, so each child's timetable or balance can sit where that child looks.
 
@@ -100,14 +100,14 @@ Home is the face people touch: they tick off a task, start a timer, open an even
 - **Lists** (upcoming events, tasks, shopping, notes, messages, meal plan, waste collection, countdowns, holidays, birthdays, the today strip) show as many whole entries as fit and end with "+n" for the rest.
 - **Single values** (clock, date, greeting, pocket money) grow to fill their box.
 - **Weather** shows the weather now, and its forecast row only when the box is wide enough.
-- **The others** (week overview, schedule, family members, creatures, vehicles, stonks, media player, photos, timers) arrange themselves to fit. The week overview needs its seven days, so it is at least half the screen wide; the photo fills its box.
+- **The others** (week overview, schedule, family members, creatures, vehicles, energy, stonks, media player, photos, timers) arrange themselves to fit. The week overview needs its seven days, so it is at least half the screen wide; the photo fills its box.
 - **The calendar** keeps its seven days and shares the height out between the hours: a taller box gives each hour more room, a shorter one less, and it never scrolls. It needs about half a portrait screen's width, a bit more than a quarter of a landscape one.
 
 Touch keeps working whatever the size: buttons and rows stay at least 48px tall, and a box too small for another row shows one fewer entry rather than smaller buttons. Ticking off a task or a shopping item is still one tap, and dialogs opened from a widget open over the whole screen, not inside its box.
 
 ### What stays as it is
 
-- **The navigation bar** at the bottom is not part of the layout; the grid ends above it. The floating **lights** button stays where it is.
+- **The navigation bar** at the bottom is not part of the layout; the grid ends above it. The floating **device menu** button stays where it is.
 - **Notices** that come and go — "Needs attention", "Server unreachable", the getting-started checklist, the install prompt — slide in as a strip over the top of the layout and leave when they are done. The layout itself never moves.
 - A **message** sent to the screen still takes over the whole screen. The **weather effects**, the **creatures** walking along Home and the festival's background (its colour wash and visitors) stay in the background. A festival's **card dressing** (snow on the card edges, bunting, St Nicholas's boot on the Tasks card) is not drawn on a designed Home: it belongs to today's card grid.
 - Settings → Widgets → *Compact home layout* is hidden on a screen that uses a layout: the layout decides where the clock and the people go.

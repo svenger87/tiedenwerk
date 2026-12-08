@@ -46,8 +46,11 @@ The main dashboard area. Widgets are toggle-able per family in **Settings → Wi
 | **Waste collection** | Next pickups grouped by waste type. Reads any Google Calendar marked as a "waste pickup" calendar. |
 | **Tasks** | Open tasks under a *Today* label (due today, overdue, or repeating and open) and an *Upcoming* label (later or undated, by due date), in compact rows that show the whole title. Settings → Widgets → Tasks has *Show larger tasks on Home*. See [Tasks](Tasks). |
 | **Notes** | Latest 3 family notes + "+ new note" pinned to bottom. See [Notes](Notes). |
-| **Vehicles** | Battery, range, and charging status for every configured car, rotating through multiple vehicles every 8 seconds. Ships via the [Vehicles](Vehicles) plugin (Tesla + Generic EV drivers). |
+| **Vehicles** | Battery, range, and charging status for every configured car, rotating through multiple vehicles every 8 seconds. Ships via the [Vehicles](Vehicles) plugin. |
+| **Energy** | Today's solar production, the battery level and a line of what is happening now (solar, house, battery, grid). Off until you switch it on in Settings → Widgets; needs the [energy sensors](Smart-Home#energy). Tap → `/energy`. |
 | **Photos** | One picture from the family library, changing every 20 seconds; tap to open the album. Uses whichever source is configured in Settings → Photos, and says so rather than sitting empty when none is. Ships via the [Photos](Photos) plugin. |
+
+The device menu button leads to your favourites, scenes and rooms, plus an energy line and a cars line when you have them (see [Smart Home](Smart-Home#on-the-home-screen)).
 
 Each widget independently toggleable in **Settings → Widgets**. The toggle has a live mini-preview so you can see what each looks like before enabling.
 
@@ -66,6 +69,10 @@ Configure people in [Settings → Family members](People-and-Devices).
 ## Real-time sync
 
 Every value on the dashboard updates within ~100 ms of a database change anywhere — events synced from Google, todos checked off on a phone, shopping items ticked at the supermarket. See [Architecture](Architecture#real-time-invalidation).
+
+## Alerts
+
+If a smoke, leak or gas sensor in Home Assistant goes off, a red banner sits at the top of this page and of every other, with no way to close it until the sensor clears. See [Smart Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
 
 ## Behavior on the kiosk
 
