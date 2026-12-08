@@ -235,6 +235,7 @@ fn main() {
             bridge::desktop_exit_app,
             bridge::desktop_leave_fullscreen,
             bridge::desktop_activity,
+            bridge::desktop_alert,
             bridge::desktop_notifications,
         ])
         .build(tauri::generate_context!())

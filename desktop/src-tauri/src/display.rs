@@ -6,7 +6,9 @@
 //! night clock, or follows the day's rules; by day it goes off after the
 //! device's delay without anyone there, if a radar is plugged in, and is
 //! on otherwise. Presence wakes it by day only, so a hallway screen doesn't
-//! light up at 3 am. In a window none of this happens.
+//! light up at 3 am. A live smoke, leak, gas or CO alarm on the page
+//! overrides all of it: the display is on, at night too, until the page says
+//! it is over or stops renewing it (`alert`). In a window none of this happens.
 
 use crate::{awake, server, shell};
 use chrono::{NaiveTime, Utc};
@@ -22,6 +24,14 @@ const POLICY_FILE: &str = "display-policy.json";
 /// this long when it has none.
 const NIGHT_WAKE: Duration = Duration::from_secs(60);
 const TICK: Duration = Duration::from_secs(2);
+/// How long one `alert(true)` from the page holds the display on. The page
+/// renews it every 30 s while the alarm lasts; a page that died can't keep
+/// a panel lit all night.
+const ALERT_LEASE: Duration = Duration::from_secs(90);
+
+fn alert_live(until: Option<Instant>, now: Instant) -> bool {
+    until.is_some_and(|until| now < until)
+}
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -47,6 +57,8 @@ struct State {
     last_presence: Option<Instant>,
     /// A radar is plugged in and reading (radar.rs).
     radar: bool,
+    /// A live alarm on the page holds the display on until then.
+    alert_until: Option<Instant>,
     /// What was applied last: (wall screen, display on).
     applied: Option<(bool, bool)>,
 }
@@ -60,6 +72,7 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
         last_activity: Instant::now(),
         last_presence: None,
         radar: false,
+        alert_until: None,
         applied: None,
     });
     f(state)
@@ -95,13 +108,18 @@ fn in_window(from: NaiveTime, to: NaiveTime, t: NaiveTime) -> bool {
 }
 
 /// Whether the display should be on, and why. Pure: the tests drive it.
+/// `alert`: a smoke, leak, gas or CO alarm is live on the page.
 fn desired(
     policy: Option<&Policy>,
     local: NaiveTime,
     idle: Duration,
     presence_age: Option<Duration>,
     radar: bool,
+    alert: bool,
 ) -> (bool, &'static str) {
+    if alert {
+        return (true, "alert");
+    }
     let Some(policy) = policy else {
         return (true, "no-policy");
     };
@@ -176,6 +194,20 @@ pub(crate) fn presence(app: &AppHandle, detected: bool) {
     }
 }
 
+/// A live alarm on the page (bridge `alert`): `true` holds the display on
+/// for ALERT_LEASE from now, `false` gives it back to the rules at once.
+pub(crate) fn alert(app: &AppHandle, active: bool) {
+    let changed = with(|s| {
+        let was = alert_live(s.alert_until, Instant::now());
+        s.alert_until = active.then(|| Instant::now() + ALERT_LEASE);
+        was != active
+    });
+    if changed {
+        shell::trace("display-alert", json!({ "on": active }));
+    }
+    tick(app);
+}
+
 pub(crate) fn set_radar(present: bool) {
     with(|s| s.radar = present);
 }
@@ -245,8 +277,9 @@ pub(crate) fn tick(app: &AppHandle) {
         }
         let local = local_now(s.policy.as_ref());
         let presence_age = s.last_presence.map(|at| at.elapsed());
+        let alert = alert_live(s.alert_until, Instant::now());
         let (on, why) = if kiosk {
-            desired(s.policy.as_ref(), local, idle, presence_age, s.radar)
+            desired(s.policy.as_ref(), local, idle, presence_age, s.radar, alert)
         } else {
             (true, "window")
         };
@@ -413,27 +446,54 @@ mod tests {
     #[test]
     fn at_night_off_wakes_only_on_touch() {
         let p = policy(Night::Off, Some(30));
-        assert_eq!(desired(Some(&p), at(23, 0), LONG, Some(Duration::ZERO), true), (false, "night"));
-        assert_eq!(desired(Some(&p), at(23, 0), Duration::from_secs(5), None, true), (true, "night-touch"));
-        assert_eq!(desired(Some(&p), at(23, 0), Duration::from_secs(61), None, true), (false, "night"));
+        assert_eq!(desired(Some(&p), at(23, 0), LONG, Some(Duration::ZERO), true, false), (false, "night"));
+        assert_eq!(desired(Some(&p), at(23, 0), Duration::from_secs(5), None, true, false), (true, "night-touch"));
+        assert_eq!(desired(Some(&p), at(23, 0), Duration::from_secs(61), None, true, false), (false, "night"));
     }
 
     #[test]
     fn the_night_clock_stays_on_and_normal_follows_the_day() {
-        assert_eq!(desired(Some(&policy(Night::Clock, Some(30))), at(2, 0), LONG, None, true), (true, "night-clock"));
-        assert_eq!(desired(Some(&policy(Night::Normal, Some(30))), at(2, 0), LONG, None, true), (false, "nobody"));
+        assert_eq!(desired(Some(&policy(Night::Clock, Some(30))), at(2, 0), LONG, None, true, false), (true, "night-clock"));
+        assert_eq!(desired(Some(&policy(Night::Normal, Some(30))), at(2, 0), LONG, None, true, false), (false, "nobody"));
     }
 
     #[test]
     fn by_day_presence_or_touch_keep_it_on_only_with_a_radar() {
         let p = policy(Night::Off, Some(30));
-        assert_eq!(desired(Some(&p), at(12, 0), LONG, Some(Duration::from_secs(10)), true), (true, "presence"));
-        assert_eq!(desired(Some(&p), at(12, 0), Duration::from_secs(10), None, true), (true, "touch"));
-        assert_eq!(desired(Some(&p), at(12, 0), LONG, Some(Duration::from_secs(40)), true), (false, "nobody"));
+        assert_eq!(desired(Some(&p), at(12, 0), LONG, Some(Duration::from_secs(10)), true, false), (true, "presence"));
+        assert_eq!(desired(Some(&p), at(12, 0), Duration::from_secs(10), None, true, false), (true, "touch"));
+        assert_eq!(desired(Some(&p), at(12, 0), LONG, Some(Duration::from_secs(40)), true, false), (false, "nobody"));
         // No radar: nobody can be seen, so always on.
-        assert_eq!(desired(Some(&p), at(12, 0), LONG, None, false), (true, "day"));
-        assert_eq!(desired(Some(&policy(Night::Off, None)), at(12, 0), LONG, None, true), (true, "day"));
-        assert_eq!(desired(None, at(23, 0), LONG, None, true), (true, "no-policy"));
+        assert_eq!(desired(Some(&p), at(12, 0), LONG, None, false, false), (true, "day"));
+        assert_eq!(desired(Some(&policy(Night::Off, None)), at(12, 0), LONG, None, true, false), (true, "day"));
+        assert_eq!(desired(None, at(23, 0), LONG, None, true, false), (true, "no-policy"));
+    }
+
+    #[test]
+    fn a_live_alarm_keeps_the_display_on_at_night_and_with_nobody_there() {
+        // At 3 am with the display off for the night and nobody touching it.
+        let p = policy(Night::Off, Some(30));
+        assert_eq!(desired(Some(&p), at(3, 0), LONG, None, true, false), (false, "night"));
+        assert_eq!(desired(Some(&p), at(3, 0), LONG, None, true, true), (true, "alert"));
+        // Night as by day, and the radar sees nobody.
+        let normal = policy(Night::Normal, Some(30));
+        assert_eq!(desired(Some(&normal), at(3, 0), LONG, None, true, true), (true, "alert"));
+        // By day with nobody there.
+        assert_eq!(desired(Some(&p), at(12, 0), LONG, Some(Duration::from_secs(40)), true, true), (true, "alert"));
+        // Over: the rules again, at once.
+        assert_eq!(desired(Some(&p), at(3, 0), LONG, None, true, false), (false, "night"));
+        assert_eq!(desired(Some(&p), at(12, 0), LONG, Some(Duration::from_secs(40)), true, false), (false, "nobody"));
+    }
+
+    #[test]
+    fn an_alarm_is_a_lease_a_dead_page_cannot_hold() {
+        let t0 = Instant::now();
+        assert_eq!(ALERT_LEASE, Duration::from_secs(90));
+        assert!(alert_live(Some(t0 + ALERT_LEASE), t0));
+        assert!(alert_live(Some(t0 + ALERT_LEASE), t0 + Duration::from_secs(89)));
+        // Not renewed: gone after the lease.
+        assert!(!alert_live(Some(t0 + ALERT_LEASE), t0 + ALERT_LEASE));
+        assert!(!alert_live(None, t0));
     }
 
     #[test]

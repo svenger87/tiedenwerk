@@ -235,7 +235,16 @@ Page → app (all through `window.__TIEDENWERK_DESKTOP__`, token-checked):
 - `exitApp()`, `leaveFullscreen()`: the app opens its own PIN prompt
   (lock.rs) and does it after a right PIN; resolve at once with `"asked"`.
   A page can't skip the PIN (RFC-025 §11: "exitApp without the PIN refused").
+- `alert(active)`: a smoke, leak, gas or CO alarm is live on the page (its
+  safety banner, or the two-minute all clear after it). While it is, the
+  display stays on whatever the night and presence rules say (`display.rs`,
+  `desired()`'s `alert`, the keep-awake held with the display). Each `true`
+  is a 90 s lease that the page renews every 30 s; `false` gives the display
+  back to its rules at once. A page that dies mid-alarm stops renewing, so
+  the rules return within 90 s, and the watchdog's reload asks again if the
+  alarm is still going. Only asked of an app whose `hello()` lists `alert`.
 - `hello()` capabilities gain `display`, `layout`, `exit`, `presence`.
+  `alert` came later, with the alarm wake.
 
 App → server: presence from the radar, `POST /api/presence` with the
 dashboard's session cookie (as `/api/desktop/pin`), `{ presence, distance }`

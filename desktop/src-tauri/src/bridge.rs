@@ -36,6 +36,7 @@ pub(crate) fn prepare(app: &AppHandle, url: &Url, generation: u64) -> Result<Str
         .permission("allow-desktop-exit-app")
         .permission("allow-desktop-leave-fullscreen")
         .permission("allow-desktop-activity")
+        .permission("allow-desktop-alert")
         .permission("allow-desktop-heartbeat")
         .permission("allow-desktop-notifications");
     app.add_capability(capability)
@@ -126,7 +127,7 @@ async fn authenticate(webview: &Webview, token: &str) -> Result<(), String> {
 #[derive(Serialize)]
 pub(crate) struct DesktopHello {
     version: &'static str,
-    capabilities: [&'static str; 8],
+    capabilities: [&'static str; 9],
     kiosk_supported: bool,
     /// `sheet` or `blocked`: what a link to another site does on this
     /// screen (links.rs), so a page can say so instead of a dead tap.
@@ -141,7 +142,7 @@ pub(crate) async fn desktop_hello(
     authenticate(&webview, &token).await?;
     Ok(DesktopHello {
         version: crate::version(),
-        capabilities: ["mode", "zoom", "reload", "display", "layout", "exit", "presence", "notify"],
+        capabilities: ["mode", "zoom", "reload", "display", "layout", "exit", "presence", "notify", "alert"],
         kiosk_supported: crate::shell::kiosk_supported(),
         other_sites: crate::links::other_sites(webview.app_handle()),
     })
@@ -267,6 +268,18 @@ pub(crate) async fn desktop_leave_fullscreen(webview: Webview, token: String) ->
 pub(crate) async fn desktop_activity(webview: Webview, token: String) -> Result<(), String> {
     authenticate(&webview, &token).await?;
     crate::display::activity(webview.app_handle());
+    Ok(())
+}
+
+/// A live smoke, leak, gas or CO alarm on the page (its safety banner, or
+/// the all clear after it): the display stays on, at night too, for
+/// display.rs's lease from each `true`, which the page renews; `false` hands
+/// the display back to its rules at once. A page that dies mid-alarm can't
+/// hold it past the lease.
+#[tauri::command]
+pub(crate) async fn desktop_alert(webview: Webview, token: String, active: bool) -> Result<(), String> {
+    authenticate(&webview, &token).await?;
+    crate::display::alert(webview.app_handle(), active);
     Ok(())
 }
 
