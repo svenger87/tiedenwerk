@@ -179,6 +179,29 @@ test.describe("Home Assistant hints need home:read", () => {
     }
     expect(RULES_BY_ID["lock-up-before-bed"].sensitive?.keepParams).toEqual(["count"]);
     expect(RULES_BY_ID["plug-in-reminder"].sensitive?.keepParams).toEqual(["level"]);
+    for (const id of ["door-open-long", "low-battery", "unavailable-long"]) {
+      expect(RULES_BY_ID[id].sensitive?.keepParams, id).toEqual(["count"]);
+    }
+  });
+
+  test("the slow hints show a token without home:read the count and no entity", () => {
+    for (const [id, params] of [
+      ["door-open-long", { count: 2, entities: "binary_sensor.haustur, binary_sensor.fenster_kind", minutes: 30 }],
+      ["low-battery", { count: 2, entities: "sensor.haustur_battery, sensor.fenster_kind_battery", percent: 20 }],
+      ["unavailable-long", { count: 2, entities: "light.haustur, light.fenster_kind", days: 1 }],
+    ] as const) {
+      const row = {
+        item_key: `${id}:2026-12-08`, rule_id: id, title: "2 x", detail: Object.values(params)[1],
+        message_key: id, params, priority: 25, first_seen_at: "",
+      };
+      for (const locale of ["en", "de", "fr", "zh"]) {
+        const redacted = presentAttention(row as never, locale as never, false);
+        expect(JSON.stringify(redacted), `${id} ${locale}`).not.toMatch(/haustur|fenster/);
+        expect(redacted.detail, `${id} ${locale}`).toBeNull();
+        expect(redacted.title, `${id} ${locale}`).toContain("2");
+        expect(presentAttention(row as never, locale as never, true).detail, `${id} ${locale}`).toContain("haustur");
+      }
+    }
   });
 
   test("the plug-in reminder names the car only to a token with home:read", () => {

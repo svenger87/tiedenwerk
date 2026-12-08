@@ -278,6 +278,10 @@ export function useDisconnectHomeAssistant() {
       queryClient.invalidateQueries({ queryKey: ["home-assistant-status", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-config", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entities", family?.id] });
+      // The family's poll answered for a Home Assistant that is no longer
+      // connected: drop it, so nothing (a safety alert above all) is read
+      // from it again.
+      queryClient.removeQueries({ queryKey: ["ha-states", family?.id] });
     },
   });
 }

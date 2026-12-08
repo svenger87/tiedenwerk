@@ -2119,7 +2119,11 @@
       "tileRunHeading": "Scripts et scènes sur les vignettes",
       "tileRunLabel": "Toucher deux fois",
       "tileRunHint": "Le premier toucher arme le bouton pendant 3 secondes et le second le lance : un toucher par erreur n'ouvre ni portail ni porte. Désactivé : un seul toucher le lance.",
-      "tileRunSaveFailed": "Échec de l'enregistrement. Réessayez."
+      "tileRunSaveFailed": "Échec de l'enregistrement. Réessayez.",
+      "safetyAlertsHeading": "Alarmes fumée, fuite d'eau et gaz",
+      "safetyAlertsLabel": "Afficher sur tous les écrans",
+      "safetyAlertsHint": "Quand un détecteur de fumée, de fuite d'eau, de gaz ou de monoxyde de carbone se déclenche dans Home Assistant, chaque écran se réveille et l'affiche en haut jusqu'à ce que le détecteur revienne au calme. Impossible de le fermer depuis l'écran.",
+      "safetyAlertsSaveFailed": "Échec de l'enregistrement. Réessayez."
     },
     "homeassistantRooms": {
       "backAria": "Retour",
@@ -3613,6 +3617,21 @@
           "description": "Rappelle le soir de brancher une voiture peu chargée qui n'est pas branchée. Désactivé tant que vous ne l'activez pas.",
           "afterHour": "À partir de",
           "belowPercent": "Quand la charge est sous"
+        },
+        "door-open-long": {
+          "title": "Porte ou fenêtre ouverte longtemps",
+          "description": "Signale une porte, une fenêtre ou une porte de garage que Home Assistant indique ouverte depuis plus longtemps que la durée choisie. Désactivé tant que vous ne l’activez pas.",
+          "minutes": "Ouverte depuis au moins"
+        },
+        "low-battery": {
+          "title": "Batterie faible",
+          "description": "Une fois par jour, signale la batterie d’un appareil utilisé par les écrans tombée sous le niveau choisi. Désactivé tant que vous ne l’activez pas.",
+          "belowPercent": "Quand la batterie est sous"
+        },
+        "unavailable-long": {
+          "title": "Un appareil ne répond plus",
+          "description": "Signale un appareil utilisé par les écrans, ou un détecteur de fumée, de fuite ou de gaz, que Home Assistant indique indisponible depuis plus longtemps que la durée choisie. Désactivé tant que vous ne l’activez pas.",
+          "days": "Indisponible depuis au moins"
         }
       }
     },
@@ -4231,6 +4250,7 @@
       "photos_search-terms": "termes de recherche, mensuel, Unsplash, thèmes, mots-clés",
       "homeassistant_dashboard-cards": "cartes du tableau de bord, Lovelace, cartes, tableau de bord Home Assistant",
       "homeassistant_tile-run": "toucher deux fois, second toucher, confirmer, script, scène, portail, par erreur, lancer",
+      "homeassistant_safety-alerts": "fumée, détecteur de fumée, fuite, eau, gaz, monoxyde de carbone, CO, incendie, détecteur, sécurité, alarme, bandeau",
       "integrations_assistants": "assistants IA, IA, ChatGPT, Claude, MCP, OAuth, connecter un assistant",
       "integrations_create-token": "nouveau jeton, créer un jeton, clé API, accès",
       "integrations_tokens": "jetons existants, révoquer, clés API, accès",
@@ -5260,6 +5280,16 @@
       "motion": "Mouvement",
       "allOff": "Tout éteindre",
       "allOffLabel": "Tout éteindre : éteint {what, select, lights {{lights, plural, one {# lumière} other {# lumières}}} switches {{switches, plural, one {# interrupteur} other {# interrupteurs}}} other {{lights, plural, one {# lumière} other {# lumières}} et {switches, plural, one {# interrupteur} other {# interrupteurs}}}} dans {room}"
+    },
+    "safety": {
+      "label": "Alerte de sécurité",
+      "kind": {
+        "smoke": "Fumée",
+        "moisture": "Fuite d'eau",
+        "gas": "Gaz",
+        "carbon_monoxide": "Monoxyde de carbone"
+      },
+      "stale": "Non confirmé — Home Assistant est injoignable"
     }
   },
   "catalogue": {
@@ -5285,8 +5315,24 @@
     "saveFailed": "Impossible d'enregistrer",
     "unavailable": "Injoignable",
     "importRooms": "Compléter les pièces depuis Home Assistant",
-    "importedRooms": "{count, plural, one {# appareil placé} other {# appareils placés}}",
-    "importedRoomsNone": "Rien à remplir pour l'instant",
+    "importTitle": "Pièces depuis Home Assistant",
+    "importIntro": "Rien ne change tant que vous n'appuyez pas sur Importer. Les pièces que vous avez déjà gardent leur nom et leurs appareils.",
+    "importLoading": "Lecture de Home Assistant…",
+    "importNone": "Home Assistant n'a pas encore de zones.",
+    "importNotConnected": "Home Assistant n'est pas connecté. Connectez-le d'abord dans les réglages.",
+    "importUnreachable": "Home Assistant n'a pas répondu. Vérifiez qu'il fonctionne, puis réessayez.",
+    "importReadFailed": "Tiedenwerk n'a pas pu lire vos pièces et vos appareils. Rien n'a été modifié ; réessayez.",
+    "importRetry": "Réessayer",
+    "importInclude": "Importer {name}",
+    "importRoomName": "Nom de la pièce pour {name}",
+    "importExisting": "Pièce existante",
+    "importNew": "Nouvelle pièce",
+    "importMoves": "{count, plural, =0 {Aucun appareil à placer} one {# appareil rejoint la pièce} other {# appareils rejoignent la pièce}}",
+    "importMore": "et {count} de plus",
+    "importNameRequired": "Une pièce a besoin d'un nom",
+    "importAction": "Importer",
+    "importFailed": "L'import n'a pas abouti. Rien n'a été perdu ; réessayez.",
+    "importDone": "{rooms, plural, =0 {Aucune nouvelle pièce} one {# nouvelle pièce} other {# nouvelles pièces}}, {devices, plural, =0 {aucun appareil placé} one {# appareil placé} other {# appareils placés}}{skipped, plural, =0 {} one {, # avait déjà une pièce} other {, # avaient déjà une pièce}}",
     "roomPicker": "Pièce",
     "noRoomsYet": "Vous n'avez pas encore créé de pièces.",
     "noRoomsLink": "Créer des pièces",
@@ -6408,6 +6454,18 @@
       "plug-in-reminder": {
         "title": "Branchez {name}",
         "detail": "Chargée à {level} % et non branchée."
+      },
+      "door-open-long": {
+        "title": "{count, plural, one {# porte ou fenêtre ouverte depuis longtemps} other {# portes ou fenêtres ouvertes depuis longtemps}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, one {# batterie est presque vide} other {# batteries sont presque vides}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, one {# appareil ne répond pas} other {# appareils ne répondent pas}}",
+        "detail": "{entities}"
       }
     }
   },

@@ -2119,7 +2119,11 @@
       "tileRunHeading": "Skripte und Szenen auf Kacheln",
       "tileRunLabel": "Zweimal tippen",
       "tileRunHint": "Der erste Tipp macht die Schaltfläche für 3 Sekunden bereit, der zweite führt aus. So öffnet ein versehentlicher Tipp kein Tor und keine Tür. Aus: Ein Tipp führt aus.",
-      "tileRunSaveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal."
+      "tileRunSaveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal.",
+      "safetyAlertsHeading": "Rauch-, Wasser- und Gasalarm",
+      "safetyAlertsLabel": "Auf jedem Bildschirm zeigen",
+      "safetyAlertsHint": "Schlägt in Home Assistant ein Rauch-, Wasser-, Gas- oder Kohlenmonoxid-Melder an, wacht jeder Bildschirm auf und zeigt es oben an, bis der Melder wieder ruhig ist. Am Bildschirm lässt es sich nicht wegklicken.",
+      "safetyAlertsSaveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal."
     },
     "homeassistantRooms": {
       "backAria": "Zurück",
@@ -3613,6 +3617,21 @@
           "description": "Erinnert abends daran, ein Auto mit niedrigem Akkustand anzustecken, das nicht angesteckt ist. Aus, bis du es einschaltest.",
           "afterHour": "Ab",
           "belowPercent": "Wenn der Akku unter"
+        },
+        "door-open-long": {
+          "title": "Tür oder Fenster länger offen",
+          "description": "Erwähnt eine Tür, ein Fenster oder ein Garagentor, das Home Assistant länger als gewählt als offen meldet. Aus, bis du es einschaltest.",
+          "minutes": "Offen seit mindestens"
+        },
+        "low-battery": {
+          "title": "Batterie schwach",
+          "description": "Erwähnt einmal am Tag die Batterie eines Geräts, das die Bildschirme nutzen, wenn sie unter die gewählte Stufe gefallen ist. Aus, bis du es einschaltest.",
+          "belowPercent": "Wenn die Batterie unter"
+        },
+        "unavailable-long": {
+          "title": "Ein Gerät meldet sich nicht",
+          "description": "Erwähnt ein Gerät, das die Bildschirme nutzen, oder einen Rauch-, Wasser- oder Gasmelder, den Home Assistant länger als gewählt als nicht verfügbar meldet. Aus, bis du es einschaltest.",
+          "days": "Nicht verfügbar seit mindestens"
         }
       }
     },
@@ -4231,6 +4250,7 @@
       "photos_search-terms": "Suchbegriffe, monatlich, Unsplash, Themen, Stichwörter",
       "homeassistant_dashboard-cards": "Dashboard-Karten, Karten, Lovelace, Home-Assistant-Dashboard",
       "homeassistant_tile-run": "zweimal tippen, zweiter Tipp, bestätigen, Skript, Szene, Tor, versehentlich, ausführen",
+      "homeassistant_safety-alerts": "Rauch, Rauchmelder, Wasser, Leck, Gas, Kohlenmonoxid, CO, Feuer, Melder, Sicherheit, Alarm, Warnung",
       "integrations_assistants": "KI-Assistenten, KI, ChatGPT, Claude, MCP, OAuth, Assistent verbinden",
       "integrations_create-token": "neues Token, Token erstellen, API-Schlüssel, Zugriff",
       "integrations_tokens": "vorhandene Tokens, widerrufen, API-Schlüssel, Zugriff",
@@ -5260,6 +5280,16 @@
       "motion": "Bewegung",
       "allOff": "Alle aus",
       "allOffLabel": "Alle aus: schaltet {what, select, lights {{lights, plural, one {# Licht} other {# Lichter}}} switches {{switches, plural, one {# Schalter} other {# Schalter}}} other {{lights, plural, one {# Licht} other {# Lichter}} und {switches, plural, one {# Schalter} other {# Schalter}}}} aus – {room}"
+    },
+    "safety": {
+      "label": "Sicherheitswarnung",
+      "kind": {
+        "smoke": "Rauch",
+        "moisture": "Wasser",
+        "gas": "Gas",
+        "carbon_monoxide": "Kohlenmonoxid"
+      },
+      "stale": "Nicht bestätigt – Home Assistant ist nicht erreichbar"
     }
   },
   "catalogue": {
@@ -5285,8 +5315,24 @@
     "saveFailed": "Konnte nicht gespeichert werden",
     "unavailable": "Nicht erreichbar",
     "importRooms": "Räume aus Home Assistant übernehmen",
-    "importedRooms": "{count, plural, one {# Gerät platziert} other {# Geräte platziert}}",
-    "importedRoomsNone": "Gerade nichts zum Ausfüllen",
+    "importTitle": "Räume aus Home Assistant",
+    "importIntro": "Es ändert sich nichts, bevor du auf Importieren tippst. Räume, die du schon hast, behalten Namen und Geräte.",
+    "importLoading": "Home Assistant wird gelesen …",
+    "importNone": "In Home Assistant gibt es noch keine Bereiche.",
+    "importNotConnected": "Home Assistant ist nicht verbunden. Verbinde es zuerst in den Einstellungen.",
+    "importUnreachable": "Home Assistant hat nicht geantwortet. Prüfe, ob es läuft, und versuche es noch einmal.",
+    "importReadFailed": "Tiedenwerk konnte deine Räume und Geräte nicht lesen. Es wurde nichts geändert; versuche es noch einmal.",
+    "importRetry": "Noch einmal versuchen",
+    "importInclude": "{name} importieren",
+    "importRoomName": "Raumname für {name}",
+    "importExisting": "Raum vorhanden",
+    "importNew": "Neuer Raum",
+    "importMoves": "{count, plural, =0 {Keine Geräte zum Einordnen} one {# Gerät zieht ein} other {# Geräte ziehen ein}}",
+    "importMore": "und {count} weitere",
+    "importNameRequired": "Ein Raum braucht einen Namen",
+    "importAction": "Importieren",
+    "importFailed": "Der Import ist nicht fertig geworden. Nichts ging verloren; versuche es noch einmal.",
+    "importDone": "{rooms, plural, =0 {Keine neuen Räume} one {# neuer Raum} other {# neue Räume}}, {devices, plural, =0 {keine Geräte eingeordnet} one {# Gerät eingeordnet} other {# Geräte eingeordnet}}{skipped, plural, =0 {} one {, # hatte schon einen Raum} other {, # hatten schon einen Raum}}",
     "roomPicker": "Raum",
     "noRoomsYet": "Du hast noch keine Räume angelegt.",
     "noRoomsLink": "Räume anlegen",
@@ -6408,6 +6454,18 @@
       "plug-in-reminder": {
         "title": "{name} anstecken",
         "detail": "{level} % geladen und nicht angesteckt."
+      },
+      "door-open-long": {
+        "title": "{count, plural, one {# Tür oder Fenster länger offen} other {# Türen oder Fenster länger offen}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, one {# Batterie ist fast leer} other {# Batterien sind fast leer}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, one {# Gerät meldet sich nicht} other {# Geräte melden sich nicht}}",
+        "detail": "{entities}"
       }
     }
   },

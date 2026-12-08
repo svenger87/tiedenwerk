@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMergedSetting } from "@/lib/integration-secrets";
+import { getMergedSettingOrThrow } from "@/lib/integration-secrets";
 import type { HomeAssistantSettings, HAEntity } from "@/types/home-assistant";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { HA_TOKEN_REJECTED } from "@/lib/ha-connection";
 import { getSnapshot, type Snapshot } from "@/lib/ha/snapshot";
-import { usedEntityIds, UsedEntitiesUnavailable } from "@/lib/ha/used-entities";
+import { usedEntityBase, withSafety, UsedEntitiesUnavailable, type UsedEntityBase } from "@/lib/ha/used-entities";
 import type { HaState } from "@/lib/home/ha-client";
 import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
 import { logApiError } from "@/lib/api-error";
@@ -39,8 +39,9 @@ function toEntity(state: HaState): HAEntity {
 /**
  * GET: the states of the entities this family's screens show, out of the
  * family's shared snapshot. Every screen polls this; it answers only what the
- * family's catalogue, cars, media players and energy settings name
- * (lib/ha/used-entities.ts), never the whole house, and never a position.
+ * family's catalogue, cars, media players and energy settings name, and its
+ * smoke, leak, gas and CO detectors while the safety banner is on
+ * (lib/ha/used-entities.ts) — never the whole house, and never a position.
  */
 export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
@@ -54,8 +55,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "not authenticated" }, { status: 401 });
   }
 
-  // Read once per poll, and handed to both readers below.
-  const haSettings = await getMergedSetting<HomeAssistantSettings>(familyId, "home_assistant");
+  // Read once per poll, and handed to both readers below. A read that failed
+  // is a 500, never the not-configured 401: a screen reads that 401 as "no
+  // Home Assistant, nothing going off" and would clear a live smoke alarm.
+  // A 500 keeps the last alerts up, marked as not confirmed.
+  let haSettings: HomeAssistantSettings | null;
+  try {
+    haSettings = await getMergedSettingOrThrow<HomeAssistantSettings>(familyId, "home_assistant");
+  } catch (err) {
+    await logApiError("homeassistant/family-states", err);
+    return NextResponse.json({ error: "Could not read the Home Assistant settings" }, { status: 500 });
+  }
   if (!haSettings) {
     return NextResponse.json({ error: "Home Assistant not configured" }, { status: 401 });
   }
@@ -65,11 +75,11 @@ export async function GET(request: NextRequest) {
   const connection = { url: haSettings.url, token: haSettings.access_token };
 
   let snapshot: Snapshot;
-  let used: Set<string>;
+  let base: UsedEntityBase;
   try {
-    [snapshot, used] = await Promise.all([
+    [snapshot, base] = await Promise.all([
       getSnapshot(familyId, { settings: async () => connection }),
-      usedEntityIds(familyId, { settings: haSettings }),
+      usedEntityBase(familyId, { settings: haSettings }),
     ]);
   } catch (err) {
     // Not connected after all (an address that is not http(s), or settings
@@ -95,6 +105,10 @@ export async function GET(request: NextRequest) {
       { status: 502 }
     );
   }
+
+  // The used set, plus every smoke, leak, gas and CO detector of the snapshot
+  // while the family has the safety banner on (lib/ha/used-entities.ts).
+  const used = withSafety(base, snapshot.states);
 
   // Filtered into a new list: the snapshot is shared, never changed here.
   const entities = snapshot.states.filter((s) => used.has(s.entity_id)).map(toEntity);

@@ -2119,7 +2119,11 @@
       "tileRunHeading": "Scripts and scenes on tiles",
       "tileRunLabel": "Tap twice",
       "tileRunHint": "The first tap arms the button for 3 seconds and the second runs it, so a stray tap can't open a gate or unlock a door. Off: one tap runs it.",
-      "tileRunSaveFailed": "Couldn't save. Try again."
+      "tileRunSaveFailed": "Couldn't save. Try again.",
+      "safetyAlertsHeading": "Smoke, leak and gas alarms",
+      "safetyAlertsLabel": "Show on every screen",
+      "safetyAlertsHint": "When a smoke, leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen wakes up and shows it at the top until the sensor clears. It can't be dismissed on the screen.",
+      "safetyAlertsSaveFailed": "Couldn't save. Try again."
     },
     "homeassistantRooms": {
       "backAria": "Back",
@@ -3613,6 +3617,21 @@
           "description": "Reminds you in the evening to plug in a car whose charge is low and that is not plugged in. Off until you switch it on.",
           "afterHour": "From",
           "belowPercent": "When the charge is below"
+        },
+        "door-open-long": {
+          "title": "Door or window open for a while",
+          "description": "Mentions a door, window or garage door Home Assistant has reported open for longer than you choose. Off until you switch it on.",
+          "minutes": "Open for at least"
+        },
+        "low-battery": {
+          "title": "Low battery",
+          "description": "Once a day, mentions a battery of a device the screens use that has fallen below the level you choose. Off until you switch it on.",
+          "belowPercent": "When the battery is below"
+        },
+        "unavailable-long": {
+          "title": "A device has gone quiet",
+          "description": "Mentions a device the screens use, or a smoke, leak or gas sensor, that Home Assistant has reported unavailable for longer than you choose. Off until you switch it on.",
+          "days": "Unavailable for at least"
         }
       }
     },
@@ -4231,6 +4250,7 @@
       "photos_search-terms": "search terms, monthly, Unsplash, topics, keywords",
       "homeassistant_dashboard-cards": "dashboard cards, Lovelace, cards, Home Assistant dashboard",
       "homeassistant_tile-run": "tap twice, second tap, confirm, script, scene, gate, accidental tap, run",
+      "homeassistant_safety-alerts": "smoke, smoke alarm, leak, water, gas, carbon monoxide, CO, fire, detector, safety, alarm, banner",
       "integrations_assistants": "AI assistants, ChatGPT, Claude, MCP, OAuth, connect assistant",
       "integrations_create-token": "new token, create token, API key, access",
       "integrations_tokens": "existing tokens, revoke, API keys, access",
@@ -5260,6 +5280,16 @@
       "motion": "Motion",
       "allOff": "All off",
       "allOffLabel": "All off: turns off {what, select, lights {{lights, plural, one {# light} other {# lights}}} switches {{switches, plural, one {# switch} other {# switches}}} other {{lights, plural, one {# light} other {# lights}} and {switches, plural, one {# switch} other {# switches}}}} in {room}"
+    },
+    "safety": {
+      "label": "Safety alert",
+      "kind": {
+        "smoke": "Smoke",
+        "moisture": "Leak",
+        "gas": "Gas",
+        "carbon_monoxide": "Carbon monoxide"
+      },
+      "stale": "Not confirmed — Home Assistant isn't reachable"
     }
   },
   "catalogue": {
@@ -5285,8 +5315,24 @@
     "saveFailed": "Could not save that",
     "unavailable": "Not reachable",
     "importRooms": "Fill in rooms from Home Assistant",
-    "importedRooms": "{count, plural, one {Placed # device} other {Placed # devices}}",
-    "importedRoomsNone": "No rooms to fill in right now",
+    "importTitle": "Rooms from Home Assistant",
+    "importIntro": "Nothing changes until you press Import. Rooms you already have keep their name and their devices.",
+    "importLoading": "Reading Home Assistant…",
+    "importNone": "Home Assistant has no areas yet.",
+    "importNotConnected": "Home Assistant is not connected. Connect it in settings first.",
+    "importUnreachable": "Home Assistant did not answer. Check that it is running, then try again.",
+    "importReadFailed": "Tiedenwerk could not read your rooms and devices. Nothing was changed; try again.",
+    "importRetry": "Try again",
+    "importInclude": "Import {name}",
+    "importRoomName": "Room name for {name}",
+    "importExisting": "Room exists",
+    "importNew": "New room",
+    "importMoves": "{count, plural, =0 {No devices to place} one {# device moves in} other {# devices move in}}",
+    "importMore": "and {count} more",
+    "importNameRequired": "A room needs a name",
+    "importAction": "Import",
+    "importFailed": "The import did not finish. Nothing was lost; try again.",
+    "importDone": "{rooms, plural, =0 {No new rooms} one {# new room} other {# new rooms}}, {devices, plural, =0 {no devices placed} one {# device placed} other {# devices placed}}{skipped, plural, =0 {} one {, # already had a room} other {, # already had a room}}",
     "roomPicker": "Room",
     "noRoomsYet": "You have not set up any rooms yet.",
     "noRoomsLink": "Set up rooms",
@@ -6408,6 +6454,18 @@
       "plug-in-reminder": {
         "title": "Plug in {name}",
         "detail": "{level}% charged and not plugged in."
+      },
+      "door-open-long": {
+        "title": "{count, plural, one {# door or window open for a while} other {# doors or windows open for a while}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, one {# battery is running low} other {# batteries are running low}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, one {# device is not answering} other {# devices are not answering}}",
+        "detail": "{entities}"
       }
     }
   },

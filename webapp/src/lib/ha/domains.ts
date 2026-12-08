@@ -225,7 +225,39 @@ export function iconFor(entity: EntityLike): LucideIcon {
   return DOMAIN_ICON[domain] ?? (domain === "sensor" ? Gauge : Circle);
 }
 
-const SAFETY_CLASSES = ["smoke", "moisture", "gas", "carbon_monoxide", "safety", "problem"];
+/**
+ * The binary sensors that raise the live safety banner (smoke, leak, gas and
+ * carbon monoxide), wherever they are in Home Assistant, catalogue or not.
+ * The one list: the server's used set (lib/ha/used-entities.ts), the banner
+ * (hooks/use-safety-alerts.ts) and the tile's alert tone below all read it.
+ */
+export const SAFETY_ALERT_CLASSES = ["smoke", "moisture", "gas", "carbon_monoxide"] as const;
+export type SafetyAlertClass = (typeof SAFETY_ALERT_CLASSES)[number];
+const SAFETY_CLASS_SET: ReadonlySet<string> = new Set(SAFETY_ALERT_CLASSES);
+
+/** A binary sensor of one of SAFETY_ALERT_CLASSES, whatever its state. */
+export function isSafetySensor(entity: Pick<EntityLike, "entity_id" | "attributes">): boolean {
+  if (domainOf(entity.entity_id) !== "binary_sensor") return false;
+  const dc = entity.attributes?.device_class;
+  return typeof dc === "string" && SAFETY_CLASS_SET.has(dc);
+}
+
+/**
+ * A safety sensor that is going off right now. Only `on` counts:
+ * `unavailable` and `unknown` say nothing about smoke, and a dead detector is
+ * the slow "unavailable" hint's job, not the banner's.
+ */
+export function isSafetyAlert(entity: EntityLike): boolean {
+  return entity.state === "on" && isSafetySensor(entity);
+}
+
+/** The family's `ha_safety_alerts` setting: on unless it is saved as `false`. */
+export function safetyAlertsOn(value: unknown): boolean {
+  return value !== false;
+}
+
+/** The tile's alert tone: the safety classes, and two more that only colour a tile. */
+const ALERT_TONE_CLASSES: readonly string[] = [...SAFETY_ALERT_CLASSES, "safety", "problem"];
 const ACTIVE_STATES = ["on", "open", "unlocked", "playing", "cleaning"];
 const CLIMATE_ACTIVE_ACTIONS = ["heating", "cooling", "drying", "fan"];
 
@@ -245,7 +277,7 @@ export function toneFor(entity: EntityLike): Tone {
   }
   if (domain === "binary_sensor" && entity.state === "on") {
     const dc = deviceClassOf(entity);
-    if (dc && SAFETY_CLASSES.includes(dc)) return "alert";
+    if (dc && ALERT_TONE_CLASSES.includes(dc)) return "alert";
   }
   return ACTIVE_STATES.includes(entity.state) ? "active" : "idle";
 }

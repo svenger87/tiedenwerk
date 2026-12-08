@@ -1,259 +1,160 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
-import { getMergedSetting } from "@/lib/integration-secrets";
 import { familyIdFrom } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import type { HomeAssistantSettings } from "@/types/home-assistant";
+import {
+  ROOM_NAME_MAX,
+  proposeRoomImport,
+  proposalFailure,
+  roomKey,
+  tidyRoomName,
+} from "@/lib/ha/area-registry";
 
 export const dynamic = "force-dynamic";
 
-type ImportRoomsBody = { family_id?: string };
+const MAX_ROOMS = 200;
+const MAX_ASSIGN = 2000;
 
-/**
- * `areas()` / `area_name()` / `area_entities()` are Home Assistant's own
- * Jinja globals for its area registry — RFC-006 §3.3. One request returns
- * every area and the entities in it; no WebSocket client, no new
- * credential.
- */
-const AREAS_TEMPLATE =
-  "{% for a in areas() %}{{ area_name(a) }}|{{ area_entities(a) | join(',') }}\n{% endfor %}";
+type RoomChoice = { areaId?: unknown; name?: unknown; include?: unknown; assign?: unknown };
+type ImportBody = { family_id?: string; rooms?: unknown };
 
-const EMPTY_RESULT = { updated: 0, rooms: [] as string[] };
-
-/** rooms.name's CHECK is 1-80 characters; an area name longer than that is skipped. */
-const NAME_MAX = 80;
-
-/**
- * The key the rooms table is unique on — `lower(trim(name))`, the same match
- * `migrations/034_rooms.sql` resolves a device's room text with. Anything else
- * here would create a second "flur" next to the household's "Flur".
- */
-function roomKey(name: string): string {
-  return name.trim().toLowerCase();
-}
-
-/** entity_id -> area name, parsed from the template call's plain-text body. */
-function parseAreas(text: string): Map<string, string> {
-  const byEntity = new Map<string, string>();
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const sep = trimmed.indexOf("|");
-    if (sep === -1) continue;
-    const areaName = trimmed.slice(0, sep).trim();
-    const entityList = trimmed.slice(sep + 1).trim();
-    if (!areaName || !entityList) continue;
-    for (const entityId of entityList.split(",")) {
-      const id = entityId.trim();
-      // If an entity is (mis)assigned to two Home Assistant areas, whichever
-      // area's line appears later in the template output silently wins here
-      // — harmless, since a room already set is never overwritten below, and
-      // there is no ordering from HA worth preferring over another.
-      if (id) byEntity.set(id, areaName);
-    }
+/** The family from the session, or the response that refuses. */
+async function scoped(request: NextRequest, payload?: ImportBody) {
+  const auth = await requireSession(request);
+  if (!auth.ok) return { response: auth.response };
+  const familyId = familyIdFrom(request, payload);
+  if (!familyId) return { response: NextResponse.json({ error: "family_id required" }, { status: 400 }) };
+  if (!familyMatchesSession(auth.session, familyId)) {
+    return { response: NextResponse.json({ error: "not authenticated" }, { status: 401 }) };
   }
-  return byEntity;
+  return { familyId };
 }
 
 /**
- * Fill in `room_id` for catalogue rows that don't have a room yet, from Home
- * Assistant's areas, creating the family's `rooms` rows as needed.
- *
- * This is an import convenience offered once by a button — RFC-006 §3.3 —
- * never a sync: a room a household already set (by this route or by hand)
- * is never touched, and nothing here runs on a schedule or a page load.
- * Every failure path (HA unreachable, a non-200, a token missing the
- * template scope) is swallowed into `{ updated: 0, rooms: [] }` rather than
- * surfaced as an error: rooms stay exactly as typed, same as before Home
- * Assistant was connected.
- *
- * Writes `room_id`, never the legacy free-text `room` — RFC-007 §3 leaves
- * that column exactly as the migration left it, unread, as what a household
- * recovers from if the migration guessed wrong. `saveEdit` on the catalogue
- * screen does the same. Writing the text instead is what made this button
- * inert: every screen groups strictly by `room_id`, so an import that only
- * set the text placed twenty devices and moved none of them.
- *
- * "Never overwrite a room you named yourself" now means what it says against
- * the rooms table: the candidate rows are the ones with no `room_id`. A row
- * that still carries legacy text but has had its room deliberately cleared
- * is a row with no room, and this button — which a person has to press — may
- * give it one.
+ * What importing Home Assistant's areas would do: each area, whether the family
+ * already has a room of that name, and the catalogue rows without a room that
+ * would move into it. Nothing is written (RFC-006 §3.3, with a confirm step).
+ */
+export async function GET(request: NextRequest) {
+  const s = await scoped(request);
+  if (s.response) return s.response;
+  try {
+    return NextResponse.json(await proposeRoomImport(s.familyId));
+  } catch (err) {
+    const { status, error } = proposalFailure(err);
+    return NextResponse.json({ error }, { status });
+  }
+}
+
+/**
+ * Apply what the household confirmed: find-or-create each included room, then
+ * give it the listed catalogue rows. A room is matched by trimmed,
+ * case-insensitive name and never renamed. A row that has a room by now, or is
+ * not this family's, is skipped, never moved. Writes `room_id`, never the
+ * legacy free-text `room`.
  */
 export async function POST(request: NextRequest) {
-  const auth = await requireSession(request);
-  if (!auth.ok) return auth.response;
+  const payload = (await request.json().catch(() => ({}))) as ImportBody;
+  const s = await scoped(request, payload);
+  if (s.response) return s.response;
+  const familyId: string = s.familyId;
 
-  const payload = (await request.json().catch(() => ({}))) as ImportRoomsBody;
-
-  const familyId = familyIdFrom(request, payload);
-  if (!familyId) {
-    return NextResponse.json({ error: "family_id required" }, { status: 400 });
+  if (!Array.isArray(payload.rooms) || payload.rooms.length > MAX_ROOMS) {
+    return NextResponse.json({ error: "rooms must be a list" }, { status: 400 });
   }
-  if (!familyMatchesSession(auth.session, familyId)) {
-    return NextResponse.json({ error: "not authenticated" }, { status: 401 });
-  }
-
-  const haSettings = await getMergedSetting<HomeAssistantSettings>(familyId, "home_assistant");
-  if (!haSettings?.url || !haSettings.access_token) {
-    return NextResponse.json(EMPTY_RESULT);
-  }
-
-  let areasByEntity: Map<string, string>;
-  try {
-    const response = await fetch(`${haSettings.url}/api/template`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${haSettings.access_token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ template: AREAS_TEMPLATE }),
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("[catalogue] import-rooms: Home Assistant template call failed:", response.status, errorText);
-      return NextResponse.json(EMPTY_RESULT);
+  const choices: Array<{ name: string; assign: string[] }> = [];
+  for (const raw of payload.rooms as RoomChoice[]) {
+    if (typeof raw !== "object" || raw === null || typeof raw.include !== "boolean") {
+      return NextResponse.json({ error: "invalid room" }, { status: 400 });
     }
-
-    areasByEntity = parseAreas(await response.text());
-  } catch (err) {
-    console.error("[catalogue] import-rooms: could not reach Home Assistant:", err);
-    return NextResponse.json(EMPTY_RESULT);
-  }
-
-  if (areasByEntity.size === 0) {
-    return NextResponse.json(EMPTY_RESULT);
+    if (!raw.include) continue;
+    const name = typeof raw.name === "string" ? tidyRoomName(raw.name) : "";
+    if (name.length < 1 || name.length > ROOM_NAME_MAX) {
+      return NextResponse.json({ error: `room names are 1-${ROOM_NAME_MAX} characters` }, { status: 400 });
+    }
+    const assign = raw.assign;
+    if (!Array.isArray(assign) || assign.length > MAX_ASSIGN || !assign.every((id) => typeof id === "string")) {
+      return NextResponse.json({ error: "invalid assign" }, { status: 400 });
+    }
+    choices.push({ name, assign: assign as string[] });
   }
 
   const db = createAdminClient();
-  // The `if (!familyId)` guard above narrows it here but not inside the
-  // hoisted helper below, which is why this exists at all.
-  const scopedFamilyId: string = familyId;
-
-  // Only rows with no room yet are candidates at all — the household's own
-  // word for a place is never a target for this import.
-  const { data: items, error } = await db
-    .from("catalogue_items")
-    .select("id, entity_id")
-    .eq("family_id", familyId)
-    .eq("kind", "ha_entity")
-    .is("room_id", null);
-
-  if (error) {
-    console.error("[catalogue] import-rooms: list error:", error);
-    return NextResponse.json(EMPTY_RESULT);
-  }
-
-  const candidates = (items ?? []).flatMap((item) => {
-    if (!item.entity_id) return [];
-    const areaName = areasByEntity.get(item.entity_id)?.trim();
-    // The database's own CHECK is 1-80 characters. An area named longer than
-    // that is skipped rather than sent, because the insert it would fail is
-    // the whole import's insert.
-    if (!areaName || areaName.length > NAME_MAX) return [];
-    return [{ id: item.id, areaName }];
-  });
-
-  if (candidates.length === 0) {
-    return NextResponse.json(EMPTY_RESULT);
-  }
-
-  // The family's rooms, keyed the way the migration matches them: trimmed and
-  // case-insensitive, so an HA area called "flur" lands in the household's
-  // existing "Flur" rather than beside it. `position` is read here too so a
-  // room this import creates goes to the end of the list, same as /api/rooms.
-  const { data: existingRooms, error: roomsError } = await db
+  const { data: existing, error: roomsError } = await db
     .from("rooms")
     .select("id, name, position")
     .eq("family_id", familyId);
-
   if (roomsError) {
     console.error("[catalogue] import-rooms: rooms list error:", roomsError);
-    return NextResponse.json(EMPTY_RESULT);
+    return NextResponse.json({ error: "import_failed" }, { status: 500 });
   }
-
-  const roomByKey = new Map<string, { id: string; name: string }>();
+  const roomByKey = new Map<string, string>();
   let nextPosition = 0;
-  for (const room of existingRooms ?? []) {
-    roomByKey.set(roomKey(room.name), { id: room.id, name: room.name });
+  for (const room of existing ?? []) {
+    roomByKey.set(roomKey(room.name), room.id);
     nextPosition = Math.max(nextPosition, room.position + 1);
   }
 
   /**
-   * The family's room for `areaName`, created if it isn't there yet.
-   *
    * The duplicate is left to the unique index on (family_id,
-   * lower(trim(name))) rather than pre-checked, for the same reason
-   * /api/rooms does: a pre-check has a race that two writers can both pass.
-   * A 23505 here means somebody else created the same room a moment ago, so
-   * read theirs and use it.
+   * lower(trim(name))), as /api/rooms does: a pre-check has a race two writers
+   * can both pass. A 23505 means somebody created the same room a moment ago,
+   * so read theirs and use it.
    */
-  async function findOrCreateRoom(areaName: string): Promise<{ id: string; name: string } | null> {
-    const key = roomKey(areaName);
+  async function findOrCreateRoom(name: string): Promise<{ id: string; created: boolean } | null> {
+    const key = roomKey(name);
     const known = roomByKey.get(key);
-    if (known) return known;
+    if (known) return { id: known, created: false };
 
-    const name = areaName.trim();
     const { data: created, error: insertError } = await db
       .from("rooms")
-      .insert({ family_id: scopedFamilyId, name, position: nextPosition })
-      .select("id, name")
+      .insert({ family_id: familyId, name, position: nextPosition })
+      .select("id")
       .single();
-
     if (!insertError && created) {
       nextPosition += 1;
-      const room = { id: created.id, name: created.name };
-      roomByKey.set(key, room);
-      return room;
+      roomByKey.set(key, created.id);
+      return { id: created.id, created: true };
     }
-
     if ((insertError as { code?: string } | null)?.code !== "23505") {
       console.error("[catalogue] import-rooms: room insert error:", insertError);
       return null;
     }
-
-    const { data: raced } = await db
-      .from("rooms")
-      .select("id, name")
-      .eq("family_id", scopedFamilyId);
+    const { data: raced } = await db.from("rooms").select("id, name").eq("family_id", familyId);
     const match = (raced ?? []).find((room) => roomKey(room.name) === key);
     if (!match) return null;
-    const room = { id: match.id, name: match.name };
-    roomByKey.set(key, room);
-    return room;
+    roomByKey.set(key, match.id);
+    return { id: match.id, created: false };
   }
 
-  const rooms = new Set<string>();
-  let updated = 0;
+  let createdRooms = 0;
+  let assigned = 0;
+  let skipped = 0;
+  for (const choice of choices) {
+    const room = await findOrCreateRoom(choice.name);
+    if (!room) {
+      return NextResponse.json({ error: "import_failed", createdRooms, assigned }, { status: 500 });
+    }
+    if (room.created) createdRooms += 1;
+    if (choice.assign.length === 0) continue;
 
-  for (const candidate of candidates) {
-    const room = await findOrCreateRoom(candidate.areaName);
-    if (!room) continue;
-
-    // `.is("room_id", null)` again here, not just in the select above: belt
-    // and braces against a room being set by someone else between the read
-    // and this write.
-    const { data: updatedRow, error: updateError } = await db
+    // The family and "no room yet" are checked again on the write itself: what
+    // the dialog showed may be minutes old, and the ids come from a client.
+    const { data: moved, error: updateError } = await db
       .from("catalogue_items")
       .update({ room_id: room.id })
-      .eq("id", candidate.id)
+      .eq("family_id", familyId)
+      .eq("kind", "ha_entity")
+      .in("id", choice.assign)
       .is("room_id", null)
-      .select("id")
-      .maybeSingle();
-
+      .select("id");
     if (updateError) {
       console.error("[catalogue] import-rooms: update error:", updateError);
-      continue;
+      return NextResponse.json({ error: "import_failed", createdRooms, assigned }, { status: 500 });
     }
-    if (!updatedRow) continue;
-
-    updated += 1;
-    // The household's own spelling of the room, not Home Assistant's, when
-    // the two differ only in case or padding.
-    rooms.add(room.name);
+    assigned += moved?.length ?? 0;
+    skipped += choice.assign.length - (moved?.length ?? 0);
   }
 
-  return NextResponse.json({ updated, rooms: Array.from(rooms).sort() });
+  return NextResponse.json({ createdRooms, assigned, skipped });
 }

@@ -1,0 +1,121 @@
+"use client";
+
+import { useMemo } from "react";
+import { useSetting } from "@/hooks/use-queries";
+import { useHaStates } from "@/hooks/use-ha-states";
+import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
+import { isHaConnected } from "@/lib/ha-connection";
+import { useCatalogue } from "@/hooks/use-catalogue";
+import { useRooms } from "@/hooks/use-rooms-table";
+import { isSafetyAlert, safetyAlertsOn, type SafetyAlertClass } from "@/lib/ha/domains";
+import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import type { HAEntity } from "@/types/home-assistant";
+
+/** A smoke, leak, gas or CO detector that is going off. */
+export interface SafetyAlert {
+  entityId: string;
+  /** The catalogue's name for it if it has one, otherwise Home Assistant's. */
+  name: string;
+  /** One of SAFETY_ALERT_CLASSES (lib/ha/domains.ts): isSafetyAlert let only those through. */
+  deviceClass: SafetyAlertClass;
+  /** The catalogue's room, when the detector is filed under one. */
+  room?: string;
+  /** When it went on (Home Assistant's last_changed). */
+  since?: string;
+}
+
+export interface SafetyAlerts {
+  /** In the order they went on, the first first. */
+  alerts: SafetyAlert[];
+  /**
+   * The alerts are the last ones known and may be over: Home Assistant
+   * refused the token, or the last poll failed while some were on.
+   */
+  stale: boolean;
+}
+
+const NONE: SafetyAlerts = { alerts: [], stale: false };
+
+const sinceOf = (e: HAEntity) => (e.last_changed ? Date.parse(e.last_changed) : NaN);
+
+/**
+ * The family's live safety alerts: every smoke, leak, gas and CO binary
+ * sensor Home Assistant reports as `on` (`isSafetyAlert`), out of the family's
+ * one poll (`["ha-states", familyId]`, hooks/use-ha-states.ts). The server
+ * puts every such detector in that answer while the banner is on
+ * (lib/ha/used-entities.ts), so there is no request of its own.
+ *
+ * Mounted for the life of the app (providers.tsx), it keeps that poll going
+ * while the screensaver is up: the poll pauses only in a hidden tab, and a
+ * wall screen under its screensaver is not hidden.
+ *
+ * Nothing is asked with the family's `ha_safety_alerts` switched off, until
+ * that setting has been read, or with Home Assistant not connected (the poll's
+ * own rule); the setting itself is read only once Home Assistant is
+ * connected. A setting that cannot be read counts as on: missing is on.
+ * `enabled: false` asks nothing either, for a route that has no banner.
+ *
+ * The catalogue and the rooms, for a detector's own name and room, are asked
+ * for only while something is going off.
+ */
+export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}): SafetyAlerts {
+  // Connected now, not merely once: a disconnect during an alert must take
+  // the banner (and its hold on the screensaver) down with it, cache or not.
+  const connected = isHaConnected(useHomeAssistantStatus().data);
+  // Kept fresh by the change feed (use-realtime.ts invalidates every setting).
+  // Read only with Home Assistant connected: a family without one asks nothing.
+  const setting = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null, { enabled: enabled && connected });
+  const on = enabled && connected && (setting.isSuccess ? safetyAlertsOn(setting.data) : setting.isError);
+  const states = useHaStates(on);
+
+  const going = useMemo(() => {
+    if (!on || !states.data) return [];
+    return Array.from(states.data.byId.values())
+      .filter(isSafetyAlert)
+      .sort((a, b) => {
+        const sa = sinceOf(a);
+        const sb = sinceOf(b);
+        if (sa !== sb) {
+          if (Number.isNaN(sa)) return 1;
+          if (Number.isNaN(sb)) return -1;
+          return sa - sb;
+        }
+        return a.entity_id.localeCompare(b.entity_id);
+      });
+  }, [on, states.data]);
+
+  const any = going.length > 0;
+  const catalogue = useCatalogue({ enabled: any });
+  const rooms = useRooms({ enabled: any });
+
+  const alerts = useMemo(
+    () =>
+      going.map((entity): SafetyAlert => {
+        const item = catalogue.data.find((i) => i.kind === "ha_entity" && i.entity_id === entity.entity_id);
+        const friendly = entity.attributes?.friendly_name;
+        const name =
+          item?.name || entity.name || (typeof friendly === "string" && friendly) || entity.entity_id;
+        const room = item?.room_id ? rooms.data.find((r) => r.id === item.room_id)?.name : undefined;
+        return {
+          entityId: entity.entity_id,
+          name,
+          deviceClass: entity.attributes?.device_class as SafetyAlertClass,
+          ...(room ? { room } : {}),
+          ...(entity.last_changed ? { since: entity.last_changed } : {}),
+        };
+      }),
+    [going, catalogue.data, rooms.data],
+  );
+
+  const tokenRejected = states.data?.tokenRejected ?? false;
+  const failed = states.isError && any;
+  const stale = on && (tokenRejected || failed);
+
+  return useMemo(() => (!on ? NONE : { alerts, stale }), [on, alerts, stale]);
+}
+
+/** The entity behind an alert, as the family's poll last read it (for the detail sheet). */
+export function useSafetyEntity(entityId: string | null): HAEntity | undefined {
+  const states = useHaStates(false);
+  return entityId ? states.data?.byId.get(entityId) : undefined;
+}

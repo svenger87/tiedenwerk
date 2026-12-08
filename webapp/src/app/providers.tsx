@@ -33,13 +33,15 @@ import { WhatsNewNotice } from "@/components/whats-new-notice";
 import { PageShell } from "@/components/page-shell";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
-import { isScreensaverSkipPath } from "@/lib/constants";
+import { isSafetyBannerSkipPath, isScreensaverSkipPath } from "@/lib/constants";
 import { previewLayoutOf, screensaverAllowed, SCREENSAVER_PREVIEW_EVENT, wakesScreen, type PreviewLayout } from "@/lib/screensaver-gate";
 import { promptShownOn } from "@/lib/home/action-prompt";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
 import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
 import { AssistantActionPrompt } from "@/components/assistant-action-prompt";
 import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
+import { SafetyBanner } from "@/components/home-assistant/safety-banner";
+import { useSafetyAlerts } from "@/hooks/use-safety-alerts";
 import { FAMILY_STORE_COOKIE, LEGACY_FAMILY_STORE_COOKIES, getCookie, setCookie } from "@/lib/family-store-cookie";
 
 // Migrate localStorage to cookies for cross-PWA sharing. That old copy is
@@ -185,6 +187,15 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
 
   const skipScreensaver = isScreensaverSkipPath(pathname);
 
+  // A smoke, leak, gas or CO detector going off (hooks/use-safety-alerts.ts).
+  // It goes off precisely when nobody is looking at the board, so like a
+  // ringing timer it holds the screensaver off — and closes it if it is up —
+  // and the banner (SafetyBannerSlot) is on top of whatever page the screen
+  // was on. Mounted here for the life of the app, which keeps the family's
+  // poll running while the screensaver is up. Every page but join and setup:
+  // Settings and a game skip the screensaver, not the alarm.
+  const safety = useSafetyAlerts({ enabled: !isSafetyBannerSkipPath(pathname) });
+
   // The screensaver is a wall-display feature: a full-bleed photo canvas
   // with an overlaid clock and widgets, laid out for a landscape panel.
   // On a phone it renders distorted, and it has no purpose there anyway —
@@ -236,6 +247,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     pendingAssistantActions,
     assistantActionNotices,
     cameraTakeover: !!shownCamera,
+    safetyAlert: safety.alerts.length > 0,
   });
   useEffect(() => {
     if (showScreensaver) {
@@ -262,6 +274,16 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
       </AnimatePresence>
     </>
   );
+}
+
+/**
+ * The live safety banner, above every page but join and setup (Settings,
+ * games and the shopping app included): it is what a screen woken by a
+ * detector shows, and what somebody busy in Settings must not miss.
+ */
+function SafetyBannerSlot() {
+  const pathname = usePathname();
+  return isSafetyBannerSkipPath(pathname) ? null : <SafetyBanner />;
 }
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -299,7 +321,7 @@ export function Providers({ children }: { children: ReactNode }) {
                     <RealtimeProvider>
                       <ErrorBoundary>
                         <ScreensaverProvider>
-                          <PageShell>
+                          <PageShell top={<SafetyBannerSlot />}>
                             {children}
                           </PageShell>
                           <ShellChrome />

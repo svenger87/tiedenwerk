@@ -1,14 +1,14 @@
 # Vehicles
 
-The Vehicles page (`/vehicles`) shows battery level, charging status, and range for every car your household has configured via Home Assistant. It supports multiple vehicles — the dashboard widget rotates through them every 8 seconds. Two drivers ship out of the box: **Tesla** (for Tesla Fleet via HA) and **Generic EV** (for any car Home Assistant can reach via its own integrations, including VW We Connect, BMW Connected Drive, Polestar, Hyundai BlueLink, OBD2 dongles, and others).
+The Vehicles page (`/vehicles`) shows every car your household has set up through Home Assistant: battery level, charging, range, and, if the car reports them, climate, lock, doors and windows, tyres, where it is and its charging history. It supports multiple vehicles: the page tabs through them, and the Home widget rotates through them every 8 seconds.
+
+Every car gets the same card and the same settings form, whatever the make. Anything Home Assistant can reach works: Tesla Fleet, VW We Connect, BMW Connected Drive, Polestar, Hyundai / Kia, OBD2 dongles and others. Every field is optional, and the card shows what you fill in. A reading Home Assistant doesn't have is a dash, never a guess, and the location is the name of the zone ("Home"), never coordinates.
 
 ---
 
 ## Migrating from the legacy Tesla page
 
-If you were running Tiedenwerk before v1.0.12, you had a `/tesla` page and a `/settings/tesla` settings page. Both now redirect (HTTP 308) to the new pages. No action is required on your part — your existing Tesla configuration was automatically migrated to the `vehicles` table by `migrations/046_vehicles.sql`, which runs on stack startup. After the upgrade, visit `/settings/vehicles` and you should see your Tesla listed with its existing entity IDs intact.
-
-The `widget_visibility.tesla` flag in your saved dashboard preferences is also auto-migrated at read time: if your blob has `tesla: true` and no `vehicles` key, the dashboard treats it as `vehicles: true` so the widget keeps appearing without you touching `/settings/widgets`.
+If you were running Tiedenwerk before v1.0.12, you had a `/tesla` page and a `/settings/tesla` settings page. Both now redirect (HTTP 308) to the new pages. Your existing Tesla configuration was migrated to the vehicles list automatically, and every stored configuration, including the old ones, is still read: nothing needs entering again. After the upgrade, visit `/settings/vehicles` and you should see your Tesla listed with its entities intact.
 
 ---
 
@@ -16,166 +16,74 @@ The `widget_visibility.tesla` flag in your saved dashboard preferences is also a
 
 1. Go to `/settings/vehicles` (or follow the link from the main Settings page under Integrations).
 2. Tap **Add vehicle**.
-3. Choose a vehicle type (Tesla or Generic EV).
+3. Choose a vehicle type (Tesla or Generic EV; the form is the same).
 4. Enter a nickname (e.g. "Model Y" or "Mia's e-tron").
-5. Pick an accent color — used to tint the vehicle's card on the dashboard.
-6. Tap **Add vehicle** to create the row, then configure entity IDs on the next screen.
+5. Pick an accent color, used to tint the vehicle's card.
+6. Tap **Add vehicle** to create it, then pick its entities on the next screen.
 
-You can add as many vehicles as you have Home Assistant entities for. The `/vehicles` page tabs through them, and the dashboard widget rotates automatically.
-
----
-
-## Tesla driver
-
-The Tesla driver reads vehicle data from Home Assistant's Tesla Fleet integration. Before adding a Tesla vehicle, make sure the [Tesla Fleet integration](https://www.home-assistant.io/integrations/tesla_fleet/) is set up in Home Assistant and your vehicle's entities appear in the HA entity registry.
-
-On the vehicle's settings page (`/settings/vehicles/[id]`), map the following entity IDs from your HA instance:
-
-| Field | Example entity | Notes |
-|---|---|---|
-| Battery level | `sensor.model_y_battery_level` | Percentage, 0–100 |
-| Battery range | `sensor.model_y_battery_range` | km or miles |
-| Charging rate | `sensor.model_y_charging_rate` | kW; used for charging indicator |
-| Charging state | `sensor.model_y_charging_state` | "charging" / "not_charging" |
-| Charge limit | `sensor.model_y_charge_limit` | % |
-| Time to full charge | `sensor.model_y_time_charge_complete` | minutes |
-| Charger power | `sensor.model_y_charger_power` | kW (fallback if charging_rate absent) |
-| Charge energy added | `sensor.model_y_charge_energy_added` | kWh, used for session cost calc |
-| Inside temperature | `sensor.model_y_inside_temperature` | optional |
-| Outside temperature | `sensor.model_y_outside_temperature` | optional |
-| Climate state | `climate.model_y` | optional |
-| Locked | `lock.model_y` | optional |
-| Windows | `binary_sensor.model_y_windows` | optional |
-| Doors | `binary_sensor.model_y_doors` | optional |
-| Trunk | `binary_sensor.model_y_trunk` | optional |
-| Frunk | `binary_sensor.model_y_frunk` | optional |
-| Tire pressure FL/FR/RL/RR | `sensor.model_y_tire_pressure_front_left` etc. | optional; bar or psi auto-detected |
-| Odometer | `sensor.model_y_odometer` | optional |
-| Location | `device_tracker.model_y_location_tracker` | optional; home / not_home / work / school |
-| State | `sensor.model_y_state` | "online" / "asleep" / "driving" |
-
-Only **Battery level** is required for the widget to render meaningfully. Everything else is optional and enhances the detail view on `/vehicles`.
-
-The settings page has a live entity search — start typing the entity name or ID and matching entities appear in the dropdown. Tesla entities bubble to the top of the list automatically.
+You can add as many vehicles as you have Home Assistant entities for.
 
 ---
 
-## Generic EV driver
+## The settings form
 
-The Generic EV driver works with any vehicle that Home Assistant has an integration for. All it needs is five entity IDs:
+Pick the Home Assistant entities for this car in sections. The suggestions narrow to this car once you have chosen the first entity, and each field has a short line saying what it wants.
 
-| Field | Accepts | Notes |
-|---|---|---|
-| Battery level | Any `sensor` with `device_class: battery` or `unit_of_measurement: %` | Required for meaningful display |
-| Charging state | Any `sensor` or `binary_sensor` | "charging" / any truthy value triggers the charging indicator |
-| Range | Any `sensor` with distance unit | km or miles |
-| Location | Any `device_tracker` | Displays home / away / etc. |
-| State | Any `sensor` | Online / offline / driving / etc. |
+| Section | Fields |
+|---|---|
+| **Battery & charging** | Battery level, Range, Charging rate, Charging power, Charging state, **Plugged in**, Charge limit, Full at, Energy added, **Charging switch** |
+| **Climate** | Inside temperature, Outside temperature, Climate |
+| **Lock, doors & windows** | Lock, Doors, Windows, Boot, Front boot |
+| **Tyre pressure** | The four wheels, and the unit to show them in (default: as the sensor reports) |
+| **Odometer, location & state** | Odometer, Location (a device tracker or a person), Vehicle state |
+| **Control** | *Allow control from Tiedenwerk* |
+| **Where it shows** | *Show on screensaver* |
+| **Charging cost** | Price per kWh and currency |
 
-Home Assistant integrations that feed Generic EV well:
+Battery level is what makes the widget worth showing; everything else is optional. The charging cost appears on the card only when you enter a price per kWh.
 
-- **VW We Connect** — `volkswagen_we_connect_id` integration (HACS or core)
-- **BMW Connected Drive** — `bmw_connected_drive` core integration
+---
+
+## Controlling a car
+
+Lock, climate and charging controls on the car's card are **off for every car until you switch them on**: *Allow control from Tiedenwerk* in that car's settings. It is per car. When it is on, the controls work from every screen of the household and from an assistant, and unlocking still asks first.
+
+It is enforced, not just hidden. Tiedenwerk refuses a command to a car whose control is off, whichever screen or assistant sends it. It also refuses a command aimed at "everything", a whole area or a group while any car has control off, since that would reach the car too. A refusal tells you which car and where the switch is. A home charger or a home battery is not a car and is not affected.
+
+Changing the switch, a controlled entity, or deleting such a car **needs the settings PIN**. The form asks for it in a small window over the page and keeps what you typed; cancel it and the form says the change was not saved.
+
+---
+
+## Plug-in reminder
+
+A hint, off until you switch it on in **Settings → Hints**: from an evening hour you choose (17 to 23, 20 to start with), it reminds you of a car whose charge is below a level you choose (50 % to start with) and that isn't plugged in. It stays quiet when the car doesn't say whether it is plugged in, so fill in **Plugged in** (or a charging state). See [Home Assistant → Hints](Home-Assistant#hints-from-home-assistant).
+
+---
+
+## On Home and the screensaver
+
+- The device menu on Home has a cars line ("Model Y · 64 % · charging") that opens the cars page. A household with cars but no devices gets the menu with only that line.
+- The Home vehicles widget and the screensaver show each car you ticked *Show on screensaver* for, with its own name, range unit and charging power.
+
+---
+
+## Good to know
+
+Home Assistant integrations that feed a car well:
+
+- **Tesla** — the [Tesla Fleet integration](https://www.home-assistant.io/integrations/tesla_fleet/), core
+- **VW We Connect** — `volkswagen_we_connect_id` (HACS or core)
+- **BMW Connected Drive** — `bmw_connected_drive`, core
 - **Polestar** — `polestar_api` (HACS)
 - **Hyundai / Kia** — `hyundai_kia_connect` (HACS)
-- **OBD2 dongles** — `obd` integration exposes battery voltage; pair with a smart charger integration for charging state
-- **Any EV with a custom integration** — as long as it exposes a battery level sensor, Generic EV will display it
-
-If your car's integration exposes more entities than the five slots (e.g. tire pressures, cabin temperature), you can use the Tesla driver instead and leave most fields blank — the Tesla driver renders gracefully when optional fields are absent.
+- **OBD2 dongles** — expose battery voltage; pair with a smart charger integration for the charging state
 
 ---
 
-## Adding a custom driver
+## Adding a vendor
 
-If your car needs entity mappings or a UI that neither Tesla nor Generic EV handles well — say you want a polished Polestar-specific dashboard with frunk-state, charging-cable status, and pre-conditioning controls, all wired to HA's `polestar_api` integration — add a new driver. The pattern is "copy Tesla, change the field list."
+Every car is drawn by the same card and filled in with the same form, so a vendor no longer brings a layout of its own. For most cars, **Generic EV** is the answer: pick the entities your car's integration provides, and nothing needs writing.
 
-### When to add a driver vs. just use Generic EV
+A vendor still decides four small things: its name and icon in the vendor picker, the settings a new car starts with, the picture shown when you haven't uploaded one, and a word that entity ids of its integration tend to contain, so the entity picker suggests them first. The Tesla and Generic EV drivers are the two examples to copy (`webapp/src/plugins/vehicles/drivers/`). A new vendor also needs its name added to the allowed vendors in the database (a small migration), to the TypeScript types, to the driver list in `registry.ts`, and its picker label and description in every language file. The `i18n bundles` check fails a pull request if the languages don't match, and a brand name may appear only in the driver names, not in other strings.
 
-- **Use Generic EV** if your car's HA integration exposes battery, charging state, range, location, and overall state, and you don't need a deeper UI than that. No code required — the existing Generic EV driver covers it.
-- **Add a new driver** if your car has unique surfaces worth a vendor-specific layout (e.g. Polestar's pre-conditioning, BMW's Efficient Dynamics breakdown, VW's charging-cable lock state) — anything where five fields aren't enough and the Tesla driver's tire-pressure / lock / climate grid would be a forced fit.
-
-### What's in scope for v1.x drivers
-
-All bundled drivers today read data from Home Assistant entities. The `VehicleDriver` contract doesn't *require* this — a driver's `Card` could call any hook, including ones that talk to a vendor API directly — but the supporting infrastructure for that (encrypted credential storage, OAuth flows per vendor, server-side polling for cars that aren't online when the dashboard is open) doesn't exist yet. For now, **build HA-backed drivers**. If you have a use-case that genuinely needs to bypass HA, open a discussion before writing code.
-
-### The copy-Tesla recipe
-
-The Tesla driver at `webapp/src/plugins/vehicles/drivers/tesla.tsx` is the canonical reference. To add a new HA-backed driver — let's call it `polestar` — follow these six steps. Effort: 30–60 minutes for someone comfortable with the codebase, longer if you want a polished vendor-specific UI.
-
-**1. Add `<vendor>` to the `vendor` enum**
-
-In `webapp/docker/migrations/046_vehicles.sql`, the `vendor TEXT NOT NULL CHECK (vendor IN ('tesla', 'generic-ev'))` constraint locks the allowed values. Postgres has no `ADD CONSTRAINT IF NOT EXISTS` for CHECKs, so a new vendor needs a separate idempotent migration. Create `webapp/docker/migration_vehicle_vendor_<id>.sql`:
-
-```sql
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.constraint_column_usage
-    WHERE constraint_name = 'vehicles_vendor_polestar_check'
-  ) THEN
-    ALTER TABLE public.vehicles DROP CONSTRAINT IF EXISTS vehicles_vendor_check;
-    ALTER TABLE public.vehicles
-      ADD CONSTRAINT vehicles_vendor_check
-      CHECK (vendor IN ('tesla', 'generic-ev', 'polestar'));
-  END IF;
-END $$;
-```
-
-Then update the TypeScript union in `webapp/src/types/database.ts` — find `vendor: "tesla" | "generic-ev"` (Row, Insert, Update — three places) and add `| "polestar"`.
-
-**2. Define the config shape and driver in a new file**
-
-Create `webapp/src/plugins/vehicles/drivers/polestar.tsx`. Start by copy-pasting `tesla.tsx` into it. Rename:
-- `TeslaConfig` interface → `PolestarConfig`
-- Keep only the fields your vendor's HA integration actually exposes; remove the Tesla-specific ones (frunk, tire pressures if Polestar doesn't expose them, etc.)
-- `TeslaCard` function → `PolestarCard`
-- `TeslaConfigForm` function → `PolestarConfigForm`
-- `teslaDriver` const → `polestarDriver`, with `id: "polestar"`, `displayNameKey: "polestar"`, your icon (lucide-react has 1500+ — pick one that fits)
-- `isConfigured` predicate — the simplest version is `(c) => Boolean(c.battery_level)`
-
-Inside `PolestarCard`'s render, customize the layout to highlight what makes Polestar different — maybe the pre-conditioning state gets its own card, charging-cable status replaces the trunk indicator, etc.
-
-**3. Wire up entity-selector field rows**
-
-In `PolestarConfigForm`, the existing `<EntitySelector>` rows from Tesla map directly to Polestar's HA entity names. The shared `EntitySelector` from `@/components/home-assistant/entity-selector` accepts a `priorityPattern?: string` prop — pass `priorityPattern="polestar"` so Polestar entities float to the top of every dropdown for users who have many integrations configured.
-
-**4. Register the driver**
-
-In `webapp/src/plugins/vehicles/drivers/registry.ts`, add the import and array entry:
-
-```ts
-import { polestarDriver } from "./polestar";
-
-export const VEHICLE_DRIVERS: VehicleDriver<unknown>[] = [
-  teslaDriver as VehicleDriver<unknown>,
-  polestarDriver as VehicleDriver<unknown>,
-  genericEvDriver as VehicleDriver<unknown>,
-];
-```
-
-**5. Add i18n keys**
-
-Both `webapp/messages/en.json` and `webapp/messages/de.json` need:
-
-- `nav.polestar` for the dropdown label (if you decide to surface the brand in nav)
-- `vehicles.drivers.polestar.*` for any per-driver strings the Card renders (`haNotConnected`, `notConfigured`, etc. — copy the same keys Tesla uses)
-- `settings.vehicles.driver.polestar` for the vendor-picker label
-- `settings.vehicles.driverDescription.polestar` for the picker description
-
-The CI `i18n bundles` job fails the PR if any key is in EN but missing from DE — keep them symmetric. If you don't speak German, machine-translate as a starting point and flag in the PR description; a maintainer or DE-speaking reviewer will polish.
-
-**6. Test + open a PR**
-
-- Run `npm run lint` and `npx tsc --noEmit` from `webapp/`. Both must be clean (the four pre-existing `news/api` type errors are unrelated to vehicles work).
-- If you have Docker locally: `docker compose build webapp && docker compose up -d webapp`, then visit `/settings/vehicles/new` and confirm Polestar appears in the vendor picker and the create-then-edit flow renders your config form.
-- Open a PR against `main` of `github.com/svenger87/tiedenwerk`. Reference the HA integration your driver is built on (with a link). Include a screenshot of the new Card if your UI deviates meaningfully from Tesla's.
-
-### What gets your PR merged
-
-- Driver covers a real HA integration that's available to users (HACS or core; not a paywalled bespoke API)
-- Code follows the copy-Tesla shape — no clever new abstractions invented just for one driver
-- i18n parity holds (en/de must have the same keys)
-- A short note in the PR explaining which Polestar HA integration you tested against
-- Your own code (no copy-paste from a vendor's proprietary SDK), contributed under the terms in [CONTRIBUTING.md](https://github.com/svenger87/tiedenwerk/blob/main/CONTRIBUTING.md#licensing-of-contributions)
-
-If you want to discuss the approach before writing code — say you're not sure whether your car's case warrants a driver or just better Generic-EV docs — open a [GitHub Discussion](https://github.com/svenger87/tiedenwerk/discussions) first. Faster than writing code that bounces in review.
+Check with `npm run lint` and `npx tsc --noEmit` from `webapp/`, then open a pull request against `main` of `github.com/svenger87/tiedenwerk` and say which Home Assistant integration you tested against. Your code has to be your own, contributed under the terms in [CONTRIBUTING.md](https://github.com/svenger87/tiedenwerk/blob/main/CONTRIBUTING.md#licensing-of-contributions). If you want to talk it over first, open a [GitHub Discussion](https://github.com/svenger87/tiedenwerk/discussions).

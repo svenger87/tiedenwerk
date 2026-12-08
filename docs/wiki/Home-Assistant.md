@@ -2,13 +2,15 @@
 
 Tiedenwerk talks to Home Assistant via its REST + WebSocket API to display entities, run room-based dashboards, and power the energy widget.
 
-![Home automation — room tabs with live entity cards](images/home-automation-rooms.png)
+![Home automation — the room screen](images/home-automation-rooms.png)
 
 ## What it does
 
-- Browse all your HA entities, group them into Tiedenwerk "Rooms" + "Dashboards"
+- Browse all your HA entities, group them into Tiedenwerk "Rooms" + "Dashboards", or fill the rooms in from your Home Assistant areas
 - Real-time entity state (lights, switches, sensors, climate, covers, locks, alarms, media players, scenes, vacuums, weather, person trackers)
-- Cards per entity domain with appropriate controls (slider for lights, set-point for climate, etc.)
+- One tile per device with the right control on it (slider for lights, set-point for climate, etc.), favourites and your own order
+- A red banner on every page (except the join and setup pages) when a smoke, leak or gas sensor goes off
+- Cars (battery, charging, and control you switch on per car)
 - Dedicated **energy dashboard** wiring solar / battery / grid / home-consumption sensors → live power flow, charts, daily/weekly/monthly aggregates
 
 ## What it does not
@@ -42,26 +44,28 @@ A **dashboard** is a curated grid of entity cards. Tiedenwerk auto-creates a def
 
 ### 4. Configure rooms
 
-Rooms group entities for the touch-friendly room view at `/home-automation`:
+Rooms group devices for the room screen at `/home-automation` and the device menu on Home:
 
-- Settings → Home Assistant → **Manage** (next to Rooms)
-- Create a room (name + icon + optional color)
-- Tap **Add entities** on each room card and pick the relevant lights / switches / sensors
+- Settings → **Things in your house**: add devices (tick several at once and choose their room as you add), give each a name, a room and a picture, star the ones you want first, and drag them into order
+- Settings → Home Assistant → **Manage** (next to Rooms): create a room (name + icon + optional color)
 
-<img src="images/settings-homeassistant-rooms.png" alt="Settings — Home Assistant rooms: room tabs with assigned entities" width="420"/>
+**Already have areas in Home Assistant?** On Things in your house, **Fill in rooms from Home Assistant** reads your areas and shows what it would do before it does anything: which rooms are new, which already exist, and how many devices would move in. You can leave an area out or rename a new room. Nothing changes until you press **Import**. A room you already have keeps its name and its devices, and a device that already has a room keeps it. If Home Assistant doesn't answer, it says so and nothing has changed.
+
+<img src="images/settings-homeassistant-rooms.png" alt="Settings — Home Assistant rooms" width="420"/>
 
 ### 5. Optional: configure the energy dashboard
 
-If you have solar / battery / grid sensors in HA, Tiedenwerk can render a live energy-flow diagram + 24h / 7d / 30d / 1y charts:
+If you have solar / battery / grid sensors in HA, Tiedenwerk can show a live "right now" line, a flow diagram, and Today / Week / Month / Year charts:
 
 - Settings → Home Assistant → **Configure** (next to Energy)
 - Map your power-W and energy-kWh sensors to the slots: Solar, Battery (charge/discharge), Grid (import/export), Home consumption
-- Set tariffs per kWh for cost calculations
+- Tick **Invert** on a sensor whose sign is the other way round (negative while the battery charges, or while you draw from the grid)
+- Enter prices per kWh and a currency if you want costs and savings. Without a price there are no cost figures: nothing is assumed
 - Toggle **Show on screensaver** if you want the screensaver to surface live solar production
 
 ![Energy dashboard — live flow diagram + power chart + battery insights](images/energy-flow-diagram.png)
 
-The energy backend uses HA's `/api/history/period` and `/api/statistics` endpoints; all aggregation happens in Tiedenwerk, not in HA.
+Today comes from Home Assistant's history, and Week, Month and Year from its long-term statistics. What the page shows is described in [Smart-Home → Energy](Smart-Home#energy).
 
 ## Home Assistant dashboards as tabs
 
@@ -97,7 +101,25 @@ Good to know:
 
 ## Entity domain support
 
-Each entity domain renders with an appropriate card — slider for lights, set-point for climate, PIN keypad for alarms, and so on. Full domain-to-card reference: [Smart-Home → Cards](Smart-Home#cards).
+Each device gets a tile with the right control on it: slider for lights, set-point for climate, buttons for alarm panels, and so on. Full list: [Smart-Home → Cards](Smart-Home#cards).
+
+**Alarm panels and codes.** Tiedenwerk never sends an alarm code. A panel that needs a code to arm or disarm can't be armed or disarmed from Tiedenwerk; use Home Assistant or the panel itself. A panel without a code can be: arming acts at once, and disarming asks you to confirm first.
+
+## Smoke, leak and gas alerts
+
+Every smoke, water-leak, gas and carbon monoxide sensor in Home Assistant raises a banner on every Tiedenwerk page except the join and setup pages while it reports an alarm, wakes a screen from the screensaver, and clears by itself when the sensor does. There is no dismiss button. It is on by default; the switch is **Settings → Home Assistant → Show on every screen** under *Smoke, leak and gas alarms*, and it needs the settings PIN. Details: [Smart-Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
+
+## Hints from Home Assistant
+
+Tiedenwerk can raise a few hints from what Home Assistant reports. They are listed under **Settings → Hints**, where each can be switched on or off. Three are off until you switch them on, and each has a limit you can change:
+
+| Hint | Says | You choose |
+|---|---|---|
+| **Door or window open for a while** | a door, window or garage door has been open for longer than the limit | 10 to 120 minutes (30 to start with) |
+| **Low battery** | once a day, a battery of a device the screens use has fallen below the level (a phone's battery from the companion app is left out) | 5 to 50 % (20 to start with) |
+| **A device has gone quiet** | a device the screens use, or any smoke, leak or gas sensor (even with the banner switched off), has been unavailable for longer than the limit | 1 to 7 days (1 to start with) |
+
+A fourth, **Plug the car in**, is off until you switch it on too: from an evening hour you choose (17 to 23) it reminds you of a car below a charge you choose that isn't plugged in. "Lock up before bed" is on by default. A connection for an assistant sees only how many doors, batteries or devices, not which, unless it may read the home.
 
 ## Disconnecting
 
@@ -109,7 +131,8 @@ Settings → Home Assistant → **Disconnect**. All configured dashboards, rooms
 |---|---|
 | **"Connection failed"** | URL or token wrong, or HA's `cors_allowed_origins` rejects the origin (HA defaults are open enough for Tiedenwerk, but tighten and you'll need to add the Tiedenwerk origin). Also check mixed content (Tiedenwerk on HTTPS, HA on plain HTTP — browsers block that) and token revocation — if the HA user was deleted, the token dies with it; Settings → Home Assistant shows a **Reconnect** banner in that case, paste a fresh long-lived token. |
 | **State updates lag by 30s** | Tiedenwerk uses 15 s polling for entities not on its WebSocket subscription list. If you need real-time on a specific sensor, add it to a dashboard card (those subscribe). |
-| **Energy chart is blank** | Sensors not yet configured — visit `/settings/homeassistant/energy` and wire them up. Chart needs at least 24h of history. |
+| **Energy chart is blank** | Sensors not yet configured — visit `/settings/homeassistant/energy` and wire them up. Year needs long-term statistics in Home Assistant: a sensor without a state class has none and shows a gap, and the page says so. |
+| **A door tile says "Not reachable" after every restart** | It should wait for the first answer instead. If it persists, a banner on the room screen says whether Home Assistant refused the token (**Reconnect** in settings) or could not be reached. |
 | **Token works in HA UI but fails here** | Long-lived tokens have a 10-year expiry; not the issue. More likely: URL must match exactly (`https://` vs `http://`, trailing slash, port). |
 
 ## Related

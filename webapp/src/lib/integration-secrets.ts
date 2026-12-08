@@ -445,6 +445,40 @@ export async function getMergedSetting<T>(
   return mergeSecrets(key, data.value, secrets) as T;
 }
 
+/** The settings or secrets table could not be read: not the same as "nothing saved". */
+export class SettingUnreadableError extends Error {
+  constructor() {
+    super("a setting could not be read");
+    this.name = "SettingUnreadableError";
+  }
+}
+
+/**
+ * `getMergedSetting` for a reader to whom "could not read" and "not set" must
+ * not look alike — a screen's poll, where "not set" means "nothing to show".
+ * Null only when there is no row; a failed read of the setting or of its
+ * secrets throws SettingUnreadableError (no database text in it).
+ */
+export async function getMergedSettingOrThrow<T>(familyId: string, key: string): Promise<T | null> {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("settings")
+    .select("value")
+    .eq("family_id", familyId)
+    .eq("key", key)
+    .maybeSingle();
+  if (error) throw new SettingUnreadableError();
+  if (!data || data.value === null || data.value === undefined) return null;
+  const secrets = await db
+    .from("integration_secrets")
+    .select("value")
+    .eq("family_id", familyId)
+    .eq("key", key)
+    .maybeSingle();
+  if (secrets.error) throw new SettingUnreadableError();
+  return mergeSecrets(key, data.value, (secrets.data?.value as JsonObject) ?? null) as T;
+}
+
 /**
  * The secrets row after storing `secretValue` (from `splitSecrets`) over
  * `existing`: per path, not shallow — except a keyed list, which is replaced

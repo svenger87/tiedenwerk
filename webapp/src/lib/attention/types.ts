@@ -168,6 +168,17 @@ export interface SignalHome {
    * the only way a shipped rule can work on an installation it has never seen.
    */
   deviceClasses: Record<string, string>;
+  /** Entity id -> when its state last changed (ISO), as Home Assistant reports it. Only for the entities in `states`. */
+  lastChanged: Record<string, string>;
+  /** `sensor.*` with device_class battery and a numeric state: entity id -> percent. */
+  batteries: Record<string, number>;
+  /**
+   * Entity id -> `last_changed` of every entity the family's screens use
+   * (lib/ha/used-entities.ts, the safety sensors included) that reports
+   * `unavailable`. Only used entities, so a hint never lists Home Assistant's
+   * own internals.
+   */
+  unavailable: Record<string, string>;
 }
 
 /**
@@ -269,7 +280,9 @@ export interface Rule {
 export interface RuleSetting {
   /** The `config` key it edits. */
   key: string;
-  kind: "hour" | "percent";
+  kind: "hour" | "percent" | "minutes" | "days";
   min: number;
   max: number;
+  /** The distance between choices. Absent: 5 for a percent, 1 otherwise. */
+  step?: number;
 }

@@ -31,6 +31,12 @@ import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } fr
 // The session decides which family this route may touch; family_id is now only
 // allowed to agree with it.
 
+// The settings the screens' used set (lib/ha/used-entities.ts) reads: the Home
+// Assistant setting (energy_config, tesla_config) and the safety banner's
+// switch, which adds or drops every smoke, leak, gas and CO detector.
+const USED_ENTITY_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.homeAssistant, SETTINGS_KEYS.haSafetyAlerts]);
+const usesEntities = (key: unknown): boolean => typeof key === "string" && USED_ENTITY_KEYS.has(key);
+
 // Keys this generic route must not write, because a dedicated route guards
 // them with more than a session (RFC-010 §3.5). settings_pin is in
 // SECRET_FIELDS, so a PUT here would upsert the PIN and a DELETE would
@@ -61,6 +67,17 @@ const DEDICATED_ROUTE_KEYS: Record<string, string> = {
   ...Object.fromEntries(API_KEY_NAMES.map((name) => [name, "/api/settings/keys"])),
 };
 
+// A settings key is a non-empty string, checked before anything else reads
+// it. An array slipped past every key check here (`typeof key !== "string"`
+// let the PIN guard and dedicatedRoute wave it through) while postgrest-js
+// turned ["home_assistant"] into key=eq.home_assistant and SECRET_FIELDS
+// matched it as "home_assistant": a session without the PIN could delete
+// the Home Assistant, Immich or camera settings.
+function badKey(key: unknown): NextResponse | null {
+  if (typeof key === "string" && key.length > 0) return null;
+  return NextResponse.json({ error: "key must be a non-empty string" }, { status: 400 });
+}
+
 function dedicatedRoute(key: unknown): NextResponse | null {
   if (typeof key !== "string" || !(key in DEDICATED_ROUTE_KEYS)) return null;
   return NextResponse.json(
@@ -75,11 +92,17 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // goes for Immich's address and a camera's. So writing or deleting one of
 // these needs the settings PIN, like every other parent's setting; with no
 // PIN set it is unlocked, so the setup wizard still works.
+//
+// The safety banner's switch needs the PIN too, though it holds no secret:
+// it decides whether a smoke, leak, gas or CO detector going off reaches any
+// screen, and a child's tablet must not be able to turn that off.
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts]);
+
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
   key: unknown,
 ): Promise<NextResponse | null> {
-  if (typeof key !== "string" || !SECRET_FIELDS[key]) return null;
+  if (typeof key !== "string" || !(SECRET_FIELDS[key] || PIN_GUARDED_KEYS.has(key))) return null;
   return requireSettingsUnlock(session);
 }
 
@@ -149,6 +172,9 @@ export async function PUT(request: NextRequest) {
   const { family_id, key } = body;
   let { value } = body;
 
+  const malformed = badKey(key);
+  if (malformed) return malformed;
+
   const dedicated = dedicatedRoute(key);
   if (dedicated) return dedicated;
 
@@ -211,6 +237,15 @@ export async function PUT(request: NextRequest) {
   if (key === SETTINGS_KEYS.calendarSyncRange && !isCalendarSyncRangeDays(value)) {
     return NextResponse.json(
       { error: `calendar_sync_range must be one of: ${CALENDAR_SYNC_RANGE_DAYS.join(", ")}` },
+      { status: 400 }
+    );
+  }
+
+  // On or off, nothing else: a stray value would be read as "on"
+  // (safetyAlertsOn), so the family would never know its switch did nothing.
+  if (key === SETTINGS_KEYS.haSafetyAlerts && typeof value !== "boolean") {
+    return NextResponse.json(
+      { error: "ha_safety_alerts must be true or false" },
       { status: 400 }
     );
   }
@@ -278,9 +313,8 @@ export async function PUT(request: NextRequest) {
   // A snapshot of Home Assistant's states taken with the old address or token
   // is of no further use (lib/ha/snapshot.ts).
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
-  // The screens' used set (lib/ha/used-entities.ts) reads energy_config,
-  // tesla_config and the legacy dashboards out of this setting.
-  if (key === SETTINGS_KEYS.homeAssistant) invalidateUsedEntities(family_id);
+  // The screens' used set reads this setting (USED_ENTITY_KEYS).
+  if (usesEntities(key)) invalidateUsedEntities(family_id);
 
   if (SECRET_FIELDS[key]) {
     const secrets = await getStoredSecrets(family_id, key);
@@ -300,6 +334,9 @@ export async function DELETE(request: NextRequest) {
 
   const body = await request.json();
   const { family_id, key } = body;
+
+  const malformed = badKey(key);
+  if (malformed) return malformed;
 
   const dedicated = dedicatedRoute(key);
   if (dedicated) return dedicated;
@@ -345,9 +382,8 @@ export async function DELETE(request: NextRequest) {
   }
 
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
-  // The screens' used set (lib/ha/used-entities.ts) reads energy_config,
-  // tesla_config and the legacy dashboards out of this setting.
-  if (key === SETTINGS_KEYS.homeAssistant) invalidateUsedEntities(family_id);
+  // The screens' used set reads this setting (USED_ENTITY_KEYS).
+  if (usesEntities(key)) invalidateUsedEntities(family_id);
 
   return NextResponse.json({ success: true });
 }

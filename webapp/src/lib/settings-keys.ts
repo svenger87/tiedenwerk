@@ -57,6 +57,10 @@ export const SETTINGS_KEYS = {
   photoSource: "photo_source",
   settingsPin: "settings_pin",
   homeAssistant: "home_assistant",
+  // Per family, JSON boolean: the live smoke, leak, gas and CO banner
+  // (components/home-assistant/safety-banner.tsx). On when absent; only
+  // `false` switches it off (safetyAlertsOn, lib/ha/domains.ts).
+  haSafetyAlerts: "ha_safety_alerts",
   googleCalendar: "google_calendar",
   // #625: the Google Contacts birthday sync. The family's choice, and how the
   // last run went (written by the sync only). Both through /api/google/contacts.

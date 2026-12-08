@@ -5,6 +5,7 @@ import { readFamilyWeather } from "@/lib/integration-weather";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import type { SignalHome, SignalVehicle, SignalWeather } from "./types";
 import { getSnapshot } from "@/lib/ha/snapshot";
+import { usedEntityBase, withSafety, type UsedEntityDeps } from "@/lib/ha/used-entities";
 import type { HaIo, HaState } from "@/lib/home/ha-client";
 import { isVehicleConfigured, normaliseVehicleConfig } from "@/plugins/vehicles/config";
 import { pluggedInOf, readVehicle, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
@@ -102,21 +103,60 @@ function numberOrNull(value: unknown): number | null {
  *
  * `io` exists for the specs; the attention run passes nothing.
  */
-export async function fetchHome(familyId: string, io: HaIo = {}): Promise<SignalHome | undefined> {
+export async function fetchHome(
+  familyId: string,
+  io: HaIo & { used?: UsedEntityDeps } = {},
+): Promise<SignalHome | undefined> {
   try {
     const snapshot = await getSnapshot(familyId, io);
     if (snapshot.tokenRejected) return undefined;
 
     const states: Record<string, string> = {};
     const deviceClasses: Record<string, string> = {};
+    const lastChanged: Record<string, string> = {};
+    const batteries: Record<string, number> = {};
     for (const entity of snapshot.states) {
       const id = entity.entity_id;
       if (!id.startsWith("binary_sensor.") && !id.startsWith("input_boolean.")) continue;
       states[id] = entity.state;
       const deviceClass = entity.attributes.device_class;
       if (typeof deviceClass === "string") deviceClasses[id] = deviceClass;
+      if (typeof entity.last_changed === "string") lastChanged[id] = entity.last_changed;
     }
-    return { states, deviceClasses };
+
+    // The two hints about the family's own devices read only the entities the
+    // family uses (its screens, cars, energy, media players): a phone's
+    // battery from the companion app is somebody's phone, not a device in
+    // the house, and would be named every evening. Without the used set (the
+    // database unreadable) there is no answer for either, and none is guessed.
+    const unavailable: Record<string, string> = {};
+    try {
+      const base = await usedEntityBase(familyId, io.used);
+      // The safety sensors count for "unavailable" whatever the banner switch
+      // says: a dead smoke detector matters most when nobody would see it go off.
+      const used = withSafety({ ...base, safety: true }, snapshot.states);
+      for (const entity of snapshot.states) {
+        const id = entity.entity_id;
+        if (!used.has(id)) continue;
+        if (entity.state === "unavailable") {
+          if (typeof entity.last_changed === "string") unavailable[id] = entity.last_changed;
+          continue;
+        }
+        // A battery level: the slow low-battery hint. A non-number is no reading.
+        const level = Number(entity.state);
+        if (
+          id.startsWith("sensor.") &&
+          entity.attributes.device_class === "battery" &&
+          entity.state.trim() !== "" &&
+          Number.isFinite(level)
+        ) {
+          batteries[id] = level;
+        }
+      }
+    } catch {
+      /* no used set: neither hint */
+    }
+    return { states, deviceClasses, lastChanged, batteries, unavailable };
   } catch {
     return undefined;
   }

@@ -22,6 +22,13 @@
  *     blank.
  *   - `tesla_config`, the legacy single-car config the screensaver's Tesla
  *     line still reads (hooks/use-screensaver-data.ts).
+ * - The safety sensors: every smoke, leak, gas and CO binary sensor in the
+ *   snapshot (`isSafetySensor`, lib/ha/domains.ts), catalogue or not, for the
+ *   live banner on every screen (hooks/use-safety-alerts.ts) — unless the
+ *   family switched it off (`ha_safety_alerts`, on when absent). Taken from
+ *   the snapshot the caller passes as `states`, on every call: only the
+ *   switch is kept with the set, so a detector added in Home Assistant is
+ *   answered at its next poll.
  *
  * Not the legacy dashboards (`dashboards[].cards[]`, the older
  * `dashboard_cards`): migration 010 made every card a catalogue row, and no
@@ -35,13 +42,15 @@
  * the sources above.
  *
  * Kept per family for SNAPSHOT_MAX_AGE_MS on `globalThis`, like the snapshot,
- * and dropped by `invalidateUsedEntities` when a route writes a source.
+ * and dropped by `invalidateUsedEntities` when a route writes a source (the
+ * safety switch included).
  */
 
 import { createAdminClient } from "@/lib/db/server";
 import { ENTITY_ID } from "@/lib/home/policy";
 import { SNAPSHOT_MAX_AGE_MS } from "@/lib/ha/snapshot";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { isSafetySensor, safetyAlertsOn } from "@/lib/ha/domains";
 import { energySensorIds, type EnergySensorConfig } from "@/lib/integration-energy";
 import { VEHICLE_ENTITY_KEYS, vehicleEntityIds, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
 
@@ -50,7 +59,12 @@ export interface UsedEntityRows {
   catalogue: unknown[];
   vehicles: unknown[];
   mediaPlayers: unknown[];
+  /** The `ha_safety_alerts` setting's value; absent when none is saved (= on). */
+  safetyAlerts?: unknown;
 }
+
+/** What the safety source needs of a snapshot's state. */
+type SnapshotState = { entity_id: string; attributes?: Record<string, unknown> };
 
 export interface UsedEntityDeps {
   /** The family's rows; the server reads them from the database. */
@@ -61,6 +75,12 @@ export interface UsedEntityDeps {
    * absent = read here.
    */
   settings?: unknown;
+  /**
+   * The family's snapshot (`getSnapshot(...).states`), for the safety
+   * sensors. Read on every call, never kept; without it the set holds the
+   * other sources only.
+   */
+  states?: readonly SnapshotState[];
   now?: () => number;
 }
 
@@ -75,10 +95,16 @@ export class UsedEntitiesUnavailable extends Error {
   }
 }
 
+export interface UsedEntityBase {
+  ids: Set<string>;
+  /** The family's safety switch, as read with the rows. */
+  safety: boolean;
+}
+
 interface Entry {
-  ids?: Set<string>;
+  base?: UsedEntityBase;
   at?: number;
-  inflight?: Promise<Set<string>>;
+  inflight?: Promise<UsedEntityBase>;
 }
 
 const g = globalThis as { __tiedenwerkHaUsedEntities?: Map<string, Entry> };
@@ -99,13 +125,20 @@ function add(ids: Set<string>, id: unknown): void {
 
 async function readRows(familyId: string): Promise<UsedEntityRows> {
   const db = createAdminClient();
-  const [catalogue, vehicles, mediaPlayers] = await Promise.all([
+  const [catalogue, vehicles, mediaPlayers, safety] = await Promise.all([
     db.from("catalogue_items").select("family_id, kind, entity_id").eq("family_id", familyId).eq("kind", "ha_entity").limit(MAX_ROWS),
     db.from("vehicles").select("config").eq("family_id", familyId).limit(MAX_ROWS),
     db.from("media_players").select("config").eq("family_id", familyId).limit(MAX_ROWS),
+    db.from("settings").select("value").eq("family_id", familyId).eq("key", SETTINGS_KEYS.haSafetyAlerts).maybeSingle(),
   ]);
-  if (catalogue.error || vehicles.error || mediaPlayers.error) throw new UsedEntitiesUnavailable();
-  return { catalogue: catalogue.data ?? [], vehicles: vehicles.data ?? [], mediaPlayers: mediaPlayers.data ?? [] };
+  if (catalogue.error || vehicles.error || mediaPlayers.error || safety.error) throw new UsedEntitiesUnavailable();
+  const row = safety.data as { value?: unknown } | null;
+  return {
+    catalogue: catalogue.data ?? [],
+    vehicles: vehicles.data ?? [],
+    mediaPlayers: mediaPlayers.data ?? [],
+    ...(row ? { safetyAlerts: row.value } : {}),
+  };
 }
 
 async function readSettings(familyId: string): Promise<unknown> {
@@ -158,15 +191,37 @@ export function collectUsedEntityIds(familyId: string, rows: UsedEntityRows, set
   return ids;
 }
 
+/** The base set, and the snapshot's safety sensors when the family has the banner on. */
+export function withSafety(base: UsedEntityBase, states: readonly SnapshotState[] | undefined): Set<string> {
+  if (!base.safety || !states) return base.ids;
+  let ids: Set<string> | null = null;
+  for (const state of states) {
+    if (base.ids.has(state.entity_id) || !isSafetySensor(state)) continue;
+    // A copy, made only when there is something to add: the cached set is shared.
+    ids ??= new Set(base.ids);
+    add(ids, state.entity_id);
+  }
+  return ids ?? base.ids;
+}
+
 /**
- * The entity ids this family's screens use, at most SNAPSHOT_MAX_AGE_MS old.
- * Throws `UsedEntitiesUnavailable` when the database cannot be read; a
- * failure is not kept.
+ * The entity ids this family's screens use, at most SNAPSHOT_MAX_AGE_MS old,
+ * plus the safety sensors of `deps.states`. Throws `UsedEntitiesUnavailable`
+ * when the database cannot be read; a failure is not kept.
  */
 export async function usedEntityIds(familyId: string, deps: UsedEntityDeps = {}): Promise<Set<string>> {
+  return withSafety(await usedEntityBase(familyId, deps), deps.states);
+}
+
+/**
+ * The cached part alone (the sources and the safety switch), for a caller
+ * that reads the snapshot at the same time and adds its safety sensors with
+ * `withSafety` afterwards. Single-flight and cached as usedEntityIds is.
+ */
+export async function usedEntityBase(familyId: string, deps: UsedEntityDeps = {}): Promise<UsedEntityBase> {
   const now = deps.now ?? Date.now;
   let entry = cache.get(familyId);
-  if (entry?.ids && entry.at !== undefined && now() - entry.at < SNAPSHOT_MAX_AGE_MS) return entry.ids;
+  if (entry?.base && entry.at !== undefined && now() - entry.at < SNAPSHOT_MAX_AGE_MS) return entry.base;
   if (entry?.inflight) return entry.inflight;
 
   if (!entry) {
@@ -182,12 +237,12 @@ export async function usedEntityIds(familyId: string, deps: UsedEntityDeps = {})
         query(familyId),
         "settings" in deps ? Promise.resolve(deps.settings) : readSettings(familyId),
       ]);
-      const ids = collectUsedEntityIds(familyId, rows, settings);
+      const base: UsedEntityBase = { ids: collectUsedEntityIds(familyId, rows, settings), safety: safetyAlertsOn(rows.safetyAlerts) };
       // Written to this entry only: if it was invalidated meanwhile, the
       // result goes nowhere and the next caller reads again.
-      current.ids = ids;
+      current.base = base;
       current.at = at;
-      return ids;
+      return base;
     } finally {
       current.inflight = undefined;
     }

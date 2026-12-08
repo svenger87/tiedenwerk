@@ -111,9 +111,10 @@ const BOTTOM_SHEET = [
 const DOCKED_PANEL = [
   "[@media(min-width:1280px)_and_(orientation:landscape)]:left-auto",
   "[@media(min-width:1280px)_and_(orientation:landscape)]:right-0",
-  "[@media(min-width:1280px)_and_(orientation:landscape)]:top-0",
-  "[@media(min-width:1280px)_and_(orientation:landscape)]:h-dvh",
-  "[@media(min-width:1280px)_and_(orientation:landscape)]:max-h-dvh",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:top-[var(--safety-banner-h,0px)]",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:mt-0",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:h-[calc(100dvh-var(--safety-banner-h,0px))]",
+  "[@media(min-width:1280px)_and_(orientation:landscape)]:max-h-[calc(100dvh-var(--safety-banner-h,0px))]",
   "[@media(min-width:1280px)_and_(orientation:landscape)]:w-[28rem]",
   "[@media(min-width:1280px)_and_(orientation:landscape)]:max-w-[28rem]",
   "[@media(min-width:1280px)_and_(orientation:landscape)]:translate-x-0",
@@ -779,7 +780,7 @@ export function EntityDetailSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[85vh] p-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
+        className={`sm:max-w-lg max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-h,0px)))] p-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
         // Docked, the room beside the panel stays readable under a light veil.
         overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
         /*

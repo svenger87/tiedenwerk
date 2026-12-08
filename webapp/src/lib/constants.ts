@@ -70,6 +70,21 @@ export function isScreensaverSkipPath(pathname: string): boolean {
   );
 }
 
+/**
+ * Routes without the live safety banner (components/home-assistant/
+ * safety-banner.tsx): joining and setting up, where there is no family yet to
+ * have a detector. Deliberately not SCREENSAVER_SKIP_PATHS: Settings, a game
+ * and the shopping app skip the screensaver because somebody is using them,
+ * and that is exactly when a smoke alarm must be seen.
+ */
+export const SAFETY_BANNER_SKIP_PATHS = ["/join", "/setup"] as const;
+
+export function isSafetyBannerSkipPath(pathname: string): boolean {
+  return SAFETY_BANNER_SKIP_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(p + "/"),
+  );
+}
+
 export function isNoNavPath(pathname: string): boolean {
   return NO_NAV_PATHS.some(
     (p) => pathname === p || pathname.startsWith(p + "/"),

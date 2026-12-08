@@ -702,7 +702,8 @@ body[data-font-style-cjk="zcool-kuaile"] {
   /* Page roots: viewport height minus the fixed nav. `min-h-screen` (100vh)
      plus PageShell's padding-bottom made every page exactly one nav-height
      taller than its viewport, so pages that fit still scrolled (audit KB-21). */
-  .min-h-page { min-height: calc(100vh - var(--nav-spacing) - var(--safe-top)); }
+  /* Less the live safety banner while it is up (components/home-assistant/safety-banner.tsx). */
+  .min-h-page { min-height: calc(100vh - var(--nav-spacing) - var(--safe-top) - var(--safety-banner-h, 0px)); }
 
   /* PageShell's wrapper: the one place the top safe area is added above
      page content. Pages keep their own top padding (1rem on phones) as the

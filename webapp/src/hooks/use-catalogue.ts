@@ -41,11 +41,12 @@ export class CatalogueDuplicateError extends Error {
   }
 }
 
-export function useCatalogue() {
+/** `enabled: false` asks nothing (what is already cached is still read). */
+export function useCatalogue({ enabled = true }: { enabled?: boolean } = {}) {
   const { family } = useFamilyStore();
   const query = useQuery({
     queryKey: [KEY, family?.id],
-    enabled: Boolean(family?.id),
+    enabled: Boolean(family?.id) && enabled,
     queryFn: async (): Promise<CatalogueItem[]> => {
       const r = await fetch(`/api/catalogue?family_id=${family!.id}`);
       if (!r.ok) throw new Error(`catalogue: ${r.status}`);
@@ -177,27 +178,78 @@ export function useReorderCatalogue() {
   });
 }
 
+export interface ProposedRoom {
+  areaId: string;
+  name: string;
+  existingRoomId?: string;
+  assign: Array<{ catalogueItemId: string; title: string }>;
+}
+
+export interface RoomImportProposal {
+  rooms: ProposedRoom[];
+  unassignedAreas: number;
+}
+
+export interface RoomImportChoice {
+  areaId: string;
+  name: string;
+  include: boolean;
+  assign: string[];
+}
+
+/** The server's reason, kept so the dialog can say which kind of failure it was. */
+export class RoomImportError extends Error {
+  constructor(public reason: string) {
+    super(`catalogue import-rooms: ${reason}`);
+  }
+}
+
 /**
- * Offer to fill in `room` for catalogue rows that don't have one yet, from
- * Home Assistant's areas — RFC-006 §3.3. A button someone presses, not a
- * sync: never called automatically, and the route itself never touches a
- * room that is already set.
+ * What importing Home Assistant's areas would do (RFC-006 §3.3). Read only,
+ * fetched when the dialog opens and never cached: it is a one-off, and what it
+ * proposes goes stale as soon as a room is set by hand.
  */
+export function useRoomImportProposal(enabled: boolean) {
+  const { family } = useFamilyStore();
+  return useQuery({
+    queryKey: [KEY, family?.id, "import-rooms"],
+    enabled: enabled && !!family?.id,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    // Not again on focus: a fresh proposal under the open dialog would reset
+    // nothing the household typed (the dialog keeps edits by area), but it
+    // would move the list while they read it.
+    refetchOnWindowFocus: false,
+    queryFn: async (): Promise<RoomImportProposal> => {
+      const r = await fetch(`/api/catalogue/import-rooms?family_id=${family!.id}`);
+      if (!r.ok) {
+        const body = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new RoomImportError(body.error ?? String(r.status));
+      }
+      return r.json();
+    },
+  });
+}
+
+/** Applies what the household confirmed; nothing else writes rooms from Home Assistant. */
 export function useImportCatalogueRooms() {
   const qc = useQueryClient();
   const { family } = useFamilyStore();
   return useMutation({
-    mutationFn: async (): Promise<{ updated: number; rooms: string[] }> => {
+    /** `skipped`: listed devices that had a room by the time Import was pressed (or are not the family's). */
+    mutationFn: async (rooms: RoomImportChoice[]): Promise<{ createdRooms: number; assigned: number; skipped: number }> => {
       const r = await fetch("/api/catalogue/import-rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ family_id: family!.id }),
+        body: JSON.stringify({ family_id: family!.id, rooms }),
       });
-      if (!r.ok) throw new Error(`catalogue import-rooms: ${r.status}`);
+      if (!r.ok) throw new RoomImportError(String(r.status));
       return r.json();
     },
-    onSuccess: (result) => {
-      if (result.updated > 0) void qc.invalidateQueries({ queryKey: [KEY, family?.id] });
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [KEY, family?.id] });
+      void qc.invalidateQueries({ queryKey: ["rooms", family?.id] });
     },
   });
 }

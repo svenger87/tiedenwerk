@@ -184,4 +184,20 @@ test.describe("settings: hints with their own settings", () => {
     );
     expect(Array.from(select("belowPercent").options).map((o) => o.value)).toContain("42");
   });
+
+  test("the slow hints are off with their defaults, and offer the brief's choices", async () => {
+    await mount();
+    const sw = (label: string) => dom.document.querySelector(`[role="switch"][aria-label="${label}"]`)!;
+    for (const label of ["Door or window open for a while", "Low battery", "A device has gone quiet"]) {
+      expect(sw(label).getAttribute("aria-checked"), label).toBe("false");
+    }
+    const sel = (name: string) => dom.document.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
+    const values = (name: string) => Array.from(sel(name).options).map((o) => o.value);
+    expect(sel("door-open-long.minutes").value).toBe("30");
+    expect(values("door-open-long.minutes")).toEqual(Array.from({ length: 12 }, (_, i) => String(10 + i * 10)));
+    expect(sel("low-battery.belowPercent").value).toBe("20");
+    expect(values("low-battery.belowPercent")).toEqual(Array.from({ length: 10 }, (_, i) => String(5 + i * 5)));
+    expect(sel("unavailable-long.days").value).toBe("1");
+    expect(values("unavailable-long.days")).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+  });
 });

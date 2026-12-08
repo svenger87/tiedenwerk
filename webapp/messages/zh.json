@@ -2119,7 +2119,11 @@
       "tileRunHeading": "图块上的脚本和场景",
       "tileRunLabel": "点击两次",
       "tileRunHint": "第一次点击使按钮进入待发状态 3 秒，第二次点击才运行，这样误触不会打开大门或解锁门锁。关闭：一次点击即运行。",
-      "tileRunSaveFailed": "无法保存。请重试。"
+      "tileRunSaveFailed": "无法保存。请重试。",
+      "safetyAlertsHeading": "烟雾、漏水和燃气警报",
+      "safetyAlertsLabel": "在所有屏幕上显示",
+      "safetyAlertsHint": "当 Home Assistant 中的烟雾、漏水、燃气或一氧化碳传感器触发时，每块屏幕都会唤醒并在顶部显示，直到传感器恢复正常。无法在屏幕上关闭。",
+      "safetyAlertsSaveFailed": "无法保存。请重试。"
     },
     "homeassistantRooms": {
       "backAria": "返回",
@@ -3613,6 +3617,21 @@
           "description": "晚上提醒你给电量低且未插电的车插上充电线。默认关闭，需你手动开启。",
           "afterHour": "从",
           "belowPercent": "电量低于"
+        },
+        "door-open-long": {
+          "title": "门或窗开得太久",
+          "description": "当 Home Assistant 报告某扇门、窗或车库门敞开的时间超过你设定的时长时提醒。在你打开之前保持关闭。",
+          "minutes": "至少敞开"
+        },
+        "low-battery": {
+          "title": "电池电量低",
+          "description": "每天一次，提醒屏幕所用设备中电量低于你所选水平的电池。在你打开之前保持关闭。",
+          "belowPercent": "电量低于"
+        },
+        "unavailable-long": {
+          "title": "有设备没有响应",
+          "description": "当屏幕所用的设备或烟雾、漏水、燃气探测器被 Home Assistant 报告为不可用的时间超过你设定的时长时提醒。在你打开之前保持关闭。",
+          "days": "至少不可用"
         }
       }
     },
@@ -4225,6 +4244,7 @@
       "photos_search-terms": "搜索词，每月，Unsplash，主题，关键词",
       "homeassistant_dashboard-cards": "仪表盘卡片，Lovelace，卡片，Home Assistant 仪表盘",
       "homeassistant_tile-run": "点击两次，第二次点击，确认，脚本，场景，大门，误触，运行",
+      "homeassistant_safety-alerts": "烟雾，烟雾报警器，漏水，水，燃气，一氧化碳，CO，火灾，探测器，安全，警报，横幅",
       "integrations_assistants": "AI 助手，ChatGPT，Claude，MCP，OAuth，连接助手",
       "integrations_create-token": "新令牌，创建令牌，API 密钥，访问",
       "integrations_tokens": "现有令牌，撤销，API 密钥，访问",
@@ -5260,6 +5280,16 @@
       "motion": "有人活动",
       "allOff": "全部关闭",
       "allOffLabel": "全部关闭：关闭{room}的{what, select, lights {{lights, plural, other {# 盏灯}}} switches {{switches, plural, other {# 个开关}}} other {{lights, plural, other {# 盏灯}}和{switches, plural, other {# 个开关}}}}"
+    },
+    "safety": {
+      "label": "安全警报",
+      "kind": {
+        "smoke": "烟雾",
+        "moisture": "漏水",
+        "gas": "燃气",
+        "carbon_monoxide": "一氧化碳"
+      },
+      "stale": "未确认 — 无法连接 Home Assistant"
     }
   },
   "catalogue": {
@@ -5285,8 +5315,24 @@
     "saveFailed": "无法保存",
     "unavailable": "无法访问",
     "importRooms": "从 Home Assistant 填充房间",
-    "importedRooms": "{count, plural, one {已放置 # 台设备} other {已放置 # 台设备}}",
-    "importedRoomsNone": "目前没有房间可填充",
+    "importTitle": "从 Home Assistant 导入房间",
+    "importIntro": "在你点击“导入”之前不会有任何改动。已有的房间会保留名称和设备。",
+    "importLoading": "正在读取 Home Assistant…",
+    "importNone": "Home Assistant 里还没有区域。",
+    "importNotConnected": "Home Assistant 未连接。请先在设置中连接。",
+    "importUnreachable": "Home Assistant 没有响应。请确认它正在运行，然后重试。",
+    "importReadFailed": "Tiedenwerk 无法读取你的房间和设备。没有任何更改，请重试。",
+    "importRetry": "重试",
+    "importInclude": "导入 {name}",
+    "importRoomName": "{name} 的房间名称",
+    "importExisting": "房间已存在",
+    "importNew": "新房间",
+    "importMoves": "{count, plural, =0 {没有可放置的设备} other {# 台设备将放入}}",
+    "importMore": "以及另外 {count} 台",
+    "importNameRequired": "房间需要一个名称",
+    "importAction": "导入",
+    "importFailed": "导入未能完成。没有丢失任何内容，请重试。",
+    "importDone": "{rooms, plural, =0 {没有新房间} other {# 个新房间}}，{devices, plural, =0 {没有放置设备} other {已放置 # 台设备}}{skipped, plural, =0 {} other {，# 台设备已有房间}}",
     "roomPicker": "房间",
     "noRoomsYet": "你尚未设置任何房间。",
     "noRoomsLink": "设置房间",
@@ -6408,6 +6454,18 @@
       "plug-in-reminder": {
         "title": "给 {name} 插上充电线",
         "detail": "电量 {level}%，未插电。"
+      },
+      "door-open-long": {
+        "title": "{count, plural, other {# 扇门或窗开了很久}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, other {# 块电池电量不足}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, other {# 台设备没有响应}}",
+        "detail": "{entities}"
       }
     }
   },
