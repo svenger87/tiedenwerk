@@ -155,6 +155,8 @@ test.describe("the Home screen's device menu", () => {
   let settings: Record<string, unknown> | null;
   let catalogue: CatalogueItem[];
   let vehicles: Vehicle[];
+  /** What the family's one poll answers. */
+  let states: HAEntity[];
   /** The family's enabled_plugins setting; null is none saved (every default-on plugin on). */
   let enabledPlugins: Record<string, boolean> | null;
   const realFetch = globalThis.fetch;
@@ -218,6 +220,7 @@ test.describe("the Home screen's device menu", () => {
     settings = { url: "http://ha.local:8123", access_token: "••••", tile_run_tap_twice: false };
     catalogue = FULL_CATALOGUE;
     vehicles = [];
+    states = STATES;
     enabledPlugins = null;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
     (toast as { error: unknown }).error = (message: unknown, options?: { id?: string }) => {
@@ -248,7 +251,7 @@ test.describe("the Home screen's device menu", () => {
       // The family's one poll: every entity its screens use.
       if (url.startsWith("/api/homeassistant/family-states")) {
         return statesStatus === 200
-          ? json({ entities: STATES, fetchedAt: "2026-12-07T10:00:05.000Z" })
+          ? json({ entities: states, fetchedAt: "2026-12-07T10:00:05.000Z" })
           : json({ error: "Failed to connect to Home Assistant", ...(statesCode && { code: statesCode }) }, statesStatus);
       }
       if (url.startsWith("/api/homeassistant/services")) {
@@ -694,6 +697,124 @@ test.describe("the Home screen's device menu", () => {
     await openForCars();
     await until(() => carRows()[0] === "Model Y · 64 % · charging");
     expect(carRows()[0]).toBe("Model Y · 64 % · charging");
+    expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
+    const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));
+    expect(keys).toEqual([JSON.stringify(["ha-states", FAMILY])]);
+  });
+
+  /*
+    The energy line: what the house is doing right now, one link to /energy,
+    above the cars line. It reads the family's one poll, as the cars do.
+  */
+  const ENERGY_CONFIG = {
+    solar_power: "sensor.menu_solar",
+    home_consumption: "sensor.menu_house",
+    battery_soc: "sensor.menu_soc",
+  };
+  const ENERGY_STATES: HAEntity[] = [
+    state("sensor.menu_solar", "3200", { unit_of_measurement: "W", device_class: "power" }),
+    // A kW sensor: read as kW, not as 1.1 W.
+    state("sensor.menu_house", "1.1", { unit_of_measurement: "kW", device_class: "power" }),
+    state("sensor.menu_soc", "64", { unit_of_measurement: "%", device_class: "battery" }),
+  ];
+  const withEnergy = (over: Record<string, unknown> = {}) => {
+    settings = { ...settings, energy_config: { ...ENERGY_CONFIG, ...over } };
+    states = [...STATES, ...ENERGY_STATES];
+  };
+  const energyLine = () => panel().querySelector<HTMLAnchorElement>("[data-energy-line]");
+  const energyText = () => energyLine()?.querySelector("[data-energy-now]")?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+  /** Opens the menu and waits for the energy line's figures, which may be all it shows. */
+  const openForEnergy = async () => {
+    await until(() => trigger() !== null);
+    expect(trigger(), "the menu's button is shown").not.toBeNull();
+    await click(trigger()!);
+    await until(() => !!dom.document.getElementById("lights-control-panel")?.querySelector("[data-energy-line] [data-energy-now]"));
+    await until(() => requests.some((u) => u.startsWith("/api/homeassistant/family-states")));
+    await dom.wait(50);
+  };
+
+  test("energy configured: one line of what the house does right now, linking to /energy, above the cars", async () => {
+    withEnergy();
+    vehicles = [MODEL_Y];
+    await mount();
+    await openForEnergy();
+    await until(() => energyText() === "Solar 3.2 kW · Home 1.1 kW · Battery 64%");
+    expect(energyText()).toBe("Solar 3.2 kW · Home 1.1 kW · Battery 64%");
+    expect(energyLine()!.getAttribute("href")).toBe("/energy");
+    await until(() => carsLine() !== null);
+    expect(energyLine()!.compareDocumentPosition(carsLine()!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "above the cars line").toBeTruthy();
+    const favourites = panel().querySelector('[data-ha-row="favourites"]')!;
+    expect(energyLine()!.compareDocumentPosition(favourites) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "above the favourites").toBeTruthy();
+  });
+
+  test("tapping the energy line closes the menu", async () => {
+    withEnergy();
+    await mount();
+    await openForEnergy();
+    await click(energyLine()!);
+    await until(() => trigger()?.getAttribute("aria-expanded") === "false");
+    expect(trigger()!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("a part Home Assistant does not report is left out of the line, not read as 0", async () => {
+    withEnergy();
+    states = states.map((e) => (e.entity_id === "sensor.menu_solar" ? { ...e, state: "unavailable" } : e));
+    await mount();
+    await openForEnergy();
+    await until(() => energyText() === "Home 1.1 kW · Battery 64%");
+    expect(energyText()).toBe("Home 1.1 kW · Battery 64%");
+    expect(energyLine()!.textContent).not.toContain("Solar");
+    expect(energyLine()!.textContent).not.toMatch(/\b0 W/);
+  });
+
+  test("no energy configured, no energy line", async () => {
+    await mount();
+    await openMenu();
+    expect(energyLine()).toBeNull();
+  });
+
+  test("with the energy plugin off there is no energy line", async () => {
+    withEnergy();
+    enabledPlugins = { energy: false };
+    await mount();
+    await openMenu();
+    await until(() => requests.some((u) => u.includes("/rest/v1/settings")));
+    await dom.wait(100);
+    expect(energyLine()).toBeNull();
+  });
+
+  test("a family with energy and no device or car gets the menu, with only the energy line", async () => {
+    catalogue = [row("c-bike", "Bike", { kind: "builtin", builtin_key: "bike" })];
+    withEnergy();
+    await mount();
+    await openForEnergy();
+    await until(() => energyText() === "Solar 3.2 kW · Home 1.1 kW · Battery 64%");
+    expect(energyText()).toBe("Solar 3.2 kW · Home 1.1 kW · Battery 64%");
+    expect(carsLine(), "no cars line").toBeNull();
+    expect(panel().querySelector('[role="tablist"]'), "no room tabs").toBeNull();
+    expect(panel().querySelector("[data-menu-content]"), "no rooms").toBeNull();
+    expect(panel().querySelector("[data-tile]"), "no tiles").toBeNull();
+    const links = Array.from(panel().querySelectorAll("a"));
+    expect(links.some((l) => l.textContent?.trim() === fab.openRoomScreen), "no Open room screen").toBe(false);
+  });
+
+  test("energy configured with the plugin off, and no devices or cars: no menu", async () => {
+    catalogue = [];
+    withEnergy();
+    enabledPlugins = { energy: false };
+    await mount();
+    await until(() => requests.some((u) => u.includes("/rest/v1/settings")));
+    await dom.wait(200);
+    expect(trigger()).toBeNull();
+  });
+
+  test("the menu, its energy line and its cars line read the one poll", async () => {
+    withEnergy();
+    vehicles = [MODEL_Y];
+    await mount([(r) => r.stateByEntity.size]);
+    await openForEnergy();
+    await until(() => energyText() === "Solar 3.2 kW · Home 1.1 kW · Battery 64%" && carRows()[0] === "Model Y · 64 % · charging");
+    expect(energyText()).toBe("Solar 3.2 kW · Home 1.1 kW · Battery 64%");
     expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
     const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));
     expect(keys).toEqual([JSON.stringify(["ha-states", FAMILY])]);

@@ -48,9 +48,11 @@ export function nowPartText(part: EnergyNowPart, t: T, locale: string): string {
  * What the house is doing right now, in one line: "Solar 3.2 kW · Home
  * 1.1 kW · Battery 64 % · Exporting 1.4 kW". Only what is known: a sensor
  * without a reading drops out of the line rather than reading 0. The energy
- * page puts it above the flow; the Home box and the menu use `compact`.
+ * page puts it above the flow; the Home menu and the dashboard card use
+ * `compact`; a designed Home's box uses `box`, the box's own text role, so
+ * it scales with the box's text size.
  */
-export function EnergyNowLine({ live, size, className }: { live: LiveEnergy; size: "page" | "compact"; className?: string }) {
+export function EnergyNowLine({ live, size, className }: { live: LiveEnergy; size: "page" | "compact" | "box"; className?: string }) {
   const t = useTranslations("energy.now");
   const locale = useIntlLocale();
   const parts = energyNowParts(live);
@@ -59,7 +61,11 @@ export function EnergyNowLine({ live, size, className }: { live: LiveEnergy; siz
     <p
       data-energy-now
       data-size={size}
-      className={cn("tabular-nums", size === "page" ? "text-lg font-medium leading-relaxed sm:text-xl" : "text-sm", className)}
+      className={cn(
+        "tabular-nums",
+        size === "page" ? "text-lg font-medium leading-relaxed sm:text-xl" : size === "box" ? "home-body" : "text-sm",
+        className,
+      )}
     >
       {parts.map((part, i) => (
         <span key={part.key}>

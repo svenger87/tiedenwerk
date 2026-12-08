@@ -1347,6 +1347,10 @@
       "vehiclesDescription": "Akkustand, Reichweite und Ladestatus für alle Fahrzeuge im Haushalt",
       "vehiclesPreview1": "🔋 78% — 285 km",
       "vehiclesPreview2": "Wechselt zwischen allen Fahrzeugen",
+      "energyLabel": "Energie",
+      "energyDescription": "Was Solaranlage, Batterie und Netz im Haus gerade tun, mit dem Solarertrag von heute",
+      "energyPreview1": "☀️ 12,4 kWh heute — 🔋 64 %",
+      "energyPreview2": "Solar 3,2 kW · Haus 1,1 kW",
       "stonksLabel": "Aktien",
       "stonksDescription": "Rotierendes Watchlist-Widget — Kurs und Tagesveränderung",
       "stonksPreview1": "AAPL +1,23 %",
@@ -4008,6 +4012,7 @@
           "tasks": "Aufgaben",
           "shopping": "Einkauf",
           "vehicles": "Fahrzeuge",
+          "energy": "Energie",
           "stonks": "Aktien",
           "pocketMoney": "Taschengeld",
           "creatures": "Kreaturen",
@@ -5314,6 +5319,8 @@
       "vehiclesName": "Fahrzeuge",
       "vehiclesDisabled": "Reichweite, Ladestand und Standort deiner Autos im Blick. Aktiviere das Plugin, um es zu nutzen.",
       "vehiclesEmpty": "Füge dein erstes Fahrzeug hinzu, um Reichweite, Ladestand und Standort zu sehen.",
+      "energyName": "Energie",
+      "energyDisabled": "Sieh, was Solaranlage, Batterie und Netz gerade tun. Aktiviere das Plugin, um es zu nutzen.",
       "stonksName": "Stonks",
       "stonksDisabled": "Aktien, ETFs und Krypto auf einen Blick. Aktiviere das Plugin, um es zu nutzen.",
       "stonksEmpty": "Füge dein erstes Wertpapier hinzu, um es auf dem Dashboard zu verfolgen.",
@@ -5412,6 +5419,10 @@
       "battery": "Batterie {detail}",
       "batteryCharging": "lädt {power}",
       "batteryDischarging": "entlädt {power}"
+    },
+    "box": {
+      "solarToday": "Solar heute",
+      "battery": "Batterie"
     },
     "nowHeading": "Gerade jetzt",
     "periodAria": "Zeitraum",

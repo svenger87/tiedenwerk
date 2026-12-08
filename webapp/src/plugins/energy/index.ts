@@ -5,7 +5,7 @@ import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
 import { genericHaEnergyDriver } from "./drivers/generic-ha-energy";
 
 /** Returns 1 if at least one core energy sensor is configured, else 0. */
-function useEnergyConfigured(): { count: number | undefined; loading: boolean } {
+function useEnergyOwnDataCount(): { count: number | undefined; loading: boolean } {
   const { isPending } = useHomeAssistantStatus();
   const energyConfig = useEnergyConfig();
   if (isPending) return { count: undefined, loading: true };
@@ -33,6 +33,6 @@ export const energyPlugin: SurfacePlugin = {
     if (ctx.ownDataLoading) return "loading";
     return (ctx.ownDataCount ?? 0) > 0;
   },
-  useOwnDataCount: useEnergyConfigured,
+  useOwnDataCount: useEnergyOwnDataCount,
   i18nNamespace: "energy",
 };

@@ -11,6 +11,7 @@ export interface WidgetVisibility {
   tasks: boolean;
   shopping: boolean;
   vehicles: boolean;
+  energy: boolean;
   stonks: boolean;
   pocketMoney: boolean;
   creatures: boolean;
@@ -26,7 +27,7 @@ export interface WidgetVisibility {
 export const DEFAULT_WIDGET_ORDER: (keyof WidgetVisibility)[] = [
   "weather", "upcomingEvents", "schedule", "birthday", "holidays", "weekOverview",
   "mealPlan", "wasteCollection", "tasks", "shopping", "notes",
-  "vehicles", "stonks", "pocketMoney", "creatures", "photos", "timers", "media", "messages",
+  "vehicles", "energy", "stonks", "pocketMoney", "creatures", "photos", "timers", "media", "messages",
   "countdown", "eventCountdown", "notifications",
 ];
 
@@ -52,6 +53,9 @@ export const DEFAULT_WIDGET_VISIBILITY: WidgetVisibility = {
   notes: false,
   shopping: false,
   vehicles: false,
+  // Opt-in like the cars: it has nothing to show until Home Assistant and
+  // the energy sensors are set up.
+  energy: false,
   stonks: false,
   pocketMoney: false,
   // Opt-in like pocket money (RFC-017 §4): it has nothing to show until a

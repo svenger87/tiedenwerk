@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { liveEnergy, configuredNodes, energyNowParts, periodFigures, toKWh, type PeriodTotals } from "../src/plugins/energy/model";
 import { livePower } from "../src/plugins/energy/live-power";
-import { screensaverFigure } from "../src/lib/screensaver-energy";
+import { screensaverEnergyFigures } from "../src/lib/screensaver-energy";
 import type { EnergyConfig } from "../src/types/home-assistant";
 
 /* The energy model on the shared reader: units, sign and "unknown" read the same everywhere. */
@@ -107,12 +107,22 @@ test.describe("period totals", () => {
   });
 });
 
-test.describe("screensaver figure", () => {
+test.describe("screensaver figures", () => {
+  const figures = (config: EnergyConfig, states: ReturnType<typeof ent>[]) =>
+    screensaverEnergyFigures(config, liveEnergy(config, new Map(states.map((e) => [e.entity_id, e]))));
+
   test("a kW grid sensor is 1200 W, not 1", () => {
-    expect(screensaverFigure("sensor.grid", [ent("sensor.grid", "1.2", "kW")])).toBe(1200);
-    expect(screensaverFigure("sensor.grid", [ent("sensor.grid", "unavailable", "kW")])).toBe("unavailable");
-    expect(screensaverFigure(undefined, [])).toBeNull();
-    expect(screensaverFigure("sensor.soc", [ent("sensor.soc", "64", "%")], "percent")).toBe(64);
-    expect(screensaverFigure("sensor.grid", [ent("sensor.grid", "1.2", "kW")], "power", true)).toBe(-1200);
+    expect(figures({ grid_power: "sensor.grid" }, [ent("sensor.grid", "1.2", "kW")]).gridPower).toBe(1200);
+    expect(figures({ grid_power: "sensor.grid" }, [ent("sensor.grid", "unavailable", "kW")]).gridPower).toBe("unavailable");
+    expect(figures({}, []).gridPower).toBeNull();
+    expect(figures({ battery_soc: "sensor.soc" }, [ent("sensor.soc", "64", "%")]).batterySoc).toBe(64);
+    expect(figures({ grid_power: "sensor.grid", invert: { grid_power: true } }, [ent("sensor.grid", "1.2", "kW")]).gridPower).toBe(-1200);
+  });
+
+  test("the grid from import and export sensors, as the model reads it", () => {
+    const f = figures({ grid_import_power: "sensor.imp", grid_export_power: "sensor.exp" }, [ent("sensor.imp", "0", "W"), ent("sensor.exp", "1.5", "kW")]);
+    expect(f.gridPower).toBe(-1500);
+    expect(f.solarPower).toBeNull();
+    expect(f.batterySoc).toBeNull();
   });
 });

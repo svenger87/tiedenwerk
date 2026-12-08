@@ -239,6 +239,45 @@ for (const text of ["S", "M", "XL"] as const) {
 }
 
 /**
+ * The energy box with its widest figures: Home Assistant answers the
+ * energy sensors (and whatever the family's own poll answers besides), so the
+ * box draws its figures and its line rather than the dashes of an
+ * unreachable Home Assistant.
+ */
+const ENERGY_CONFIG = {
+  solar_power: "sensor.fit_solar",
+  home_consumption: "sensor.fit_house",
+  grid_power: "sensor.fit_grid",
+  battery_power: "sensor.fit_bat",
+  battery_soc: "sensor.fit_soc",
+  solar_energy_today: "sensor.fit_solar_total",
+};
+const ENERGY_STATES = [
+  ["sensor.fit_solar", "12345", "W"],
+  ["sensor.fit_house", "1234", "W"],
+  ["sensor.fit_grid", "-10987", "W"],
+  ["sensor.fit_bat", "1234", "W"],
+  ["sensor.fit_soc", "100", "%"],
+  ["sensor.fit_solar_total", "0", "kWh"],
+].map(([entity_id, state, unit]) => ({ entity_id, domain: "sensor", name: entity_id, state, attributes: { unit_of_measurement: unit }, last_changed: new Date().toISOString() }));
+async function stubEnergy(page: Page) {
+  await page.route(/\/api\/settings\?.*key=home_assistant(&|$)/, async (route) => {
+    const res = await route.fetch();
+    const body = res.ok() ? await res.json() : { value: null };
+    const value = { url: "http://home-assistant.invalid:8123", access_token: "e2e-not-a-token", ...(body.value ?? {}), energy_config: ENERGY_CONFIG };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...body, value }) });
+  });
+  await page.route(/\/api\/homeassistant\/family-states\?/, async (route) => {
+    const res = await route.fetch().catch(() => null);
+    const real = res?.ok() ? ((await res.json()).entities ?? []) : [];
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ entities: [...real, ...ENERGY_STATES], fetchedAt: new Date().toISOString() }) });
+  });
+  await page.route(/\/api\/homeassistant\/statistics\?/, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ statistics: { "sensor.fit_solar_total": [{ change: 188.8 }] } }) }),
+  );
+}
+
+/**
  * The clock block's pieces and the fixed cards at their minimum, full width
  * (as the clock block sits) or at their minimum width: each drawn at its
  * text size, not shrunk to fit: the date with its week badge, the greeting,
@@ -246,11 +285,12 @@ for (const text of ["S", "M", "XL"] as const) {
  * arrangement of its own, without its last-resort shrink (CapFit).
  */
 const HEAD = ["date", "greeting", "familyMembers"];
-const FIXED = ["weather", "weekOverview", "schedule", "vehicles", "stonks", "pocketMoney", "creatures", "photos", "timers", "media"];
+const FIXED = ["weather", "weekOverview", "schedule", "vehicles", "energy", "stonks", "pocketMoney", "creatures", "photos", "timers", "media"];
 for (const text of ["S", "M", "XL"] as const) {
   test(`the clock block and the fixed cards are whole at their minimum, text ${text}, on every screen`, async ({ page, browserName }) => {
     test.setTimeout(900_000);
     await signIn(page, "light", browserName);
+    await stubEnergy(page);
     const failures: string[] = [];
     for (const [id, width, height] of SCREENS) {
       const { sw, sh } = await areaOf(page, width, height);

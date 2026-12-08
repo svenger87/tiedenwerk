@@ -15,7 +15,6 @@ import { EnergyFlow } from "@/components/home-assistant/energy-flow";
 import {
   useHomeAssistantStatus,
   useEnergyConfig,
-  useHomeAssistantEntityStates,
   useEnergyPeriodStats,
   useEnergySeries,
 } from "@/hooks";
@@ -23,7 +22,7 @@ import { useCurrency } from "@/hooks/use-currency";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useFamilyStore } from "@/stores/family-store";
 import { isEnergyConfigured, livePowerEntityIds } from "@/plugins/energy/live-power";
-import { liveEnergy } from "@/plugins/energy/model";
+import { useLiveEnergy } from "@/plugins/energy/use-live-energy";
 import { useEvChargingW } from "@/plugins/energy/use-ev-charging";
 import { EnergyNowLine } from "./energy-now-line";
 import { EnergyCharts, type TimePeriod } from "./energy-charts";
@@ -89,18 +88,10 @@ export function EnergyPage() {
   const enabled = isConnected && isConfigured;
   const config = useMemo(() => energyConfig ?? {}, [energyConfig]);
 
-  // Every live sensor, from the family's shared snapshot.
+  // Every live sensor, from the family's shared snapshot (as Home's box and menu line read it).
+  const { live, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled);
+  // The same sensors, for the power chart's default lines.
   const powerEntityIds = useMemo(() => livePowerEntityIds(config), [config]);
-  const {
-    data: powerEntities = [],
-    isLoading: loadingLive,
-    isFetching,
-    refetch: refetchLive,
-  } = useHomeAssistantEntityStates(powerEntityIds, enabled);
-  const live = useMemo(
-    () => liveEnergy(config, new Map(powerEntities.map((e) => [e.entity_id, e]))),
-    [config, powerEntities],
-  );
   const evW = useEvChargingW();
 
   // Today's totals are live (the history path); the other periods add up

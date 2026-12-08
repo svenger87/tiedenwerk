@@ -43,7 +43,7 @@ test.describe("Home catalogue", () => {
       clock: "value", date: "value", greeting: "value", familyMembers: "fixed", todayStrip: "list",
       weather: "value+fixed", upcomingEvents: "list", schedule: "fixed", birthday: "list", holidays: "list",
       weekOverview: "fixed", mealPlan: "list", wasteCollection: "list", notes: "list", tasks: "list",
-      shopping: "list", vehicles: "fixed", stonks: "fixed", pocketMoney: "value", creatures: "fixed",
+      shopping: "list", vehicles: "fixed", energy: "fixed", stonks: "fixed", pocketMoney: "value", creatures: "fixed",
       photos: "fixed", timers: "fixed", media: "fixed", messages: "list", countdown: "list", eventCountdown: "value", calendar: "fixed",
       notifications: "list",
     });

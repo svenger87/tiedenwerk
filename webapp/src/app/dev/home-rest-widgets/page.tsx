@@ -8,18 +8,19 @@ import { REST_WIDGETS } from "@/components/layouts/home-widgets/rest";
 import { useHomeData } from "@/hooks/use-home-data";
 import { gridFor } from "@/lib/layouts/grid";
 import { HOME_WIDGETS } from "@/lib/layouts/widgets";
-import { homeMin } from "@/lib/layouts/home-size";
+import { homeBox, homeMin } from "@/lib/layouts/home-size";
 import type { HomeLayoutItem, HomeWidgetKey, LayoutItem, TextSize } from "@/lib/layouts/types";
 
 /**
  * The "rest" group of Home widgets (RFC-022 step 4) in boxes on a real grid:
- * `?size=min` puts each at its minimum, `?size=large` at 24x14 steps, and
- * `?text=S|M|L|XL` sets the text size; `?w=&h=` the screen (1080x1920 by
+ * `?size=min` puts each at its minimum, `?size=large` at 24x14 steps,
+ * `?size=box` at the size it is dropped with (homeBox), `?widgets=a,b` draws
+ * only those, and `?text=S|M|L|XL` sets the text size; `?w=&h=` the screen (1080x1920 by
  * default). `?person=<id>` pins the per-child widgets. A visual check while
  * the widgets are built; needs a family session. Not served in production.
  */
 
-const KEYS: HomeWidgetKey[] = ["weekOverview", "schedule", "vehicles", "stonks", "pocketMoney", "creatures", "photos", "timers", "media"];
+const KEYS: HomeWidgetKey[] = ["weekOverview", "schedule", "vehicles", "energy", "stonks", "pocketMoney", "creatures", "photos", "timers", "media"];
 
 /** Rows of boxes left to right, wrapping at 48 steps. */
 function pack(sizes: { key: HomeWidgetKey; w: number; h: number }[], text: TextSize, person: string | null): HomeLayoutItem[] {
@@ -46,7 +47,9 @@ function Widgets() {
   const width = Number(params.get("w")) || 1080;
   const height = Number(params.get("h")) || 1920;
   const text = (params.get("text") ?? "M") as TextSize;
-  const large = params.get("size") === "large";
+  const size = params.get("size");
+  const large = size === "large";
+  const only = params.get("widgets");
   const person = params.get("person");
   const editing = params.get("editing") === "1";
   const data = useHomeData();
@@ -54,11 +57,13 @@ function Widgets() {
   const items = useMemo(
     () =>
       pack(
-        KEYS.map((key) => (large ? { key, w: 24, h: 14 } : { key, ...homeMin(key, text, width, height) })),
+        (only ? KEYS.filter((k) => only.split(",").includes(k)) : KEYS).map((key) =>
+          large ? { key, w: 24, h: 14 } : { key, ...(size === "box" ? homeBox(key, text, width, height) : homeMin(key, text, width, height)) },
+        ),
         text,
         person,
       ),
-    [large, text, person, width, height],
+    [large, size, only, text, person, width, height],
   );
   return (
     <div style={{ width, height, position: "relative" }} className="bg-background text-foreground" data-testid="home-rest-grid">

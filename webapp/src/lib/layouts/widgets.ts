@@ -181,6 +181,10 @@ export const HOME_WIDGETS: Record<HomeWidgetKey, HomeWidgetSpec> = {
   tasks: home("list", list(3, 2, 0.6), { w: 12, h: 12 }),
   shopping: home("list", list(2.4, 2, 0.3), { w: 12, h: 12 }),
   vehicles: home("fixed", card(9, 4.1), { w: 12, h: 8 }),
+  // Today's solar and the battery side by side, the "right now" line under them (plugins/energy). At its
+  // minimum, as the car: the two figures and a whole title (11em, where "Energie" and the chevron fit).
+  // Dropped taller than the car, so the line shows on a portrait panel too.
+  energy: home("fixed", card(11, 4.1), { w: 12, h: 12 }),
   stonks: home("fixed", card(9, 4.1), { w: 12, h: 8 }),
   pocketMoney: home("value", card(9, 5.2), { w: 12, h: 8 }, { perChild: true }),
   creatures: home("fixed", card(13.8, 9), { w: 12, h: 12 }),

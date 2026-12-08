@@ -1347,6 +1347,10 @@
       "vehiclesDescription": "Batterie, autonomie et état de charge pour tous les véhicules du foyer",
       "vehiclesPreview1": "🔋 78% — 285 km",
       "vehiclesPreview2": "Rotation sur tous les véhicules",
+      "energyLabel": "Énergie",
+      "energyDescription": "Ce que font en ce moment les panneaux solaires, la batterie et le réseau de la maison, avec la production solaire du jour",
+      "energyPreview1": "☀️ 12,4 kWh aujourd'hui — 🔋 64 %",
+      "energyPreview2": "Solaire 3,2 kW · Maison 1,1 kW",
       "stonksLabel": "Actions",
       "stonksDescription": "Widget rotatif de liste de suivi — prix et variation journalière",
       "stonksPreview1": "AAPL +1,23%",
@@ -4008,6 +4012,7 @@
           "tasks": "Tâches",
           "shopping": "Courses",
           "vehicles": "Véhicules",
+          "energy": "Énergie",
           "stonks": "Actions",
           "pocketMoney": "Argent de poche",
           "creatures": "Créatures",
@@ -5314,6 +5319,8 @@
       "vehiclesName": "Véhicules",
       "vehiclesDisabled": "Suivez l'autonomie, la charge et l'emplacement de vos voitures. Activez le plugin pour l'utiliser.",
       "vehiclesEmpty": "Ajoutez votre premier véhicule pour voir l'autonomie, la charge et l'emplacement ici.",
+      "energyName": "Énergie",
+      "energyDisabled": "Voyez ce que font vos panneaux solaires, votre batterie et le réseau en ce moment. Activez le plugin pour l'utiliser.",
       "stonksName": "Actions",
       "stonksDisabled": "Surveillez les actions, ETF et crypto en un coup d'oeil. Activez le plugin pour l'utiliser.",
       "stonksEmpty": "Ajoutez votre premier ticker pour le suivre sur le tableau de bord.",
@@ -5412,6 +5419,10 @@
       "battery": "Batterie {detail}",
       "batteryCharging": "en charge {power}",
       "batteryDischarging": "en décharge {power}"
+    },
+    "box": {
+      "solarToday": "Solaire aujourd'hui",
+      "battery": "Batterie"
     },
     "nowHeading": "En ce moment",
     "periodAria": "Période",

@@ -1347,6 +1347,10 @@
       "vehiclesDescription": "Battery, range and charging status for all household vehicles",
       "vehiclesPreview1": "🔋 78% — 285 km",
       "vehiclesPreview2": "Rotates through all vehicles",
+      "energyLabel": "Energy",
+      "energyDescription": "What the house's solar, battery and grid are doing right now, with today's solar yield",
+      "energyPreview1": "☀️ 12.4 kWh today — 🔋 64%",
+      "energyPreview2": "Solar 3.2 kW · Home 1.1 kW",
       "stonksLabel": "Stocks",
       "stonksDescription": "Rotating watchlist widget — price and daily change",
       "stonksPreview1": "AAPL +1.23%",
@@ -4008,6 +4012,7 @@
           "tasks": "Tasks",
           "shopping": "Shopping",
           "vehicles": "Vehicles",
+          "energy": "Energy",
           "stonks": "Stocks",
           "pocketMoney": "Pocket Money",
           "creatures": "Creatures",
@@ -5314,6 +5319,8 @@
       "vehiclesName": "Vehicles",
       "vehiclesDisabled": "Track your cars' range, charge and location. Enable the plugin to use it.",
       "vehiclesEmpty": "Add your first vehicle to see range, charge and location here.",
+      "energyName": "Energy",
+      "energyDisabled": "See what your solar, battery and grid are doing right now. Enable the plugin to use it.",
       "stonksName": "Stonks",
       "stonksDisabled": "Watch stocks, ETFs and crypto at a glance. Enable the plugin to use it.",
       "stonksEmpty": "Add your first ticker to track it on the dashboard.",
@@ -5412,6 +5419,10 @@
       "battery": "Battery {detail}",
       "batteryCharging": "charging {power}",
       "batteryDischarging": "discharging {power}"
+    },
+    "box": {
+      "solarToday": "Solar today",
+      "battery": "Battery"
     },
     "nowHeading": "Right now",
     "periodAria": "Period",

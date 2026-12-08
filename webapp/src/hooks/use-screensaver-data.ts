@@ -11,7 +11,8 @@ import { useCreatureBedtime, useFamilyTimeZone } from "@/hooks/use-creature-mood
 import { useFamilyStore } from "@/stores/family-store";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { readScreensaverVehicles, screensaverVehicleEntityIds, screensaverVehicleRows } from "@/plugins/vehicles/screensaver";
-import { screensaverFigure } from "@/lib/screensaver-energy";
+import { screensaverEnergyFigures } from "@/lib/screensaver-energy";
+import { useLiveEnergy } from "@/plugins/energy/use-live-energy";
 import { format, differenceInDays, setYear, addYears, isSameDay, addDays, startOfDay, endOfDay, parseISO } from "date-fns";
 import { type Locale } from "date-fns/locale";
 import { entryListDay, HOLIDAY_COLOR, keyToDate } from "@/lib/holiday-entries";
@@ -240,34 +241,18 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
   // a location it cannot resolve is an error, with no data.
   const { data: weather, isError: weatherFailed } = useWeather();
 
-  // Fetch energy config and entity states for screensaver solar widget
+  // The energy card's rows, read off the energy model from the family's one
+  // poll, as the energy page and Home read them (units, sign, the grid from
+  // whichever of its sensors are set up). A configured sensor without a
+  // reading is "unavailable" (a dash on screen), never NaN or 0.
   const energyConfig = useEnergyConfig();
-  const energyEntityIds = useMemo(() => {
-    if (!energyConfig?.show_on_screensaver) return [];
-    return [
-      energyConfig.solar_power,
-      energyConfig.battery_soc,
-      energyConfig.grid_power,
-    ].filter((id): id is string => !!id);
-  }, [energyConfig]);
-  const { data: energyEntities } = useHomeAssistantEntityStates(
-    energyEntityIds,
-    !!energyConfig?.show_on_screensaver
-  );
-
-  // Parse energy values. A configured sensor without a reading is
-  // "unavailable" (a dash on screen), never NaN.
-  const solarPower = useMemo(
-    () => (energyEntities ? screensaverFigure(energyConfig?.solar_power, energyEntities, "power", energyConfig?.invert?.solar_power) : null),
-    [energyConfig, energyEntities],
-  );
-  const batterySoc = useMemo(
-    () => (energyEntities ? screensaverFigure(energyConfig?.battery_soc, energyEntities, "percent") : null),
-    [energyConfig, energyEntities],
-  );
-  const gridPower = useMemo(
-    () => (energyEntities ? screensaverFigure(energyConfig?.grid_power, energyEntities, "power", energyConfig?.invert?.grid_power) : null),
-    [energyConfig, energyEntities],
+  const { live: energyLive, answered: energyAnswered } = useLiveEnergy(energyConfig, !!energyConfig?.show_on_screensaver);
+  const { solarPower, batterySoc, gridPower } = useMemo(
+    () =>
+      energyConfig?.show_on_screensaver && energyAnswered
+        ? screensaverEnergyFigures(energyConfig, energyLive)
+        : { solarPower: null, batterySoc: null, gridPower: null },
+    [energyConfig, energyLive, energyAnswered],
   );
 
   // The cars switched on for the screensaver, from the vehicles table — the
@@ -287,7 +272,8 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
     [saverVehicleRows, vehicleEntities],
   );
 
-  const showEnergyWidget = !!energyConfig?.show_on_screensaver && solarPower !== null;
+  // Any of its rows set up: a house with a battery and the grid but no panels has a card too.
+  const showEnergyWidget = !!energyConfig?.show_on_screensaver && (solarPower !== null || batterySoc !== null || gridPower !== null);
   const showVehiclesWidget = screensaverVehicles.length > 0;
 
   // Use source photos if available, otherwise use props or default. Plain

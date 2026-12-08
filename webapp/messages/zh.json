@@ -1347,6 +1347,10 @@
       "vehiclesDescription": "所有家庭车辆的电池、续航和充电状态",
       "vehiclesPreview1": "🔋 78% — 285 km",
       "vehiclesPreview2": "在所有车辆之间轮换",
+      "energyLabel": "能源",
+      "energyDescription": "家中太阳能、电池和电网此刻的状态，以及今日太阳能发电量",
+      "energyPreview1": "☀️ 今日 12.4 kWh — 🔋 64%",
+      "energyPreview2": "太阳能 3.2 kW · 家庭 1.1 kW",
       "stonksLabel": "股票",
       "stonksDescription": "轮换的观察列表小组件 — 价格和每日涨跌",
       "stonksPreview1": "AAPL +1.23%",
@@ -4008,6 +4012,7 @@
           "tasks": "任务",
           "shopping": "购物",
           "vehicles": "车辆",
+          "energy": "能源",
           "stonks": "股票",
           "pocketMoney": "零花钱",
           "creatures": "小伙伴",
@@ -5314,6 +5319,8 @@
       "vehiclesName": "车辆",
       "vehiclesDisabled": "跟踪你汽车的续航、充电和位置。启用插件以使用它。",
       "vehiclesEmpty": "添加你的第一辆车以在此处查看续航、充电和位置。",
+      "energyName": "能源",
+      "energyDisabled": "查看太阳能、电池和电网此刻的状态。启用插件以使用它。",
       "stonksName": "Stonks",
       "stonksDisabled": "一目了然地查看股票、ETF 和加密货币。启用插件以使用它。",
       "stonksEmpty": "添加你的第一个代码以在仪表盘上跟踪它。",
@@ -5412,6 +5419,10 @@
       "battery": "电池 {detail}",
       "batteryCharging": "充电 {power}",
       "batteryDischarging": "放电 {power}"
+    },
+    "box": {
+      "solarToday": "今日太阳能",
+      "battery": "电池"
     },
     "nowHeading": "此刻",
     "periodAria": "时间段",

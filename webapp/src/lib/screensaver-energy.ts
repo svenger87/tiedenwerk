@@ -1,5 +1,5 @@
-import { readEntity, type HaEntityLike } from "@/lib/ha/reading";
-import { readPowerW } from "@/plugins/energy/model";
+import type { LiveEnergy } from "@/plugins/energy/model";
+import type { EnergyConfig } from "@/types/home-assistant";
 
 /**
  * One figure of the screensaver's energy card: a number, "unavailable" when
@@ -13,25 +13,21 @@ import { readPowerW } from "@/plugins/energy/model";
 export type ScreensaverFigure = number | "unavailable" | null;
 
 /**
- * `kind` "power" (the default) returns watts whatever unit the sensor reports,
- * so the box can say "1.2 kW" for a kW sensor; "percent" returns the number as
- * it is. `invert` flips the sign (EnergyConfig.invert).
+ * The screensaver's three energy rows, read off the energy model
+ * (`liveEnergy`), as the energy page, the Home box and the Home menu read
+ * them: power in watts whatever unit the sensor reports ("1.2 kW" for a kW
+ * sensor), the sign as configured (`invert`), and the grid from whichever of
+ * its sensors are set up — the combined one or import and export apart.
  */
-export function screensaverFigure(
-  entityId: string | undefined,
-  entities: ReadonlyArray<HaEntityLike & { entity_id: string }> | undefined,
-  kind: "power" | "percent" = "power",
-  invert = false,
-): ScreensaverFigure {
-  if (!entityId) return null;
-  const entity = entities?.find((e) => e.entity_id === entityId);
-  let value: number | null;
-  if (kind === "percent") {
-    const r = readEntity(entity);
-    value = r.kind === "number" && typeof r.value === "number" ? r.value : null;
-  } else {
-    value = readPowerW(entity);
-    if (value !== null && invert) value = -value;
-  }
-  return value === null ? "unavailable" : value;
+export function screensaverEnergyFigures(
+  config: EnergyConfig | null | undefined,
+  live: LiveEnergy,
+): { solarPower: ScreensaverFigure; batterySoc: ScreensaverFigure; gridPower: ScreensaverFigure } {
+  const figure = (configured: boolean, value: number | null): ScreensaverFigure =>
+    configured ? (value ?? "unavailable") : null;
+  return {
+    solarPower: figure(!!config?.solar_power, live.solarW),
+    batterySoc: figure(!!config?.battery_soc, live.socPct),
+    gridPower: figure(live.nodes.has("grid"), live.gridW),
+  };
 }
