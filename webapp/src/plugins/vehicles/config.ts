@@ -333,8 +333,9 @@ const CAR_DEVICE_KEYS = [
  * car's range and odometer too), a Shelly's or a home battery's on the next.
  * They bring in their device when the integration that made it is the body's
  * (`CAR_DEVICE_KEYS`) — a car integration that puts charging on a second
- * device keeps it guarded — or, for a car without a body device, a known car
- * integration (`CAR_INTEGRATION_PLATFORMS`). This fails closed: a Tesla whose
+ * device keeps it guarded — or a known car integration
+ * (`CAR_INTEGRATION_PLATFORMS`), whatever the body came from (tyres from BLE
+ * sensors and doors from MQTT beside a Renault keep the Renault guarded). This fails closed: a Tesla whose
  * charge key points at a Powerwall on the same account guards the Powerwall
  * too. The entity itself is guarded either way (`vehicleControlEntityIds`).
  */
@@ -362,13 +363,14 @@ export const CAR_INTEGRATION_PLATFORMS: ReadonlySet<string> = new Set([
 export const NOT_A_CAR_PLATFORMS: ReadonlySet<string> = new Set([
   "evcc_intg", "tesla_wall_connector", "wallbox", "zendure_ha", "ocpp", "goecharger",
   "easee", "openwb", "keba", "shelly", "powerwall",
+  "zaptec", "ohme", "myenergi", "alfen", "openevse", "hypervolt",
 ]);
 
 /**
  * The Home Assistant devices that are this car: those of its body
  * (`CAR_DEVICE_KEYS`), and those of its other keys (`CHARGE_DEVICE_KEYS`)
- * already among them, made by the body's integration, or — with no body
- * device — made by a car integration. Never a charger's or an energy
+ * already among them, made by the body's integration, or made by a car
+ * integration. Never a charger's or an energy
  * manager's (`NOT_A_CAR_PLATFORMS`).
  */
 export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<string> {
@@ -385,7 +387,6 @@ export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<s
     out.add(entry.device);
     if (entry.platform) bodyPlatforms.add(entry.platform);
   }
-  const hasBody = out.size > 0;
   // Read against the body's devices only, so the order of the keys never matters.
   const body = new Set(out);
   for (const key of CHARGE_DEVICE_KEYS) {
@@ -395,7 +396,7 @@ export function vehicleDeviceIds(config: unknown, devices: EntityDevices): Set<s
     if (
       body.has(entry.device) ||
       (platform !== null && bodyPlatforms.has(platform)) ||
-      (!hasBody && platform !== null && CAR_INTEGRATION_PLATFORMS.has(platform))
+      (platform !== null && CAR_INTEGRATION_PLATFORMS.has(platform))
     ) {
       out.add(entry.device);
     }

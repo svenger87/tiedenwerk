@@ -76,6 +76,15 @@ const REGISTRY = [
   // A Powerwall on the same Tesla account: same integration, its own device.
   { entity_id: "number.powerwall_backup_reserve", device_id: "dev-powerwall", platform: "tesla_fleet" },
   { entity_id: "select.powerwall_operation_mode", device_id: "dev-powerwall", platform: "tesla_fleet" },
+  // A Renault whose tyres come from BLE sensors and doors from MQTT.
+  { entity_id: "sensor.zoe_battery", device_id: "dev-renault", platform: "renault" },
+  { entity_id: "sensor.zoe_mileage", device_id: "dev-renault", platform: "renault" },
+  { entity_id: "button.zoe_start_charge", device_id: "dev-renault", platform: "renault" },
+  { entity_id: "sensor.tpms_fl_pressure", device_id: "dev-tpms-fl", platform: "bthome" },
+  { entity_id: "binary_sensor.zoe_doors_mqtt", device_id: "dev-mqtt-doors", platform: "mqtt" },
+  // A Zaptec charger whose cable lock was named as the car's lock.
+  { entity_id: "lock.zaptec_cable", device_id: "dev-zaptec", platform: "zaptec" },
+  { entity_id: "switch.zaptec_charging", device_id: "dev-zaptec", platform: "zaptec" },
   // A car through Tessie.
   { entity_id: "sensor.tessie_battery", device_id: "dev-tessie-car", platform: "tessie" },
   { entity_id: "button.tessie_honk", device_id: "dev-tessie-car", platform: "tessie" },
@@ -356,6 +365,26 @@ test.describe("only the car's own entities make a device the car's", () => {
     expect(await checkVehicleCommand(FAMILY, "number", { entity_id: "number.wallbox_current", value: 16 }, cars.load, devices.load)).toEqual({
       ok: true,
     });
+  });
+
+  for (const [what, body] of [
+    ["tyres from BLE sensors", { tire_pressure_fl: "sensor.tpms_fl_pressure" }],
+    ["doors from MQTT", { doors: "binary_sensor.zoe_doors_mqtt" }],
+  ] as const) {
+    test(`a car integration's device counts with ${what} beside it: its charge button is refused`, async () => {
+      const cars = vehiclesLoader([
+        { nickname: "Zoe", config: { ...body, battery_level: "sensor.zoe_battery", odometer: "sensor.zoe_mileage" } },
+      ]);
+      const devices = devicesLoader(registryMap());
+      expect((await checkVehicleCommand(FAMILY, "button", { entity_id: "button.zoe_start_charge" }, cars.load, devices.load)).ok).toBe(false);
+    });
+  }
+
+  test("a charger's cable lock named as the car's lock: the charger's device is not pulled in, the lock itself is refused", async () => {
+    const cars = vehiclesLoader([{ nickname: "Zoe", config: { locked: "lock.zaptec_cable" } }]);
+    const devices = devicesLoader(registryMap());
+    expect(await checkVehicleCommand(FAMILY, "switch", { entity_id: "switch.zaptec_charging" }, cars.load, devices.load)).toEqual({ ok: true });
+    expect((await checkVehicleCommand(FAMILY, "lock", { entity_id: "lock.zaptec_cable" }, cars.load, devices.load)).ok).toBe(false);
   });
 
   test("a car through Tessie with only a battery: the horn on that device is refused", async () => {
