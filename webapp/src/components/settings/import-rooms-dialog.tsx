@@ -48,9 +48,10 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
   const proposal = useRoomImportProposal(open);
 
   let body: React.ReactNode;
-  // Retry: the failure is replaced by the loading line while it asks again, so
-  // a second failure reads as a new answer and not as a button that did nothing.
-  if (proposal.isLoading || (proposal.error && proposal.isFetching)) {
+  // Retry: react-query puts a refetch after an error back to "pending", so
+  // `isLoading` is true again and the failure (and its button) is replaced by
+  // this spinner line while it asks. A second failure then reads as a new answer.
+  if (proposal.isLoading) {
     body = (
       <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" role="status">
         <Loader2 className="size-4 animate-spin" />
@@ -68,13 +69,7 @@ export function ImportRoomsDialog({ open, onOpenChange }: { open: boolean; onOpe
               ? t("importReadFailed")
               : t("importUnreachable")}
         </p>
-        <Button
-          variant="outline"
-          className="min-h-11 self-start"
-          disabled={proposal.isFetching}
-          onClick={() => void proposal.refetch()}
-        >
-          {proposal.isFetching && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />}
+        <Button variant="outline" className="min-h-11 self-start" onClick={() => void proposal.refetch()}>
           {t("importRetry")}
         </Button>
       </div>
@@ -120,15 +115,18 @@ function ScrollCue({ children }: { children: React.ReactNode }) {
     const el = ref.current;
     if (el) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
   }, []);
+  // The list changing size (the dialog's height, a window resize): watched once.
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [measure, children]);
+  }, [measure]);
+  // Its content changing (a room switched off, a name typed, a fresh proposal)
+  // moves scrollHeight without resizing the box: measured after every render,
+  // on purpose. setMore bails out when the answer is the same.
+  useEffect(measure);
   return (
     <div className="relative flex min-h-0 flex-col">
       <ul ref={ref} onScroll={measure} data-import-list className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 py-1">

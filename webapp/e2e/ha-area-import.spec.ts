@@ -597,6 +597,8 @@ test.describe("the dialog", () => {
     await until(() => dialog()!.textContent!.includes(en.catalogue.importLoading));
     expect(dialog()!.textContent, "the old failure gives way to the loading line").toContain(en.catalogue.importLoading);
     expect(dialog()!.textContent).not.toContain(en.catalogue.importUnreachable);
+    expect(button(en.catalogue.importRetry), "no second Retry to press while it asks").toBeUndefined();
+    expect(dialog()!.querySelector("svg.animate-spin"), "a spinner").not.toBeNull();
     expect(gets).toBe(2);
     release();
     await until(() => dialog()!.querySelector("li") !== null);
@@ -614,7 +616,7 @@ test.describe("the dialog", () => {
     release();
     await until(() => dialog()!.textContent!.includes(en.catalogue.importUnreachable));
     expect(dialog()!.textContent).toContain(en.catalogue.importUnreachable);
-    expect(button(en.catalogue.importRetry)!.disabled).toBe(false);
+    expect(button(en.catalogue.importRetry)).toBeTruthy();
   });
 
   test("a list that goes on below the dialog's edge shows a cue, and not at the end", async () => {

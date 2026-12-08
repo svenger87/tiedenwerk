@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cn } from "../src/lib/utils";
 
 /**
@@ -160,4 +161,30 @@ test.describe("the add-meal dialog", () => {
     // silently recreates the overflow the clamp was meant to prevent.
     expect(meals).toMatch(/ScrollArea className="min-h-0 flex-1 pr-4 sm:max-h-\[300px\]"/);
   });
+});
+
+test.describe("every dialog that sets its own height limit leaves room for the safety banner", () => {
+  const FILES = [
+    "components/camera-viewer.tsx",
+    "components/widgets/weather-modal.tsx",
+    "app/shopping/page.tsx",
+    "app/settings/catalogue/page.tsx",
+    "app/settings/devices/page.tsx",
+    "app/settings/homeassistant/page.tsx",
+    "app/meals/add-meal-dialog.tsx",
+    "app/meals/meal-recipe-dialogs.tsx",
+    "components/settings/import-rooms-dialog.tsx",
+  ];
+  const ROOT = join(__dirname, "..", "src");
+  for (const file of FILES) {
+    test(`${file}: no bare max-h-[Nvh] on a DialogContent`, () => {
+      const src = readFileSync(join(ROOT, file), "utf8");
+      const tags = src.match(/<DialogContent[^>]*className=(?:"[^"]*"|\{`[^`]*`\})/g) ?? [];
+      expect(tags.length, "found its DialogContent").toBeGreaterThan(0);
+      for (const tag of tags) {
+        expect(tag, "a bare vh limit would reach under the banner").not.toMatch(/max-h-\[\d+vh\]/);
+        if (/max-h-\[/.test(tag)) expect(tag).toContain("var(--safety-banner-offset,0px)");
+      }
+    });
+  }
 });
