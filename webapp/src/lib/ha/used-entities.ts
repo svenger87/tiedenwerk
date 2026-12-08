@@ -95,16 +95,16 @@ export class UsedEntitiesUnavailable extends Error {
   }
 }
 
-interface Base {
+export interface UsedEntityBase {
   ids: Set<string>;
   /** The family's safety switch, as read with the rows. */
   safety: boolean;
 }
 
 interface Entry {
-  base?: Base;
+  base?: UsedEntityBase;
   at?: number;
-  inflight?: Promise<Base>;
+  inflight?: Promise<UsedEntityBase>;
 }
 
 const g = globalThis as { __tiedenwerkHaUsedEntities?: Map<string, Entry> };
@@ -192,7 +192,7 @@ export function collectUsedEntityIds(familyId: string, rows: UsedEntityRows, set
 }
 
 /** The base set, and the snapshot's safety sensors when the family has the banner on. */
-function withSafety(base: Base, states: readonly SnapshotState[] | undefined): Set<string> {
+export function withSafety(base: UsedEntityBase, states: readonly SnapshotState[] | undefined): Set<string> {
   if (!base.safety || !states) return base.ids;
   let ids: Set<string> | null = null;
   for (const state of states) {
@@ -210,10 +210,15 @@ function withSafety(base: Base, states: readonly SnapshotState[] | undefined): S
  * when the database cannot be read; a failure is not kept.
  */
 export async function usedEntityIds(familyId: string, deps: UsedEntityDeps = {}): Promise<Set<string>> {
-  return withSafety(await usedBase(familyId, deps), deps.states);
+  return withSafety(await usedEntityBase(familyId, deps), deps.states);
 }
 
-async function usedBase(familyId: string, deps: UsedEntityDeps): Promise<Base> {
+/**
+ * The cached part alone (the sources and the safety switch), for a caller
+ * that reads the snapshot at the same time and adds its safety sensors with
+ * `withSafety` afterwards. Single-flight and cached as usedEntityIds is.
+ */
+export async function usedEntityBase(familyId: string, deps: UsedEntityDeps = {}): Promise<UsedEntityBase> {
   const now = deps.now ?? Date.now;
   let entry = cache.get(familyId);
   if (entry?.base && entry.at !== undefined && now() - entry.at < SNAPSHOT_MAX_AGE_MS) return entry.base;
@@ -232,7 +237,7 @@ async function usedBase(familyId: string, deps: UsedEntityDeps): Promise<Base> {
         query(familyId),
         "settings" in deps ? Promise.resolve(deps.settings) : readSettings(familyId),
       ]);
-      const base: Base = { ids: collectUsedEntityIds(familyId, rows, settings), safety: safetyAlertsOn(rows.safetyAlerts) };
+      const base: UsedEntityBase = { ids: collectUsedEntityIds(familyId, rows, settings), safety: safetyAlertsOn(rows.safetyAlerts) };
       // Written to this entry only: if it was invalidated meanwhile, the
       // result goes nowhere and the next caller reads again.
       current.base = base;

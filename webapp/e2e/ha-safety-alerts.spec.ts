@@ -72,8 +72,12 @@ const row = (id: string, name: string, over: Partial<CatalogueItem> = {}): Catal
 });
 
 test.describe("which sensors raise the banner", () => {
-  test("one list of four classes, which the tile's alert tone reads too", () => {
+  test("one list of four classes, which the tile's alert tone and the banner read too", () => {
     expect([...SAFETY_ALERT_CLASSES]).toEqual(["smoke", "moisture", "gas", "carbon_monoxide"]);
+    // The banner reads the list; it does not keep a copy.
+    const banner = read("components", "home-assistant", "safety-banner.tsx");
+    expect(banner).not.toMatch(/"(smoke|moisture|gas|carbon_monoxide)"/);
+    expect(read("hooks", "use-safety-alerts.ts")).toMatch(/deviceClass: SafetyAlertClass;/);
     const domains = read("lib", "ha", "domains.ts");
     expect(domains).toMatch(/\[\.\.\.SAFETY_ALERT_CLASSES, "safety", "problem"\]/);
     // The tone keeps its two extra classes.
@@ -107,8 +111,10 @@ test.describe("which sensors raise the banner", () => {
   });
 });
 
+const IDLE = { isIdle: true, skipPath: false, handheld: false, ringingTimer: false, takeoverMessage: false, pendingAssistantActions: 0 };
+
 test.describe("the screensaver", () => {
-  const idle = { isIdle: true, skipPath: false, handheld: false, ringingTimer: false, takeoverMessage: false, pendingAssistantActions: 0 };
+  const idle = IDLE;
 
   test("a live alert keeps it off, the way a ringing timer does", () => {
     expect(screensaverAllowed(idle)).toBe(true);
@@ -137,6 +143,7 @@ test.describe("useSafetyAlerts and the banner", () => {
   /** The ha_safety_alerts row; undefined = none saved. */
   let safetySetting: unknown;
   let catalogue: CatalogueItem[];
+  let haConnected: boolean;
   const realFetch = globalThis.fetch;
   const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = {
     locale: "en",
@@ -157,6 +164,7 @@ test.describe("useSafetyAlerts and the banner", () => {
     statesStatus = 200;
     statesCode = undefined;
     safetySetting = undefined;
+    haConnected = true;
     catalogue = [
       row("c-lamp", "Kitchen lamp", { entity_id: "light.kitchen", room_id: "r-kitchen" }),
       // The smoke detector is in the catalogue, under its own name and room.
@@ -168,7 +176,13 @@ test.describe("useSafetyAlerts and the banner", () => {
       requests.push(url);
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-      if (url.startsWith("/api/settings")) return json({ value: { url: "http://ha.local:8123", access_token: "••••" } });
+      if (url.startsWith("/api/settings")) {
+        if ((init?.method ?? "GET").toUpperCase() === "DELETE") {
+          haConnected = false;
+          return json({ success: true });
+        }
+        return json({ value: haConnected ? { url: "http://ha.local:8123", access_token: "••••" } : null });
+      }
       if (url.startsWith("/api/rooms")) return json({ rooms: [room("r-kitchen", "Kitchen")] });
       if (url.startsWith("/api/catalogue")) return json({ items: catalogue });
       if (url.startsWith("/api/vehicles")) return json({ vehicles: [] });
@@ -209,6 +223,7 @@ test.describe("useSafetyAlerts and the banner", () => {
     banner: typeof import("../src/components/home-assistant/safety-banner");
     fab: typeof import("../src/components/floating-lights-fab");
     rooms: typeof import("../src/hooks/use-ha-rooms");
+    ha: typeof import("../src/hooks/use-home-assistant");
   };
 
   async function mount(build: (m: Mod) => ReturnType<typeof createElement>[]) {
@@ -224,6 +239,7 @@ test.describe("useSafetyAlerts and the banner", () => {
       banner: require("../src/components/home-assistant/safety-banner"),
       fab: require("../src/components/floating-lights-fab"),
       rooms: require("../src/hooks/use-ha-rooms"),
+      ha: require("../src/hooks/use-home-assistant"),
     };
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await dom.render(
@@ -298,6 +314,30 @@ test.describe("useSafetyAlerts and the banner", () => {
     await refetch();
     await until(() => seen()?.stale === true);
     expect(seen()?.alerts).toHaveLength(2);
+  });
+
+  test("disconnecting Home Assistant during an alert clears it, and the screensaver may come back", async () => {
+    let disconnect: (() => Promise<unknown>) | null = null;
+    await mount((m) => [
+      createElement(
+        function Probe() {
+          const r = m.hook.useSafetyAlerts();
+          const d = m.ha.useDisconnectHomeAssistant();
+          disconnect = () => d.mutateAsync();
+          const gate = screensaverAllowed({ ...IDLE, safetyAlert: r.alerts.length > 0 });
+          return createElement("pre", { "data-probe": "alerts" }, JSON.stringify({ ...r, gate }));
+        },
+        { key: "probe" },
+      ),
+    ]);
+    await until(() => (seen()?.alerts.length ?? 0) === 2);
+    expect((seen() as unknown as { gate: boolean }).gate).toBe(false);
+    await act(async () => void (await disconnect!()));
+    await until(() => seen()?.alerts.length === 0);
+    expect(seen()?.alerts).toEqual([]);
+    expect((seen() as unknown as { gate: boolean }).gate).toBe(true);
+    // Nothing cached is left for another reader to raise it again.
+    expect(client.getQueryData(["ha-states", FAMILY])).toBeUndefined();
   });
 
   test("the banner: what went off and where, how long ago, no close button, and a tap opens the sensor", async () => {

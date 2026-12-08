@@ -646,7 +646,11 @@ function HomeAssistantSettingsContent() {
                       .mutateAsync({ key: SETTINGS_KEYS.haSafetyAlerts, value: on })
                       // The family's poll answers the detectors, or stops answering them, at once.
                       .then(() => invalidateHaStates(queryClient, familyId))
-                      .catch(() => toast.error(t("safetyAlertsSaveFailed")))
+                      // pin_required puts the PIN screen back up on its own (useUpdateSetting).
+                      .catch((err: unknown) => {
+                        if (err instanceof Error && err.message === "pin_required") return;
+                        toast.error(t("safetyAlertsSaveFailed"));
+                      })
                   }
                 />
               </div>

@@ -81,11 +81,17 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // goes for Immich's address and a camera's. So writing or deleting one of
 // these needs the settings PIN, like every other parent's setting; with no
 // PIN set it is unlocked, so the setup wizard still works.
+//
+// The safety banner's switch needs the PIN too, though it holds no secret:
+// it decides whether a smoke, leak, gas or CO detector going off reaches any
+// screen, and a child's tablet must not be able to turn that off.
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts]);
+
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
   key: unknown,
 ): Promise<NextResponse | null> {
-  if (typeof key !== "string" || !SECRET_FIELDS[key]) return null;
+  if (typeof key !== "string" || !(SECRET_FIELDS[key] || PIN_GUARDED_KEYS.has(key))) return null;
   return requireSettingsUnlock(session);
 }
 
@@ -217,6 +223,15 @@ export async function PUT(request: NextRequest) {
   if (key === SETTINGS_KEYS.calendarSyncRange && !isCalendarSyncRangeDays(value)) {
     return NextResponse.json(
       { error: `calendar_sync_range must be one of: ${CALENDAR_SYNC_RANGE_DAYS.join(", ")}` },
+      { status: 400 }
+    );
+  }
+
+  // On or off, nothing else: a stray value would be read as "on"
+  // (safetyAlertsOn), so the family would never know its switch did nothing.
+  if (key === SETTINGS_KEYS.haSafetyAlerts && typeof value !== "boolean") {
+    return NextResponse.json(
+      { error: "ha_safety_alerts must be true or false" },
       { status: 400 }
     );
   }

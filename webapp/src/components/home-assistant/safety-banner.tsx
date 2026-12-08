@@ -95,7 +95,7 @@ function SafetyLine({ alert, onOpen }: { alert: SafetyAlert; onOpen: () => void 
     () => iconFor({ entity_id: alert.entityId, state: "on", attributes: { device_class: alert.deviceClass } }),
     [alert.entityId, alert.deviceClass],
   );
-  const kind = (["smoke", "moisture", "gas", "carbon_monoxide"] as const).find((k) => k === alert.deviceClass);
+
   const since = alert.since ? new Date(alert.since) : null;
   // A clock a little behind Home Assistant's must not say "in 5 seconds".
   const when = since && !Number.isNaN(since.getTime()) ? format.relativeTime(since < now ? since : now, now) : null;
@@ -113,7 +113,8 @@ function SafetyLine({ alert, onOpen }: { alert: SafetyAlert; onOpen: () => void 
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-semibold md:text-lg lg:text-xl">
-          {kind ? t(`kind.${kind}`) : alert.deviceClass}
+          {/* deviceClass is one of SAFETY_ALERT_CLASSES, each with its word. */}
+          {t(`kind.${alert.deviceClass}`)}
           <span aria-hidden="true"> — </span>
           <span className="font-medium">{alert.name}</span>
         </span>

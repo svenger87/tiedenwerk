@@ -404,6 +404,8 @@ test.describe("the used set is dropped when a source is written", () => {
     const route = read("app", "api", "homeassistant", "family-states", "route.ts");
     expect(route.match(/getMergedSetting\b/g)?.length).toBe(2); // the import and the one call
     expect(route).toMatch(/getSnapshot\(familyId, \{\s*settings:/);
-    expect(route).toMatch(/usedEntityIds\(familyId, \{\s*settings: haSettings, states: snapshot\.states/);
+    // The snapshot and the used set are read side by side; the snapshot's safety sensors are added after.
+    expect(route).toMatch(/Promise\.all\(\[\s*getSnapshot\(familyId, \{\s*settings:[^\]]*usedEntityBase\(familyId, \{\s*settings: haSettings \}\)/);
+    expect(route).toMatch(/withSafety\(base, snapshot\.states\)/);
   });
 });

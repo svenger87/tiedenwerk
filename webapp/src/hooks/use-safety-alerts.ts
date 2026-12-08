@@ -3,9 +3,11 @@
 import { useMemo } from "react";
 import { useSetting } from "@/hooks/use-queries";
 import { useHaStates } from "@/hooks/use-ha-states";
+import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
+import { isHaConnected } from "@/lib/ha-connection";
 import { useCatalogue } from "@/hooks/use-catalogue";
 import { useRooms } from "@/hooks/use-rooms-table";
-import { isSafetyAlert, safetyAlertsOn } from "@/lib/ha/domains";
+import { isSafetyAlert, safetyAlertsOn, type SafetyAlertClass } from "@/lib/ha/domains";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import type { HAEntity } from "@/types/home-assistant";
 
@@ -14,8 +16,8 @@ export interface SafetyAlert {
   entityId: string;
   /** The catalogue's name for it if it has one, otherwise Home Assistant's. */
   name: string;
-  /** One of SAFETY_ALERT_CLASSES (lib/ha/domains.ts). */
-  deviceClass: string;
+  /** One of SAFETY_ALERT_CLASSES (lib/ha/domains.ts): isSafetyAlert let only those through. */
+  deviceClass: SafetyAlertClass;
   /** The catalogue's room, when the detector is filed under one. */
   room?: string;
   /** When it went on (Home Assistant's last_changed). */
@@ -58,7 +60,10 @@ const sinceOf = (e: HAEntity) => (e.last_changed ? Date.parse(e.last_changed) : 
 export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}): SafetyAlerts {
   // Kept fresh by the change feed (use-realtime.ts invalidates every setting).
   const setting = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null);
-  const on = enabled && (setting.isSuccess ? safetyAlertsOn(setting.data) : setting.isError);
+  // Connected now, not merely once: a disconnect during an alert must take
+  // the banner (and its hold on the screensaver) down with it, cache or not.
+  const connected = isHaConnected(useHomeAssistantStatus().data);
+  const on = enabled && connected && (setting.isSuccess ? safetyAlertsOn(setting.data) : setting.isError);
   const states = useHaStates(on);
 
   const going = useMemo(() => {
@@ -92,7 +97,7 @@ export function useSafetyAlerts({ enabled = true }: { enabled?: boolean } = {}):
         return {
           entityId: entity.entity_id,
           name,
-          deviceClass: String(entity.attributes?.device_class ?? ""),
+          deviceClass: entity.attributes?.device_class as SafetyAlertClass,
           ...(room ? { room } : {}),
           ...(entity.last_changed ? { since: entity.last_changed } : {}),
         };

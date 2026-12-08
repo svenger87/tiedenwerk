@@ -4,7 +4,7 @@ import type { HomeAssistantSettings, HAEntity } from "@/types/home-assistant";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { HA_TOKEN_REJECTED } from "@/lib/ha-connection";
 import { getSnapshot, type Snapshot } from "@/lib/ha/snapshot";
-import { usedEntityIds, UsedEntitiesUnavailable } from "@/lib/ha/used-entities";
+import { usedEntityBase, withSafety, UsedEntitiesUnavailable, type UsedEntityBase } from "@/lib/ha/used-entities";
 import type { HaState } from "@/lib/home/ha-client";
 import { HomeUnavailable, HomeUpstreamError } from "@/lib/home/errors";
 import { logApiError } from "@/lib/api-error";
@@ -66,13 +66,12 @@ export async function GET(request: NextRequest) {
   const connection = { url: haSettings.url, token: haSettings.access_token };
 
   let snapshot: Snapshot;
-  let used: Set<string>;
+  let base: UsedEntityBase;
   try {
-    snapshot = await getSnapshot(familyId, { settings: async () => connection });
-    // After the snapshot, which the used set takes the safety sensors from
-    // (every smoke, leak, gas and CO detector, for the banner on every
-    // screen). Both are cached for seconds, so this is one wait, not two.
-    used = await usedEntityIds(familyId, { settings: haSettings, states: snapshot.states });
+    [snapshot, base] = await Promise.all([
+      getSnapshot(familyId, { settings: async () => connection }),
+      usedEntityBase(familyId, { settings: haSettings }),
+    ]);
   } catch (err) {
     // Not connected after all (an address that is not http(s), or settings
     // that could not be read): the not-configured answer above, not a fault.
@@ -97,6 +96,10 @@ export async function GET(request: NextRequest) {
       { status: 502 }
     );
   }
+
+  // The used set, plus every smoke, leak, gas and CO detector of the snapshot
+  // while the family has the safety banner on (lib/ha/used-entities.ts).
+  const used = withSafety(base, snapshot.states);
 
   // Filtered into a new list: the snapshot is shared, never changed here.
   const entities = snapshot.states.filter((s) => used.has(s.entity_id)).map(toEntity);

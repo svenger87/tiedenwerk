@@ -231,13 +231,15 @@ export function iconFor(entity: EntityLike): LucideIcon {
  * The one list: the server's used set (lib/ha/used-entities.ts), the banner
  * (hooks/use-safety-alerts.ts) and the tile's alert tone below all read it.
  */
-export const SAFETY_ALERT_CLASSES: readonly string[] = ["smoke", "moisture", "gas", "carbon_monoxide"];
+export const SAFETY_ALERT_CLASSES = ["smoke", "moisture", "gas", "carbon_monoxide"] as const;
+export type SafetyAlertClass = (typeof SAFETY_ALERT_CLASSES)[number];
+const SAFETY_CLASS_SET: ReadonlySet<string> = new Set(SAFETY_ALERT_CLASSES);
 
 /** A binary sensor of one of SAFETY_ALERT_CLASSES, whatever its state. */
 export function isSafetySensor(entity: Pick<EntityLike, "entity_id" | "attributes">): boolean {
   if (domainOf(entity.entity_id) !== "binary_sensor") return false;
   const dc = entity.attributes?.device_class;
-  return typeof dc === "string" && SAFETY_ALERT_CLASSES.includes(dc);
+  return typeof dc === "string" && SAFETY_CLASS_SET.has(dc);
 }
 
 /**
