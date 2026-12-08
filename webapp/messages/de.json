@@ -3617,6 +3617,21 @@
           "description": "Erinnert abends daran, ein Auto mit niedrigem Akkustand anzustecken, das nicht angesteckt ist. Aus, bis du es einschaltest.",
           "afterHour": "Ab",
           "belowPercent": "Wenn der Akku unter"
+        },
+        "door-open-long": {
+          "title": "Tür oder Fenster länger offen",
+          "description": "Erwähnt eine Tür, ein Fenster oder ein Garagentor, das Home Assistant länger als gewählt als offen meldet. Aus, bis du es einschaltest.",
+          "minutes": "Offen seit mindestens"
+        },
+        "low-battery": {
+          "title": "Batterie schwach",
+          "description": "Erwähnt einmal am Tag eine Batterie in Home Assistant, die unter die gewählte Stufe gefallen ist. Aus, bis du es einschaltest.",
+          "belowPercent": "Wenn die Batterie unter"
+        },
+        "unavailable-long": {
+          "title": "Ein Gerät meldet sich nicht",
+          "description": "Erwähnt ein Gerät, das die Bildschirme nutzen und das Home Assistant länger als gewählt als nicht verfügbar meldet. Aus, bis du es einschaltest.",
+          "days": "Nicht verfügbar seit mindestens"
         }
       }
     },
@@ -6423,6 +6438,18 @@
       "plug-in-reminder": {
         "title": "{name} anstecken",
         "detail": "{level} % geladen und nicht angesteckt."
+      },
+      "door-open-long": {
+        "title": "{count, plural, one {# Tür oder Fenster länger offen} other {# Türen oder Fenster länger offen}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, one {# Batterie ist fast leer} other {# Batterien sind fast leer}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, one {# Gerät meldet sich nicht} other {# Geräte melden sich nicht}}",
+        "detail": "{entities}"
       }
     }
   },

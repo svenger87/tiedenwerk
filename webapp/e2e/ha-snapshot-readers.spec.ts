@@ -31,6 +31,9 @@ const STATES = [
   { entity_id: "cover.garage", state: "closed", attributes: {} },
 ];
 
+/** No rows to read: the used set is empty, whatever the database holds. */
+const USED = { query: async () => ({ catalogue: [], vehicles: [], mediaPlayers: [] }), settings: null };
+
 let familySeq = 0;
 /** A fresh family per test, so no test is answered from another's snapshot. */
 function family(): string {
@@ -69,7 +72,7 @@ test.describe("the server readers share one snapshot", () => {
     const r = rig();
     const lights = await getHaStates(fam, ["cover.garage", "light.kitchen"], r.io);
     const sensors = await getHaStates(fam, ["sensor.outside", "sensor.missing"], r.io);
-    const home = await fetchHome(fam, r.io);
+    const home = await fetchHome(fam, { ...r.io, used: USED });
     expect(r.calls()).toBe(1);
 
     // Each still answers exactly what it asked for, in the order asked.
@@ -80,14 +83,50 @@ test.describe("the server readers share one snapshot", () => {
     expect(home).toEqual({
       states: { "binary_sensor.front_door": "off", "input_boolean.guests": "on" },
       deviceClasses: { "binary_sensor.front_door": "door" },
+      lastChanged: {},
+      batteries: {},
+      unavailable: {},
     });
+  });
+
+  test("fetchHome carries last_changed, numeric batteries and the used entities that are unavailable", async () => {
+    const fam = family();
+    const long = "2026-12-06T08:00:00+00:00";
+    const r = rig(() =>
+      Response.json([
+        { entity_id: "binary_sensor.front_door", state: "on", attributes: { device_class: "door" }, last_changed: long, last_updated: "x" },
+        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery" }, last_changed: long },
+        { entity_id: "sensor.phone_battery", state: "unknown", attributes: { device_class: "battery" } },
+        { entity_id: "sensor.kitchen_temp", state: "30", attributes: { device_class: "temperature" } },
+        { entity_id: "light.hall", state: "unavailable", attributes: {}, last_changed: long },
+        { entity_id: "light.unused", state: "unavailable", attributes: {}, last_changed: long },
+        { entity_id: "binary_sensor.smoke_hall", state: "unavailable", attributes: { device_class: "smoke" }, last_changed: long },
+        { entity_id: "light.nodate", state: "unavailable", attributes: {} },
+      ]),
+    );
+    const used = {
+      query: async () => ({ catalogue: [{ family_id: fam, kind: "ha_entity", entity_id: "light.hall" }, { family_id: fam, kind: "ha_entity", entity_id: "light.nodate" }], vehicles: [], mediaPlayers: [] }),
+      settings: null,
+    };
+    const home = await fetchHome(fam, { ...r.io, used });
+    expect(home?.lastChanged).toEqual({ "binary_sensor.front_door": long, "binary_sensor.smoke_hall": long });
+    expect(home?.batteries).toEqual({ "sensor.door_battery": 12 });
+    // Used entities only; the safety sensor counts, an entity with no time does not.
+    expect(home?.unavailable).toEqual({ "light.hall": long, "binary_sensor.smoke_hall": long });
+  });
+
+  test("fetchHome still answers, without the unavailable list, when the used set cannot be read", async () => {
+    const used = { query: async () => { throw new Error("db down"); }, settings: null };
+    const home = await fetchHome(family(), { ...rig().io, used });
+    expect(home?.unavailable).toEqual({});
+    expect(home?.states["binary_sensor.front_door"]).toBe("off");
   });
 
   test("filtering never changes the shared snapshot", async () => {
     const fam = family();
     const r = rig();
     await getHaStates(fam, ["light.kitchen"], r.io);
-    await fetchHome(fam, r.io);
+    await fetchHome(fam, { ...r.io, used: USED });
     const snapshot = await getSnapshot(fam, r.io);
     expect(r.calls()).toBe(1);
     expect(snapshot.states.map((s) => s.entity_id)).toEqual(STATES.map((s) => s.entity_id));

@@ -454,6 +454,124 @@ const plugInReminder: Rule = {
   },
 };
 
+/** A short stable digest of a sorted id list, so one day's item changes when the set of doors does. */
+function digest(ids: readonly string[]): string {
+  let h = 5381;
+  for (const ch of ids.join("\n")) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+}
+
+/** Minutes since an ISO instant; null when it is missing, unreadable or in the future. */
+function minutesSince(iso: string | undefined, now: Date): number | null {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at) || at > now.getTime()) return null;
+  return (now.getTime() - at) / 60000;
+}
+
+const doorOpenLong: Rule = {
+  id: "door-open-long",
+  title: "Door or window open for a while",
+  description:
+    "Mentions a door, window or garage door Home Assistant has reported open for longer than you choose.",
+  // Off until a family asks for it: a door open on a summer evening is not news.
+  defaultEnabled: false,
+  defaultConfig: { minutes: 30 },
+  settings: [{ key: "minutes", kind: "minutes", min: 10, max: 120, step: 10 }],
+  // The detail and `entities` name the household's doors; an integration
+  // token without home:read gets the count only.
+  sensitive: { keepParams: ["count"] },
+  evaluate(signals, { config }) {
+    const home = signals.home;
+    if (!home) return [];
+    const minutes = num(config, "minutes", 30);
+    const open = Object.keys(home.states)
+      .filter((id) => {
+        if (home.states[id] !== "on") return false;
+        if (!["door", "window", "garage_door"].includes(home.deviceClasses[id] ?? "")) return false;
+        // No usable time, or one in the future: not known to be long, so silent.
+        const since = minutesSince(home.lastChanged[id], signals.now);
+        return since !== null && since >= minutes;
+      })
+      .sort();
+    if (open.length === 0) return [];
+    return [
+      {
+        key: `door-open-long:${localDay(signals.now, signals.timeZone)}:${digest(open)}`,
+        title: `${open.length} open for a while`,
+        detail: open.join(", "),
+        messageKey: "door-open-long",
+        params: { count: open.length, entities: open.join(", "), minutes },
+        evidence: { entities: open, minutes },
+        priority: 25,
+      },
+    ];
+  },
+};
+
+const lowBattery: Rule = {
+  id: "low-battery",
+  title: "Low battery",
+  description: "Once a day, mentions a battery in Home Assistant that has fallen below the level you choose.",
+  defaultEnabled: false,
+  defaultConfig: { belowPercent: 20 },
+  settings: [{ key: "belowPercent", kind: "percent", min: 5, max: 50 }],
+  sensitive: { keepParams: ["count"] },
+  evaluate(signals, { config }) {
+    const home = signals.home;
+    if (!home) return [];
+    const below = num(config, "belowPercent", 20);
+    const low = Object.keys(home.batteries)
+      .filter((id) => home.batteries[id] < below)
+      .sort();
+    if (low.length === 0) return [];
+    return [
+      {
+        key: `low-battery:${localDay(signals.now, signals.timeZone)}`,
+        title: `${low.length} low on battery`,
+        detail: low.join(", "),
+        messageKey: "low-battery",
+        params: { count: low.length, entities: low.join(", "), percent: below },
+        evidence: { entities: low, belowPercent: below },
+        priority: 45,
+      },
+    ];
+  },
+};
+
+const unavailableLong: Rule = {
+  id: "unavailable-long",
+  title: "A device has gone quiet",
+  description: "Mentions a device the screens use that Home Assistant has reported unavailable for longer than you choose.",
+  defaultEnabled: false,
+  defaultConfig: { days: 1 },
+  settings: [{ key: "days", kind: "days", min: 1, max: 7 }],
+  sensitive: { keepParams: ["count"] },
+  evaluate(signals, { config }) {
+    const home = signals.home;
+    if (!home) return [];
+    const days = num(config, "days", 1);
+    const gone = Object.keys(home.unavailable)
+      .filter((id) => {
+        const since = minutesSince(home.unavailable[id], signals.now);
+        return since !== null && since >= days * 24 * 60;
+      })
+      .sort();
+    if (gone.length === 0) return [];
+    return [
+      {
+        key: `unavailable-long:${localDay(signals.now, signals.timeZone)}`,
+        title: `${gone.length} not answering`,
+        detail: gone.join(", "),
+        messageKey: "unavailable-long",
+        params: { count: gone.length, entities: gone.join(", "), days },
+        evidence: { entities: gone, days },
+        priority: 45,
+      },
+    ];
+  },
+};
+
 /**
  * Shipped in a fixed order so the set is reviewable as a list, and so two
  * evaluations cannot differ because of iteration order.
@@ -522,6 +640,9 @@ export const RULES: Rule[] = [
   nothingPlannedForDinner,
   holidayRegion,
   plugInReminder,
+  doorOpenLong,
+  lowBattery,
+  unavailableLong,
 ];
 
 export const RULES_BY_ID: Record<string, Rule> = Object.fromEntries(

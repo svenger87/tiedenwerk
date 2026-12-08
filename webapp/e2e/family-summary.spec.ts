@@ -174,6 +174,10 @@ test.describe("attention says which item to dismiss", () => {
         message_key: "plug-in-reminder", params: { name: "Model Y", level: 30 }, priority: 30,
       },
       {
+        item_key: "door-open-long:2026-12-08:abc", rule_id: "door-open-long", title: "1 open for a while",
+        message_key: "door-open-long", params: { count: 1, entities: "binary_sensor.haustur", minutes: 30 }, priority: 25,
+      },
+      {
         item_key: "gone:1", rule_id: "a-rule-this-build-does-not-know", title: "Plug in Model Y",
         message_key: null, params: {}, priority: 40,
       },
@@ -187,14 +191,14 @@ test.describe("attention says which item to dismiss", () => {
       const redacted = summariseAttention(sensitive, { canSeeHome: false, locale });
       const text = JSON.stringify(redacted);
       expect(text, locale).not.toContain("Model Y");
-      expect(text, locale).not.toMatch(/binary_sensor|cover\.garage/);
+      expect(text, locale).not.toMatch(/binary_sensor|cover\.garage|haustur/);
       expect(redacted.items.map((i) => i.key)).toEqual(sensitive.map((r) => r.item_key));
       // A hint not built from Home Assistant is unchanged.
-      expect(redacted.items[3].title).toBe("Müll is overdue");
+      expect(redacted.items[4].title).toBe("Müll is overdue");
     }
     const full = summariseAttention(sensitive, { canSeeHome: true, locale: "en" });
     expect(full.top).toBe("Plug in Model Y");
-    expect(full.items[1].title).toBe("Plug in Model Y");
+    expect(full.items[2].title).toBe("Plug in Model Y");
   });
 
   test("the route passes the token's home:read and reads the columns the redaction needs", () => {

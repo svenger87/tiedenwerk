@@ -108,11 +108,28 @@ test("the params a rule sends are the ones its message interpolates", () => {
       ],
       now: new Date("2026-08-10T21:00:00+02:00"),
       vehicles: [{ id: "car-1", nickname: "Model Y", batteryPct: 30, pluggedIn: false, charging: false }],
+      home: {
+        states: { "binary_sensor.haustur": "on" },
+        deviceClasses: { "binary_sensor.haustur": "door" },
+        lastChanged: { "binary_sensor.haustur": "2026-08-10T10:00:00+02:00" },
+        batteries: { "sensor.haustur_battery": 4 },
+        unavailable: { "light.flur": "2026-08-01T10:00:00+02:00" },
+      },
     }),
     RULES,
-    { ruleState: { "plug-in-reminder": { enabled: true, config: {} } } },
+    {
+      ruleState: {
+        "plug-in-reminder": { enabled: true, config: {} },
+        "door-open-long": { enabled: true, config: {} },
+        "low-battery": { enabled: true, config: {} },
+        "unavailable-long": { enabled: true, config: {} },
+      },
+    },
   );
   expect(produced.some((i) => i.messageKey === "plug-in-reminder")).toBe(true);
+  for (const key of ["door-open-long", "low-battery", "unavailable-long"]) {
+    expect(produced.some((i) => i.messageKey === key), key).toBe(true);
+  }
 
   expect(produced.length).toBeGreaterThan(0);
   for (const item of produced) {
@@ -130,3 +147,20 @@ test("the params a rule sends are the ones its message interpolates", () => {
     }
   }
 });
+
+for (const locale of LOCALES) {
+  test(`${locale} names every shipped rule's setting on the hints page`, () => {
+    // The setting label has no fallback: a missing key is a thrown error on
+    // the page, so every rule with settings needs its own labels.
+    const raw = JSON.parse(readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8"));
+    const rules = raw.settings.hints.rules as Record<string, Record<string, string>>;
+    const missing: string[] = [];
+    for (const rule of RULES) {
+      if (!["door-open-long", "low-battery", "unavailable-long", "plug-in-reminder"].includes(rule.id)) continue;
+      for (const key of ["title", "description", ...(rule.settings ?? []).map((s) => s.key)]) {
+        if (!rules[rule.id]?.[key]) missing.push(`${rule.id}.${key}`);
+      }
+    }
+    expect(missing, `${locale} is missing: ${missing.join(", ")}`).toEqual([]);
+  });
+}

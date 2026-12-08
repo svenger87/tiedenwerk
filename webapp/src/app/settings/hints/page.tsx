@@ -12,13 +12,13 @@ import { RULES } from "@/lib/attention/rules";
 import type { Rule, RuleSetting } from "@/lib/attention/types";
 
 /**
- * The choices a setting offers: its hours, or a level in steps of 5. A stored
+ * The choices a setting offers: its hours, a level in steps of 5, or the minutes or days it names. A stored
  * value that is not among them (written elsewhere, or under an older range)
  * is offered too, in order, so the select shows what the rule acts on
  * rather than an empty field.
  */
 function choices(setting: RuleSetting, current: number): number[] {
-  const step = setting.kind === "percent" ? 5 : 1;
+  const step = setting.step ?? (setting.kind === "percent" ? 5 : 1);
   const out: number[] = [];
   for (let v = setting.min; v <= setting.max; v += step) out.push(v);
   if (!out.includes(current)) out.push(current);
@@ -141,7 +141,11 @@ export default function HintsSettingsPage() {
                               <option key={v} value={String(v)}>
                                 {setting.kind === "hour"
                                   ? formatHourLabel(v)
-                                  : format.number(v / 100, { style: "percent" })}
+                                  : setting.kind === "minutes"
+                                    ? format.number(v, { style: "unit", unit: "minute" })
+                                    : setting.kind === "days"
+                                      ? format.number(v, { style: "unit", unit: "day", unitDisplay: "long" })
+                                      : format.number(v / 100, { style: "percent" })}
                               </option>
                             ))}
                           </select>

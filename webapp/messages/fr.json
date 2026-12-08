@@ -3617,6 +3617,21 @@
           "description": "Rappelle le soir de brancher une voiture peu chargée qui n'est pas branchée. Désactivé tant que vous ne l'activez pas.",
           "afterHour": "À partir de",
           "belowPercent": "Quand la charge est sous"
+        },
+        "door-open-long": {
+          "title": "Porte ou fenêtre ouverte longtemps",
+          "description": "Signale une porte, une fenêtre ou une porte de garage que Home Assistant indique ouverte depuis plus longtemps que la durée choisie. Désactivé tant que vous ne l’activez pas.",
+          "minutes": "Ouverte depuis au moins"
+        },
+        "low-battery": {
+          "title": "Batterie faible",
+          "description": "Une fois par jour, signale une batterie de Home Assistant tombée sous le niveau choisi. Désactivé tant que vous ne l’activez pas.",
+          "belowPercent": "Quand la batterie est sous"
+        },
+        "unavailable-long": {
+          "title": "Un appareil ne répond plus",
+          "description": "Signale un appareil utilisé par les écrans que Home Assistant indique indisponible depuis plus longtemps que la durée choisie. Désactivé tant que vous ne l’activez pas.",
+          "days": "Indisponible depuis au moins"
         }
       }
     },
@@ -6423,6 +6438,18 @@
       "plug-in-reminder": {
         "title": "Branchez {name}",
         "detail": "Chargée à {level} % et non branchée."
+      },
+      "door-open-long": {
+        "title": "{count, plural, one {# porte ou fenêtre ouverte depuis longtemps} other {# portes ou fenêtres ouvertes depuis longtemps}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, one {# batterie est presque vide} other {# batteries sont presque vides}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, one {# appareil ne répond pas} other {# appareils ne répondent pas}}",
+        "detail": "{entities}"
       }
     }
   },

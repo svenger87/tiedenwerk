@@ -3617,6 +3617,21 @@
           "description": "Reminds you in the evening to plug in a car whose charge is low and that is not plugged in. Off until you switch it on.",
           "afterHour": "From",
           "belowPercent": "When the charge is below"
+        },
+        "door-open-long": {
+          "title": "Door or window open for a while",
+          "description": "Mentions a door, window or garage door Home Assistant has reported open for longer than you choose. Off until you switch it on.",
+          "minutes": "Open for at least"
+        },
+        "low-battery": {
+          "title": "Low battery",
+          "description": "Once a day, mentions a battery in Home Assistant that has fallen below the level you choose. Off until you switch it on.",
+          "belowPercent": "When the battery is below"
+        },
+        "unavailable-long": {
+          "title": "A device has gone quiet",
+          "description": "Mentions a device the screens use that Home Assistant has reported unavailable for longer than you choose. Off until you switch it on.",
+          "days": "Unavailable for at least"
         }
       }
     },
@@ -6423,6 +6438,18 @@
       "plug-in-reminder": {
         "title": "Plug in {name}",
         "detail": "{level}% charged and not plugged in."
+      },
+      "door-open-long": {
+        "title": "{count, plural, one {# door or window open for a while} other {# doors or windows open for a while}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, one {# battery is running low} other {# batteries are running low}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, one {# device is not answering} other {# devices are not answering}}",
+        "detail": "{entities}"
       }
     }
   },

@@ -3617,6 +3617,21 @@
           "description": "晚上提醒你给电量低且未插电的车插上充电线。默认关闭，需你手动开启。",
           "afterHour": "从",
           "belowPercent": "电量低于"
+        },
+        "door-open-long": {
+          "title": "门或窗开得太久",
+          "description": "当 Home Assistant 报告某扇门、窗或车库门敞开的时间超过你设定的时长时提醒。在你打开之前保持关闭。",
+          "minutes": "至少敞开"
+        },
+        "low-battery": {
+          "title": "电池电量低",
+          "description": "每天一次，提醒 Home Assistant 中电量低于你所选水平的电池。在你打开之前保持关闭。",
+          "belowPercent": "电量低于"
+        },
+        "unavailable-long": {
+          "title": "有设备没有响应",
+          "description": "当屏幕所用的设备被 Home Assistant 报告为不可用的时间超过你设定的时长时提醒。在你打开之前保持关闭。",
+          "days": "至少不可用"
         }
       }
     },
@@ -6423,6 +6438,18 @@
       "plug-in-reminder": {
         "title": "给 {name} 插上充电线",
         "detail": "电量 {level}%，未插电。"
+      },
+      "door-open-long": {
+        "title": "{count, plural, other {# 扇门或窗开了很久}}",
+        "detail": "{entities}"
+      },
+      "low-battery": {
+        "title": "{count, plural, other {# 块电池电量不足}}",
+        "detail": "{entities}"
+      },
+      "unavailable-long": {
+        "title": "{count, plural, other {# 台设备没有响应}}",
+        "detail": "{entities}"
       }
     }
   },
