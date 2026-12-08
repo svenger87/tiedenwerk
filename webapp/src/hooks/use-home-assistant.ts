@@ -1145,14 +1145,14 @@ export interface EnergyDailyStats {
   refetch: () => void;
 }
 
-/** A period's totals in kWh; an id Home Assistant gave no result for is null, never 0. */
+/** A period's totals in kWh: undefined when not configured, null when configured but Home Assistant gave no result, never 0. */
 export interface EnergyPeriodStats {
-  solarToday: number | null;
-  gridImport: number | null;
-  gridExport: number | null;
-  batteryIn: number | null;
-  batteryOut: number | null;
-  gridToBattery: number | null;
+  solarToday: number | null | undefined;
+  gridImport: number | null | undefined;
+  gridExport: number | null | undefined;
+  batteryIn: number | null | undefined;
+  batteryOut: number | null | undefined;
+  gridToBattery: number | null | undefined;
   /** The same figures under the energy model's names (plugins/energy/model.ts). */
   totals: PeriodTotals;
   isLoading: boolean;
@@ -1214,12 +1214,12 @@ export function useEnergyPeriodStats(
     : [];
 
   // The unit each counter reports, from the shared snapshot: a Wh counter's
-  // change is Wh, not kWh.
+  // change is Wh, not kWh. Applied after the fetch, so units are not part of
+  // the query and a late snapshot costs no second request.
   const { data: unitEntities } = useEntitiesQuery(entityIds, entityIds.length > 0 && !!config);
-  const unitKey = (unitEntities ?? []).map((e) => `${e.entity_id}=${e.attributes?.unit_of_measurement ?? ""}`).join("|");
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, period, startTime, unitKey],
+    queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, period, startTime],
     queryFn: async (): Promise<Record<string, number>> => {
       if (!family?.id || entityIds.length === 0) return {};
 
@@ -1238,22 +1238,17 @@ export function useEnergyPeriodStats(
       const responseData = await response.json();
       const statistics: Record<string, StatisticsPeriod[]> = responseData.statistics || {};
 
-      // Sum up changes across all periods for each entity, in kWh. An id
-      // with no result (or no change in it) is left out: null, not 0.
-      const units = new Map(
-        unitKey.split("|").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]),
-      );
+      // Raw sums per entity, in the unit it reports (converted below). An id
+      // with no result, or none with a change, is left out.
+      // (lib/home/ha-statistics.ts has the server's summedChange; it pulls in
+      // server-only code, so the three lines are repeated here.)
       const totals: Record<string, number> = {};
       for (const [entityId, periods] of Object.entries(statistics)) {
-        let total = 0;
-        let any = false;
+        let total: number | null = null;
         for (const p of periods ?? []) {
-          if (typeof p.change === "number" && Number.isFinite(p.change)) {
-            total += p.change;
-            any = true;
-          }
+          if (typeof p.change === "number" && Number.isFinite(p.change)) total = (total ?? 0) + p.change;
         }
-        if (any) totals[entityId] = toKWh(total, units.get(entityId));
+        if (total !== null) totals[entityId] = total;
       }
 
       return totals;
@@ -1264,7 +1259,13 @@ export function useEnergyPeriodStats(
     retry: 1,
   });
 
-  const of = (id: string | undefined): number | null => (id && data ? (data[id] ?? null) : null);
+  const unitOf = new Map((unitEntities ?? []).map((e) => [e.entity_id, e.attributes?.unit_of_measurement]));
+  // undefined: not configured. null: configured, but no data.
+  const of = (id: string | undefined): number | null | undefined => {
+    if (!id) return undefined;
+    const raw = data?.[id];
+    return raw === undefined ? null : toKWh(raw, unitOf.get(id));
+  };
   const totals: PeriodTotals = {
     solarKWh: of(config?.solar_energy_today),
     importKWh: of(config?.grid_import),

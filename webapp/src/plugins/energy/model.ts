@@ -153,24 +153,31 @@ export function energyNowParts(live: LiveEnergy): EnergyNowPart[] {
     const part: EnergyNowPart = { key: "battery" };
     if (live.batteryW !== null) {
       part.valueW = Math.abs(live.batteryW);
-      part.direction = live.batteryW < 0 ? "discharge" : "charge";
+      if (live.batteryW !== 0) part.direction = live.batteryW < 0 ? "discharge" : "charge";
     }
     if (live.socPct !== null) part.socPct = live.socPct;
     parts.push(part);
   }
   if (live.gridW !== null) {
-    parts.push({ key: "grid", valueW: Math.abs(live.gridW), direction: live.gridW < 0 ? "export" : "import" });
+    const part: EnergyNowPart = { key: "grid", valueW: Math.abs(live.gridW) };
+    if (live.gridW !== 0) part.direction = live.gridW < 0 ? "export" : "import";
+    parts.push(part);
   }
   return parts;
 }
 
+/**
+ * A period's counters, in kWh. `undefined`: the counter is not configured,
+ * which counts as 0 (no battery, no export). `null`: configured, but no data,
+ * which makes every figure derived from it null.
+ */
 export interface PeriodTotals {
-  solarKWh: number | null;
-  importKWh: number | null;
-  exportKWh: number | null;
-  batteryInKWh: number | null;
-  batteryOutKWh: number | null;
-  gridToBatteryKWh: number | null;
+  solarKWh: number | null | undefined;
+  importKWh: number | null | undefined;
+  exportKWh: number | null | undefined;
+  batteryInKWh: number | null | undefined;
+  batteryOutKWh: number | null | undefined;
+  gridToBatteryKWh: number | null | undefined;
 }
 
 export interface PeriodFigures {
@@ -179,44 +186,40 @@ export interface PeriodFigures {
   autarkyPct: number | null;
   costImport: number | null;
   revenueExport: number | null;
-  /** What the sun was worth: self-consumed energy at the import price, plus the export revenue. */
+  /** What the sun saved: the self-consumed share (solar - export) at the import price. */
   savings: number | null;
 }
 
-/**
- * Figures derived from a period's totals. A figure with an unknown input is
- * `null`, never 0 %. A house without a battery (both battery counters absent)
- * has nothing flowing through one; one counter absent is unknown.
- */
+/** Unconfigured counts as 0, configured without data as null. */
+const counted = (v: number | null | undefined): number | null => (v === undefined ? 0 : v);
+
+/** Figures derived from a period's totals; a figure with an unknown input is `null`, never 0 %. */
 export function periodFigures(
   t: PeriodTotals,
   prices: { import?: number | null; export?: number | null },
 ): PeriodFigures {
-  const noBattery = t.batteryInKWh === null && t.batteryOutKWh === null;
-  const bIn = noBattery ? 0 : t.batteryInKWh;
-  const bOut = noBattery ? 0 : t.batteryOutKWh;
+  const solar = counted(t.solarKWh);
+  const imp = counted(t.importKWh);
+  const exp = counted(t.exportKWh);
+  const bIn = counted(t.batteryInKWh);
+  const bOut = counted(t.batteryOutKWh);
 
   const consumptionKWh =
-    t.importKWh === null || t.exportKWh === null || t.solarKWh === null || bIn === null || bOut === null
+    solar === null || imp === null || exp === null || bIn === null || bOut === null
       ? null
-      : t.importKWh + t.solarKWh + bOut - t.exportKWh - bIn;
+      : imp + solar + bOut - exp - bIn;
   const selfConsumptionPct =
-    t.solarKWh === null || t.exportKWh === null || t.solarKWh <= 0
-      ? null
-      : ((t.solarKWh - t.exportKWh) / t.solarKWh) * 100;
+    solar === null || exp === null || solar <= 0 ? null : ((solar - exp) / solar) * 100;
   const autarkyPct =
-    consumptionKWh === null || t.importKWh === null || consumptionKWh <= 0
+    consumptionKWh === null || imp === null || consumptionKWh <= 0
       ? null
-      : ((consumptionKWh - t.importKWh) / consumptionKWh) * 100;
+      : ((consumptionKWh - imp) / consumptionKWh) * 100;
 
   const pImport = prices.import ?? null;
   const pExport = prices.export ?? null;
-  const costImport = pImport === null || t.importKWh === null ? null : pImport * t.importKWh;
-  const revenueExport = pExport === null || t.exportKWh === null ? null : pExport * t.exportKWh;
-  const savings =
-    pImport === null || revenueExport === null || t.solarKWh === null || t.exportKWh === null
-      ? null
-      : (t.solarKWh - t.exportKWh) * pImport + revenueExport;
+  const costImport = pImport === null || imp === null ? null : pImport * imp;
+  const revenueExport = pExport === null || exp === null ? null : pExport * exp;
+  const savings = pImport === null || solar === null || exp === null ? null : (solar - exp) * pImport;
 
   return { consumptionKWh, selfConsumptionPct, autarkyPct, costImport, revenueExport, savings };
 }

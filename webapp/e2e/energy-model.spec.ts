@@ -27,12 +27,10 @@ test.describe("liveEnergy", () => {
   test("invert flips one sensor; without it the numbers are today's", () => {
     const entities = map(ent("sensor.solar", "1200", "W"), ent("sensor.home", "900", "W"), ent("sensor.grid", "1.4", "kW"));
     expect(liveEnergy({ ...config, invert: { grid_power: true } }, entities).gridW).toBe(-1400);
+    // Literal numbers from the old livePower output for this fixture.
     const plain = liveEnergy(config, entities);
-    const old = livePower(config, entities);
-    expect(plain.gridW).toBe(old.grid);
-    expect(plain.solarW).toBe(old.solar);
-    expect(plain.homeW).toBe(old.home);
-    expect(plain.gridW).toBe(1400);
+    expect([plain.gridW, plain.solarW, plain.homeW]).toEqual([1400, 1200, 900]);
+    expect(livePower(config, entities)).toMatchObject({ grid: 1400, solar: 1200, home: 900, battery: 0 });
   });
 
   test("an unconfigured battery is absent; a configured, unavailable one is known to exist", () => {
@@ -66,13 +64,15 @@ test.describe("energyNowParts", () => {
     expect(parts.map((p) => p.key)).toEqual(["solar", "home", "battery", "grid"]);
     expect(parts[2]).toEqual({ key: "battery", socPct: 80 });
     expect(parts[3]).toEqual({ key: "grid", valueW: 50, direction: "export" });
+    const idle = energyNowParts({ solarW: null, batteryW: 0, gridW: 0, homeW: null, gridToBatteryW: null, socPct: null, nodes: new Set() });
+    expect(idle).toEqual([{ key: "battery", valueW: 0 }, { key: "grid", valueW: 0 }]);
     const none = energyNowParts({ solarW: null, batteryW: null, gridW: null, homeW: null, gridToBatteryW: null, socPct: null, nodes: new Set() });
     expect(none).toEqual([]);
   });
 });
 
 test.describe("period totals", () => {
-  const totals: PeriodTotals = { solarKWh: 10, importKWh: 4, exportKWh: 2, batteryInKWh: null, batteryOutKWh: null, gridToBatteryKWh: null };
+  const totals: PeriodTotals = { solarKWh: 10, importKWh: 4, exportKWh: 2, batteryInKWh: undefined, batteryOutKWh: undefined, gridToBatteryKWh: undefined };
 
   test("a Wh counter is converted", () => {
     expect(toKWh(12000, "Wh")).toBe(12);
@@ -86,11 +86,24 @@ test.describe("period totals", () => {
     expect(periodFigures(totals, {}).autarkyPct).toBeCloseTo(((12 - 4) / 12) * 100);
   });
 
-  test("prices: absent is null, 0 is entered", () => {
+  test("unconfigured counts as 0, configured without data as unknown", () => {
+    const noBattery = { ...totals, batteryInKWh: undefined, batteryOutKWh: undefined };
+    expect(periodFigures(noBattery, {}).consumptionKWh).toBe(12);
+    expect(periodFigures({ ...totals, batteryInKWh: null, batteryOutKWh: 1 }, {}).consumptionKWh).toBeNull();
+    expect(periodFigures({ ...totals, batteryInKWh: null, batteryOutKWh: 1 }, {}).autarkyPct).toBeNull();
+    const noExport = periodFigures({ ...noBattery, exportKWh: undefined }, {});
+    expect(noExport.consumptionKWh).toBe(14);
+    expect(noExport.selfConsumptionPct).toBe(100);
+    expect(periodFigures({ ...noBattery, exportKWh: null }, {}).consumptionKWh).toBeNull();
+  });
+
+  test("prices: absent is null, 0 is entered; savings needs only the import price", () => {
     expect(periodFigures(totals, {}).costImport).toBeNull();
     expect(periodFigures(totals, { import: 0, export: 0 }).costImport).toBe(0);
     expect(periodFigures(totals, { import: 0.3 }).costImport).toBeCloseTo(1.2);
     expect(periodFigures(totals, { import: 0.3 }).revenueExport).toBeNull();
+    expect(periodFigures(totals, { import: 0.3 }).savings).toBeCloseTo(2.4);
+    expect(periodFigures(totals, { export: 0.1 }).savings).toBeNull();
   });
 });
 
