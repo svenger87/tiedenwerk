@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import {
   format,
@@ -65,6 +65,11 @@ interface MonthViewProps {
   taskMarkers?: Map<string, TaskDot[]>;
   /** Now on the family's clock (useFamilyTime, #700): which day is today. This device's own when absent. */
   now?: Date;
+  /**
+   * The portrait wall screen (calendar/page.tsx): read from across the
+   * kitchen, so the numbers, weekdays and chips are a size larger.
+   */
+  wall?: boolean;
 }
 
 const MAX_EVENTS_PER_CELL = 3;
@@ -88,6 +93,7 @@ export function MonthView({
   schoolBreaks,
   taskMarkers,
   now: nowProp,
+  wall = false,
 }: MonthViewProps) {
   const now = nowProp ?? new Date();
   const { formatTime } = useTimeFormat();
@@ -147,7 +153,12 @@ export function MonthView({
   }, [events]);
 
   return (
-    <Card>
+    <Card
+      data-month-view
+      data-wall={wall ? true : undefined}
+      // The chips' one density lever (globals.css), a size up on the wall.
+      style={wall ? ({ "--event-pill-size": "1.125rem", "--event-pill-min-h": "2.25rem" } as CSSProperties) : undefined}
+    >
       <CardContent className="p-2 sm:p-4">
       {/* Weekday Headers */}
       <div className="grid grid-cols-[1.5rem_repeat(7,1fr)] sm:grid-cols-[2rem_repeat(7,1fr)]">
@@ -157,7 +168,7 @@ export function MonthView({
         {weekdayLabels.map(({ label, weekend }, idx) => (
           <div
             key={idx}
-            className={`text-center text-xs sm:text-sm font-medium py-2 ${
+            className={`text-center ${wall ? "text-lg" : "text-xs sm:text-sm"} font-medium py-2 ${
               weekend ? "text-muted-foreground/60" : "text-muted-foreground"
             }`}
           >
@@ -227,8 +238,10 @@ export function MonthView({
                   seenNames.add(normalized);
                   holidayNames.push(name);
                 }
+                // The events too: on a phone they are dots, which say nothing to a screen reader.
                 const dayButtonLabel = [
                   format(day, "PPPP", { locale: dateLocale }),
+                  dayEvents.length > 0 ? t("monthView.eventsCount", { count: dayEvents.length }) : "",
                   holidayNames.join(", "),
                   taskColors.length > 0
                     ? t("markers.tasksDueCount", { count: taskColors.length })
@@ -253,7 +266,7 @@ export function MonthView({
                     animate={{ opacity: 1 }}
                     transition={{ delay: (weekIndex * 7 + dayIndex) * 0.003 }}
                     className={`
-                      relative min-h-[3.5rem] sm:min-h-[5rem] lg:min-h-[6.5rem] xl:min-h-[8rem] p-0.5 sm:p-1 text-left transition-all overflow-hidden
+                      relative ${wall ? "min-h-[6rem]" : "min-h-[3.5rem] sm:min-h-[5rem] lg:min-h-[6.5rem] xl:min-h-[8rem]"} p-0.5 sm:p-1 text-left transition-all overflow-hidden
                       ${dayIndex > 0 ? "border-l border-border/20" : ""}
                       ${isCurrentMonth ? "" : "opacity-40 [&_span]:border-dashed"}
                       ${isDayToday ? "ring-2 ring-inset ring-primary bg-primary/[0.06]" : ""}
@@ -281,7 +294,8 @@ export function MonthView({
                     <div className="pointer-events-none relative z-10 flex items-center gap-0.5 mb-0.5 min-w-0">
                       <span
                         className={`
-                          inline-flex items-center justify-center size-5 sm:size-6 rounded-full text-3xs sm:text-xs font-medium tabular-nums shrink-0
+                          inline-flex items-center justify-center rounded-full font-medium tabular-nums shrink-0
+                          ${wall ? "size-9 text-lg" : "size-5 sm:size-6 text-3xs sm:text-xs"}
                           ${isDayToday ? "bg-primary text-primary-foreground font-bold" : ""}
                         `}
                       >

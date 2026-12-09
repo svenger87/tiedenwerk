@@ -4303,18 +4303,13 @@
       "deleteFailed": "Could not delete the event on Google Calendar"
     },
     "title": "Calendar",
-    "newEventButton": "Event",
+    "newEventButton": "New event",
     "familyZoneHint": "Family time: {zone}",
     "addDialogTitle": "New event",
     "editDialogTitle": "Edit event",
     "fieldTitle": "Title",
     "fieldTitlePlaceholder": "Enter event name…",
     "fieldAllDay": "All day",
-    "fieldStartDate": "Start date",
-    "fieldEndDate": "End date",
-    "fieldDate": "Date",
-    "fieldFrom": "From",
-    "fieldTo": "To",
     "fieldLocation": "Location (optional)",
     "fieldLocationPlaceholder": "Search address…",
     "fieldPerson": "Person (optional)",
@@ -4339,16 +4334,11 @@
     "todayButton": "Today",
     "previousAria": "Previous",
     "nextAria": "Next",
-    "statsEvents": "events",
-    "statsHolidays": "holidays",
-    "statsAllDay": "all-day",
-    "statsActiveDays": "active days",
     "todayBadge": "Today",
     "holidayLabel": "Public holiday",
     "schoolHolidayLabel": "School holidays",
     "noEventsToday": "No events on this day",
     "upcomingHeading": "Coming up",
-    "detailsHeading": "Details",
     "nowBadge": "Now",
     "inMinutes": "in {minutes} min",
     "ongoingAria": "ongoing",
@@ -4357,7 +4347,7 @@
     "deleteDialogTitle": "Delete event?",
     "errorTitle": "Could not load calendar data",
     "errorMessage": "Please check your connection and try again.",
-    "toastDateOrder": "End date must be after start date",
+    "toastDateOrder": "The end must be after the start",
     "toastCreateFailed": "Failed to create event",
     "toastUpdateFailed": "Failed to update event",
     "toastDeleteFailed": "Failed to delete event",
@@ -4368,7 +4358,8 @@
     "searchResultsAria": "Search results",
     "monthView": {
       "weekHeader": "Wk",
-      "moreCount": "+{count} more"
+      "moreCount": "+{count} more",
+      "eventsCount": "{count, plural, one {# event} other {# events}}"
     },
     "weekView": {
       "allDayLabel": "All day",
@@ -4418,7 +4409,29 @@
     "scopeThis": "This event",
     "scopeFollowing": "This and following events",
     "scopeAll": "All events",
-    "seriesDeleted": "Repeating event deleted"
+    "seriesDeleted": "Repeating event deleted",
+    "fieldStart": "Starts",
+    "fieldEnd": "Ends",
+    "fieldStartTime": "Start time",
+    "fieldEndTime": "End time",
+    "toastBadTime": "Please enter a valid time",
+    "readOnlyBadge": "Read only",
+    "readOnlyHint": "This event comes from a subscribed calendar. It can only be changed or deleted where that calendar comes from.",
+    "searchOpen": "Search events",
+    "searchClose": "Close search",
+    "searchPast": "Past",
+    "searchMore": "{count, plural, one {Show # more} other {Show # more}}",
+    "dayList": {
+      "until": "until {time}",
+      "loading": "Loading events…",
+      "loadFailed": "This day's events couldn't be loaded.",
+      "retry": "Try again"
+    },
+    "wall": {
+      "heading": "The next few days",
+      "tomorrow": "Tomorrow",
+      "nothing": "Nothing planned"
+    }
   },
   "weather": {
     "title": "Weather",

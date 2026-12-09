@@ -137,8 +137,12 @@ test("every sync writes the days, and the board sends the picked ones", () => {
     expect(read(file), file).toMatch(/starts_on: ev\.starts_on \?\? null,\s*ends_on: ev\.ends_on \?\? null/);
   }
   expect(read("lib/google-calendar-sync.ts")).toMatch(/starts_on: startsOn,\s*ends_on: endsOn/);
+  // The calendar's add and edit forms both save through eventTimesForSave.
+  const form = read("lib/calendar-event-form.ts");
+  expect(form).toContain("starts_on: form.allDay ? toLocalDateKey(form.startDate) : null,");
+  expect(form).toContain("ends_on: form.allDay ? toLocalDateKey(form.endDate) : null,");
   const page = read("app/calendar/page.tsx");
-  expect(page).toContain("starts_on: toLocalDateKey(newEvent.date), ends_on: toLocalDateKey(newEvent.endDate)");
-  expect(page).toContain("starts_on: editForm.allDay ? toLocalDateKey(editForm.startDate) : null");
+  expect(page).toContain("const times = eventTimesForSave(newEvent.times, familyTime.fromWall);");
+  expect(page).toContain("...eventTimesForSave(editForm.times, familyTime.fromWall),");
   expect(read("app/api/integration/v1/calendar/events/route.ts")).toContain("starts_on: event.startsOn, ends_on: event.endsOn");
 });

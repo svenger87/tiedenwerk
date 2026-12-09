@@ -23,7 +23,7 @@ test.describe("calendar selected day", () => {
     await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "http://localhost:3000" }]);
     await page.goto("/calendar?date=2026-10-15");
 
-    const panel = page.locator(".xl\\:col-span-1 h2");
+    const panel = page.locator("[data-day-panel] h2");
     // The heading is written the way the family's region writes a date
     // (#688): "Thursday, October 15" in the US, "Thursday 15 October" in
     // Britain. What this test is about is which day it names, not the order.
@@ -34,21 +34,31 @@ test.describe("calendar selected day", () => {
       return `${weekday},? (?:${day} ${monthName}|${monthName} ${day})`;
     };
     const label = (year: number, month: number, day: number) => new RegExp(`^${spelled(new Date(year, month - 1, day))}$`);
+    // The panel names its day at once and the grid follows when the month's
+    // events are in (since the 2026-12 redesign the panel no longer waits for
+    // them), so the grid's buttons get a load's worth of time, not 5 s.
+    const LOADED = { timeout: 30_000 };
     const next = page.getByRole("button", { name: "Next", exact: true });
     const previous = page.getByRole("button", { name: "Previous", exact: true });
     await expect(panel).toHaveText(label(2026, 10, 15));
     await next.click();
     await expect(panel).toHaveText(label(2026, 11, 15));
-    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 10, 15), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 10, 15), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true", LOADED);
     await previous.click();
     await expect(panel).toHaveText(label(2026, 10, 15));
 
     // A directly chosen day should anchor the week when the view changes.
     await page.getByRole("button", { name: format(new Date(2026, 9, 20), "PPPP", { locale: enUS }) }).click();
     await expect(panel).toHaveText(label(2026, 10, 20));
+    // On a phone the tapped day opens in a sheet at once (2026-12 redesign); closed, the page goes on.
+    if (testInfo.project.name === "mobile") {
+      await expect(page.locator("[data-day-sheet]")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-day-sheet]")).toHaveCount(0);
+    }
     await page.getByRole("radio", { name: "Week", exact: true }).click();
     await expect(panel).toHaveText(label(2026, 10, 20));
-    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 9, 20), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 9, 20), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true", LOADED);
     await next.click();
     await expect(panel).toHaveText(label(2026, 10, 27));
     await page.getByRole("radio", { name: "Month", exact: true }).click();

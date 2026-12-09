@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/db/client";
@@ -12,17 +12,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  Clock,
-  MapPin,
-  User,
   Loader2,
   Trash2,
   Pencil,
   Search,
-  Repeat,
+  X,
 } from "lucide-react";
 import {
-  format,
   isSameDay,
   addDays,
   startOfWeek,
@@ -31,13 +27,8 @@ import {
   endOfMonth,
   startOfDay,
   endOfDay,
-  setHours,
-  setMinutes,
-  isWithinInterval,
-  differenceInMinutes,
-  isBefore,
-  isAfter,
   parseISO,
+  format,
 } from "date-fns";
 import { navigateCalendarDate } from "@/lib/calendar-navigation";
 import { useTranslations, useLocale } from "next-intl";
@@ -46,16 +37,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -64,25 +47,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  TooltipProvider,
-} from "@/components/ui/tooltip";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useIntlLocale, useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
 import { MonthView, WeekView } from "@/components/calendar";
+import { DayPanel } from "@/components/calendar/day-list";
+import { EventDetail } from "@/components/calendar/event-detail";
+import { EventFormFields } from "@/components/calendar/event-form-fields";
+import { WallAgenda } from "@/components/calendar/wall-agenda";
 import { ErrorState } from "@/components/error-state";
 import { LocationAutocomplete } from "@/components/location-autocomplete";
 import {
@@ -96,8 +70,16 @@ import {
 } from "@/components/calendar/repeat-fields";
 import { formatRepeatRule } from "@/lib/event-repeat";
 import { takesRepeatingEvents } from "@/lib/local-calendars";
+import { isReadOnlyCalendar, takesNewEvents } from "@/lib/calendar-write-mode";
+import {
+  checkEventForm,
+  eventFormFromEvent,
+  eventTimesForSave,
+  newEventForm,
+  type EventFormTimes,
+} from "@/lib/calendar-event-form";
+import { searchEventRows, SEARCH_MIN_LENGTH } from "@/lib/calendar-search";
 import { PageHeader } from "@/components/page-header";
-import { EventPill } from "@/components/event-pill";
 import { PersonChip } from "@/components/person-chip";
 import { FAB } from "@/components/fab";
 import Link from "next/link";
@@ -123,8 +105,8 @@ import {
   queryKeys,
   type EventWithCalendar,
 } from "@/hooks";
+import { useMediaQuery } from "@/hooks/use-fit-to-width";
 import { matchPersonForEvent } from "@/lib/calendar-person-matcher";
-import { layoutDayEvents } from "@/lib/calendar-layout";
 import { getHolidays, getObservances } from "@/lib/holidays";
 import { holidayLabel } from "@/lib/holidays/label";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -138,6 +120,7 @@ import {
 } from "@/lib/calendar-markers";
 import { toLocalDateKey } from "@/lib/local-date";
 import { useFamilyTime } from "@/hooks/use-family-time";
+import { useToday } from "@/hooks/use-today";
 import { deviceTimeZone } from "@/lib/family-wall-time";
 import { zoneLabel } from "@/lib/time-zones";
 import { eventLocalRange } from "@/lib/all-day";
@@ -154,6 +137,38 @@ import { ConfirmDestructive } from "@/components/confirm-destructive";
 
 /** Which occurrences of a repeating event a change or a delete is for. */
 type SeriesScope = "this" | "following" | "all";
+
+/** The add form, besides its times. */
+interface AddForm {
+  title: string;
+  location: string;
+  calendar_id: string;
+  person_id: string | null;
+  repeat: RepeatValue;
+  times: EventFormTimes;
+}
+
+/** The edit form, besides its times. */
+interface EditForm {
+  title: string;
+  location: string;
+  person_id: string | null;
+  repeat: RepeatValue;
+  times: EventFormTimes;
+}
+
+/** Search hits shown at first, and how many more each "more" adds. */
+const SEARCH_PAGE = 20;
+
+/*
+  Event details, the edit form and the add form are sheets, placed the way
+  the Home Assistant surfaces place theirs (components/ui/sheet-placement.ts):
+  from the bottom on a phone, docked to the right on a wide landscape
+  screen, a centred box otherwise. The page beside a docked panel stays
+  readable under a light veil.
+*/
+const SHEET = `sm:max-w-lg max-h-[min(88vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET} ${DOCKED_PANEL}`;
+const SHEET_OVERLAY = "[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30";
 
 function CalendarSkeleton({ view = "month" }: { view?: "month" | "week" }) {
   if (view === "week") {
@@ -198,11 +213,9 @@ function CalendarSkeleton({ view = "month" }: { view?: "month" | "week" }) {
 }
 
 export default function CalendarPage() {
-  const { formatTime, formatHourLabel, use24Hour } = useTimeFormat();
+  const { formatTime } = useTimeFormat();
   const { weekStartsOn } = useWeekStart();
-  // Enable keyboard shortcuts and swipe navigation
   useKeyboardShortcuts();
-  useSwipeNavigation();
 
   const t = useTranslations("calendar");
   const tCommon = useTranslations("common");
@@ -215,6 +228,17 @@ export default function CalendarPage() {
   // family's wall time, whatever this device's own zone.
   const familyTime = useFamilyTime();
   const familyZone = familyTime.zone;
+
+  // Where the page is drawn. A phone opens a tapped day in a sheet; the
+  // portrait kitchen screen shows the month with the week ahead under it.
+  const isPhone = useMediaQuery("(max-width: 639px)");
+  const portraitWall = useMediaQuery("(orientation: portrait) and (min-width: 900px)");
+  const { family, device } = useFamilyStore();
+  const isWall = !!device?.is_kiosk && portraitWall;
+  // The family's today, and a re-render at its midnight: the wall is a screen
+  // left on for days, and its week from today must move on with the clock —
+  // the list and the range fetched for it alike.
+  const todayMs = useToday();
 
   const searchParams = useSearchParams();
   const [currentDate, setCurrentDate] = useState(() => {
@@ -230,7 +254,7 @@ export default function CalendarPage() {
   const [eventParam] = useState(() => searchParams.get("event"));
   const eventParamConsumedRef = useRef(false);
 
-  // Tracks whether the currently-open detail dialog owns a pushed history
+  // Tracks whether the currently-open detail sheet owns a pushed history
   // entry (opened via click) vs. not (opened via ?event= deep-link on
   // initial load) — determines whether closing should go back or just
   // clean up the URL. See openEventDetail/closeEventDetail below.
@@ -254,28 +278,22 @@ export default function CalendarPage() {
     setSelectedDate(date);
   }, []);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [editMode, setEditMode] = useState(false);
-  const [editForm, setEditForm] = useState({ title: "", location: "", startDate: new Date(), endDate: new Date(), startTime: "", endTime: "", allDay: false, person_id: null as string | null, repeat: NO_REPEAT as RepeatValue });
+  const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE);
+  // The edit form, while it is open.
+  const [editForm, setEditForm] = useState<EditForm | null>(null);
+  const editMode = editForm !== null;
   const [view, setView] = useState<"month" | "week">("month");
+  // The phone's day sheet.
+  const [daySheetOpen, setDaySheetOpen] = useState(false);
 
   // Person filter — default: all selected (null = "all", lazily initialized once people load)
   const [selectedPersonIds, setSelectedPersonIds] = useState<Set<string> | null>(null);
 
-  // Add Event Dialog State
-  const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [newEvent, setNewEvent] = useState({
-    title: "",
-    date: new Date(),
-    endDate: new Date(),
-    startTime: "09:00",
-    endTime: "10:00",
-    allDay: false,
-    location: "",
-    calendar_id: "",
-    person_id: "" as string | null,
-    repeat: NO_REPEAT as RepeatValue,
-  });
+  // The add form, while it is open.
+  const [newEvent, setNewEvent] = useState<AddForm | null>(null);
+  const addDialogOpen = newEvent !== null;
 
   // The family's zone arrives after the first render; until a day is picked,
   // the page opens on the family's today, not this device's.
@@ -285,13 +303,6 @@ export default function CalendarPage() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- today in the family's zone is read from the clock once the zone is known; a clock has no place in a render
       setCurrentDate((prev) => (isSameDay(prev, today) ? prev : today));
     }
-    // The new-event form's default day too, unless one was picked.
-    const deviceToday = new Date();
-    setNewEvent((prev) =>
-      isSameDay(prev.date, deviceToday) && isSameDay(prev.endDate, deviceToday) && !isSameDay(prev.date, today)
-        ? { ...prev, date: today, endDate: today }
-        : prev,
-    );
     // Only when the zone changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [familyZone]);
@@ -303,10 +314,17 @@ export default function CalendarPage() {
       // month — up to six at each end. Fetching only the calendar month
       // left those cells permanently empty: an event on the 30th of the
       // previous month was drawn as a blank Monday in this month's grid,
-      // and clicking it opened an empty day panel.
+      // and clicking it opened an empty day panel. On the wall the week
+      // from today sits under the month whichever month is shown, so it is
+      // fetched too.
+      const start = startOfWeek(startOfMonth(currentDate), { weekStartsOn });
+      const end = endOfWeek(endOfMonth(currentDate), { weekStartsOn });
+      if (!isWall) return { start: start.toISOString(), end: end.toISOString() };
+      const today = new Date(todayMs);
+      const agendaEnd = endOfDay(addDays(today, 6));
       return {
-        start: startOfWeek(startOfMonth(currentDate), { weekStartsOn }).toISOString(),
-        end: endOfWeek(endOfMonth(currentDate), { weekStartsOn }).toISOString(),
+        start: (today < start ? today : start).toISOString(),
+        end: (agendaEnd > end ? agendaEnd : end).toISOString(),
       };
     } else {
       return {
@@ -314,7 +332,7 @@ export default function CalendarPage() {
         end: endOfWeek(currentDate, { weekStartsOn }).toISOString(),
       };
     }
-  }, [currentDate, view, weekStartsOn]);
+  }, [currentDate, view, weekStartsOn, isWall, todayMs]);
 
   // The range above is in the family's wall time; the events are asked for
   // by the instants it names.
@@ -333,7 +351,7 @@ export default function CalendarPage() {
   const { data: deepLinkEventData, isFetched: deepLinkFetched } = useEventById(eventParam ?? undefined);
   // Unbounded search — only runs while actively searching (2+ chars) so it
   // doesn't fire a full-family query on every calendar visit.
-  const searchActive = searchQuery.trim().length >= 2;
+  const searchActive = searchQuery.trim().length >= SEARCH_MIN_LENGTH;
   const { data: searchEventsData } = useEvents(undefined, undefined, { enabled: searchActive });
   const { data: people, isLoading: loadingPeople, error: peopleError, refetch: refetchPeople } = usePeople();
 
@@ -355,6 +373,14 @@ export default function CalendarPage() {
   const { data: calendars, isLoading: loadingCalendars, error: calendarsError, refetch: refetchCalendars } = useCalendars();
   const { data: defaultCalendarId } = useSetting<string | null>("default_calendar_id", null);
   const { region: holidayRegion } = useHolidayRegion();
+  // Calendars a new event can go to: not a subscription, whose next sync
+  // would drop it, nor the waste or holiday calendar.
+  const writableCalendars = useMemo(() => (calendars ?? []).filter(takesNewEvents), [calendars]);
+  const calendarOf = (id: string | undefined) => calendars?.find((c) => c.id === id);
+  const eventIsReadOnly = (event: CalendarEvent) => {
+    const calendar = calendarOf(event.calendar_id);
+    return !!calendar && isReadOnlyCalendar(calendar);
+  };
 
   // Day markers besides events, each behind its own family-wide switch in
   // Settings → Calendar. Off, they are not computed, the views get nothing,
@@ -437,7 +463,7 @@ export default function CalendarPage() {
   const repeatSummary = useRepeatSummary();
   // Repeats are for Tiedenwerk's own calendars: lib/event-series.ts makes their occurrences.
   const repeatableCalendar = (calendarId: string | undefined) => {
-    const calendar = calendars?.find((c) => c.id === calendarId);
+    const calendar = calendarOf(calendarId);
     return !!calendar && takesRepeatingEvents(calendar);
   };
   // A change or a delete on one occurrence of a repeating event asks which ones
@@ -458,7 +484,6 @@ export default function CalendarPage() {
     }
   };
   const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
 
   const isLoading = loadingEvents || loadingPeople || loadingCalendars;
   const error = eventsError || peopleError || calendarsError;
@@ -475,10 +500,11 @@ export default function CalendarPage() {
   // Handle title change with auto-person selection based on mapping rules
   const handleTitleChange = (title: string) => {
     setNewEvent((prev) => {
+      if (!prev) return prev;
       const newState = { ...prev, title };
 
       // Auto-select person based on mapping rules (only if not manually set)
-      if (!prev.person_id || prev.person_id === "") {
+      if (!prev.person_id) {
         const matchedPersonId = matchPersonForEvent(title, mappingRules, people ?? []);
         if (matchedPersonId) {
           newState.person_id = matchedPersonId;
@@ -489,11 +515,22 @@ export default function CalendarPage() {
     });
   };
 
-  // Set default calendar when dialog opens
+  // Get events for selected date (default to the displayed date)
+  const displayDate = selectedDate ?? currentDate;
+
+  // The add form opens on the day that is picked, not on today; on the
+  // default calendar when that one takes new events, else on the first that does.
   const openAddDialog = () => {
-    const calendarId = defaultCalendarId || calendars?.[0]?.id || "";
-    setNewEvent((prev) => ({ ...prev, calendar_id: calendarId, title: "", person_id: null, repeat: NO_REPEAT }));
-    setAddDialogOpen(true);
+    const calendarId =
+      writableCalendars.find((c) => c.id === defaultCalendarId)?.id ?? writableCalendars[0]?.id ?? "";
+    setNewEvent({
+      title: "",
+      location: "",
+      calendar_id: calendarId,
+      person_id: null,
+      repeat: NO_REPEAT,
+      times: newEventForm(selectedDate ?? familyTime.now()),
+    });
   };
 
   // Maps a raw events-table row (+ joined calendar) to the display shape.
@@ -510,18 +547,14 @@ export default function CalendarPage() {
     return eventsData.map(toCalendarEvent);
   }, [eventsData, toCalendarEvent]);
 
-  // Search: matches title/location/description, case-insensitive.
-  const searchResults: EventWithCalendar[] = useMemo(() => {
-    if (!searchActive || !searchEventsData) return [];
-    const q = searchQuery.trim().toLowerCase();
-    return searchEventsData
-      .filter((e) =>
-        e.title?.toLowerCase().includes(q) ||
-        e.location?.toLowerCase().includes(q) ||
-        e.description?.toLowerCase().includes(q)
-      )
-      .slice(0, 20);
-  }, [searchActive, searchEventsData, searchQuery]);
+  // Search: what is still to come first, then the past (lib/calendar-search.ts).
+  const search = useMemo(
+    () =>
+      searchActive && searchEventsData
+        ? searchEventRows(searchEventsData, searchQuery, familyTime.fromWall(familyTime.now()), searchLimit)
+        : { hits: [], total: 0 },
+    [searchActive, searchEventsData, searchQuery, searchLimit, familyTime],
+  );
 
   // Apply the person filter, then the search filter. null personIds = no
   // filter yet (show all). Person-less events are always visible.
@@ -530,7 +563,7 @@ export default function CalendarPage() {
       ? list.filter((e) => !e.person_id || selectedPersonIds.has(e.person_id))
       : list;
     const q = searchQuery.trim().toLowerCase();
-    if (q.length >= 2) {
+    if (q.length >= SEARCH_MIN_LENGTH) {
       filtered = filtered.filter((e) =>
         e.title.toLowerCase().includes(q) ||
         e.location?.toLowerCase().includes(q) ||
@@ -565,8 +598,8 @@ export default function CalendarPage() {
     [tasksAsEvents, visibleTaskEvents, visibleEvents],
   );
 
-  // Opens the event detail dialog and records a history entry so the
-  // back button/gesture closes the dialog instead of leaving /calendar.
+  // Opens the event sheet and records a history entry so the back
+  // button/gesture closes it instead of leaving /calendar.
   const router = useRouter();
   const openEventDetail = useCallback((event: CalendarEvent) => {
     // A task in the side panel has no event behind it, and the event editor
@@ -580,9 +613,9 @@ export default function CalendarPage() {
     setSelectedEvent(event);
   }, [router]);
 
-  // Closes the event detail dialog. If we pushed a history entry to open
-  // it, go back (consumes that entry — no stacking on rapid open/close);
-  // otherwise (opened via ?event= deep-link) just strip the query param.
+  // Closes the event sheet. If we pushed a history entry to open it, go
+  // back (consumes that entry — no stacking on rapid open/close); otherwise
+  // (opened via ?event= deep-link) just strip the query param.
   const closeEventDetail = useCallback(() => {
     setSelectedEvent(null);
     if (eventHistoryPushedRef.current) {
@@ -593,19 +626,19 @@ export default function CalendarPage() {
     }
   }, []);
 
-  // Back button/gesture closes the dialog rather than navigating away.
+  // Back button/gesture closes the sheet rather than navigating away.
   useEffect(() => {
     const handlePopState = () => {
       eventHistoryPushedRef.current = false;
       setSelectedEvent(null);
-      // The edit dialog is driven by editMode independently of
-      // selectedEvent — without this, back-during-edit leaves an
-      // orphaned form whose save silently no-ops.
-      setEditMode(false);
+      // The edit form is open independently of selectedEvent — without
+      // this, back-during-edit leaves an orphaned form whose save silently
+      // no-ops.
+      setEditForm(null);
       // After this, nothing is open. If the entry we landed on (e.g. the
-      // original deep-link entry, one hop back past a click-opened dialog)
+      // original deep-link entry, one hop back past a click-opened sheet)
       // still carries ?event=, the address bar would lie about a closed
-      // dialog — strip just that param, keeping any others (like ?date=)
+      // sheet — strip just that param, keeping any others (like ?date=)
       // intact. Guarded to /calendar since popstate also fires when
       // navigating away from the page entirely.
       if (window.location.pathname === "/calendar") {
@@ -643,7 +676,7 @@ export default function CalendarPage() {
     }
   }, [eventParam, deepLinkFetched, deepLinkEventData, toCalendarEvent, t, selectDate, familyZone]);
 
-  // Late-color resolution: if the deep-link dialog opened before `people`
+  // Late-color resolution: if the deep-link sheet opened before `people`
   // finished loading, its color used the fallback. Once people settle,
   // re-map the same event once (ref-guarded — never fires twice, so it
   // can't clobber a color change the user makes afterwards via edit).
@@ -657,25 +690,23 @@ export default function CalendarPage() {
     );
   }, [people, deepLinkEventData, toCalendarEvent]);
 
+  // What stops a form from saving, as a toast. A time the input could not
+  // read used to throw outside the try, and Save did nothing at all.
+  const formProblem = (times: EventFormTimes): boolean => {
+    const problem = checkEventForm(times);
+    if (problem === "badTime") toast.error(t("toastBadTime"));
+    else if (problem === "endBeforeStart") toast.error(t("toastDateOrder"));
+    return problem !== null;
+  };
+
   const handleAddEvent = async () => {
-    if (!newEvent.title.trim() || !newEvent.calendar_id) return;
+    if (!newEvent || !newEvent.title.trim() || !newEvent.calendar_id) return;
+    if (formProblem(newEvent.times)) return;
 
-    const [startHour, startMinute] = newEvent.startTime.split(":").map(Number);
-    const [endHour, endMinute] = newEvent.endTime.split(":").map(Number);
-
-    // What was typed is the family's wall time; fromWall makes it the instant.
-    const start = familyTime.fromWall(newEvent.allDay
-      ? startOfDay(newEvent.date)
-      : setMinutes(setHours(newEvent.date, startHour), startMinute));
-    const end = familyTime.fromWall(newEvent.allDay
-      ? endOfDay(newEvent.endDate)
-      : setMinutes(setHours(newEvent.date, endHour), endMinute));
-
-    // Validate end is after start
-    if (end < start) {
-      toast.error(t("toastDateOrder"));
-      return;
-    }
+    // What was typed is the family's wall time; fromWall makes it the
+    // instant, on the minute. All day, the picked days themselves go along
+    // (#733): the database sets the timestamps from them in the family's zone.
+    const times = eventTimesForSave(newEvent.times, familyTime.fromWall);
 
     // A repeat, in a calendar that takes one; custom days need at least one day.
     const repeats = repeatableCalendar(newEvent.calendar_id) && newEvent.repeat.choice !== "never";
@@ -690,9 +721,9 @@ export default function CalendarPage() {
         await createSeries.mutateAsync({
           calendar_id: newEvent.calendar_id,
           title: newEvent.title,
-          start_at: start.toISOString(),
-          end_at: end.toISOString(),
-          all_day: newEvent.allDay,
+          start_at: times.start_at,
+          end_at: times.end_at,
+          all_day: times.all_day,
           location: newEvent.location || null,
           person_id: newEvent.person_id || null,
           rule: formatRepeatRule(rule),
@@ -703,34 +734,93 @@ export default function CalendarPage() {
         await createEvent.mutateAsync({
           calendar_id: newEvent.calendar_id,
           title: newEvent.title,
-          start_at: start.toISOString(),
-          end_at: end.toISOString(),
-          all_day: newEvent.allDay,
+          start_at: times.start_at,
+          end_at: times.end_at,
+          all_day: times.all_day,
           // The picked days themselves (#733): the database sets the
           // timestamps from them in the family's zone.
-          ...(newEvent.allDay
-            ? { starts_on: toLocalDateKey(newEvent.date), ends_on: toLocalDateKey(newEvent.endDate) }
-            : {}),
+          ...(times.starts_on && times.ends_on ? { starts_on: times.starts_on, ends_on: times.ends_on } : {}),
           location: newEvent.location || undefined,
           person_id: newEvent.person_id || null,
         });
       }
-
-      setAddDialogOpen(false);
-      setNewEvent({
-        title: "",
-        date: familyTime.now(),
-        endDate: familyTime.now(),
-        startTime: "09:00",
-        endTime: "10:00",
-        allDay: false,
-        location: "",
-        calendar_id: "",
-        person_id: null,
-        repeat: NO_REPEAT,
-      });
+      setNewEvent(null);
     } catch {
       toast.error(t("toastCreateFailed"));
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!selectedEvent || !editForm) return;
+    if (formProblem(editForm.times)) return;
+
+    // The form holds the family's wall time (#700); the same columns go to
+    // the database and, from useUpdateEvent, to Google (CalDAV re-reads the row).
+    const change = {
+      title: editForm.title,
+      // null, not undefined — an undefined key is dropped from the JSON
+      // body, so clearing a location silently kept the old one.
+      location: editForm.location || null,
+      ...eventTimesForSave(editForm.times, familyTime.fromWall),
+      person_id: editForm.person_id,
+    };
+    const repeatable = repeatableCalendar(selectedEvent.calendar_id);
+    const rule = repeatable ? ruleFromRepeatValue(editForm.repeat) : null;
+    if (repeatable && editForm.repeat.choice !== "never" && !rule) {
+      toast.error(t("repeatPickDay"));
+      return;
+    }
+    const event = selectedEvent;
+    const finish = () => {
+      setEditForm(null);
+      closeEventDetail();
+    };
+
+    try {
+      if (event.series_id) {
+        const seriesId = event.series_id;
+        if (repeatable && !sameRepeat(editForm.repeat, repeatValueFromRule(event.recurrence_rule))) {
+          // A new repeat, or none, is a change to the whole series: asked first.
+          setScopeAsk({
+            kind: rule ? "repeat" : "stop",
+            run: async () => {
+              await updateSeries.mutateAsync({
+                series_id: seriesId,
+                occurrence_id: event.id,
+                ...change,
+                rule: rule ? formatRepeatRule(rule) : null,
+              });
+              finish();
+            },
+          });
+        } else {
+          setScopeAsk({
+            kind: "edit",
+            run: async (scope) => {
+              if (scope === "this") await updateEvent.mutateAsync({ id: event.id, ...change });
+              else await updateSeries.mutateAsync({ series_id: seriesId, occurrence_id: event.id, ...change });
+              finish();
+            },
+          });
+        }
+      } else if (rule && event.calendar_id) {
+        // A single event that now repeats becomes the first of a series.
+        await createSeries.mutateAsync({
+          calendar_id: event.calendar_id,
+          ...change,
+          // The form has no description field; the event's own goes along.
+          description: event.description ?? null,
+          rule: formatRepeatRule(rule),
+          time_zone: familyZone ?? deviceTimeZone(),
+        });
+        await deleteEvent.mutateAsync(event.id);
+        finish();
+      } else {
+        await updateEvent.mutateAsync({ id: event.id, ...change });
+        finish();
+      }
+    } catch {
+      toast.error(t("toastUpdateFailed"));
     }
   };
 
@@ -782,16 +872,24 @@ export default function CalendarPage() {
     return panelEvents.filter((event) => eventOccursOnDay(event, day));
   };
 
-  // Get events for selected date (default to the displayed date)
-  const displayDate = selectedDate ?? currentDate;
-  const selectedDateEvents = getEventsForDay(displayDate);
-
   // Navigation - depends on view
   const goToPrevious = () => selectDate(navigateCalendarDate(displayDate, view, -1));
   const goToNext = () => selectDate(navigateCalendarDate(displayDate, view, 1));
 
   const goToToday = () => {
     selectDate(familyTime.now());
+  };
+
+  // A sideways swipe turns the month or the week; it used to leave the page.
+  useSwipeNavigation({ onSwipe: (direction) => (direction === "left" ? goToNext() : goToPrevious()) });
+
+  // A tapped day: selected, and on a phone opened in a sheet at once,
+  // where it used to be listed 750px further down.
+  const pickDay = (date: Date) => {
+    selectDate(date);
+    // A phone has no room for the day beside the month, and the wall's list
+    // below it is always the week from today: both show a tapped day in a sheet.
+    if (isPhone || isWall) setDaySheetOpen(true);
   };
 
   const getPersonById = (id?: string) =>
@@ -808,1382 +906,722 @@ export default function CalendarPage() {
     }
   };
 
+  // The day's public holiday and school breaks, as badges under its date.
+  const dayMarkers = (day: Date) => {
+    // As the grid shows them: the day's holiday, else an observance (Halloween).
+    const year = day.getFullYear();
+    const holidays = holidayRegion
+      ? [...getHolidays(holidayRegion, year, locale), ...getObservances(holidayRegion, year, locale)]
+      : [];
+    const holiday = holidays.find((h) => isSameDay(h.date, day));
+    // The school break the day falls in, with its days, next to the public
+    // holiday: a dashed amber outline where the holiday's is solid, as the
+    // grid gives it a band, not a dot.
+    const breaks = schoolBreaksOn(schoolBreakEntries, toLocalDateKey(day));
+    if (!holiday && breaks.length === 0) return undefined;
+    return (
+      <>
+        {holiday && (
+          <Badge variant="outline" className="text-xs border-amber-500/40 text-amber-400">
+            {holiday.emoji} {holidayLabel(holiday, tHolidays)}
+          </Badge>
+        )}
+        {breaks.map(({ entry }) => (
+          <Badge
+            key={entry.id}
+            variant="outline"
+            data-school-break={entry.title}
+            title={t("schoolHolidayLabel")}
+            className="max-w-full whitespace-normal break-words text-left text-xs border-dashed border-amber-500/50 bg-amber-400/10 text-amber-400"
+          >
+            <span className="sr-only">{t("schoolHolidayLabel")}: </span>
+            {schoolBreakText(entry, intlLocale)}
+          </Badge>
+        ))}
+      </>
+    );
+  };
+
+  // The next few events after an empty day. A repeating task counts once,
+  // at its next day: three slots of the same daily chore preview nothing.
+  const upcomingAfter = (day: Date) => {
+    const upcoming: { event: CalendarEvent; date: Date }[] = [];
+    const seenTasks = new Set<string>();
+    for (let i = 1; i <= 7 && upcoming.length < 3; i++) {
+      const futureDate = addDays(day, i);
+      for (const ev of getEventsForDay(futureDate)) {
+        if (upcoming.length >= 3) break;
+        if (isTaskEventId(ev.id)) {
+          const todoId = ev.id.split(":")[1];
+          if (seenTasks.has(todoId)) continue;
+          seenTasks.add(todoId);
+        }
+        upcoming.push({ event: ev, date: futureDate });
+      }
+    }
+    return upcoming;
+  };
+
+  // The day list's state: it said "no events" while they were still loading
+  // and after they had failed to.
+  const listState: "loading" | "error" | "ready" = eventsError ? "error" : loadingEvents ? "loading" : "ready";
+  const familyNow = familyTime.now();
+
+  const dayPanel = (hideHeading: boolean) => (
+    <DayPanel
+      day={displayDate}
+      events={getEventsForDay(displayDate)}
+      people={people ?? undefined}
+      now={familyNow}
+      onOpenEvent={openEventDetail}
+      state={listState}
+      onRetry={() => void refetchEvents()}
+      isToday={isSameDay(displayDate, familyNow)}
+      markers={dayMarkers(displayDate)}
+      upcoming={listState === "ready" ? upcomingAfter(displayDate) : []}
+      onSelectDate={selectDate}
+      hideHeading={hideHeading}
+    />
+  );
+
+  const grid = error ? (
+    <Card className="p-4">
+      <ErrorState
+        icon={CalendarIcon}
+        title={t("errorTitle")}
+        message={t("errorMessage")}
+        onRetry={handleRetry}
+      />
+    </Card>
+  ) : isLoading ? (
+    <Card className="p-4">
+      <CalendarSkeleton view={view} />
+    </Card>
+  ) : view === "month" ? (
+    <MonthView
+      currentDate={currentDate}
+      now={familyNow}
+      selectedDate={selectedDate}
+      events={visibleEvents}
+      onSelectDate={pickDay}
+      onSelectEvent={openEventDetail}
+      holidayMarkers={holidayMarkers}
+      schoolBreaks={schoolBreakEntries}
+      taskMarkers={taskMarkers}
+      wall={isWall}
+    />
+  ) : (
+    <WeekView
+      currentDate={currentDate}
+      now={familyNow}
+      selectedDate={selectedDate}
+      events={visibleEvents}
+      onSelectDate={pickDay}
+      onSelectEvent={openEventDetail}
+      holidayMarkers={holidayMarkers}
+      schoolBreaks={schoolBreakEntries}
+      taskMarkers={taskMarkers}
+    />
+  );
+
+  // The event sheet's calendar and whether it is read-only.
+  const selectedReadOnly = selectedEvent ? eventIsReadOnly(selectedEvent) : false;
+  // Until the calendars are in, whether it is read-only is unknown: a deep
+  // link to a subscription's event would show Edit and Delete for a moment.
+  const selectedActionsKnown = !loadingCalendars;
+
   return (
     <TooltipProvider>
-      <main id="main-content" className="min-h-page relative overflow-hidden">
+      <main id="main-content" className="min-h-page relative overflow-hidden" data-calendar-page data-wall={isWall ? true : undefined}>
         {/* Background */}
         <div className="page-gradient" />
 
-        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
-          <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
-            <PageHeader
-              icon={CalendarIcon}
-              title={t("title")}
-              subtitle={
-                // On a device whose own clock reads differently, say whose time this is.
-                familyZone && familyTime.deviceDiffers()
-                  ? `${getSubtitle()} · ${t("familyZoneHint", { zone: zoneLabel(familyZone) })}`
-                  : getSubtitle()
-              }
-              backHref="/"
-              className="mb-3"
-              actions={
-                <DialogTrigger asChild>
-                  <Button size="sm" className="hidden sm:inline-flex gap-1 sm:gap-2" onClick={openAddDialog}>
-                    <Plus className="size-4" />
-                    <span className="hidden sm:inline">{t("newEventButton")}</span>
-                  </Button>
-                </DialogTrigger>
-              }
-            />
-            {/* No calendars yet — guide the user to add one instead of
-                leaving the grid empty with no explanation. */}
-            {!loadingCalendars && !calendarsError && calendars && calendars.length === 0 && (
-              <Card className="mb-4 border-primary/30">
-                <CardContent className="flex items-center gap-3 p-4">
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{t("noCalendarsBannerTitle")}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {t("noCalendarsBannerDescription")}
-                    </p>
-                  </div>
-                  <Button size="sm" asChild className="shrink-0">
-                    <Link href="/settings/calendar">{t("noCalendarsBannerAction")}</Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-                <DialogContent className="sm:max-w-[500px]">
-                  <DialogHeader>
-                    <DialogTitle>{t("addDialogTitle")}</DialogTitle>
-                  </DialogHeader>
-                  <div className="flex flex-col gap-4 pt-4">
-                    {/* Title */}
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="title">{t("fieldTitle")}</Label>
-                      <Input
-                        id="title"
-                        placeholder={t("fieldTitlePlaceholder")}
-                        value={newEvent.title}
-                        onChange={(e) => handleTitleChange(e.target.value)}
-                        autoFocus
-                      />
-                    </div>
+        <div className={`relative z-10 p-4 md:p-8 mx-auto safe-area-inset ${isWall ? "max-w-none" : "max-w-7xl"}`}>
+          <PageHeader
+            icon={CalendarIcon}
+            title={t("title")}
+            subtitle={
+              // On a device whose own clock reads differently, say whose time this is.
+              familyZone && familyTime.deviceDiffers()
+                ? `${getSubtitle()} · ${t("familyZoneHint", { zone: zoneLabel(familyZone) })}`
+                : getSubtitle()
+            }
+            backHref="/"
+            className="mb-3"
+            actions={
+              <Button size="sm" className="hidden sm:inline-flex gap-2" onClick={openAddDialog}>
+                <Plus className="size-4" />
+                {t("newEventButton")}
+              </Button>
+            }
+          />
+          {/* No calendars yet — guide the user to add one instead of
+              leaving the grid empty with no explanation. */}
+          {!loadingCalendars && !calendarsError && calendars && calendars.length === 0 && (
+            <Card className="mb-4 border-primary/30">
+              <CardContent className="flex items-center gap-3 p-4">
+                <div className="flex-1">
+                  <p className="text-sm font-medium">{t("noCalendarsBannerTitle")}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {t("noCalendarsBannerDescription")}
+                  </p>
+                </div>
+                <Button size="sm" asChild className="shrink-0">
+                  <Link href="/settings/calendar">{t("noCalendarsBannerAction")}</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
-                    {/* All Day Toggle */}
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="allDay">{t("fieldAllDay")}</Label>
-                      <Switch
-                        aria-label={t("fieldAllDay")}
-                        id="allDay"
-                        checked={newEvent.allDay}
-                        onCheckedChange={(checked) =>
-                          setNewEvent({ ...newEvent, allDay: checked })
-                        }
-                      />
-                    </div>
-
-                    {/* Date(s) */}
-                    {newEvent.allDay ? (
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="flex flex-col gap-2">
-                          <Label>{t("fieldStartDate")}</Label>
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                className="w-full justify-start text-left font-normal"
-                              >
-                                <CalendarIcon className="mr-2 size-4" />
-                                {format(newEvent.date, "P", { locale: dateLocale })}
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="start">
-                              <Calendar
-                                today={familyTime.now()}
-                                mode="single"
-                                selected={newEvent.date}
-                                onSelect={(date) => {
-                                  if (!date) return;
-                                  const updates: Partial<typeof newEvent> = { date };
-                                  if (date > newEvent.endDate) updates.endDate = date;
-                                  setNewEvent((prev) => ({ ...prev, ...updates }));
-                                }}
-                                initialFocus
-                              />
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <Label>{t("fieldEndDate")}</Label>
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                className="w-full justify-start text-left font-normal"
-                              >
-                                <CalendarIcon className="mr-2 size-4" />
-                                {format(newEvent.endDate, "P", { locale: dateLocale })}
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="start">
-                              <Calendar
-                                today={familyTime.now()}
-                                mode="single"
-                                selected={newEvent.endDate}
-                                onSelect={(date) =>
-                                  date && date >= newEvent.date && setNewEvent({ ...newEvent, endDate: date })
-                                }
-                                disabled={(date) => date < newEvent.date}
-                                initialFocus
-                              />
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex flex-col gap-2">
-                          <Label>{t("fieldDate")}</Label>
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                className="w-full justify-start text-left font-normal"
-                              >
-                                <CalendarIcon className="mr-2 size-4" />
-                                {format(newEvent.date, "PPP", { locale: dateLocale })}
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="start">
-                              <Calendar
-                                today={familyTime.now()}
-                                mode="single"
-                                selected={newEvent.date}
-                                onSelect={(date) =>
-                                  date && setNewEvent({ ...newEvent, date })
-                                }
-                                initialFocus
-                              />
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-
-                        {/* Time */}
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="flex flex-col gap-2">
-                            <Label htmlFor="startTime">{t("fieldFrom")}</Label>
-                            <Input
-                              id="startTime"
-                              type="time"
-                              value={newEvent.startTime}
-                              onChange={(e) =>
-                                setNewEvent({ ...newEvent, startTime: e.target.value })
-                              }
-                            />
-                          </div>
-                          <div className="flex flex-col gap-2">
-                            <Label htmlFor="endTime">{t("fieldTo")}</Label>
-                            <Input
-                              id="endTime"
-                              type="time"
-                              value={newEvent.endTime}
-                              onChange={(e) =>
-                                setNewEvent({ ...newEvent, endTime: e.target.value })
-                              }
-                            />
-                          </div>
-                        </div>
-                      </>
-                    )}
-
-                    {/* Repeat */}
-                    <RepeatFields
-                      idPrefix="add"
-                      value={newEvent.repeat}
-                      onChange={(repeat) => setNewEvent((prev) => ({ ...prev, repeat }))}
-                      startDate={newEvent.date}
-                      disabled={!repeatableCalendar(newEvent.calendar_id)}
-                    />
-
-                    {/* Location */}
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="location">{t("fieldLocation")}</Label>
-                      <LocationAutocomplete
-                        id="location"
-                        value={newEvent.location}
-                        onChange={(value) =>
-                          setNewEvent({ ...newEvent, location: value })
-                        }
-                        placeholder={t("fieldLocationPlaceholder")}
-                      />
-                    </div>
-
-                    {/* Person */}
-                    <div className="flex flex-col gap-2">
-                      <Label>{t("fieldPerson")}</Label>
-                      <Select
-                        value={newEvent.person_id || "none"}
-                        onValueChange={(value) =>
-                          setNewEvent({ ...newEvent, person_id: value === "none" ? null : value })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={t("fieldPersonPlaceholder")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">
-                            <span className="text-muted-foreground">{t("fieldPersonNone")}</span>
-                          </SelectItem>
-                          {(people || []).map((person) => (
-                            <SelectItem key={person.id} value={person.id}>
-                              <div className="flex items-center gap-2">
-                                <div
-                                  className="size-3 rounded-full"
-                                  style={{ backgroundColor: person.color }}
-                                />
-                                {person.name}
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {/* Show hint when person was auto-selected by mapping rule */}
-                      {newEvent.person_id && matchPersonForEvent(newEvent.title, mappingRules, people ?? []) === newEvent.person_id && (
-                        <p className="text-xs text-success">
-                          ✓ {t("autoAssignedHint")}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Calendar */}
-                    <div className="flex flex-col gap-2">
-                      <Label>{t("fieldCalendar")}</Label>
-                      <Select
-                        value={newEvent.calendar_id}
-                        onValueChange={(value) =>
-                          setNewEvent({ ...newEvent, calendar_id: value })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={t("fieldCalendarPlaceholder")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(calendars || []).map((calendar) => {
-                            const calendarPerson = calendar.person_id
-                              ? people?.find((p) => p.id === calendar.person_id)
-                              : null;
-                            return (
-                              <SelectItem key={calendar.id} value={calendar.id}>
-                                <div className="flex items-center gap-2">
-                                  <div
-                                    className="size-3 rounded-full"
-                                    style={{ backgroundColor: calendar.color || "#3b82f6" }}
-                                  />
-                                  {calendar.name}
-                                  {calendarPerson && (
-                                    <span className="text-xs text-muted-foreground">
-                                      ({calendarPerson.name})
-                                    </span>
-                                  )}
-                                  {calendar.id === defaultCalendarId && (
-                                    <Badge variant="outline" className="text-xs ml-1">{t("defaultBadge")}</Badge>
-                                  )}
-                                </div>
-                              </SelectItem>
-                            );
-                          })}
-                        </SelectContent>
-                      </Select>
-                      {calendars?.length === 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          {t("noCalendarsHint")}
-                        </p>
-                      )}
-                      {newEvent.calendar_id && newEvent.calendar_id !== defaultCalendarId && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs text-muted-foreground"
-                          onClick={() => updateSetting.mutate({ key: "default_calendar_id", value: newEvent.calendar_id })}
-                        >
-                          {t("setAsDefault")}
-                        </Button>
-                      )}
-                    </div>
-
-                    {/* Submit */}
-                    <Button
-                      className="w-full"
-                      onClick={handleAddEvent}
-                      disabled={!newEvent.title.trim() || !newEvent.calendar_id || createEvent.isPending || seriesBusy}
-                    >
-                      {createEvent.isPending || createSeries.isPending ? (
-                        <>
-                          <Loader2 className="size-4 mr-2 animate-spin" />
-                          {t("creating")}
-                        </>
-                      ) : (
-                        t("createButton")
-                      )}
-                    </Button>
-                  </div>
-                </DialogContent>
-          </Dialog>
-
-          {/* View tabs + person filter + navigation — kept below PageHeader */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 mb-6 sm:mb-8">
-            <SegmentedControl value={view} onValueChange={(v) => setView(v as "month" | "week")} aria-label={t("viewSwitcherAria")} className="h-auto sm:h-10">
-              <SegmentedControlItem value="month" className="text-xs sm:text-sm px-2 sm:px-3 min-h-[44px] sm:min-h-0">{t("viewMonth")}</SegmentedControlItem>
-              <SegmentedControlItem value="week" className="text-xs sm:text-sm px-2 sm:px-3 min-h-[44px] sm:min-h-0">{t("viewWeek")}</SegmentedControlItem>
+          {/* One row: the view, ‹ Today ›, search. The people below it. */}
+          <div className="mb-3 flex items-center gap-2" data-calendar-toolbar>
+            <SegmentedControl value={view} onValueChange={(v) => setView(v as "month" | "week")} aria-label={t("viewSwitcherAria")} className="h-11">
+              <SegmentedControlItem value="month" className="h-9 px-3 text-sm">{t("viewMonth")}</SegmentedControlItem>
+              <SegmentedControlItem value="week" className="h-9 px-3 text-sm">{t("viewWeek")}</SegmentedControlItem>
             </SegmentedControl>
-            {people && people.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("personFilterAria")}>
-                {people.map((person) => (
-                  <PersonChip
-                    key={person.id}
-                    name={person.name}
-                    color={person.color}
-                    selected={!selectedPersonIds || selectedPersonIds.has(person.id)}
-                    onClick={() => togglePerson(person.id)}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="relative w-full sm:w-56 order-last sm:order-none">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-              <Input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("searchPlaceholder")}
-                aria-label={t("searchPlaceholder")}
-                className="h-8 pl-8 text-xs sm:text-sm"
-              />
-            </div>
             <div className="flex items-center gap-1">
-              <Button variant="outline" size="icon" className="size-11 sm:size-8" onClick={goToPrevious} aria-label={t("previousAria")}>
+              <Button variant="outline" size="icon" className="size-11" onClick={goToPrevious} aria-label={t("previousAria")}>
                 <ChevronLeft className="size-4" />
               </Button>
-              <Button variant="outline" size="sm" className="h-11 sm:h-8 text-xs sm:text-sm px-2 sm:px-3" onClick={goToToday}>
+              <Button variant="outline" className="h-11 px-3 text-sm" onClick={goToToday}>
                 {t("todayButton")}
               </Button>
-              <Button variant="outline" size="icon" className="size-11 sm:size-8" onClick={goToNext} aria-label={t("nextAria")}>
+              <Button variant="outline" size="icon" className="size-11" onClick={goToNext} aria-label={t("nextAria")}>
                 <ChevronRight className="size-4" />
               </Button>
             </div>
+            <Button
+              variant={searchOpen ? "default" : "outline"}
+              size="icon"
+              className="ml-auto size-11 shrink-0"
+              aria-label={searchOpen ? t("searchClose") : t("searchOpen")}
+              aria-expanded={searchOpen}
+              onClick={() => {
+                if (searchOpen) setSearchQuery("");
+                setSearchOpen(!searchOpen);
+              }}
+            >
+              {searchOpen ? <X className="size-4" /> : <Search className="size-4" />}
+            </Button>
           </div>
 
-          {/* Search results panel — shown once the query is specific enough
-              to search across all dates (not just the current view) */}
-          {searchActive && (
-            <div
-              role="region"
-              aria-label={t("searchResultsAria")}
-              className="mb-4 rounded-xl border bg-card p-2 max-h-72 overflow-y-auto"
-            >
-              {searchResults.length === 0 ? (
-                <p className="text-sm text-muted-foreground p-3">{t("searchNoResults")}</p>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  {searchResults.map((row) => {
-                    const person = getPersonById(row.person_id || row.calendar?.person_id || undefined);
-                    return (
-                      <button
-                        key={row.id}
-                        type="button"
-                        onClick={() => {
-                          const ev = toCalendarEvent(row);
-                          selectDate(ev.start);
-                          openEventDetail(ev);
-                          setSearchQuery("");
-                        }}
-                        className="flex items-center gap-3 w-full text-left px-3 py-2 rounded-lg hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span className="text-xs text-muted-foreground tabular-nums w-16 shrink-0">
-                          {format(eventLocalRange(row, familyZone).start, "d MMM", { locale: dateLocale })}
-                        </span>
-                        {person && (
-                          <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: person.color }} />
-                        )}
-                        <span className="text-sm truncate">{row.title}</span>
-                      </button>
-                    );
-                  })}
+          {searchOpen && (
+            <div className="mb-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <Input
+                  type="search"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchLimit(SEARCH_PAGE);
+                  }}
+                  placeholder={t("searchPlaceholder")}
+                  aria-label={t("searchPlaceholder")}
+                  className="h-11 pl-9"
+                />
+              </div>
+              {/* Search results — shown once the query is specific enough
+                  to search across all dates (not just the current view). */}
+              {searchActive && (
+                <div
+                  role="region"
+                  aria-label={t("searchResultsAria")}
+                  className="mt-2 rounded-xl border bg-card p-2 max-h-[22rem] overflow-y-auto"
+                  data-search-results
+                >
+                  {search.hits.length === 0 ? (
+                    <p className="text-sm text-muted-foreground p-3">{t("searchNoResults")}</p>
+                  ) : (
+                    <ul className="flex flex-col gap-1">
+                      {search.hits.map(({ row, past }, i) => {
+                        const person = getPersonById(row.person_id || row.calendar?.person_id || undefined);
+                        const start = eventLocalRange(row, familyZone).start;
+                        const heading =
+                          i === 0 || search.hits[i - 1].past !== past ? (past ? t("searchPast") : t("upcomingHeading")) : null;
+                        return (
+                          <li key={row.id}>
+                            {heading && (
+                              <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wider text-muted-foreground/80" data-search-heading>
+                                {heading}
+                              </p>
+                            )}
+                            <button
+                              type="button"
+                              data-search-hit={past ? "past" : "upcoming"}
+                              onClick={() => {
+                                const ev = toCalendarEvent(row);
+                                selectDate(ev.start);
+                                openEventDetail(ev);
+                                setSearchQuery("");
+                                setSearchOpen(false);
+                              }}
+                              className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${past ? "opacity-70" : ""}`}
+                            >
+                              {/* With the year: a hit from 2024 read "10. Jan." */}
+                              <span className="w-28 shrink-0 text-xs text-muted-foreground tabular-nums">
+                                {formatDay(start, intlLocale, "dayMonthYear")}
+                                {!row.all_day && <span className="block">{formatTime(start)}</span>}
+                              </span>
+                              {person && (
+                                <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: person.color }} />
+                              )}
+                              <span className="min-w-0 flex-1 break-words text-sm">{row.title}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {search.total > search.hits.length && (
+                    <Button
+                      variant="ghost"
+                      className="mt-1 h-11 w-full"
+                      onClick={() => setSearchLimit((n) => n + SEARCH_PAGE)}
+                      data-search-more
+                    >
+                      {t("searchMore", { count: search.total - search.hits.length })}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
           )}
 
-          {/* Monthly Stats Bar */}
-          {!isLoading && !error && events.length > 0 && view === "month" && (() => {
-            const regularEvents = events.filter((e) => !e.is_holiday);
-            const holidays = events.filter((e) => e.is_holiday);
-            const uniqueDaysWithEvents = new Set(regularEvents.map((e) => format(e.start, "yyyy-MM-dd"))).size;
-            const allDayEvents = events.filter((e) => e.allDay && !e.is_holiday);
-            return (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.08 }}
-                className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4"
-              >
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-lg">
-                  <CalendarIcon className="size-3" />
-                  <span className="font-medium text-foreground tabular-nums">{regularEvents.length}</span> {t("statsEvents")}
-                </div>
-                {holidays.length > 0 && (
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-lg">
-                    <span className="font-medium text-foreground tabular-nums">{holidays.length}</span> {t("statsHolidays")}
-                  </div>
-                )}
-                {allDayEvents.length > 0 && (
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-lg">
-                    <span className="font-medium text-foreground tabular-nums">{allDayEvents.length}</span> {t("statsAllDay")}
-                  </div>
-                )}
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-lg">
-                  <span className="font-medium text-foreground tabular-nums">{uniqueDaysWithEvents}</span> {t("statsActiveDays")}
-                </div>
-              </motion.div>
-            );
-          })()}
-
-          <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-            {/* Calendar Grid - Month or Week View */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="xl:col-span-3"
-            >
-              {error ? (
-                <Card className="p-4">
-                  <ErrorState
-                    icon={CalendarIcon}
-                    title={t("errorTitle")}
-                    message={t("errorMessage")}
-                    onRetry={handleRetry}
-                  />
-                </Card>
-              ) : isLoading ? (
-                <Card className="p-4">
-                  <CalendarSkeleton view={view} />
-                </Card>
-              ) : view === "month" ? (
-                <MonthView
-                  currentDate={currentDate}
-                  now={familyTime.now()}
-                  selectedDate={selectedDate}
-                  events={visibleEvents}
-                  onSelectDate={selectDate}
-                  onSelectEvent={openEventDetail}
-                  holidayMarkers={holidayMarkers}
-                  schoolBreaks={schoolBreakEntries}
-                  taskMarkers={taskMarkers}
+          {people && people.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={t("personFilterAria")}>
+              {people.map((person) => (
+                <PersonChip
+                  key={person.id}
+                  name={person.name}
+                  color={person.color}
+                  selected={!selectedPersonIds || selectedPersonIds.has(person.id)}
+                  onClick={() => togglePerson(person.id)}
                 />
-              ) : (
-                <WeekView
-                  currentDate={currentDate}
-                  now={familyTime.now()}
-                  selectedDate={selectedDate}
-                  events={visibleEvents}
-                  onSelectDate={selectDate}
-                  onSelectEvent={openEventDetail}
-                  holidayMarkers={holidayMarkers}
-                  schoolBreaks={schoolBreakEntries}
-                  taskMarkers={taskMarkers}
+              ))}
+            </div>
+          )}
+
+          {isWall ? (
+            /* The kitchen's portrait screen: the month, and the week ahead under it in large type. */
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+              {grid}
+              {view === "month" && !error && (
+                <WallAgenda
+                  from={new Date(todayMs)}
+                  events={panelEvents}
+                  people={people ?? undefined}
+                  now={familyNow}
+                  onOpenEvent={openEventDetail}
+                  state={listState}
                 />
               )}
             </motion.div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+                className="min-w-0"
+              >
+                {grid}
+              </motion.div>
 
-            {/* Sidebar - Selected Day Events */}
-            {/* Hidden on mobile when no day selected, always visible on desktop */}
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.2 }}
-              className="xl:col-span-1"
+              {/* The selected day: beside the grid from lg, under it below. As
+                  tall as the day is — the page scrolls, not a box in it. */}
+              <motion.div
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.2 }}
+                className="min-w-0"
+              >
+                <Card className="p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-var(--nav-spacing)-2rem)] lg:overflow-y-auto">
+                  {dayPanel(false)}
+                </Card>
+              </motion.div>
+            </div>
+          )}
+
+          {/* The day sheet on a phone and on the wall: a tapped day's events at once. */}
+          <Dialog open={daySheetOpen && (isPhone || isWall)} onOpenChange={setDaySheetOpen}>
+            <DialogContent
+              className={SHEET}
+              overlayClassName={SHEET_OVERLAY}
+              data-day-sheet
+              // The sheet, not its first event: a ring on it read as a selection.
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                (event.currentTarget as HTMLElement | null)?.focus();
+              }}
             >
-              <Card className="p-4 h-full">
-                <div className="mb-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-medium">
-                      {formatDay(displayDate, intlLocale, "longWeekdayDayMonthLong")}
-                    </h2>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {!selectedDate && (
-                        <Badge variant="secondary" className="text-xs">{t("todayBadge")}</Badge>
-                      )}
-                      {selectedDateEvents.length > 0 && (
-                        <Badge variant="outline" className="text-xs tabular-nums">
-                          {selectedDateEvents.length}
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  {(() => {
-                    // As the grid shows them: the day's holiday, else an observance (Halloween).
-                    const year = displayDate.getFullYear();
-                    const holidays = holidayRegion
-                      ? [...getHolidays(holidayRegion, year, locale), ...getObservances(holidayRegion, year, locale)]
-                      : [];
-                    const holiday = holidays.find((h) => isSameDay(h.date, displayDate));
-                    // The school break the day falls in, with its days, next
-                    // to the public holiday: a dashed amber outline where the
-                    // holiday's is solid, as the grid gives it a band, not a dot.
-                    const breaks = schoolBreaksOn(schoolBreakEntries, toLocalDateKey(displayDate));
-                    if (!holiday && breaks.length === 0) return null;
-                    return (
-                      <div className="mt-1.5 flex flex-wrap gap-1.5 min-w-0">
-                        {holiday && (
-                          <Badge variant="outline" className="text-xs border-amber-500/40 text-amber-400">
-                            {holiday.emoji} {holidayLabel(holiday, tHolidays)}
-                          </Badge>
-                        )}
-                        {breaks.map(({ entry }) => (
-                          <Badge
-                            key={entry.id}
-                            variant="outline"
-                            data-school-break={entry.title}
-                            title={t("schoolHolidayLabel")}
-                            className="max-w-full whitespace-normal break-words text-left text-xs border-dashed border-amber-500/50 bg-amber-400/10 text-amber-400"
-                          >
-                            <span className="sr-only">{t("schoolHolidayLabel")}: </span>
-                            {schoolBreakText(entry, intlLocale)}
-                          </Badge>
-                        ))}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                <ScrollArea className="h-auto max-h-[250px] md:max-h-[60vh] xl:h-[calc(100vh-400px)] xl:max-h-none">
-                  {/* Mini Day Timeline */}
-                  {(() => {
-                    const timedEvents = selectedDateEvents.filter((e) => !e.allDay);
-                    const allDayEvents = selectedDateEvents.filter((e) => e.allDay);
-                    // A fixed 06:00-22:00 window meant any event outside it was
-                    // drawn against an axis that does not contain it — a 21:30
-                    // film night rendered as a bar below the last hour mark,
-                    // visually detached from any time (audit KB-10). The window
-                    // still defaults to 06:00-22:00, but widens to whatever the
-                    // day actually holds, clamped to the real day.
-                    const hourOf = (d: Date) => d.getHours() + d.getMinutes() / 60;
-                    const earliest = Math.min(...timedEvents.map((e) => hourOf(e.start)), 6);
-                    const latest = Math.max(...timedEvents.map((e) => hourOf(e.end)), 22);
-                    const TIMELINE_START = Math.max(0, Math.floor(earliest));
-                    const TIMELINE_END = Math.min(24, Math.ceil(latest));
-                    const TOTAL_HOURS = Math.max(1, TIMELINE_END - TIMELINE_START);
-
-                    if (timedEvents.length > 0) {
-                      return (
-                        <div className="mb-4">
-                          {/* All-day events banner */}
-                          {allDayEvents.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 mb-3">
-                              {allDayEvents.map((ev) => (
-                                <button
-                                  key={ev.id}
-                                  onClick={() => openEventDetail(ev)}
-                                  className="text-xs px-2.5 py-1 rounded-full truncate max-w-full hover:brightness-125 transition-all focus-visible:ring-2 focus-visible:ring-ring"
-                                  style={{ backgroundColor: `${ev.color}30`, color: ev.color, borderLeft: `2px solid ${ev.color}` }}
-                                >
-                                  {ev.title}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                          {/*
-                            Timeline bar.
-
-                            The gutter is sized for the label it actually has to
-                            hold. "14" fits the 24px box this was built with;
-                            "2 PM" does not, so on a 12-hour clock every label
-                            wrapped at its space and the two lines collided with
-                            the row below — issue #229. text-3xs is 11px here and
-                            13px above 1280px (see globals.css), so the 12-hour
-                            gutter is sized for the larger of the two, and
-                            `whitespace-nowrap` means a label that still does not
-                            fit overflows visibly rather than quietly wrapping.
-                            The 24-hour gutter is left exactly as it was.
-                          */}
-                          <div className={`relative h-[180px] ${use24Hour ? "ml-8" : "ml-12"}`}>
-                            {/* Hour labels and grid lines */}
-                            {[6, 8, 10, 12, 14, 16, 18, 20].map((hour) => {
-                              const top = ((hour - TIMELINE_START) / TOTAL_HOURS) * 100;
-                              return (
-                                <div key={hour} className="absolute left-0 right-0" style={{ top: `${top}%` }}>
-                                  <span className={`absolute -translate-y-1/2 text-3xs text-muted-foreground/50 tabular-nums text-right whitespace-nowrap ${use24Hour ? "-left-8 w-6" : "-left-12 w-11"}`}>
-                                    {formatHourLabel(hour)}
-                                  </span>
-                                  <div className="h-px bg-border/20 w-full" />
-                                </div>
-                              );
-                            })}
-                            {/* Current time indicator */}
-                            {isSameDay(displayDate, familyTime.now()) && (() => {
-                              const now = familyTime.now();
-                              const nowHour = now.getHours() + now.getMinutes() / 60;
-                              if (nowHour >= TIMELINE_START && nowHour <= TIMELINE_END) {
-                                const top = ((nowHour - TIMELINE_START) / TOTAL_HOURS) * 100;
-                                return (
-                                  <div className="absolute left-0 right-0 z-10" style={{ top: `${top}%` }}>
-                                    <div className="flex items-center">
-                                      <div className="size-2 rounded-full bg-primary -ml-1 shrink-0" />
-                                      <div className="h-px bg-primary flex-1" />
-                                    </div>
-                                  </div>
-                                );
-                              }
-                              return null;
-                            })()}
-                            {/*
-                              Event blocks.
-
-                              Every block used to be `left-1 right-0`, so two
-                              events at the same hour were drawn at the same
-                              place and the titles piled up illegibly — three
-                              overlapping events on a 1080x1920 portrait panel
-                              rendered as one unreadable band. The week view has
-                              always shared the column between overlapping
-                              events; the day timeline simply never called the
-                              same helper. It does now, so a cluster splits the
-                              width and an event still widens into free space to
-                              its right.
-                            */}
-                            {layoutDayEvents(timedEvents).map(({ event, left, width }) => {
-                              const startHour = event.start.getHours() + event.start.getMinutes() / 60;
-                              const endHour = event.end.getHours() + event.end.getMinutes() / 60;
-                              const clampedStart = Math.max(startHour, TIMELINE_START);
-                              const clampedEnd = Math.min(endHour || TIMELINE_END, TIMELINE_END);
-                              const top = ((clampedStart - TIMELINE_START) / TOTAL_HOURS) * 100;
-                              const height = Math.max(((clampedEnd - clampedStart) / TOTAL_HOURS) * 100, 3);
-                              const now = familyTime.now();
-                              const isOngoing = isWithinInterval(now, { start: event.start, end: event.end });
-                              return (
-                                <button
-                                  key={event.id}
-                                  onClick={() => openEventDetail(event)}
-                                  className={`absolute rounded-md px-2 py-0.5 overflow-hidden text-left transition-all hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring ${isOngoing ? "ring-1 ring-primary/60" : ""}`}
-                                  style={{
-                                    top: `${top}%`,
-                                    height: `${height}%`,
-                                    // The 4px keeps the gutter the old `left-1`
-                                    // gave a single event, now measured from
-                                    // whichever column the event landed in.
-                                    left: `calc(${left * 100}% + 4px)`,
-                                    width: `calc(${width * 100}% - 4px)`,
-                                    minHeight: "18px",
-                                    backgroundColor: `${event.color}25`,
-                                    borderLeft: `3px solid ${event.color}`,
-                                  }}
-                                >
-                                  <span className="text-2xs font-medium truncate block leading-tight">{event.title}</span>
-                                  <span className="text-3xs text-muted-foreground truncate block">
-                                    {formatTime(event.start)} – {formatTime(event.end)}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
-
-                  <AnimatePresence mode="popLayout">
-                    {selectedDateEvents.length === 0 ? (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="text-muted-foreground"
-                      >
-                        {/* Holiday indicator for selected date */}
-                        {(() => {
-                          const holidays = holidayRegion ? getHolidays(holidayRegion, displayDate.getFullYear(), locale) : [];
-                          const holiday = holidays.find((h) => isSameDay(h.date, displayDate));
-                          if (holiday) {
-                            return (
-                              <div className="text-center py-4 px-3 mb-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                                <span className="text-2xl">{holiday.emoji}</span>
-                                <p className="text-sm font-medium text-amber-400 mt-1">{holidayLabel(holiday, tHolidays)}</p>
-                                <p className="text-xs text-amber-400/60 mt-0.5">{t("holidayLabel")}</p>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-                        <div className="flex flex-col items-center justify-center py-6 text-muted-foreground">
-                          <CalendarIcon className="size-8 mb-2 text-primary/20" />
-                          <p className="text-sm">{t("noEventsToday")}</p>
-                        </div>
-                        {/* Coming up preview - show next events from future days */}
-                        {(() => {
-                          const upcomingEvents: { event: CalendarEvent; date: Date }[] = [];
-                          // A repeating task counts once, at its next day:
-                          // three slots of the same daily chore preview nothing.
-                          const seenTasks = new Set<string>();
-                          for (let i = 1; i <= 7 && upcomingEvents.length < 3; i++) {
-                            const futureDate = addDays(displayDate, i);
-                            const dayEvents = getEventsForDay(futureDate);
-                            for (const ev of dayEvents) {
-                              if (upcomingEvents.length >= 3) break;
-                              if (isTaskEventId(ev.id)) {
-                                const todoId = ev.id.split(":")[1];
-                                if (seenTasks.has(todoId)) continue;
-                                seenTasks.add(todoId);
-                              }
-                              upcomingEvents.push({ event: ev, date: futureDate });
-                            }
-                          }
-                          if (upcomingEvents.length === 0) return null;
-                          return (
-                            <div className="mt-4 pt-4 border-t border-border/50">
-                              <p className="text-xs font-medium uppercase tracking-wider mb-3 text-muted-foreground/70">
-                                {t("upcomingHeading")}
-                              </p>
-                              <div className="flex flex-col gap-2">
-                                {upcomingEvents.map(({ event, date }, idx) => {
-                                  return (
-                                    <div
-                                      key={`${event.id}-${idx}`}
-                                      role="button"
-                                      tabIndex={0}
-                                      aria-label={`${event.title}, ${formatDay(date, intlLocale, "weekdayDayMonth")}`}
-                                      className="p-2.5 rounded-lg cursor-pointer hover:bg-accent/50 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                                      style={{
-                                        backgroundColor: `${event.color}10`,
-                                        borderLeft: `2px solid ${event.color}`,
-                                      }}
-                                      onClick={() => {
-                                        selectDate(date);
-                                      }}
-                                      onKeyDown={(e) => {
-                                        if (e.key === "Enter" || e.key === " ") {
-                                          e.preventDefault();
-                                          selectDate(date);
-                                        }
-                                      }}
-                                    >
-                                      <p className="text-sm font-medium text-foreground truncate">{event.title}</p>
-                                      <div className="flex items-center gap-2 mt-0.5 text-xs">
-                                        <span>{formatDay(date, intlLocale, "weekdayDayMonth")}</span>
-                                        {!event.allDay && (
-                                          <span className="flex items-center gap-0.5">
-                                            <Clock className="size-2.5" />
-                                            {formatTime(event.start)}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          );
-                        })()}
-                      </motion.div>
-                    ) : (
-                      <div className="flex flex-col gap-3">
-                        {/* All-day events list (when no timeline shown) */}
-                        {selectedDateEvents.filter(e => e.allDay).length > 0 && selectedDateEvents.filter(e => !e.allDay).length === 0 && (
-                          <div className="flex flex-col gap-2">
-                            {selectedDateEvents.filter(e => e.allDay).map((event, index) => {
-                              const person = getPersonById(event.person_id);
-                              return (
-                                <motion.div
-                                  key={event.id}
-                                  initial={{ opacity: 0, y: 10 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  transition={{ delay: index * 0.05 }}
-                                  role="button"
-                                  tabIndex={0}
-                                  aria-label={`${event.title}, ${t("allDayBadge")}${event.location ? `, ${event.location}` : ""}`}
-                                  onClick={() => openEventDetail(event)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
-                                      openEventDetail(event);
-                                    }
-                                  }}
-                                  className="p-3 rounded-xl cursor-pointer hover:bg-accent/50 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                                  style={{
-                                    backgroundColor: `${event.color}15`,
-                                    borderLeft: `3px solid ${event.color}`,
-                                  }}
-                                >
-                                  <p className="font-medium truncate">{event.title}</p>
-                                  <div className="flex items-center gap-2 mt-1">
-                                    <Badge variant="outline" className="text-xs">{t("allDayBadge")}</Badge>
-                                    {person && (
-                                      <Badge variant="outline" className="text-xs" style={{ borderColor: person.color, color: person.color }}>
-                                        {person.name}
-                                      </Badge>
-                                    )}
-                                  </div>
-                                  {event.location && (
-                                    <p className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                                      <MapPin className="size-3" />
-                                      {event.location}
-                                    </p>
-                                  )}
-                                </motion.div>
-                              );
-                            })}
-                          </div>
-                        )}
-                        {/* Timed event details (shown below timeline) */}
-                        {selectedDateEvents.filter(e => !e.allDay).length > 0 && (
-                          <div className="flex flex-col gap-2">
-                            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">{t("detailsHeading")}</p>
-                            {selectedDateEvents.filter(e => !e.allDay).map((event, index) => {
-                              const person = getPersonById(event.person_id);
-                              const now = familyTime.now();
-                              const isOngoing = isWithinInterval(now, { start: event.start, end: event.end });
-                              const isUpcomingSoon = !isOngoing && isBefore(now, event.start) && isSameDay(now, displayDate) && differenceInMinutes(event.start, now) <= 60;
-                              const minutesUntil = isBefore(now, event.start) ? differenceInMinutes(event.start, now) : 0;
-                              const isPast = isAfter(now, event.end) && isSameDay(now, displayDate);
-                              return (
-                                <motion.div
-                                  key={event.id}
-                                  initial={{ opacity: 0, y: 10 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  transition={{ delay: index * 0.05 }}
-                                  role="button"
-                                  tabIndex={0}
-                                  aria-label={`${event.title}, ${formatTime(event.start)} - ${formatTime(event.end)}${event.location ? `, ${event.location}` : ""}${isOngoing ? `, ${t("ongoingAria")}` : ""}`}
-                                  onClick={() => openEventDetail(event)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
-                                      openEventDetail(event);
-                                    }
-                                  }}
-                                  className={`cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded-xl ${
-                                    isOngoing ? "ring-1 ring-primary/40" : ""
-                                  } ${isPast ? "opacity-50" : ""}`}
-                                >
-                                  <EventPill
-                                    variant="agenda"
-                                    title={event.title}
-                                    color={event.color}
-                                    time={formatTime(event.start)}
-                                    icon={event.is_waste_collection ? Trash2 : undefined}
-                                  />
-                                  <div className="flex flex-wrap items-center gap-2 px-4 pt-1.5">
-                                    {isOngoing && (
-                                      <span className="flex items-center gap-1 text-xs text-primary shrink-0">
-                                        <span className="relative flex size-2">
-                                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                                          <span className="relative inline-flex rounded-full size-2 bg-primary" />
-                                        </span>
-                                        {t("nowBadge")}
-                                      </span>
-                                    )}
-                                    {isUpcomingSoon && minutesUntil > 0 && (
-                                      <span className="text-xs text-primary shrink-0">
-                                        {t("inMinutes", { minutes: minutesUntil })}
-                                      </span>
-                                    )}
-                                    {event.location && (
-                                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                                        <MapPin className="size-3" />
-                                        {event.location}
-                                      </span>
-                                    )}
-                                    {person && (
-                                      <Badge variant="outline" className="text-xs" style={{ borderColor: person.color, color: person.color }}>
-                                        {person.name}
-                                      </Badge>
-                                    )}
-                                  </div>
-                                </motion.div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </AnimatePresence>
-                </ScrollArea>
-              </Card>
-            </motion.div>
-          </div>
-
-          {/* Edit Event Dialog */}
-          <Dialog
-            open={editMode}
-            onOpenChange={(open) => {
-              if (!open) {
-                setEditMode(false);
-              }
-            }}
-          >
-            <DialogContent className="sm:max-w-[500px]">
               <DialogHeader>
-                <DialogTitle>{t("editDialogTitle")}</DialogTitle>
+                <DialogTitle className="text-left">{formatDay(displayDate, intlLocale, "longWeekdayDayMonthLong")}</DialogTitle>
               </DialogHeader>
-              <div className="flex flex-col gap-4 pt-4">
-                {/* Title */}
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="edit-title">{t("fieldTitle")}</Label>
-                  <Input
-                    id="edit-title"
-                    value={editForm.title}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, title: e.target.value })
-                    }
-                  />
-                </div>
-
-                {/* All Day Toggle */}
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="edit-allDay">{t("fieldAllDay")}</Label>
-                  <Switch
-                    aria-label={t("fieldAllDay")}
-                    id="edit-allDay"
-                    checked={editForm.allDay}
-                    onCheckedChange={(checked) =>
-                      setEditForm({ ...editForm, allDay: checked })
-                    }
-                  />
-                </div>
-
-                {/* Date(s) and Time */}
-                {editForm.allDay ? (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-2">
-                      <Label>{t("fieldStartDate")}</Label>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="outline"
-                            className="w-full justify-start text-left font-normal"
-                          >
-                            <CalendarIcon className="mr-2 size-4" />
-                            {format(editForm.startDate, "P", { locale: dateLocale })}
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start">
-                          <Calendar
-                            today={familyTime.now()}
-                            mode="single"
-                            selected={editForm.startDate}
-                            onSelect={(date) => {
-                              if (!date) return;
-                              const updates: Partial<typeof editForm> = { startDate: date };
-                              if (date > editForm.endDate) updates.endDate = date;
-                              setEditForm((prev) => ({ ...prev, ...updates }));
-                            }}
-                            initialFocus
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>{t("fieldEndDate")}</Label>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="outline"
-                            className="w-full justify-start text-left font-normal"
-                          >
-                            <CalendarIcon className="mr-2 size-4" />
-                            {format(editForm.endDate, "P", { locale: dateLocale })}
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start">
-                          <Calendar
-                            today={familyTime.now()}
-                            mode="single"
-                            selected={editForm.endDate}
-                            onSelect={(date) =>
-                              date && date >= editForm.startDate && setEditForm({ ...editForm, endDate: date })
-                            }
-                            disabled={(date) => date < editForm.startDate}
-                            initialFocus
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex flex-col gap-2">
-                      <Label>{t("fieldDate")}</Label>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant="outline"
-                            className="w-full justify-start text-left font-normal"
-                          >
-                            <CalendarIcon className="mr-2 size-4" />
-                            {format(editForm.startDate, "PPP", { locale: dateLocale })}
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start">
-                          <Calendar
-                            today={familyTime.now()}
-                            mode="single"
-                            selected={editForm.startDate}
-                            onSelect={(date) =>
-                              date && setEditForm({ ...editForm, startDate: date, endDate: date })
-                            }
-                            initialFocus
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="flex flex-col gap-2">
-                        <Label htmlFor="edit-startTime">{t("fieldFrom")}</Label>
-                        <Input
-                          id="edit-startTime"
-                          type="time"
-                          value={editForm.startTime}
-                          onChange={(e) =>
-                            setEditForm({ ...editForm, startTime: e.target.value })
-                          }
-                        />
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <Label htmlFor="edit-endTime">{t("fieldTo")}</Label>
-                        <Input
-                          id="edit-endTime"
-                          type="time"
-                          value={editForm.endTime}
-                          onChange={(e) =>
-                            setEditForm({ ...editForm, endTime: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {/* Repeat */}
-                {selectedEvent && (
-                  <RepeatFields
-                    idPrefix="edit"
-                    value={editForm.repeat}
-                    onChange={(repeat) => setEditForm({ ...editForm, repeat })}
-                    startDate={editForm.startDate}
-                    disabled={!repeatableCalendar(selectedEvent.calendar_id)}
-                  />
-                )}
-
-                {/* Location */}
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="edit-location">{t("fieldLocation")}</Label>
-                  <LocationAutocomplete
-                    id="edit-location"
-                    value={editForm.location}
-                    onChange={(value) =>
-                      setEditForm({ ...editForm, location: value })
-                    }
-                    placeholder={t("fieldLocationPlaceholder")}
-                  />
-                </div>
-
-                {/* Person */}
-                <div className="flex flex-col gap-2">
-                  <Label>{t("fieldPerson")}</Label>
-                  <Select
-                    value={editForm.person_id || "none"}
-                    onValueChange={(value) =>
-                      setEditForm({ ...editForm, person_id: value === "none" ? null : value })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder={t("fieldPersonPlaceholder")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">
-                        <span className="text-muted-foreground">{t("fieldPersonNone")}</span>
-                      </SelectItem>
-                      {(people || []).map((person) => (
-                        <SelectItem key={person.id} value={person.id}>
-                          <div className="flex items-center gap-2">
-                            <div
-                              className="size-3 rounded-full"
-                              style={{ backgroundColor: person.color }}
-                            />
-                            {person.name}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Submit */}
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => setEditMode(false)}
-                  >
-                    {tCommon("cancel")}
-                  </Button>
-                  <Button
-                    className="flex-1"
-                    disabled={!editForm.title.trim() || updateEvent.isPending || seriesBusy}
-                    onClick={async () => {
-                      if (!selectedEvent) return;
-
-                      const [startHour, startMinute] = editForm.startTime.split(":").map(Number);
-                      const [endHour, endMinute] = editForm.endTime.split(":").map(Number);
-
-                      // The form holds the family's wall time (#700).
-                      const start = familyTime.fromWall(editForm.allDay
-                        ? startOfDay(editForm.startDate)
-                        : setMinutes(setHours(editForm.startDate, startHour), startMinute));
-                      const end = familyTime.fromWall(editForm.allDay
-                        ? endOfDay(editForm.endDate)
-                        : setMinutes(setHours(editForm.startDate, endHour), endMinute));
-
-                      if (end < start) {
-                        toast.error(t("toastDateOrder"));
-                        return;
-                      }
-
-                      const change = {
-                        title: editForm.title,
-                        // null, not undefined — an undefined key is
-                        // dropped from the JSON body, so clearing a
-                        // location silently kept the old one.
-                        location: editForm.location || null,
-                        start_at: start.toISOString(),
-                        end_at: end.toISOString(),
-                        all_day: editForm.allDay,
-                        // The picked days (#733); null on a timed event.
-                        starts_on: editForm.allDay ? toLocalDateKey(editForm.startDate) : null,
-                        ends_on: editForm.allDay ? toLocalDateKey(editForm.endDate) : null,
-                        person_id: editForm.person_id,
-                      };
-                      const repeatable = repeatableCalendar(selectedEvent.calendar_id);
-                      const rule = repeatable ? ruleFromRepeatValue(editForm.repeat) : null;
-                      if (repeatable && editForm.repeat.choice !== "never" && !rule) {
-                        toast.error(t("repeatPickDay"));
-                        return;
-                      }
-                      const event = selectedEvent;
-                      const finish = () => {
-                        setEditMode(false);
-                        closeEventDetail();
-                      };
-
-                      try {
-                        if (event.series_id) {
-                          const seriesId = event.series_id;
-                          if (repeatable && !sameRepeat(editForm.repeat, repeatValueFromRule(event.recurrence_rule))) {
-                            // A new repeat, or none, is a change to the whole series: asked first.
-                            setScopeAsk({
-                              kind: rule ? "repeat" : "stop",
-                              run: async () => {
-                                await updateSeries.mutateAsync({
-                                  series_id: seriesId,
-                                  occurrence_id: event.id,
-                                  ...change,
-                                  rule: rule ? formatRepeatRule(rule) : null,
-                                });
-                                finish();
-                              },
-                            });
-                          } else {
-                            setScopeAsk({
-                              kind: "edit",
-                              run: async (scope) => {
-                                if (scope === "this") await updateEvent.mutateAsync({ id: event.id, ...change });
-                                else await updateSeries.mutateAsync({ series_id: seriesId, occurrence_id: event.id, ...change });
-                                finish();
-                              },
-                            });
-                          }
-                        } else if (rule && event.calendar_id) {
-                          // A single event that now repeats becomes the first of a series.
-                          await createSeries.mutateAsync({
-                            calendar_id: event.calendar_id,
-                            ...change,
-                            // The dialog has no description field; the event's own goes along.
-                            description: event.description ?? null,
-                            rule: formatRepeatRule(rule),
-                            time_zone: familyZone ?? deviceTimeZone(),
-                          });
-                          await deleteEvent.mutateAsync(event.id);
-                          finish();
-                        } else {
-                          await updateEvent.mutateAsync({ id: event.id, ...change });
-                          finish();
-                        }
-                      } catch {
-                        toast.error(t("toastUpdateFailed"));
-                      }
-                    }}
-                  >
-                    {updateEvent.isPending || seriesBusy ? (
-                      <>
-                        <Loader2 className="size-4 mr-2 animate-spin" />
-                        {t("saving")}
-                      </>
-                    ) : (
-                      tCommon("save")
-                    )}
-                  </Button>
-                </div>
-              </div>
+              {dayPanel(true)}
+              <Button
+                className="h-11 w-full gap-2"
+                onClick={() => {
+                  setDaySheetOpen(false);
+                  openAddDialog();
+                }}
+              >
+                <Plus className="size-4" />
+                {t("newEventButton")}
+              </Button>
             </DialogContent>
           </Dialog>
 
-          {/* Event Detail Dialog */}
+          {/* Add sheet */}
+          <Dialog open={addDialogOpen} onOpenChange={(open) => !open && setNewEvent(null)}>
+            <DialogContent className={SHEET} overlayClassName={SHEET_OVERLAY} data-add-sheet>
+              <DialogHeader>
+                <DialogTitle className="text-left">{t("addDialogTitle")}</DialogTitle>
+              </DialogHeader>
+              {newEvent && (
+                <div className="flex flex-col gap-4 pt-2">
+                  {/* Title */}
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="title">{t("fieldTitle")}</Label>
+                    <Input
+                      id="title"
+                      placeholder={t("fieldTitlePlaceholder")}
+                      value={newEvent.title}
+                      onChange={(e) => handleTitleChange(e.target.value)}
+                      className="h-11"
+                      autoFocus
+                    />
+                  </div>
+
+                  <EventFormFields
+                    idPrefix="add"
+                    value={newEvent.times}
+                    onChange={(times) => setNewEvent((prev) => (prev ? { ...prev, times } : prev))}
+                    today={familyNow}
+                  />
+
+                  {/* Repeat */}
+                  <RepeatFields
+                    idPrefix="add"
+                    value={newEvent.repeat}
+                    onChange={(repeat) => setNewEvent((prev) => (prev ? { ...prev, repeat } : prev))}
+                    startDate={newEvent.times.startDate}
+                    disabled={!repeatableCalendar(newEvent.calendar_id)}
+                  />
+
+                  {/* Location */}
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="location">{t("fieldLocation")}</Label>
+                    <LocationAutocomplete
+                      id="location"
+                      value={newEvent.location}
+                      onChange={(value) => setNewEvent((prev) => (prev ? { ...prev, location: value } : prev))}
+                      placeholder={t("fieldLocationPlaceholder")}
+                    />
+                  </div>
+
+                  {/* Person */}
+                  <div className="flex flex-col gap-2">
+                    <Label>{t("fieldPerson")}</Label>
+                    <Select
+                      value={newEvent.person_id || "none"}
+                      onValueChange={(value) =>
+                        setNewEvent((prev) => (prev ? { ...prev, person_id: value === "none" ? null : value } : prev))
+                      }
+                    >
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder={t("fieldPersonPlaceholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          <span className="text-muted-foreground">{t("fieldPersonNone")}</span>
+                        </SelectItem>
+                        {(people || []).map((person) => (
+                          <SelectItem key={person.id} value={person.id}>
+                            <div className="flex items-center gap-2">
+                              <div className="size-3 rounded-full" style={{ backgroundColor: person.color }} />
+                              {person.name}
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {/* Show hint when person was auto-selected by mapping rule */}
+                    {newEvent.person_id && matchPersonForEvent(newEvent.title, mappingRules, people ?? []) === newEvent.person_id && (
+                      <p className="text-xs text-success">
+                        ✓ {t("autoAssignedHint")}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Calendar: only those that take a new event. */}
+                  <div className="flex flex-col gap-2">
+                    <Label>{t("fieldCalendar")}</Label>
+                    <Select
+                      value={newEvent.calendar_id}
+                      onValueChange={(value) => setNewEvent((prev) => (prev ? { ...prev, calendar_id: value } : prev))}
+                    >
+                      <SelectTrigger className="h-11" data-calendar-select>
+                        <SelectValue placeholder={t("fieldCalendarPlaceholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {writableCalendars.map((calendar) => {
+                          const calendarPerson = calendar.person_id
+                            ? people?.find((p) => p.id === calendar.person_id)
+                            : null;
+                          return (
+                            <SelectItem key={calendar.id} value={calendar.id}>
+                              <div className="flex items-center gap-2">
+                                <div
+                                  className="size-3 rounded-full"
+                                  style={{ backgroundColor: calendar.color || "#3b82f6" }}
+                                />
+                                {calendar.name}
+                                {calendarPerson && (
+                                  <span className="text-xs text-muted-foreground">
+                                    ({calendarPerson.name})
+                                  </span>
+                                )}
+                                {calendar.id === defaultCalendarId && (
+                                  <Badge variant="outline" className="text-xs ml-1">{t("defaultBadge")}</Badge>
+                                )}
+                              </div>
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                    {writableCalendars.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {t("noCalendarsHint")}
+                      </p>
+                    )}
+                    {newEvent.calendar_id && newEvent.calendar_id !== defaultCalendarId && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs text-muted-foreground"
+                        onClick={() => updateSetting.mutate({ key: "default_calendar_id", value: newEvent.calendar_id })}
+                      >
+                        {t("setAsDefault")}
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* Submit */}
+                  <Button
+                    className="h-11 w-full"
+                    onClick={handleAddEvent}
+                    disabled={!newEvent.title.trim() || !newEvent.calendar_id || createEvent.isPending || seriesBusy}
+                  >
+                    {createEvent.isPending || createSeries.isPending ? (
+                      <>
+                        <Loader2 className="size-4 mr-2 animate-spin" />
+                        {t("creating")}
+                      </>
+                    ) : (
+                      t("createButton")
+                    )}
+                  </Button>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
+
+          {/* Edit sheet */}
+          <Dialog open={editMode} onOpenChange={(open) => !open && setEditForm(null)}>
+            <DialogContent className={SHEET} overlayClassName={SHEET_OVERLAY} data-edit-sheet>
+              <DialogHeader>
+                <DialogTitle className="text-left">{t("editDialogTitle")}</DialogTitle>
+              </DialogHeader>
+              {editForm && (
+                <div className="flex flex-col gap-4 pt-2">
+                  {/* Title */}
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="edit-title">{t("fieldTitle")}</Label>
+                    <Input
+                      id="edit-title"
+                      value={editForm.title}
+                      className="h-11"
+                      onChange={(e) => setEditForm((prev) => (prev ? { ...prev, title: e.target.value } : prev))}
+                    />
+                  </div>
+
+                  <EventFormFields
+                    idPrefix="edit"
+                    value={editForm.times}
+                    onChange={(times) => setEditForm((prev) => (prev ? { ...prev, times } : prev))}
+                    today={familyNow}
+                  />
+
+                  {/* Repeat */}
+                  {selectedEvent && (
+                    <RepeatFields
+                      idPrefix="edit"
+                      value={editForm.repeat}
+                      onChange={(repeat) => setEditForm((prev) => (prev ? { ...prev, repeat } : prev))}
+                      startDate={editForm.times.startDate}
+                      disabled={!repeatableCalendar(selectedEvent.calendar_id)}
+                    />
+                  )}
+
+                  {/* Location */}
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="edit-location">{t("fieldLocation")}</Label>
+                    <LocationAutocomplete
+                      id="edit-location"
+                      value={editForm.location}
+                      onChange={(value) => setEditForm((prev) => (prev ? { ...prev, location: value } : prev))}
+                      placeholder={t("fieldLocationPlaceholder")}
+                    />
+                  </div>
+
+                  {/* Person */}
+                  <div className="flex flex-col gap-2">
+                    <Label>{t("fieldPerson")}</Label>
+                    <Select
+                      value={editForm.person_id || "none"}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => (prev ? { ...prev, person_id: value === "none" ? null : value } : prev))
+                      }
+                    >
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder={t("fieldPersonPlaceholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          <span className="text-muted-foreground">{t("fieldPersonNone")}</span>
+                        </SelectItem>
+                        {(people || []).map((person) => (
+                          <SelectItem key={person.id} value={person.id}>
+                            <div className="flex items-center gap-2">
+                              <div className="size-3 rounded-full" style={{ backgroundColor: person.color }} />
+                              {person.name}
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Submit */}
+                  <div className="flex gap-2">
+                    <Button variant="outline" className="h-11 flex-1" onClick={() => setEditForm(null)}>
+                      {tCommon("cancel")}
+                    </Button>
+                    <Button
+                      className="h-11 flex-1"
+                      disabled={!editForm.title.trim() || updateEvent.isPending || seriesBusy}
+                      onClick={() => void handleSaveEdit()}
+                    >
+                      {updateEvent.isPending || seriesBusy ? (
+                        <>
+                          <Loader2 className="size-4 mr-2 animate-spin" />
+                          {t("saving")}
+                        </>
+                      ) : (
+                        tCommon("save")
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
+
+          {/* Event sheet */}
           <Dialog
             open={!!selectedEvent && !editMode}
             onOpenChange={(open) => !open && closeEventDetail()}
           >
-            <DialogContent className="sm:max-w-[500px]">
+            <DialogContent
+              className={SHEET}
+              overlayClassName={SHEET_OVERLAY}
+              data-event-sheet
+              // The sheet itself, not its first button: Edit would otherwise
+              // wear a focus ring the moment the sheet opens.
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                (event.currentTarget as HTMLElement | null)?.focus();
+              }}
+            >
               {selectedEvent && (
-                <>
-                  <DialogHeader>
-                    <div
-                      className="w-full h-2 rounded-full mb-4"
-                      style={{ backgroundColor: selectedEvent.color }}
-                    />
-                    <DialogTitle className="text-xl">
-                      {selectedEvent.title}
-                    </DialogTitle>
-                  </DialogHeader>
-                  <div className="flex flex-col gap-4">
-                    <div className="flex items-center gap-3 text-muted-foreground">
-                      <Clock className="size-5" />
-                      <div>
-                        {selectedEvent.allDay && !isSameDay(selectedEvent.start, selectedEvent.end) ? (
-                          <>
-                            <p className="font-medium text-foreground">
-                              {formatDay(selectedEvent.start, intlLocale, "longWeekdayDayMonthLong")} &ndash; {formatDay(selectedEvent.end, intlLocale, "fullDate")}
-                            </p>
-                            <p className="text-sm">{t("allDayBadge")}</p>
-                          </>
-                        ) : (
-                          <>
-                            <p className="font-medium text-foreground">
-                              {formatDay(selectedEvent.start, intlLocale, "fullDate")}
-                            </p>
-                            {selectedEvent.allDay ? (
-                              <p className="text-sm">{t("allDayBadge")}</p>
-                            ) : (
-                              <p className="text-sm">
-                                {formatTime(selectedEvent.start)} &ndash; {formatTime(selectedEvent.end)}
-                              </p>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {repeatSummary(selectedEvent.recurrence_rule) && (
-                      <div className="flex items-center gap-3 text-muted-foreground">
-                        <Repeat className="size-5" />
-                        <p>{repeatSummary(selectedEvent.recurrence_rule)}</p>
-                      </div>
-                    )}
-
-                    {selectedEvent.location && (
-                      <div className="flex items-center gap-3 text-muted-foreground">
-                        <MapPin className="size-5" />
-                        <p>{selectedEvent.location}</p>
-                      </div>
-                    )}
-
-                    {selectedEvent.person_id && (
-                      <div className="flex items-center gap-3 text-muted-foreground">
-                        <User className="size-5" />
-                        <Badge
-                          variant="outline"
-                          style={{
-                            borderColor: getPersonById(selectedEvent.person_id)?.color,
-                            color: getPersonById(selectedEvent.person_id)?.color,
-                          }}
-                        >
-                          {getPersonById(selectedEvent.person_id)?.name}
-                        </Badge>
-                      </div>
-                    )}
-
-                    {selectedEvent.description && (
-                      <p className="text-muted-foreground pt-4 border-t">
-                        {selectedEvent.description}
-                      </p>
-                    )}
-
-                    {/* Edit/Delete Buttons */}
-                    <div className="flex gap-2 pt-4 border-t">
-                      <Button
-                        variant="outline"
-                        className="flex-1"
-                        onClick={() => {
-                          setEditForm({
-                            title: selectedEvent.title,
-                            location: selectedEvent.location || "",
-                            startDate: selectedEvent.start,
-                            endDate: selectedEvent.end,
-                            startTime: formatTime(selectedEvent.start),
-                            endTime: formatTime(selectedEvent.end),
-                            allDay: selectedEvent.allDay,
-                            person_id: selectedEvent.person_id || null,
-                            repeat: repeatValueFromRule(selectedEvent.recurrence_rule),
-                          });
-                          setEditMode(true);
-                        }}
-                      >
-                        <Pencil className="size-4 mr-2" />
-                        {tCommon("edit")}
-                      </Button>
-                      {selectedEvent.series_id ? (
+                <EventDetail
+                  event={selectedEvent}
+                  person={getPersonById(selectedEvent.person_id)}
+                  calendarName={selectedEvent.calendar_name}
+                  readOnly={selectedReadOnly}
+                  repeatSummary={repeatSummary(selectedEvent.recurrence_rule)}
+                  actions={
+                    // A subscription's events are not ours to change: its next
+                    // sync would overwrite an edit and bring back a delete.
+                    selectedReadOnly || !selectedActionsKnown ? undefined : (
+                      <>
                         <Button
-                          variant="destructive"
-                          className="flex-1"
-                          disabled={deleteEvent.isPending || deleteSeries.isPending}
+                          variant="outline"
+                          className="h-11 flex-1"
                           onClick={() => {
-                            const event = selectedEvent;
-                            const seriesId = event.series_id!;
-                            setScopeAsk({
-                              kind: "delete",
-                              run: async (scope) => {
-                                if (scope === "this") return deleteOneEvent(event);
-                                await deleteSeries.mutateAsync({ series_id: seriesId, from: scope === "following" ? event.id : undefined });
-                                closeEventDetail();
-                                toast.success(t("seriesDeleted"));
-                              },
+                            setEditForm({
+                              title: selectedEvent.title,
+                              location: selectedEvent.location || "",
+                              person_id: selectedEvent.person_id || null,
+                              repeat: repeatValueFromRule(selectedEvent.recurrence_rule),
+                              // "HH:mm" on the 24-hour clock whatever the family's
+                              // clock shows: a time input takes nothing else, and a
+                              // 12-hour household's "8:30 AM" left both times empty.
+                              times: eventFormFromEvent(selectedEvent),
                             });
                           }}
                         >
-                          <Trash2 className="size-4 mr-2" />
-                          {tCommon("delete")}
+                          <Pencil className="size-4 mr-2" />
+                          {tCommon("edit")}
                         </Button>
-                      ) : (
-                        <ConfirmDestructive
-                          title={t("deleteDialogTitle")}
-                          description={t("deleteConfirm")}
-                          onConfirm={() => void deleteOneEvent(selectedEvent)}
-                        >
-                          <Button variant="destructive" className="flex-1" disabled={deleteEvent.isPending}>
-                            {deleteEvent.isPending ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <>
-                                <Trash2 className="size-4 mr-2" />
-                                {tCommon("delete")}
-                              </>
-                            )}
+                        {selectedEvent.series_id ? (
+                          <Button
+                            variant="destructive"
+                            className="h-11 flex-1"
+                            disabled={deleteEvent.isPending || deleteSeries.isPending}
+                            onClick={() => {
+                              const event = selectedEvent;
+                              const seriesId = event.series_id!;
+                              setScopeAsk({
+                                kind: "delete",
+                                run: async (scope) => {
+                                  if (scope === "this") return deleteOneEvent(event);
+                                  await deleteSeries.mutateAsync({ series_id: seriesId, from: scope === "following" ? event.id : undefined });
+                                  closeEventDetail();
+                                  toast.success(t("seriesDeleted"));
+                                },
+                              });
+                            }}
+                          >
+                            <Trash2 className="size-4 mr-2" />
+                            {tCommon("delete")}
                           </Button>
-                        </ConfirmDestructive>
-                      )}
-                    </div>
-                  </div>
-                </>
+                        ) : (
+                          <ConfirmDestructive
+                            title={t("deleteDialogTitle")}
+                            description={t("deleteConfirm")}
+                            onConfirm={() => void deleteOneEvent(selectedEvent)}
+                          >
+                            <Button variant="destructive" className="h-11 flex-1" disabled={deleteEvent.isPending}>
+                              {deleteEvent.isPending ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                <>
+                                  <Trash2 className="size-4 mr-2" />
+                                  {tCommon("delete")}
+                                </>
+                              )}
+                            </Button>
+                          </ConfirmDestructive>
+                        )}
+                      </>
+                    )
+                  }
+                />
               )}
             </DialogContent>
           </Dialog>

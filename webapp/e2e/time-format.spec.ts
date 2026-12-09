@@ -119,10 +119,11 @@ test.describe("the 12/24-hour setting", () => {
 
   test("the calendar gutters ask the setting for their hour labels", () => {
     // Both printed `${hour}:00`, which is a 24-hour clock spelled by hand.
-    const gutters = [
-      join(SRC, "app", "calendar", "page.tsx"),
-      join(SRC, "components", "calendar", "week-view.tsx"),
-    ];
+    // The page's own mini timeline went with the calendar redesign (#868);
+    // the week grid is the one hour gutter left, and the page must not grow
+    // a hand-spelled one back.
+    const gutters = [join(SRC, "components", "calendar", "week-view.tsx")];
+    expect(readFileSync(join(SRC, "app", "calendar", "page.tsx"), "utf8")).not.toMatch(/\{hour\}:00/);
 
     for (const file of gutters) {
       const source = readFileSync(file, "utf8");

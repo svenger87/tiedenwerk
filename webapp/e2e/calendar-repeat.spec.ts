@@ -28,7 +28,7 @@ async function familyWithLocalCalendar(page: Page, baseURL: string | undefined, 
 
 /** Make an event through the dialog, today 09:00–10:00, repeating as asked. */
 async function addEvent(page: Page, title: string, repeat: string) {
-  await page.getByRole("button", { name: "Event", exact: true }).click();
+  await page.getByRole("button", { name: "New event", exact: true }).first().click();
   await page.locator("#title").fill(title);
   await page.locator("#add-repeat").click();
   await page.getByRole("option", { name: repeat, exact: true }).click();
