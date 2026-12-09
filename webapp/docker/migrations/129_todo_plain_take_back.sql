@@ -10,9 +10,10 @@
 -- counted it done today, the task log showed it done twice, and a later
 -- take-back could restore a tick that had itself been taken back.
 --
--- Now a write that moves a plain repeating task's last tick back while that
--- tick was the family's today is a take-back, and the database decides what
--- it goes back to, whatever time the screen sent:
+-- Now a write that sends a plain repeating task's last tick as nothing, or as
+-- a time before the family's today, while the stored tick is from today, is
+-- a take-back, and the database decides what it goes back to, whatever time
+-- the screen sent:
 --
 --   last_completed, last_completed_day
 --                    the newest tick in the task log before today that no
@@ -28,9 +29,16 @@
 --                    whoever did it then
 --   task log         "uncompleted" for the day taken back, not "completed"
 --
--- Unchanged: ticks; a move back of a tick from an earlier day (117: keeps the
--- day, takes no award back, now logs nothing instead of "completed"); tasks
--- that take turns or track, and one-offs.
+-- A time within today that is not later than the stored tick is a second
+-- tick, not a take-back -- two screens racing, or a screen whose clock runs
+-- behind a fast panel's -- and changes nothing: no undo, no award taken or
+-- paid, no log line. A take-back when the stored tick is not from today (a
+-- second screen that had not seen the first one's take-back) has nothing to
+-- take back and changes nothing either, as for a task that takes turns
+-- (before, 117 kept the day but let the time and who did it be cleared).
+--
+-- Unchanged: ticks that move forward; tasks that take turns or track, and
+-- one-offs.
 --
 -- Additive: functions and triggers only. Idempotent: safe to re-run.
 
@@ -97,19 +105,30 @@ BEGIN
     NEW.last_completed_day := today;
   ELSIF NEW.last_completed IS DISTINCT FROM OLD.last_completed
      AND coalesce(NEW.recurrence, 'once') <> 'once'
-     AND NOT public.todo_keeps_schedule(NEW.recurrence, NEW.rotation_person_ids, NEW.track_completion)
-     AND OLD.last_completed_day = today THEN
-    -- A take-back of today's tick: back to the tick before it.
-    SELECT * INTO prev FROM public.todo_plain_last_tick(NEW.id, today);
-    IF FOUND THEN
-      NEW.last_completed := prev.tick_at;
-      NEW.last_completed_day := prev.tick_day;
+     AND NOT public.todo_keeps_schedule(NEW.recurrence, NEW.rotation_person_ids, NEW.track_completion) THEN
+    zone := public.family_time_zone(NEW.family_id);
+    IF NEW.last_completed IS NOT NULL AND (NEW.last_completed AT TIME ZONE zone)::DATE >= today THEN
+      -- A time within today that is not later than the stored one: a second
+      -- tick -- two screens racing, or one whose clock runs behind a fast
+      -- panel's. It is done already; nothing changes.
+      NEW.last_completed := OLD.last_completed;
+      NEW.last_completed_day := OLD.last_completed_day;
+    ELSIF OLD.last_completed_day IS DISTINCT FROM today THEN
+      -- A take-back (null, or a time before today) with no tick of today to
+      -- take back -- a second screen that had not seen the first one's
+      -- take-back yet: it keeps what it has, as a task that takes turns does.
+      NEW.last_completed := OLD.last_completed;
+      NEW.last_completed_day := OLD.last_completed_day;
     ELSE
-      zone := public.family_time_zone(NEW.family_id);
-      IF NEW.last_completed IS NOT NULL AND (NEW.last_completed AT TIME ZONE zone)::DATE < today THEN
+      -- A take-back of today's tick: back to the tick before it.
+      SELECT * INTO prev FROM public.todo_plain_last_tick(NEW.id, today);
+      IF FOUND THEN
+        NEW.last_completed := prev.tick_at;
+        NEW.last_completed_day := prev.tick_day;
+      ELSIF NEW.last_completed IS NOT NULL THEN
+        -- No tick before it in the log: the time the screen sent, before today.
         NEW.last_completed_day := (NEW.last_completed AT TIME ZONE zone)::DATE;
       ELSE
-        NEW.last_completed := NULL;
         NEW.last_completed_day := NULL;
       END IF;
     END IF;

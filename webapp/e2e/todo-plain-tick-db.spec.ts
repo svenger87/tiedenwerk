@@ -508,6 +508,10 @@ const paidTo = (todo: string) =>
 const log = (todo: string) =>
   psql(`SELECT string_agg(kind, ',' ORDER BY at, id) FROM todo_events WHERE todo_id = '${todo}' AND kind IN ('completed', 'uncompleted');`);
 
+/** The stored tick: done today?, who, awards, and the log -- all of it. */
+const whole = (todo: string) =>
+  `${state(todo)} | ${paidTo(todo)} | ${log(todo)} | ${psql(`SELECT last_completed IS NOT NULL FROM todos WHERE id = '${todo}';`)}`;
+
 test("tick, take back, tick: the award goes and comes back once; the log says what happened", () => {
   const f = makeFamily();
   const todo = weekly(f);
@@ -559,7 +563,66 @@ test("a take-back of today's tick leaves an earlier day's pay alone, and a move 
   const f = makeFamily();
   const todo = weekly(f);
   earlierTick(f, todo, 3, f.mira);
-  // Ticked three days ago (paid): moving that back is not a take-back.
+  const before = whole(todo);
+  // Ticked three days ago (paid): moving that back is not a take-back, and
+  // changes nothing -- the tick, its day and who did it stay.
   expect(asScreen(f.id, `UPDATE todos SET last_completed = NULL WHERE id = '${todo}';`).ok).toBe(true);
   expect(paidTo(todo)).toBe("3:Mira");
+  expect(whole(todo)).toBe(before);
+  expect(psql(`SELECT last_completed IS NOT NULL FROM todos WHERE id = '${todo}';`)).toBe("t");
+});
+
+test("two screens racing: the tick that lands second carries the earlier time, and changes nothing", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 8, f.jonas);
+  // Both screens showed it due; B stamped its tick a few seconds before A's
+  // arrived, but its write lands after.
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp(), done_by = '${f.mira}' WHERE id = '${todo}';`).ok).toBe(true);
+  const afterA = whole(todo);
+  expect(afterA).toBe("0 Mira | 8:Jonas,0:Mira | completed,completed | t");
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() - INTERVAL '5 seconds', done_by = '${f.jonas}' WHERE id = '${todo}';`).ok).toBe(true);
+  expect(whole(todo)).toBe(afterA);
+});
+
+test("a tick after a panel whose clock runs fast: still done, one award, nothing taken back", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() + INTERVAL '2 minutes', done_by = '${f.mira}' WHERE id = '${todo}';`).ok).toBe(true);
+  const afterPanel = whole(todo);
+  expect(afterPanel).toBe("0 Mira | 0:Mira | completed | t");
+  // The server (HA, CalDAV) or a slower screen ticks with the real time.
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() WHERE id = '${todo}';`).ok).toBe(true);
+  expect(whole(todo)).toBe(afterPanel);
+  expect(awards(todo)).toBe(1);
+});
+
+test("a double tap that sends the same tick twice changes nothing the second time", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  const at = psql(`SELECT clock_timestamp();`);
+  for (let i = 0; i < 2; i++) {
+    expect(asScreen(f.id, `UPDATE todos SET last_completed = '${at}', done_by = '${f.mira}' WHERE id = '${todo}';`).ok).toBe(true);
+  }
+  expect(whole(todo)).toBe("0 Mira | 0:Mira | completed | t");
+  // Ticks a moment apart: the second is a repeat tick, paid nothing more.
+  tick(todo);
+  tick(todo);
+  expect(paidTo(todo)).toBe("0:Mira");
+  expect(lastDoneDaysAgo(todo)).toBe("0");
+});
+
+test("a second, stale screen's take-back after the first one keeps the restored tick", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 8, f.jonas);
+  tickBy(f, todo, f.mira);
+  takeBack(f, todo); // screen A
+  const restored = whole(todo);
+  expect(restored).toBe("8 Jonas | 8:Jonas | completed,completed,uncompleted | t");
+  takeBack(f, todo); // screen B, still showing "done today", sends nothing
+  expect(whole(todo)).toBe(restored);
+  // ...or the tick it remembered from before that one: the same.
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = now() - INTERVAL '10 days' WHERE id = '${todo}';`).ok).toBe(true);
+  expect(whole(todo)).toBe(restored);
 });
