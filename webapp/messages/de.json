@@ -2306,6 +2306,8 @@
       "invertLabel": "Umkehren",
       "invertBatteryDescription": "Einschalten, wenn dieser Sensor beim Laden der Batterie negativ ist",
       "invertGridDescription": "Einschalten, wenn dieser Sensor beim Netzbezug negativ ist",
+      "homeIncludesWallboxLabel": "Hausverbrauch enthält Wallbox",
+      "homeIncludesWallboxDescription": "Einschalten, wenn der Hausverbrauchs-Sensor das Laden des Autos schon mitzählt (bei den meisten der Fall). Aus: Die Ladeleistung wird zusätzlich addiert.",
       "costsDescription": "Ohne Preis zeigt die Energieseite keine Kosten, Ersparnis oder Vergütung. 0 ist ein Preis.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Währung",
@@ -4557,7 +4559,6 @@
       "openRoomScreen": "Raumansicht öffnen",
       "settingsAria": "Geräte-Einstellungen",
       "cars": {
-        "battery": "{percent} %",
         "charging": "lädt",
         "pluggedIn": "eingesteckt",
         "more": "+{count}"
@@ -4739,6 +4740,7 @@
       "gridImporting": "Netzbezug",
       "gridExporting": "Einspeisung",
       "nodeEv": "Auto",
+      "evIncluded": "in Haus enthalten",
       "batteryCharging": "lädt",
       "batteryDischarging": "entlädt"
     },
@@ -5454,6 +5456,7 @@
     "tabMonth": "Monat",
     "tabYear": "Jahr",
     "chartNoLongTermStats": "Keine Langzeitstatistik für {names}",
+    "chartLinesLeftOut": "{count, plural, one {# weitere Linie wird nicht gezeichnet} other {# weitere Linien werden nicht gezeichnet}}: In ein Diagramm passen höchstens {max}.",
     "periodToday": "Heutige",
     "periodWeek": "Wöchentliche",
     "periodMonth": "Monatliche",

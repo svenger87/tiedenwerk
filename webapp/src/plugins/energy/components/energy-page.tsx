@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,15 +17,16 @@ import {
   useEnergyConfig,
   useEnergyPeriodStats,
   useEnergySeries,
+  useFamilyDayStart,
 } from "@/hooks";
 import { useCurrency } from "@/hooks/use-currency";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useFamilyStore } from "@/stores/family-store";
+import { includesWallbox } from "@/plugins/energy/model";
 import { isEnergyConfigured, livePowerEntityIds } from "@/plugins/energy/live-power";
 import { useLiveEnergy } from "@/plugins/energy/use-live-energy";
-import { useEvChargingW } from "@/plugins/energy/use-ev-charging";
 import { EnergyNowLine } from "./energy-now-line";
-import { EnergyCharts, type TimePeriod } from "./energy-charts";
+import { EnergyCharts, useEnergySeriesPlan, type TimePeriod } from "./energy-charts";
 import {
   BatteryInsights,
   PeriodStatistics,
@@ -37,22 +38,6 @@ import {
 } from "./energy-figures";
 
 const PERIODS: TimePeriod[] = ["today", "week", "month", "year"];
-
-/** The midnight that starts today, ISO; moves on at midnight. */
-function useDayStart(): string {
-  const [day, setDay] = useState(() => new Date().toDateString());
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date().toDateString();
-      if (now !== day) setDay(now);
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [day]);
-  return useMemo(() => {
-    const d = new Date(day);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString();
-  }, [day]);
-}
 
 function TilesSkeleton({ count }: { count: number }) {
   return (
@@ -80,7 +65,7 @@ export function EnergyPage() {
   const energyConfig = useEnergyConfig();
   const { currency: householdCurrency } = useCurrency();
   const [period, setPeriod] = useState<TimePeriod>("today");
-  const dayStart = useDayStart();
+  const dayStart = useFamilyDayStart();
 
   const isConnected = !!settings?.url && !!settings?.access_token;
   // The navigation asks the same question (plugins/energy/live-power.ts).
@@ -89,17 +74,18 @@ export function EnergyPage() {
   const config = useMemo(() => energyConfig ?? {}, [energyConfig]);
 
   // Every live sensor, from the family's shared snapshot (as Home's box and menu line read it).
-  const { live, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled);
+  const { live, evW, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled, { cars: true });
   // The same sensors, for the power chart's default lines.
   const powerEntityIds = useMemo(() => livePowerEntityIds(config), [config]);
-  const evW = useEvChargingW();
 
   // Today's totals are live (the history path); the other periods add up
   // the same day or month buckets the bars are drawn from.
   const isToday = period === "today";
   const counters = useMemo(() => counterIds(config), [config]);
   const todayStats = useEnergyPeriodStats(enabled ? config : undefined, "today");
-  const periodSeries = useEnergySeries(isToday ? "week" : period, counters, { enabled: enabled && !isToday });
+  // The same ids the charts ask for (one request per period, not two).
+  const plan = useEnergySeriesPlan(config);
+  const periodSeries = useEnergySeries(isToday ? "week" : period, plan.ids, { enabled: enabled && !isToday });
   const yesterdaySeries = useEnergySeries("yesterday", counters, { enabled: enabled && isToday });
 
   const prices = enteredPrices(config);
@@ -177,7 +163,7 @@ export function EnergyPage() {
               <>
                 <EnergyNowLine live={live} size="page" />
                 {/* Narrower beside the figures: at full column width its text outgrew the page's. */}
-                <EnergyFlow live={live} evW={evW} className="xl:max-w-md" />
+                <EnergyFlow live={live} evW={evW} evIncluded={includesWallbox(config)} className="xl:max-w-md" />
               </>
             )}
           </CardContent>

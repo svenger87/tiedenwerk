@@ -387,6 +387,8 @@ export interface EnergyBarsProps {
   buckets: Array<{ start: number; byId: Record<string, number | null> }>;
   lines: ChartLine[];
   granularity: "day" | "month";
+  /** The family's time zone, the one the buckets are cut in: the labels read the same days. */
+  zone?: string;
   height?: number;
   className?: string;
 }
@@ -395,7 +397,7 @@ export interface EnergyBarsProps {
  * Energy per day or per month, as grouped bars, from Home Assistant's
  * long-term statistics. A bucket with no value for a line is a gap, not a 0.
  */
-export function EnergyBars({ buckets, lines, granularity, height = 280, className }: EnergyBarsProps) {
+export function EnergyBars({ buckets, lines, granularity, zone, height = 280, className }: EnergyBarsProps) {
   const intlLocale = useIntlLocale();
 
   const data = useMemo(
@@ -405,13 +407,13 @@ export function EnergyBars({ buckets, lines, granularity, height = 280, classNam
 
   const formatTick = (ts: number) =>
     granularity === "month"
-      ? new Date(ts).toLocaleDateString(intlLocale, { month: "short" })
-      : new Date(ts).toLocaleDateString(intlLocale, buckets.length <= 7 ? { weekday: "short" } : { day: "2-digit" });
+      ? new Date(ts).toLocaleDateString(intlLocale, { month: "short", timeZone: zone })
+      : new Date(ts).toLocaleDateString(intlLocale, { ...(buckets.length <= 7 ? { weekday: "short" } : { day: "2-digit" }), timeZone: zone });
 
   const formatTooltipTime = (ts: number) =>
     granularity === "month"
-      ? new Date(ts).toLocaleDateString(intlLocale, { month: "long", year: "numeric" })
-      : new Date(ts).toLocaleDateString(intlLocale, { weekday: "short", day: "2-digit", month: "2-digit" });
+      ? new Date(ts).toLocaleDateString(intlLocale, { month: "long", year: "numeric", timeZone: zone })
+      : new Date(ts).toLocaleDateString(intlLocale, { weekday: "short", day: "2-digit", month: "2-digit", timeZone: zone });
 
   const widest = data.reduce((acc, point) => {
     let m = acc;

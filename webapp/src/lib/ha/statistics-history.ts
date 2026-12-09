@@ -19,27 +19,51 @@ export interface Sample {
  * Growth of a counter per bucket. `edges` are the bucket starts (ascending);
  * the last bucket ends at the last sample. Growth follows Home Assistant's
  * `total_increasing` rule: a fall of more than 10% is a reset (the new value
- * counts), a smaller fall counts nothing — so a step never goes negative, and
- * it affects only the bucket it falls in. Samples before the first edge only
- * serve as the reference. A bucket with no sample after the first reference
- * stays 0.
+ * counts, in the sample's own bucket), a smaller fall counts nothing — so a
+ * step never goes negative, and it affects only the bucket it falls in.
+ *
+ * A rise between two samples that straddle a bucket edge is split at the edge,
+ * in proportion to the time on each side (the counter is assumed to have
+ * grown evenly in between), rather than credited whole to the later bucket:
+ * a counter that reports every few hours showed the night's solar yield, or
+ * the evening's import, on the wrong day. A step from before the first edge
+ * only serves as the reference and goes to the first bucket whole, as its
+ * sample's time says nothing about when it began.
  */
 export function bucketedGrowth(samples: readonly Sample[], edges: readonly number[]): number[] {
   const growth = edges.map(() => 0);
-  let prev: number | null = null;
+  const bucketOf = (t: number): number => {
+    let idx = -1;
+    for (let i = 0; i < edges.length; i++) if (t >= edges[i]) idx = i;
+    return idx;
+  };
+  let prev: Sample | null = null;
   for (const s of samples) {
     if (prev !== null && s.t >= edges[0]) {
-      let idx = -1;
-      for (let i = 0; i < edges.length; i++) if (s.t >= edges[i]) idx = i;
+      const idx = bucketOf(s.t);
       if (idx >= 0) {
-        if (s.value >= prev) growth[idx] += s.value - prev;
-        else if (s.value < 0.9 * prev) growth[idx] += s.value;
-        // A small dip counts nothing and keeps the reference, so the
-        // recovery is not counted a second time.
-        else continue;
+        if (s.value >= prev.value) {
+          const rise = s.value - prev.value;
+          const from = bucketOf(prev.t);
+          if (from >= 0 && from < idx && s.t > prev.t) {
+            for (let i = from; i <= idx; i++) {
+              const lo = Math.max(prev.t, edges[i]);
+              const hi = i === idx ? s.t : edges[i + 1];
+              growth[i] += (rise * (hi - lo)) / (s.t - prev.t);
+            }
+          } else growth[idx] += rise;
+        } else if (s.value < 0.9 * prev.value) growth[idx] += s.value;
+        // A small dip counts nothing and keeps the reference value, so the
+        // recovery is not counted a second time; the reference moves to the
+        // dip's time, as the counter had not risen above it before then (a
+        // recovery is not spread back over the time before the dip).
+        else {
+          prev = { t: s.t, value: prev.value };
+          continue;
+        }
       }
     }
-    prev = s.value;
+    prev = s;
   }
   return growth;
 }

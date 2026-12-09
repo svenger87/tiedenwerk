@@ -6,11 +6,11 @@ import type { Vehicle, VehicleInsert } from "@/types/database";
 
 const VEHICLES_KEY = "vehicles";
 
-export function useVehicles() {
+export function useVehicles(wanted = true) {
   const { family } = useFamilyStore();
   return useQuery({
     queryKey: [VEHICLES_KEY, family?.id],
-    enabled: Boolean(family?.id),
+    enabled: wanted && Boolean(family?.id),
     queryFn: async (): Promise<Vehicle[]> => {
       const r = await fetch(`/api/vehicles?family_id=${family!.id}`);
       if (!r.ok) throw new Error(`vehicles: ${r.status}`);

@@ -242,12 +242,9 @@ export {
   // History & Statistics
   useEntityHistory,
   useMultiEntityHistory,
-  useEntityStatistics,
-  useEnergyStatistics,
-  useEnergyDailyStats,
   useEnergyPeriodStats,
+  useFamilyDayStart,
   useEnergySeries,
-  type EnergyDailyStats,
   // Service Calls
   useCallService,
   useToggleEntity,

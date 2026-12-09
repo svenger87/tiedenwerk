@@ -2306,6 +2306,8 @@
       "invertLabel": "Invert",
       "invertBatteryDescription": "Turn on if this sensor is negative while the battery charges",
       "invertGridDescription": "Turn on if this sensor is negative while you draw from the grid",
+      "homeIncludesWallboxLabel": "House consumption includes the wallbox",
+      "homeIncludesWallboxDescription": "On if your house-consumption sensor already counts the car charging (most do). Off adds the car's charging power on top.",
       "costsDescription": "Without a price the energy page shows no cost, savings or revenue. 0 is a price.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Currency",
@@ -4557,7 +4559,6 @@
       "openRoomScreen": "Open room screen",
       "settingsAria": "Device settings",
       "cars": {
-        "battery": "{percent} %",
         "charging": "charging",
         "pluggedIn": "plugged in",
         "more": "+{count}"
@@ -4739,6 +4740,7 @@
       "gridImporting": "Importing",
       "gridExporting": "Exporting",
       "nodeEv": "Car",
+      "evIncluded": "part of Home",
       "batteryCharging": "charging",
       "batteryDischarging": "discharging"
     },
@@ -5454,6 +5456,7 @@
     "tabMonth": "Month",
     "tabYear": "Year",
     "chartNoLongTermStats": "No long-term statistics for {names}",
+    "chartLinesLeftOut": "{count, plural, one {# more line is not drawn} other {# more lines are not drawn}}: at most {max} fit in one chart.",
     "periodToday": "Today's",
     "periodWeek": "This week's",
     "periodMonth": "This month's",

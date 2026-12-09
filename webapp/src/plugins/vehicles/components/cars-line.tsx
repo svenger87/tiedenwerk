@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Car, ChevronRight } from "lucide-react";
 import { useVehicles } from "@/hooks/use-vehicles";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
+import { formatPercent } from "@/lib/format-percent";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import type { Vehicle } from "@/types/database";
 import { isVehicleConfigured, normaliseVehicleConfig } from "../config";
@@ -21,12 +22,12 @@ const NO_CARS: Vehicle[] = [];
  * plugin on, and set up enough to show (`isVehicleConfigured`), in the
  * family's order. Empty while either is unknown or off.
  */
-export function useConfiguredCars(): Vehicle[] {
+export function useConfiguredCars(wanted = true): Vehicle[] {
   const enabled = useIsPluginEnabled("vehicles");
-  const { data: vehicles } = useVehicles();
+  const { data: vehicles } = useVehicles(wanted);
   return useMemo(
-    () => (enabled && vehicles ? vehicles.filter((v) => isVehicleConfigured(normaliseVehicleConfig(v.config))) : NO_CARS),
-    [enabled, vehicles],
+    () => (wanted && enabled && vehicles ? vehicles.filter((v) => isVehicleConfigured(normaliseVehicleConfig(v.config))) : NO_CARS),
+    [wanted, enabled, vehicles],
   );
 }
 
@@ -74,7 +75,7 @@ function CarRow({ vehicle }: { vehicle: Vehicle }) {
   const intlLocale = useIntlLocale();
   const { readings: r, pluggedIn } = useVehicleReadings(vehicle);
   const battery = r.battery
-    ? t("battery", { percent: Math.round(r.battery.value).toLocaleString(intlLocale) })
+    ? formatPercent(r.battery.value, intlLocale)
     : "—";
   // Charging when it does; plugged in when something says so; otherwise nothing.
   const status = r.charging ? t("charging") : pluggedIn === true ? t("pluggedIn") : null;

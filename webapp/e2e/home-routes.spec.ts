@@ -661,7 +661,7 @@ test.describe("the full state list is bounded", () => {
     const states = await getHaStates(FAMILY, ["light.kitchen"], io);
     expect(states.get("light.kitchen")?.state).toBe("on");
     // Both read paths go through getHaStates and its one cap, with no override.
-    for (const file of ["../src/lib/home/live.ts", "../src/app/api/integration/v1/vehicles/route.ts", "../src/lib/integration-energy-status.ts"]) {
+    for (const file of ["../src/lib/home/live.ts", "../src/lib/vehicles/live-deps.ts", "../src/lib/integration-energy-status.ts"]) {
       const src = readFileSync(join(__dirname, file), "utf8");
       expect(src, file).toMatch(/getHaStates\(familyId, (entityIds|\[\.\.\.new Set\(ids\.values\(\)\)\]), io\)|getHaStates\(familyId, entityIds\)/);
     }

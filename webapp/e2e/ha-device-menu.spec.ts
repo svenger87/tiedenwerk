@@ -587,8 +587,8 @@ test.describe("the Home screen's device menu", () => {
     vehicles = [MODEL_Y];
     await mount();
     await openForCars();
-    await until(() => carRows()[0] === "Model Y · 64 % · charging");
-    expect(carRows()).toEqual(["Model Y · 64 % · charging"]);
+    await until(() => carRows()[0] === "Model Y · 64% · charging");
+    expect(carRows()).toEqual(["Model Y · 64% · charging"]);
     expect(carsLine()!.getAttribute("href")).toBe("/vehicles");
     // Under the header, above the favourites.
     const favourites = panel().querySelector('[data-ha-row="favourites"]')!;
@@ -617,7 +617,7 @@ test.describe("the Home screen's device menu", () => {
     await mount();
     await openForCars();
     await until(() => carRows()[0]?.includes("80") ?? false);
-    expect(carRows()).toEqual(["ID.3 · 80 % · plugged in", "Kona · 41 %"]);
+    expect(carRows()).toEqual(["ID.3 · 80% · plugged in", "Kona · 41%"]);
   });
 
   test("no vehicles, no cars line", async () => {
@@ -648,8 +648,8 @@ test.describe("the Home screen's device menu", () => {
     vehicles = [MODEL_Y];
     await mount();
     await openForCars();
-    await until(() => carRows()[0] === "Model Y · 64 % · charging");
-    expect(carRows()).toEqual(["Model Y · 64 % · charging"]);
+    await until(() => carRows()[0] === "Model Y · 64% · charging");
+    expect(carRows()).toEqual(["Model Y · 64% · charging"]);
     expect(panel().querySelector('[role="tablist"]'), "no room tabs").toBeNull();
     expect(panel().querySelector('[data-ha-row="favourites"]'), "no favourites").toBeNull();
     expect(panel().querySelector("[data-menu-content]"), "no rooms").toBeNull();
@@ -695,8 +695,8 @@ test.describe("the Home screen's device menu", () => {
     vehicles = [MODEL_Y, ID3];
     await mount([(r) => r.stateByEntity.size]);
     await openForCars();
-    await until(() => carRows()[0] === "Model Y · 64 % · charging");
-    expect(carRows()[0]).toBe("Model Y · 64 % · charging");
+    await until(() => carRows()[0] === "Model Y · 64% · charging");
+    expect(carRows()[0]).toBe("Model Y · 64% · charging");
     expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
     const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));
     expect(keys).toEqual([JSON.stringify(["ha-states", FAMILY])]);
@@ -813,7 +813,7 @@ test.describe("the Home screen's device menu", () => {
     vehicles = [MODEL_Y];
     await mount([(r) => r.stateByEntity.size]);
     await openForEnergy();
-    await until(() => energyText() === "Solar 3.2 kW · Home 1.1 kW · Battery 64%" && carRows()[0] === "Model Y · 64 % · charging");
+    await until(() => energyText() === "Solar 3.2 kW · Home 1.1 kW · Battery 64%" && carRows()[0] === "Model Y · 64% · charging");
     expect(energyText()).toBe("Solar 3.2 kW · Home 1.1 kW · Battery 64%");
     expect(requests.filter((u) => u.startsWith("/api/homeassistant/family-states"))).toHaveLength(1);
     const keys = client.getQueryCache().findAll({ queryKey: ["ha-states"] }).map((q) => JSON.stringify(q.queryKey));

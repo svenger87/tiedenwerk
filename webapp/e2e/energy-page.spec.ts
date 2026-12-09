@@ -7,6 +7,9 @@ import de from "../messages/de.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import { genericHaEnergyDriver } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { formatEnergyMoney } from "../src/plugins/energy/components/energy-figures";
+import { formatPercent } from "../src/lib/format-percent";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { invertedIds } from "../src/plugins/energy/series";
 import { withField } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { useFamilyStore } from "../src/stores/family-store";
@@ -144,7 +147,10 @@ test.describe("energy page", () => {
     useFamilyStore.setState({ family: { id: FAMILY } as never });
   });
 
-  test.afterEach(() => {
+  test.afterEach(async () => {
+    // Let the queries' own timers run out while the document is still there: one that fires after
+    // close() throws "window is not defined" into whichever test comes next.
+    await dom.wait(100);
     dom.close();
     globalThis.fetch = realFetch;
     useFamilyStore.setState({ family: null });
@@ -219,6 +225,40 @@ test.describe("energy page", () => {
       await show();
       expect(flowNode("ev")?.textContent).toContain("7.4 kW");
       expect(flowLink("ev")).not.toBeNull();
+    });
+
+    test("house sensor includes the wallbox (the default): Home is unchanged and the car is part of it", async () => {
+      config = { solar_power: "sensor.solar", grid_power: "sensor.grid", home_consumption: "sensor.house" };
+      vehicles = [BLITZ];
+      entities = [
+        ent("sensor.solar", "1200", "W"),
+        ent("sensor.grid", "6400", "W"),
+        ent("sensor.house", "7.6", "kW"),
+        ent("sensor.blitz_battery", "64", "%"),
+        ent("sensor.blitz_charging", "charging"),
+        ent("sensor.blitz_power", "7.4", "kW"),
+      ];
+      await show();
+      expect(text("[data-energy-now]")).toContain("Home 7.6 kW");
+      expect(flowNode("ev")?.textContent).toContain("7.4 kW");
+      expect(flowNode("ev")?.textContent).toContain(en.homeAutomation.charts.evIncluded);
+    });
+
+    test("house sensor without the wallbox: the car's power is added on top, and the car is not part of Home", async () => {
+      config = { solar_power: "sensor.solar", grid_power: "sensor.grid", home_consumption: "sensor.house", home_includes_wallbox: false };
+      vehicles = [BLITZ];
+      entities = [
+        ent("sensor.solar", "1200", "W"),
+        ent("sensor.grid", "6400", "W"),
+        ent("sensor.house", "1.1", "kW"),
+        ent("sensor.blitz_battery", "64", "%"),
+        ent("sensor.blitz_charging", "charging"),
+        ent("sensor.blitz_power", "7.4", "kW"),
+      ];
+      await show();
+      expect(text("[data-energy-now]")).toContain("Home 8.5 kW");
+      expect(flowNode("ev")?.textContent).toContain("7.4 kW");
+      expect(flowNode("ev")?.textContent).not.toContain(en.homeAutomation.charts.evIncluded);
     });
 
     test("no car, or no car charging: no car node", async () => {
@@ -347,6 +387,59 @@ test.describe("energy page", () => {
       expect(figure("import")?.textContent).toContain("4.5 kWh");
     });
 
+    test("the figures and the charts share one request per period", async () => {
+      config = FULL;
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2 };
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(q("[data-testid=energy-charts]")).not.toBeNull();
+      expect(seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 7)).toHaveLength(1);
+      await pick(en.energy.tabYear);
+      expect(seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 12)).toHaveLength(1);
+    });
+
+    test("more than 20 chart lines: 20 are drawn and the rest counted, the figures keep their own request", async () => {
+      const lines = Array.from({ length: 25 }, (_, i) => ({ entity_id: `sensor.line${String(i).padStart(2, "0")}`, label: `Line ${i}`, color: "red" }));
+      config = { ...FULL, energy_chart_entities: lines };
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, ...Object.fromEntries(lines.map((l) => [l.entity_id, () => 1])) };
+      await show();
+      await pick(en.energy.tabWeek);
+      const week = seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 7);
+      const idLists = week.map((p) => (p.get("statistic_ids") ?? "").split(","));
+      expect(idLists.every((ids) => ids.length <= 20)).toBe(true);
+      const chart = idLists.find((ids) => ids.includes("sensor.line00"))!;
+      expect(chart).toHaveLength(20);
+      expect(chart).toContain("sensor.line19");
+      expect(chart).not.toContain("sensor.line20");
+      expect(idLists.some((ids) => ids.includes("sensor.solar_total"))).toBe(true);
+      expect(text("[data-testid=energy-lines-left-out]")).toBe("5 more lines are not drawn: at most 20 fit in one chart.");
+      // The figures did not suffer for it, and no counter is named in a hint about the chart.
+      expect(figure("solar")?.textContent).toContain("14.0 kWh");
+      expect(q("[data-testid=energy-figures] [role=alert]")).toBeNull();
+    });
+
+    test("a counter without statistics that is not a chart line is not reported under the chart", async () => {
+      config = { ...FULL, energy_chart_entities: [{ entity_id: "sensor.line00", label: "Line", color: "red" }] };
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, "sensor.line00": () => 1 };
+      missing = ["sensor.g2b_total"];
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(q("[data-testid=energy-charts]")?.textContent).not.toContain("sensor.g2b_total");
+      expect(q("[data-testid=energy-charts]")?.textContent).not.toContain("No long-term statistics");
+    });
+
+    test("custom lines with no data say so, although a counter has some", async () => {
+      config = { ...FULL, energy_chart_entities: [{ entity_id: "sensor.line00", label: "Line", color: "red" }] };
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2 };
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(q("[data-testid=energy-charts]")?.textContent).toContain(en.energy.chartNoData);
+    });
+
     test("a counter Home Assistant keeps no statistics for is a dash", async () => {
       config = FULL;
       entities = FULL_STATES;
@@ -369,6 +462,28 @@ test.describe("energy page", () => {
       expect(figure("export")?.textContent).toContain("—");
       expect(figure("export")?.textContent).not.toContain("0.0");
     });
+  });
+
+  test("the units failing to load is an error with a retry, not a column of dashes", async () => {
+    config = FULL;
+    entities = FULL_STATES;
+    let failing = true;
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: string) => {
+      if (failing && String(input).includes("/api/homeassistant/family-states")) return new Response("{}", { status: 500 });
+      return stubbed(input);
+    }) as typeof fetch;
+    await show();
+    const figures = q("[data-testid=energy-figures]")!;
+    expect(figures.textContent).toContain(en.energy.statsLoadFailed);
+    expect(figure("solar")).toBeNull();
+    failing = false;
+    const retry = [...figures.querySelectorAll("button")].find((b) => b.textContent?.trim() === en.components.retry);
+    expect(retry, "a retry button").toBeTruthy();
+    retry!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    await dom.wait(400);
+    expect(figures.textContent).not.toContain(en.energy.statsLoadFailed);
+    expect(figure("solar")?.textContent).toContain("12.0 kWh");
   });
 
   test("each figure appears once", async () => {
@@ -428,7 +543,8 @@ test.describe("settings form", () => {
     useFamilyStore.setState({ family: { id: FAMILY } as never });
   });
 
-  test.afterEach(() => {
+  test.afterEach(async () => {
+    await dom.wait(100);
     dom.close();
     globalThis.fetch = realFetch;
     useFamilyStore.setState({ family: null });
@@ -471,6 +587,29 @@ test.describe("settings form", () => {
     await showForm();
     expect(dom.document.getElementById("energy-invert-grid")).toBeNull();
     expect(dom.document.getElementById("energy-invert-battery")).toBeNull();
+  });
+
+  test("'House consumption includes the wallbox' is on by default; off stores false, on removes the key", async () => {
+    stored = { grid_power: "sensor.grid", home_consumption: "sensor.house" };
+    await showForm();
+    const sw = dom.document.getElementById("energy-home-includes-wallbox");
+    expect(sw?.getAttribute("role")).toBe("switch");
+    expect(sw?.getAttribute("aria-checked")).toBe("true");
+    click(sw);
+    await dom.wait(50);
+    expect((await save()).home_includes_wallbox).toBe(false);
+    click(sw);
+    await dom.wait(50);
+    expect("home_includes_wallbox" in (await save())).toBe(false);
+    await dom.wait(100);
+  });
+
+  test("no switch without a house sensor, and taking the sensor away takes the flag", async () => {
+    stored = { grid_power: "sensor.grid" };
+    await showForm();
+    expect(dom.document.getElementById("energy-home-includes-wallbox")).toBeNull();
+    expect(withField({ home_consumption: "sensor.h", home_includes_wallbox: false }, "home_consumption", "")).toEqual({});
+    await dom.wait(100);
   });
 
   test("a currency field saves currency; empty removes the key", async () => {
@@ -531,6 +670,14 @@ test.describe("settings form", () => {
     expect(f.chartHeadingDescription).toMatch(/chart lines/);
     expect(dom.document.body.textContent).toContain(f.chartHeadingDescription);
   });
+});
+
+test("one percent formatter: the energy line and the cars line write the same style", () => {
+  expect(formatPercent(64, "en")).toBe("64%");
+  expect(formatPercent(64, "de")).toBe("64\u00a0%");
+  expect(formatPercent(58.4, "fr")).toMatch(/^58\s%$/);
+  // The energy page's own import is that formatter.
+  expect(readFileSync(join(__dirname, "../src/plugins/energy/components/energy-now-line.tsx"), "utf8")).toContain('from "@/lib/format-percent"');
 });
 
 test("the power chart flips the sensors Invert flips, as the flow does", () => {

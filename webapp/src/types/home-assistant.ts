@@ -273,6 +273,15 @@ export interface EnergyConfig {
    */
   invert?: Partial<Record<"battery_power" | "grid_power" | "solar_power" | "home_consumption", boolean>>;
 
+  /**
+   * Whether the house-consumption sensor already counts the wallbox. Unset
+   * means yes (most meters report the whole house); only `false` is stored.
+   * Off: the cars' charging power is added on top of the sensor. Without a
+   * house sensor the house is the balance of the others, which includes the
+   * car either way (plugins/energy/model.ts `withWallbox`).
+   */
+  home_includes_wallbox?: boolean;
+
   // Cost configuration
   cost_per_kwh_import?: number;
   cost_per_kwh_export?: number;

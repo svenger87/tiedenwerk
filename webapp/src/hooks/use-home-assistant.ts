@@ -20,7 +20,9 @@ import { requestErrorFrom } from "@/lib/user-error";
 import { useEntitiesQuery } from "./use-ha-states";
 import { toKWh, type PeriodTotals } from "@/plugins/energy/model";
 import { serviceErrorFrom } from "@/lib/ha/service-error";
-import { bucketStarts, rangeStart, shapeSeries, type SeriesBucket, type SeriesRange } from "@/plugins/energy/series";
+import { useFamilyTimeZone } from "./use-family-time";
+import { familyTodayKey } from "@/lib/family-wall-time";
+import { bucketStarts, dayStartIso, rangeStart, shapeSeries, type SeriesBucket, type SeriesRange } from "@/plugins/energy/series";
 
 // ============================================================================
 // Connection & Status Hooks
@@ -804,95 +806,6 @@ export function useMultiEntityHistory(
   });
 }
 
-// Hook to fetch statistics for an entity
-export function useEntityStatistics(
-  entityId: string | undefined,
-  period: "5minute" | "hour" | "day" | "week" | "month",
-  startTime: string,
-  endTime?: string,
-  options?: { enabled?: boolean }
-) {
-  const { family } = useFamilyStore();
-
-  return useQuery({
-    queryKey: ["home-assistant-statistics", family?.id, entityId, period, startTime, endTime],
-    queryFn: async (): Promise<StatisticsPeriod[] | null> => {
-      if (!family?.id || !entityId) return null;
-
-      const params = new URLSearchParams({
-        family_id: family.id,
-        statistic_ids: entityId,
-        period,
-        start_time: startTime,
-      });
-      if (endTime) params.append("end_time", endTime);
-
-      const response = await fetch(`/api/homeassistant/statistics?${params}`);
-      if (!response.ok) {
-        throw new Error("Failed to fetch statistics");
-      }
-
-      const data = await response.json();
-      return data.statistics?.[entityId] || [];
-    },
-    enabled: !!family?.id && !!entityId && options?.enabled !== false,
-    staleTime: 300000, // 5 minutes
-    retry: false,
-  });
-}
-
-// Hook to fetch energy statistics (multiple entities at once)
-export function useEnergyStatistics(
-  config: EnergyConfig | undefined,
-  period: "5minute" | "hour" | "day" | "week" | "month",
-  startTime: string,
-  endTime?: string
-) {
-  const { family } = useFamilyStore();
-
-  // Collect all configured entity IDs
-  const entityIds = config
-    ? [
-        config.solar_power,
-        config.solar_energy_today,
-        config.battery_power,
-        config.battery_soc,
-        config.battery_energy_in,
-        config.battery_energy_out,
-        config.grid_power,
-        config.grid_import,
-        config.grid_export,
-        config.home_consumption,
-      ].filter((id): id is string => !!id)
-    : [];
-
-  return useQuery({
-    queryKey: ["home-assistant-energy-statistics", family?.id, entityIds, period, startTime, endTime],
-    queryFn: async (): Promise<Record<string, StatisticsPeriod[]>> => {
-      if (!family?.id || entityIds.length === 0) return {};
-
-      const params = new URLSearchParams({
-        family_id: family.id,
-        statistic_ids: entityIds.join(","),
-        period,
-        start_time: startTime,
-      });
-      if (endTime) params.append("end_time", endTime);
-
-      const response = await fetch(`/api/homeassistant/statistics?${params}`);
-      if (!response.ok) {
-        throw new Error("Failed to fetch energy statistics");
-      }
-
-      const data = await response.json();
-      return data.statistics || {};
-    },
-    enabled: !!family?.id && entityIds.length > 0 && !!config,
-    staleTime: 300000,
-    retry: false,
-  });
-}
-
 // ============================================================================
 // Service Call Hooks
 // ============================================================================
@@ -1134,20 +1047,24 @@ export function useAlarmControl() {
 }
 
 // ============================================================================
-// Energy Daily Statistics Hook
+// Energy statistics hooks
 // ============================================================================
 
-export interface EnergyDailyStats {
-  solarToday: number;
-  gridImport: number;
-  gridExport: number;
-  batteryIn: number;
-  batteryOut: number;
-  gridToBattery: number;  // Energy loaded into battery from grid (kWh)
-  isLoading: boolean;
-  error: Error | null;
-  /** Ask Home Assistant again (the energy page's refresh button). */
-  refetch: () => void;
+/**
+ * The instant the family's today began, ISO (lib/family-wall-time.ts: its
+ * zone, else the server's, else this device's while that loads); moves on at
+ * the family's midnight, not the device's.
+ */
+export function useFamilyDayStart(): string {
+  const zone = useFamilyTimeZone();
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const interval = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(interval);
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tick re-reads the clock each minute
+  const today = useMemo(() => familyTodayKey(zone), [zone, tick]);
+  return useMemo(() => dayStartIso(today, zone), [today, zone]);
 }
 
 /** A period's totals in kWh: undefined when not configured, null when configured but Home Assistant gave no result, never 0. */
@@ -1177,21 +1094,8 @@ export function useEnergyPeriodStats(
 ): EnergyPeriodStats {
   const { family } = useFamilyStore();
 
-  // Track current date so stats reset at midnight
-  const [currentDay, setCurrentDay] = useState(() => new Date().toDateString());
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date().toDateString();
-      if (now !== currentDay) setCurrentDay(now);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [currentDay]);
-
-  // Local midnight; currentDay moves it on at midnight.
-  const startTime = useMemo(() => {
-    const now = new Date(currentDay);
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-  }, [currentDay]);
+  // The family's midnight (not this device's), moved on at midnight.
+  const startTime = useFamilyDayStart();
   const periodKey = period === "day" ? "today" : period;
 
   // Collect energy entity IDs
@@ -1209,7 +1113,8 @@ export function useEnergyPeriodStats(
   // The unit each counter reports, from the shared snapshot: a Wh counter's
   // change is Wh, not kWh. Applied after the fetch, so units are not part of
   // the query and a late snapshot costs no second request.
-  const { data: unitEntities } = useEntitiesQuery(entityIds, entityIds.length > 0 && !!config);
+  const unitsQuery = useEntitiesQuery(entityIds, entityIds.length > 0 && !!config);
+  const unitEntities = unitsQuery.data;
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["home-assistant-energy-period-stats", family?.id, entityIds, periodKey, startTime],
@@ -1278,96 +1183,15 @@ export function useEnergyPeriodStats(
     batteryOut: totals.batteryOutKWh,
     gridToBattery: totals.gridToBatteryKWh,
     totals,
-    isLoading,
-    error: error as Error | null,
-    refetch: () => void refetch(),
-  };
-}
-
-// Hook to get today's daily energy values (calculates change from cumulative sensors)
-export function useEnergyDailyStats(config: EnergyConfig | undefined): EnergyDailyStats {
-  const { family } = useFamilyStore();
-
-  // Track current date so stats reset at midnight
-  const [currentDay, setCurrentDay] = useState(() => new Date().toDateString());
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date().toDateString();
-      if (now !== currentDay) setCurrentDay(now);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [currentDay]);
-
-  // Get start of today in ISO format
-  const startTime = useMemo(() => {
-    // Derive from currentDay so the dep is actually used
-    const startOfToday = new Date(currentDay);
-    startOfToday.setHours(0, 0, 0, 0);
-    return startOfToday.toISOString();
-  }, [currentDay]);
-
-  // Collect energy entity IDs (kWh sensors that need daily change calculation)
-  const entityIds = config
-    ? [
-        config.solar_energy_today,
-        config.grid_import,
-        config.grid_export,
-        config.battery_energy_in,
-        config.battery_energy_out,
-        config.grid_to_battery_energy,
-      ].filter((id): id is string => !!id)
-    : [];
-
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["home-assistant-energy-daily-stats", family?.id, entityIds, startTime],
-    queryFn: async (): Promise<Record<string, number>> => {
-      if (!family?.id || entityIds.length === 0) return {};
-
-      const params = new URLSearchParams({
-        family_id: family.id,
-        statistic_ids: entityIds.join(","),
-        period: "day",
-        start_time: startTime,
-      });
-
-      const response = await fetch(`/api/homeassistant/statistics?${params}`);
-      if (!response.ok) {
-        throw new Error("Failed to fetch energy statistics");
-      }
-
-      const responseData = await response.json();
-      const statistics: Record<string, StatisticsPeriod[]> = responseData.statistics || {};
-
-      // Extract the change value for each entity
-      const changes: Record<string, number> = {};
-      for (const [entityId, periods] of Object.entries(statistics)) {
-        if (periods.length > 0 && periods[0].change !== undefined) {
-          changes[entityId] = periods[0].change;
-        }
-      }
-
-      return changes;
+    isLoading: isLoading || (unitsQuery.isLoading && entityIds.length > 0),
+    // Without the units the totals stay "—": that is a failure to show and retry, not an empty day.
+    error: ((error ?? (unitEntities === undefined ? unitsQuery.error : null)) as Error | null) ?? null,
+    refetch: () => {
+      void refetch();
+      if (unitsQuery.isError) void unitsQuery.refetch();
     },
-    enabled: !!family?.id && entityIds.length > 0 && !!config,
-    staleTime: 60000, // 1 minute
-    refetchInterval: 60000, // Refetch every minute
-    retry: 1,
-  });
-
-  // Map the changes to named properties
-  return {
-    solarToday: config?.solar_energy_today && data ? (data[config.solar_energy_today] ?? 0) : 0,
-    gridImport: config?.grid_import && data ? (data[config.grid_import] ?? 0) : 0,
-    gridExport: config?.grid_export && data ? (data[config.grid_export] ?? 0) : 0,
-    batteryIn: config?.battery_energy_in && data ? (data[config.battery_energy_in] ?? 0) : 0,
-    batteryOut: config?.battery_energy_out && data ? (data[config.battery_energy_out] ?? 0) : 0,
-    gridToBattery: config?.grid_to_battery_energy && data ? (data[config.grid_to_battery_energy] ?? 0) : 0,
-    isLoading,
-    error: error as Error | null,
-    refetch: () => void refetch(),
   };
 }
-
 
 export interface EnergySeries {
   buckets: SeriesBucket[];
@@ -1383,9 +1207,11 @@ export interface EnergySeries {
  */
 export function useEnergySeries(range: SeriesRange, ids: string[], options?: { enabled?: boolean }) {
   const { family } = useFamilyStore();
+  // The family's zone draws the day and month edges (series.ts bucketStarts).
+  const zone = useFamilyTimeZone();
 
   return useQuery({
-    queryKey: ["ha-energy-series", family?.id, range, ids],
+    queryKey: ["ha-energy-series", family?.id, range, ids, zone],
     queryFn: async (): Promise<EnergySeries> => {
       if (!family?.id || ids.length === 0) return { buckets: [], source: "statistics", missing: [] };
       const now = new Date();
@@ -1393,18 +1219,18 @@ export function useEnergySeries(range: SeriesRange, ids: string[], options?: { e
         family_id: family.id,
         statistic_ids: ids.join(","),
         period: range === "year" ? "month" : "day",
-        start_time: rangeStart(range, now).toISOString(),
+        start_time: rangeStart(range, now, zone).toISOString(),
         units: "energy:kWh",
         // The opt-in for the socket's long-term statistics; the live totals
         // (useEnergyPeriodStats) stay on the history path.
         source: "statistics",
-        bucket_starts: bucketStarts(range, now).join(","),
+        bucket_starts: bucketStarts(range, now, zone).join(","),
       });
       const response = await fetch(`/api/homeassistant/statistics?${params}`);
       if (!response.ok) throw new Error("Failed to fetch energy statistics");
       const data = await response.json();
       return {
-        buckets: shapeSeries(range, now, ids, data.statistics ?? {}),
+        buckets: shapeSeries(range, now, ids, data.statistics ?? {}, zone),
         source: data.source === "history" ? "history" : "statistics",
         missing: Array.isArray(data.missing) ? data.missing.filter((m: unknown): m is string => typeof m === "string") : [],
       };

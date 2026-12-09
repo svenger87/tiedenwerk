@@ -13,6 +13,7 @@
  * them is not driver-specific work.
  */
 
+import { toBaseUnit } from "@/lib/ha/reading";
 import {
   readNumber,
   readState,
@@ -261,3 +262,16 @@ export const BATTERY_FILL: Record<BatteryTone, string> = {
   low: "bg-destructive",
   unknown: "bg-muted-foreground/30",
 };
+
+
+/**
+ * A car's charging power in watts, for the energy page and the assistant alike.
+ * A unit-less reading is kW, the unit every car integration charges in; W, kW,
+ * MW (and mW) are converted; anything else (A, V) is no power, null.
+ */
+export function chargingPowerW(power: { value: number; unit?: string | null } | null | undefined): number | null {
+  if (!power || !Number.isFinite(power.value)) return null;
+  if (!power.unit) return power.value * 1000;
+  const base = toBaseUnit({ kind: "number", value: power.value, unit: power.unit, deviceClass: null, changedAt: null });
+  return base && base.unit === "W" ? base.value : null;
+}

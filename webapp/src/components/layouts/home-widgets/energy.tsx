@@ -10,18 +10,24 @@ import { energyNowParts } from "@/plugins/energy/model";
 import { useEnergyAtHome } from "@/plugins/energy/use-live-energy";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard, HomeSetUp, HOME_CARD_CORNER } from "./frame";
-import { CapFit, useShrinkStep } from "./rest-shared";
+import { CapFit, Grown, useEm, useShrinkStep } from "./rest-shared";
 
 /**
- * Richest first: large figures with their names and the line; the figures at
- * the value size; without their names; without the line; without their icons.
+ * Richest first: large figures (drawn up to twice the box's text size while the box has room for
+ * them) with their names and the line; the figures at the value size; without their names; without the line; without their icons.
  */
 const STEPS = [
-  { large: true, line: true, labels: true, icons: true },
-  { large: false, line: true, labels: true, icons: true },
-  { large: false, line: true, labels: false, icons: true },
-  { large: false, line: false, labels: false, icons: true },
-  { large: false, line: false, labels: false, icons: false },
+  // A box with room to spare draws everything larger: the figures and the line grow with it
+  // (a 12x12 box in landscape held a small line of figures at its foot and was empty above).
+  { grow: 2, large: true, line: true, labels: true, icons: true },
+  { grow: 1.7, large: true, line: true, labels: true, icons: true },
+  { grow: 1.4, large: true, line: true, labels: true, icons: true },
+  { grow: 1.2, large: true, line: true, labels: true, icons: true },
+  { grow: 1, large: true, line: true, labels: true, icons: true },
+  { grow: 1, large: false, line: true, labels: true, icons: true },
+  { grow: 1, large: false, line: true, labels: false, icons: true },
+  { grow: 1, large: false, line: false, labels: false, icons: true },
+  { grow: 1, large: false, line: false, labels: false, icons: false },
 ] as const;
 
 /**
@@ -51,6 +57,7 @@ export function EnergyHomeWidget({ box, editing }: HomeWidgetProps) {
   const shape = [parts.map((p) => `${p.key}${p.direction ?? ""}${digits(p.valueW)}`).join(), digits(solarTodayKWh), digits(socPct)].join("|");
   const step = useShrinkStep(ref, STEPS.length, [box.width, box.height, state, shape]);
   const s = STEPS[step];
+  const em = useEm(ref);
 
   if (state === "disabled") {
     return <HomeSetUp icon={Zap} title={tDiscover("energyName")} description={tDiscover("energyDisabled")} href="/settings/plugins" testId="home-energy" />;
@@ -72,18 +79,20 @@ export function EnergyHomeWidget({ box, editing }: HomeWidgetProps) {
         <div aria-hidden="true" className="min-h-0 flex-1" />
         {state === "ready" && (
           <CapFit box={box} active={step === STEPS.length - 1} deps={[shape]}>
-            <EnergyHomeFigures
-              solarTodayKWh={solarTodayKWh}
-              socPct={socPct}
-              labels={s.labels}
-              icons={s.icons}
-              valueClassName={s.large ? "home-display" : "home-value"}
-              unitClassName="home-meta font-normal text-muted-foreground"
-              labelClassName="home-meta"
-              iconClassName="size-[1.1em] shrink-0"
-            />
-            {showLine && <EnergyNowLine live={lineLive} size="box" className={hasFigures ? "mt-[0.5em] text-muted-foreground" : undefined} />}
-            {!hasLine && !hasFigures && <p className="home-body text-muted-foreground">—</p>}
+            <Grown em={em} factor={s.grow}>
+              <EnergyHomeFigures
+                solarTodayKWh={solarTodayKWh}
+                socPct={socPct}
+                labels={s.labels}
+                icons={s.icons}
+                valueClassName={s.large ? "home-display" : "home-value"}
+                unitClassName="home-meta font-normal text-muted-foreground"
+                labelClassName="home-meta"
+                iconClassName="size-[1.1em] shrink-0"
+              />
+              {showLine && <EnergyNowLine live={lineLive} size="box" className={hasFigures ? "mt-[0.5em] text-muted-foreground" : undefined} />}
+              {!hasLine && !hasFigures && <p className="home-body text-muted-foreground">—</p>}
+            </Grown>
           </CapFit>
         )}
       </HomeCard>

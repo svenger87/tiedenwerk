@@ -5,6 +5,7 @@ import { logApiError } from "@/lib/api-error";
 import { readEnergyStatus } from "@/lib/integration-energy-status";
 import { familyTimeZone } from "@/lib/family-time";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
+import { liveChargingCarsW } from "@/lib/vehicles/live-deps";
 import { energySensorIds, homeAssistantBase } from "@/lib/integration-energy";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export const dynamic = "force-dynamic";
  * raw state as `total`; if the statistics fail, those values are null with a
  * reason and the power readings still come back.
  * `solar_power` and `solar_energy_today` keep their original fields for
- * clients written against the solar-only response.
+ * clients written against the solar-only response. With "house consumption includes the wallbox"
+ * off, the charging cars are added to `power.home_consumption`.
  */
 export async function GET(request: NextRequest) {
   return withIntegrationAuth(request, "energy:read", async (context) => {
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest) {
       }
 
       const timeZone = await familyTimeZone(context.familyId);
-      return NextResponse.json(await readEnergyStatus(context.familyId, ids, timeZone, { loadSettings: async () => settings }));
+      return NextResponse.json(await readEnergyStatus(context.familyId, ids, timeZone, { loadSettings: async () => settings }, undefined, config.invert, () => liveChargingCarsW(context.familyId), config.home_includes_wallbox !== false));
     } catch (err) {
       await logApiError("integration/energy/current", err);
       return NextResponse.json({ error: "Could not read Home Assistant energy sensors", code: "upstream_unavailable" }, { status: 502 });

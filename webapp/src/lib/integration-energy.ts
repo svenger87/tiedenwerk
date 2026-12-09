@@ -108,6 +108,9 @@ export interface EnergyTodayReading extends EnergyReading {
   reason: EnergyTodayReason | null;
 }
 
+/** The power sensors whose sign the family flipped in the energy settings (`EnergyConfig.invert`). */
+export type EnergyInvert = Partial<Record<"battery_power" | "grid_power" | "solar_power" | "home_consumption", boolean>>;
+
 /** Today's growth per entity ID, or null when Home Assistant's statistics could not be read at all. */
 export type EnergyTodayChanges = ReadonlyMap<string, number | null> | null;
 
@@ -118,6 +121,8 @@ export interface EnergyStatus {
   power: Record<EnergyPowerField, EnergyReading | null>;
   energy_today: Record<EnergyTodayField, EnergyTodayReading | null>;
   battery_soc: EnergyReading | null;
+  /** Present (false) only when the family said the house sensor does not count the wallbox: charging cars are then added to `power.home_consumption`. */
+  home_includes_wallbox?: false;
   fetched_at: string;
 }
 
@@ -138,11 +143,15 @@ export function buildEnergyStatus(
   states: ReadonlyMap<string, EnergyState>,
   changes: EnergyTodayChanges,
   now: Date,
+  invert: EnergyInvert = {},
 ): EnergyStatus {
   const reading = (field: EnergyField): EnergyReading | null => {
     const id = ids.get(field);
     const state = id === undefined ? undefined : states.get(id);
-    return state ? toEnergyReading(state) : null;
+    if (!state) return null;
+    const r = toEnergyReading(state);
+    // The sign the family chose for the energy page (`invert`), so the assistant reads the same number.
+    return invert[field as keyof EnergyInvert] === true && r.value !== null ? { ...r, value: r.value === 0 ? 0 : -r.value } : r;
   };
   const today = (field: EnergyTodayField): EnergyTodayReading | null => {
     const r = reading(field);
@@ -187,4 +196,27 @@ export function homeAssistantBase(raw: string): URL | null {
     return null;
   }
   return base;
+}
+
+/**
+ * The family's "house consumption includes the wallbox" setting applied to the
+ * answer. On (the default): as it stands. Off: the charging cars' power
+ * (`carsW`, watts) is added on top of the house sensor, the number the energy
+ * page shows, converted into the unit the sensor reports (W, kW or MW; a
+ * sensor in any other unit is left as it is). `home_includes_wallbox: false`
+ * is set only when something was added, so a client can tell "added" from
+ * "could not add" (no house reading, an unknown charging rate, no car charging).
+ */
+export function applyWallbox(status: EnergyStatus, includes: boolean, carsW: number | null): EnergyStatus {
+  if (includes || carsW === null || carsW === 0) return status;
+  const home = status.power.home_consumption;
+  if (!home || home.value === null) return status;
+  const unit = home.unit?.trim().toLowerCase() ?? "w";
+  const perUnit = unit === "w" || unit === "" ? 1 : unit === "kw" ? 1000 : unit === "mw" ? 1_000_000 : null;
+  if (perUnit === null) return status;
+  return {
+    ...status,
+    power: { ...status.power, home_consumption: { ...home, value: home.value + carsW / perUnit } },
+    home_includes_wallbox: false,
+  };
 }

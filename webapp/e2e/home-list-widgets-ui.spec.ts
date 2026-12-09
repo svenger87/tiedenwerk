@@ -56,8 +56,28 @@ async function signIn(page: Page, theme: "light" | "dark", browserName: string) 
   }, theme);
 }
 
+/**
+ * `page.goto` that survives the app's own re-navigation. The app replaces the
+ * URL with itself a moment after a load (client-side); Chromium does it at
+ * once, WebKit late enough to collide with the test's next `goto`, which then
+ * fails "interrupted by another navigation". Wait for the load, and go again
+ * when that is what happened, instead of guessing how long it takes.
+ */
+async function gotoSettled(page: Page, url: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await page.waitForLoadState("load");
+      return;
+    } catch (err) {
+      if (attempt >= 4 || !/interrupted by another navigation/i.test(String(err))) throw err;
+      await page.waitForLoadState("domcontentloaded").catch(() => undefined);
+    }
+  }
+}
+
 async function open(page: Page, query: string) {
-  await page.goto(`/dev/home-lists?${query}`, { waitUntil: "domcontentloaded" });
+  await gotoSettled(page, `/dev/home-lists?${query}`);
   await expect(page.getByTestId("home-lists")).toBeVisible({ timeout: 90_000 });
   // Every widget has measured: a list root with a count, or its empty line.
   // The family has entries in every list: wait until each list has them, not its empty line.
@@ -198,7 +218,7 @@ for (const text of ["S", "M", "XL"] as const) {
       const mins = Object.fromEntries(PROBED.map((w) => [w, homeMin(w as never, text, sw, sh).h]));
       // Beyond the minimums, so the first height that holds is found even where a minimum is short.
       const max = Math.ceil(Math.max(...Object.values(mins)) * 1.6) + 2;
-      await page.goto(`/dev/home-lists?probe=1&sw=${sw}&sh=${sh}&text=${text}&from=2&max=${max}&widgets=${PROBED.join(",")}`, { waitUntil: "domcontentloaded" });
+      await gotoSettled(page, `/dev/home-lists?probe=1&sw=${sw}&sh=${sh}&text=${text}&from=2&max=${max}&widgets=${PROBED.join(",")}`);
       measured[id] = { navH, areaH: sh };
       for (const widget of PROBED) {
         const tallest = page.locator(`[data-probe="${widget}"][data-probe-min]`).locator("[data-list-shown]").first();
@@ -297,9 +317,10 @@ for (const text of ["S", "M", "XL"] as const) {
       for (const [keys, full] of [[HEAD, true], [FIXED, false]] as const) {
         const max = Math.max(...keys.map((w) => homeMin(w as never, text, sw, sh).h));
         // Only the boxes at their minimum matter here: start a little below it.
-        await page.goto(`/dev/home-lists?probe=1&sw=${sw}&sh=${sh}&text=${text}&from=1&max=${max}&full=${full ? 1 : 0}&widgets=${keys.join(",")}`, { waitUntil: "domcontentloaded" });
-        await page.waitForTimeout(4000);
-        const found = await page.evaluate((keys) => keys.map((widget) => {
+        await gotoSettled(page, `/dev/home-lists?probe=1&sw=${sw}&sh=${sh}&text=${text}&from=1&max=${max}&full=${full ? 1 : 0}&widgets=${keys.join(",")}`);
+        // Until what is measured stops changing (and every box at its minimum is there), not a fixed wait:
+        // a fixed 4 s was too short on a busy machine and too long on a quiet one.
+        const measure = () => page.evaluate((keys) => keys.map((widget) => {
           const box = document.querySelector<HTMLElement>(`[data-probe="${widget}"][data-probe-min]`);
           if (!box) return `${widget}: no box at its minimum`;
           const fit = box.querySelector<HTMLElement>("[data-fit]")?.dataset.fit;
@@ -311,6 +332,16 @@ for (const text of ["S", "M", "XL"] as const) {
             .find((c) => { const b = c.getBoundingClientRect(); return b.bottom > r.bottom + 1 || b.right > r.right + 1; });
           return out ? `${widget}: ${out.tagName.toLowerCase()} "${(out.textContent ?? "").slice(0, 20)}" past its box` : null;
         }), [...keys]);
+        let found = await measure();
+        let same = 0;
+        await expect
+          .poll(async () => {
+            const next = await measure();
+            same = JSON.stringify(next) === JSON.stringify(found) && !next.some((f) => f?.endsWith("no box at its minimum")) ? same + 1 : 0;
+            found = next;
+            return same;
+          }, { timeout: 60_000, intervals: [300], message: `${id} ${text}: the fixed cards never settled` })
+          .toBeGreaterThanOrEqual(3);
         for (const f of found) if (f) failures.push(`${id} ${text}: ${f}`);
       }
     }

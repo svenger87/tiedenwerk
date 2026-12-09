@@ -137,6 +137,25 @@ export function liveEnergy(config: EnergyConfig | null | undefined, entities: Lo
   return { solarW, batteryW, gridW, homeW, gridToBatteryW, socPct, nodes };
 }
 
+/** Does the house sensor count the wallbox? Yes unless the family said no. */
+export function includesWallbox(config: EnergyConfig | null | undefined): boolean {
+  return config?.home_includes_wallbox !== false;
+}
+
+/**
+ * The house with the cars' charging power taken into account (`evW`, watts;
+ * undefined or null when no car charges at a known rate). A house sensor that
+ * includes the wallbox (the default) is the total as it stands, and the car
+ * is only a share of it; one that does not has the car's power added on top.
+ * A house worked out from the other sensors includes the car already, so it
+ * is never added to.
+ */
+export function withWallbox(live: LiveEnergy, evW: number | null | undefined, config: EnergyConfig | null | undefined): LiveEnergy {
+  if (includesWallbox(config) || !config?.home_consumption) return live;
+  if (live.homeW === null || typeof evW !== "number") return live;
+  return { ...live, homeW: live.homeW + evW };
+}
+
 export interface EnergyNowPart {
   key: "solar" | "home" | "battery" | "grid";
   valueW?: number;
