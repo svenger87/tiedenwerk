@@ -105,9 +105,11 @@ test.describe("an online edit whose request fails", () => {
     }
     expect(src).toMatch(/rollbackItem\(/);
     expect(src).toMatch(/invalidateQueries\(\{ queryKey: qk \}\)/);
-    // The page tells the user when a quantity change fails, as it does for a tick.
-    const page = codeOnly(readFileSync(join(__dirname, "..", "src", "app", "shopping", "page.tsx"), "utf8"));
-    const qty = page.slice(page.indexOf("const handleUpdateItemQuantity"), page.indexOf("const handleDeleteItem"));
-    expect(qty).toMatch(/catch \{\s*toast\.error\(t\("toastUpdateFailed"\)\);/);
+    // The pages tell the user when an edit fails, as they do for a tick.
+    const actions = codeOnly(readFileSync(join(__dirname, "..", "src", "components", "shopping", "use-shopping-actions.ts"), "utf8"));
+    const save = actions.slice(actions.indexOf("const save = async"), actions.indexOf("const restore = async"));
+    // One toast per failed save: the generic one, or the caller's (a picture).
+    expect(save).toMatch(/failMessage = messages\.updateFailed/);
+    expect(save).toMatch(/catch \{\s*toast\.error\(failMessage\);/);
   });
 });

@@ -255,6 +255,24 @@ export function useBringRemoveItem() {
 }
 
 /**
+ * A Bring! request that the server answered with an error: `status` 401
+ * means Bring! needs signing in again, anything else that it could not be
+ * reached or failed.
+ */
+export class BringRequestError extends Error {
+  /** `reason`: the route's `error` field ("Token expired" is Bring!'s sign-in running out). */
+  constructor(readonly status: number, message: string, readonly reason?: string) {
+    super(message);
+    this.name = "BringRequestError";
+  }
+}
+
+/** What POST /api/bring/sync answers (lib/bring-sync.ts BringSyncOutcome). */
+export type BringSyncResult =
+  | { status: "skipped"; reason: "not_connected" | "no_list" }
+  | { status: "synced"; added: number; updated: number; pushed: number; removed: number };
+
+/**
  * Read the selected Bring! list into Tiedenwerk's shopping list now (#407).
  * The server does the reconciling (lib/bring-sync.ts); the new and ticked
  * rows reach every screen through realtime, and the invalidation covers a
@@ -265,14 +283,17 @@ export function useBringSync() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<BringSyncResult> => {
       if (!family?.id) throw new Error("No family");
       const response = await fetch("/api/bring/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ family_id: family.id }),
       });
-      if (!response.ok) throw new Error("Bring! sync failed");
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new BringRequestError(response.status, "Bring! sync failed", typeof body?.error === "string" ? body.error : undefined);
+      }
       return response.json();
     },
     onSuccess: () => {

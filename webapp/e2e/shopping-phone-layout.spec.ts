@@ -5,7 +5,7 @@ import { dbContainer } from "./whole-database";
 
 /**
  * The shopping list fits a phone: nothing runs off the right edge, the group
- * counter ("2/3") is on screen, and a long name or amount stays inside its
+ * counter ("2 offen") is on screen, and a long name or amount stays inside its
  * card instead of being cut off.
  *
  * The bug this guards: /shopping wraps its list in a Radix ScrollArea, whose
@@ -90,8 +90,7 @@ async function textOutsideCard(page: Page, cardSel: string, textSel: string) {
     (cards, textSel) =>
       cards.flatMap((card) => {
         const cr = card.getBoundingClientRect();
-        // The amount is rendered twice on /shopping (under the name on a
-        // phone, beside it from sm up); only the one on screen counts.
+        // Only what is on screen counts.
         return [...card.querySelectorAll(textSel)].filter((el) => el.getClientRects().length > 0).map((el) => {
           const r = el.getBoundingClientRect();
           // Clipped text (truncate) is text the reader cannot see either.
@@ -108,46 +107,27 @@ async function textOutsideCard(page: Page, cardSel: string, textSel: string) {
 }
 
 /**
- * For each item on /shopping: its card (the box drawn around the name — the
- * nearest ancestor with a border), how much of the list's width it takes, and
- * which edges of the stepper and the menu lie outside it.
+ * For each item row on /shopping: how much of its category's width it takes,
+ * and how big its two targets are — the tick and the name, which opens the
+ * item's sheet. (The stepper and the ⋮ menu that used to stand beside the
+ * row are gone; amounts are set in the sheet.)
  */
-async function card(page: Page) {
-  return page.getByTestId("shopping-item").evaluateAll((rows) =>
-    rows.map((row) => {
+async function rows(page: Page) {
+  return page.getByTestId("shopping-item").evaluateAll((items) =>
+    items.map((row) => {
       const name = row.querySelector('[data-testid="shopping-item-name"]')!;
-      let box: Element | null = name;
-      while (box && box !== row.parentElement && parseFloat(getComputedStyle(box).borderTopWidth) === 0) {
-        box = box.parentElement;
-      }
-      const cr = (box ?? row).getBoundingClientRect();
+      const r = row.getBoundingClientRect();
       const list = row.parentElement!.getBoundingClientRect();
-      const outside = (sel: string) => {
-        const el = row.querySelector(sel);
-        if (!el) return ["missing"];
-        const r = el.getBoundingClientRect();
-        const out: string[] = [];
-        if (r.left < cr.left - 1) out.push(`left ${Math.round(cr.left - r.left)}px`);
-        if (r.right > cr.right + 1) out.push(`right ${Math.round(r.right - cr.right)}px`);
-        if (r.top < cr.top - 1) out.push(`top ${Math.round(cr.top - r.top)}px`);
-        if (r.bottom > cr.bottom + 1) out.push(`bottom ${Math.round(r.bottom - cr.bottom)}px`);
-        return out;
-      };
       const size = (el: Element | null) => {
-        const r = el?.getBoundingClientRect();
-        return r ? Math.round(Math.min(r.width, r.height)) : 0;
+        const b = el?.getBoundingClientRect();
+        return b ? Math.round(Math.min(b.width, b.height)) : 0;
       };
-      const stepper = row.querySelector('[data-testid="shopping-item-stepper"]');
-      const buttons = stepper ? [...stepper.querySelectorAll("button")] : [];
       return {
         name: (name.textContent ?? "").slice(0, 30),
-        cardShare: Math.round((cr.width / list.width) * 100),
-        stepperOutside: outside('[data-testid="shopping-item-stepper"]'),
-        menuOutside: outside('[data-testid="shopping-item-menu"]'),
+        rowShare: Math.round((r.width / list.width) * 100),
         targets: {
-          "−": size(buttons[0] ?? null),
-          "+": size(buttons[1] ?? null),
-          "⋮": size(row.querySelector('[data-testid="shopping-item-menu"]')),
+          tick: size(row.querySelector('[data-testid="shopping-item-tick"]')),
+          name: size(row.querySelector('[data-testid="shopping-item-open"]')),
         },
       };
     }),
@@ -171,7 +151,8 @@ for (const width of [360, 402]) {
       expect.soft(o.past, `elements run past the ${o.vw}px viewport`).toEqual([]);
 
       const counter = page.getByTestId("shopping-group-count");
-      await expect(counter).toHaveText("2/3");
+      // Two of the three still to buy.
+      await expect(counter).toHaveText(/^2\b/);
       const c = (await counter.boundingBox())!;
       expect.soft(c.x, "the counter starts off screen").toBeGreaterThanOrEqual(0);
       expect.soft(c.x + c.width, "the counter ends past the viewport").toBeLessThanOrEqual(width);
@@ -191,17 +172,12 @@ for (const width of [360, 402]) {
         page.getByTestId("shopping-item-quantity").filter({ hasText: LONG_AMOUNT_UNIT, visible: true }),
       ).toBeVisible();
 
-      // The card takes the row, and the stepper and the menu are in it. Before
-      // this the card was ~55% of the row and the stepper and ⋮ stood beside
-      // it in a column of their own, so a long name wrapped over four lines
-      // next to 40% of empty-looking width.
-      const rows = await card(page);
-      expect(rows).toHaveLength(3);
-      for (const r of rows) {
-        expect.soft(r.cardShare, `"${r.name}": the card is ${r.cardShare}% of the list`).toBeGreaterThanOrEqual(85);
-        expect.soft(r.stepperOutside, `"${r.name}": the stepper sits outside its card`).toEqual([]);
-        expect.soft(r.menuOutside, `"${r.name}": the ⋮ menu sits outside its card`).toEqual([]);
-        // a thumb, not a cursor: 44px
+      // Each row takes its category's width, and both of its targets are
+      // big enough for a thumb (44px).
+      const list = await rows(page);
+      expect(list).toHaveLength(3);
+      for (const r of list) {
+        expect.soft(r.rowShare, `"${r.name}": the row is ${r.rowShare}% of the list`).toBeGreaterThanOrEqual(85);
         for (const [what, size] of Object.entries(r.targets)) {
           expect.soft(size, `"${r.name}": ${what} is ${size}px`).toBeGreaterThanOrEqual(44);
         }
