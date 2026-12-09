@@ -23,6 +23,8 @@ import { dbContainer } from "./whole-database";
 const FAMILY_CODE = process.env.FAMILY_CODE ?? "";
 test.skip(!FAMILY_CODE, "Set FAMILY_CODE for the local stack");
 test.describe.configure({ mode: "serial" });
+// A cold dev server (a test slot on another host) takes most of a minute for the first page.
+test.setTimeout(120_000);
 // On a fresh dev server, with the PWA service worker installing, the move's
 // PATCH was once sent and never answered. The worker does not handle
 // /rest/v1 requests (sw.js returns before respondWith), so this keeps the
@@ -134,6 +136,37 @@ test("the week grid: a meal dragged by its grip moves to that slot, and stays", 
   expect(Math.abs(cx - (thursday!.x + thursday!.width / 2)), "in Thursday's column").toBeLessThan(80);
   expect(cy, "below the dinner label's top").toBeGreaterThan(dinner!.y - 60);
   expect(cy, "above the snack row").toBeLessThan(snack!.y);
+});
+
+test("the week grid: a meal dropped onto a meal already in a slot joins that slot", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the week grid is the desktop view");
+  // The audit's case: dropped on Thursday's Linsensuppe, Butterbrot stayed
+  // put. The cards were droppables too, so the drop target was a meal, not
+  // a slot; now only the slots are, and the occupied one takes it.
+  const OCCUPANT = "Already there";
+  psql(`INSERT INTO meal_plan_entries (meal_plan_id, date, meal_type, note)
+    SELECT id, '2026-12-03', 'lunch', '${OCCUPANT}' FROM meal_plans WHERE family_id = '${family!.id}' AND week_start = '2026-11-29'`);
+  try {
+    const note = await openPlanner(page, 1920, 1080);
+    const start = await gripCentre(page, note);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    const picked = { x: start.x + 12, y: start.y + 12 };
+    await page.mouse.move(picked.x, picked.y, { steps: 4 });
+    await expect(dragging(page).first()).toBeVisible();
+
+    // Bring the dragged card's centre over the occupant's.
+    const dragged = await dragging(page).first().boundingBox();
+    const occupant = await page.getByText(OCCUPANT, { exact: true }).boundingBox();
+    if (!dragged || !occupant) throw new Error("no cards");
+    const offset = { x: dragged.x + dragged.width / 2 - picked.x, y: dragged.y + dragged.height / 2 - picked.y };
+    await page.mouse.move(occupant.x + occupant.width / 2 - offset.x, occupant.y + occupant.height / 2 - offset.y, { steps: 15 });
+    await page.mouse.up();
+
+    await expect.poll(where, { timeout: 30_000 }).toBe("2026-12-03 lunch");
+  } finally {
+    psql(`BEGIN; SET LOCAL kinboard.hard_delete = 'on'; DELETE FROM meal_plan_entries WHERE note = '${OCCUPANT}' AND meal_plan_id IN (SELECT id FROM meal_plans WHERE family_id = '${family!.id}'); COMMIT;`);
+  }
 });
 
 test.describe("the phone's list view", () => {

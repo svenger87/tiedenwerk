@@ -320,8 +320,9 @@ export {
   useUpdateMealPlanEntry,
   useRescheduleMealPlanEntry,
   useDeleteMealPlanEntry,
-  useGenerateShoppingFromMealPlan,
-  usePostponeMeal,
+  useWeekShoppingEntries,
+  useMealEntryDate,
+  useAddMealsToShoppingList,
   type CreateMealPlanEntryInput,
   type UpdateMealPlanEntryInput,
 } from "./use-meal-planner";

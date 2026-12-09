@@ -118,11 +118,14 @@ for (const screen of [
       expect(await missedCorners(page.getByRole("button", { name: `Delete ${HOLIDAY}` }))).toEqual([]);
     });
 
-    test("a meal's options are visible and answer a finger", async ({ page }) => {
-      const options = page.getByRole("button", { name: "Meal options" }).first();
-      await open(page, "/meals", options);
-      expect(await opacityOf(options)).toBeGreaterThanOrEqual(0.5);
-      expect(await missedCorners(options)).toEqual([]);
+    test("a meal answers a finger: the card itself opens it", async ({ page }) => {
+      // On touch the card is the target (it opens the meal's sheet); the
+      // hover-only options menu is not rendered for a finger at all.
+      const card = page.locator("[data-meal-open]").filter({ hasText: "claude-touch soup" }).first();
+      await open(page, "/meals", card);
+      expect(await opacityOf(card)).toBeGreaterThanOrEqual(0.5);
+      expect(await missedCorners(card)).toEqual([]);
+      await expect(page.getByRole("button", { name: "Meal options" })).toHaveCount(0);
     });
 
     test("notes and birthdays show their actions without a hover", async ({ page }) => {

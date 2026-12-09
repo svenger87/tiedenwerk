@@ -116,6 +116,21 @@ export function formatAmount(value: number | null | undefined, unit: string | nu
 }
 
 /**
+ * An ingredient's amount and unit as the recipe page lists it, scaled by
+ * `factor` ("170 g", "¼ EL", "2"): the recipe page and the meal plan's sheet
+ * both list a recipe's ingredients with this. A unit without an amount
+ * ("Prise") stays; nothing at all is "".
+ */
+export function ingredientAmount(
+  ing: { quantity: number | null | undefined; unit: string | null | undefined },
+  factor: number,
+  locale: string | undefined,
+): string {
+  if (!ing.quantity) return ing.unit ?? "";
+  return [formatAmount(ing.quantity * factor, ing.unit, locale), ing.unit].filter(Boolean).join(" ");
+}
+
+/**
  * An amount as the edit form writes it into an ingredient line: exact, so
  * that the line reads back (lib/recipe-import.ts parseIngredient) as the
  * value that was stored. Kitchen fractions where the value is one.

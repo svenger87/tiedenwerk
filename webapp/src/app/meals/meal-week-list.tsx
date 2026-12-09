@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import {
@@ -14,12 +15,16 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { useMealPlan } from "@/hooks";
-import type { MealPlanEntryWithRecipe, MealType } from "@/types/database";
+import { MEAL_ORDER, suggestedMealType } from "@/lib/meal-plan";
+import type { MealPlanEntryWithRecipe, MealType, Person } from "@/types/database";
 import { MEAL_TYPE_ICONS } from "./meal-options";
 import { ListMealGroup } from "./meal-slot";
-import { MealEntryCard } from "./meal-entry-card";
+import { MealEntryCard, type MealCardAction } from "./meal-entry-card";
 
-/** The week as a list of days, the phone's default; drag a meal to move it. */
+/**
+ * The week as a list of days, the phone's default; drag a meal to move it.
+ * It opens at today: on a Wednesday today was two screens below Monday.
+ */
 export function MealWeekList({
   sensors,
   handleDragStart,
@@ -29,6 +34,7 @@ export function MealWeekList({
   intlLocale,
   mealTypeLabel,
   mealPlanData,
+  people,
   handleAddClick,
   handleEntryAction,
   activeEntry,
@@ -42,116 +48,106 @@ export function MealWeekList({
   intlLocale: string;
   mealTypeLabel: (type: MealType) => string;
   mealPlanData: ReturnType<typeof useMealPlan>["data"];
+  people: Person[];
   handleAddClick: (date: string, mealType: MealType) => void;
-  handleEntryAction: (action: string, entry: MealPlanEntryWithRecipe) => Promise<void>;
+  handleEntryAction: (action: MealCardAction, entry: MealPlanEntryWithRecipe) => void;
   activeEntry: MealPlanEntryWithRecipe | null | undefined;
   isDragActive: boolean;
 }) {
   const t = useTranslations("meals");
+  const todayRef = useRef<HTMLDivElement | null>(null);
+  const scrolledFor = useRef<string | null>(null);
+  const hasToday = weekDates.includes(today);
+
+  // Once per week shown, when it holds today and is drawn; not on every
+  // refetch, which would yank the list back while someone scrolls it.
+  useEffect(() => {
+    if (!hasToday || !mealPlanData || scrolledFor.current === weekDates[0]) return;
+    scrolledFor.current = weekDates[0];
+    if (weekDates[0] === today) return;
+    todayRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [hasToday, mealPlanData, weekDates, today]);
+
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-    >
-    <div className="flex flex-col gap-3">
-      {weekDates.map((date) => {
-        const dayEntries = mealPlanData?.entries.filter(
-          (e) => e.date === date
-        ) || [];
-        const d = new Date(date + "T12:00:00");
-        const isToday = date === today;
-        const hasMeals = dayEntries.length > 0;
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <div className="flex flex-col gap-3" data-meal-view="list">
+        {weekDates.map((date) => {
+          const dayEntries = mealPlanData?.entries.filter((e) => e.date === date) || [];
+          const d = new Date(date + "T12:00:00");
+          const isToday = date === today;
+          const hasMeals = dayEntries.length > 0;
 
-        return (
-          <Card
-            key={date}
-            className={isToday ? "ring-2 ring-primary/50" : undefined}
-          >
-            <CardContent className="p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h3
-                className={`font-semibold text-sm ${
-                  isToday ? "text-primary" : ""
-                }`}
-              >
-                {d.toLocaleDateString(intlLocale, {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                })}
-                {isToday && (
-                  <Badge variant="secondary" className="ml-2 text-3xs">
-                    {t("todayBadge")}
-                  </Badge>
+          return (
+            <Card
+              key={date}
+              ref={isToday ? todayRef : undefined}
+              className={`scroll-mt-[calc(var(--safe-top,0px)+1rem)] ${isToday ? "ring-2 ring-primary/50" : ""}`}
+            >
+              <CardContent className="p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className={`font-semibold text-sm ${isToday ? "text-primary" : ""}`} aria-current={isToday ? "date" : undefined}>
+                    {d.toLocaleDateString(intlLocale, { weekday: "short", day: "numeric", month: "short" })}
+                    {isToday && (
+                      <Badge variant="secondary" className="ml-2 text-3xs">
+                        {t("todayBadge")}
+                      </Badge>
+                    )}
+                  </h3>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11 -my-2 -mr-2"
+                    onClick={() => handleAddClick(date, suggestedMealType(dayEntries))}
+                    aria-label={t("addToDayAria", { day: d.toLocaleDateString(intlLocale, { weekday: "long", day: "numeric", month: "long" }) })}
+                  >
+                    <Plus className="size-5" />
+                  </Button>
+                </div>
+
+                {hasMeals || isDragActive ? (
+                  <div className="flex flex-col gap-1.5">
+                    {MEAL_ORDER.map((mealType) => {
+                      const typeEntries = dayEntries.filter((e) => e.meal_type === mealType);
+                      // Empty rows appear only while dragging: they exist to
+                      // be dropped onto, and four near-blank rows per day the
+                      // rest of the time would bury the meals that are planned.
+                      if (typeEntries.length === 0 && !isDragActive) return null;
+
+                      return (
+                        <ListMealGroup
+                          key={mealType}
+                          date={date}
+                          mealType={mealType}
+                          label={mealTypeLabel(mealType)}
+                          icon={MEAL_TYPE_ICONS[mealType]}
+                          isEmpty={typeEntries.length === 0}
+                        >
+                          <div className="flex flex-col gap-1.5">
+                            {typeEntries.map((entry) => (
+                              <MealEntryCard
+                                key={entry.id}
+                                entry={entry}
+                                people={people}
+                                onAction={(action) => handleEntryAction(action, entry)}
+                              />
+                            ))}
+                          </div>
+                        </ListMealGroup>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="py-1 text-xs text-muted-foreground/60">{t("listEmpty")}</p>
                 )}
-              </h3>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7"
-                onClick={() => handleAddClick(date, "dinner")}
-                aria-label={t("addAnotherAria")}
-              >
-                <Plus className="size-4" />
-              </Button>
-            </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
 
-            {hasMeals || isDragActive ? (
-              <div className="flex flex-col gap-1.5">
-                {(["breakfast", "lunch", "dinner", "snack"] as MealType[]).map(
-                  (mealType) => {
-                    const typeEntries = dayEntries.filter(
-                      (e) => e.meal_type === mealType
-                    );
-                    // Empty rows appear only while dragging: they
-                    // exist to be dropped onto, and showing four
-                    // near-blank rows per day the rest of the time
-                    // would bury the meals that are actually planned.
-                    if (typeEntries.length === 0 && !isDragActive) return null;
-
-                    return (
-                      <ListMealGroup
-                        key={mealType}
-                        date={date}
-                        mealType={mealType}
-                        label={mealTypeLabel(mealType)}
-                        icon={MEAL_TYPE_ICONS[mealType]}
-                        isEmpty={typeEntries.length === 0}
-                      >
-                        <div className="flex flex-col gap-1.5">
-                          {typeEntries.map((entry) => (
-                            <MealEntryCard
-                              key={entry.id}
-                              entry={entry}
-                              onAction={(action) =>
-                                handleEntryAction(action, entry)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </ListMealGroup>
-                    );
-                  }
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground/30 py-1">
-                {t("listEmpty")}
-              </p>
-            )}
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
-
-    <DragOverlay>
-      {activeEntry && (
-        <MealEntryCard entry={activeEntry} onAction={() => {}} isDragging />
-      )}
-    </DragOverlay>
+      <DragOverlay>
+        {activeEntry && <MealEntryCard entry={activeEntry} people={people} onAction={() => {}} isDragging overlay />}
+      </DragOverlay>
     </DndContext>
   );
 }

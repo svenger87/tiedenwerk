@@ -2,17 +2,19 @@
 
 import { toLocalDateKey } from "@/lib/local-date";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/db/client";
 import { useFamilyStore } from "@/stores/family-store";
 import { queryKeys, requireFamilyId } from "./use-queries";
 import { addOrMergeShoppingItems, shoppingStore } from "@/lib/shopping-add";
 import { useWeekStart } from "./use-week-start";
+import { matchCatalogForList, recipeQueryKeys } from "./use-recipes";
+import { dayAsDate, itemsTouched, weekShoppingRows, type WeekShoppingEntry } from "@/lib/meal-plan";
 import type { WeekStartsOn } from "./use-week-start";
 import type {
   MealPlanEntry,
   MealPlanEntryWithRecipe,
   MealType,
+  TableUpdate,
 } from "@/types/database";
 
 // Query keys
@@ -82,7 +84,9 @@ export interface CreateMealPlanEntryInput {
   meal_type: MealType;
   recipe_id?: string | null;
   note?: string | null;
-  servings?: number;
+  servings?: number | null;
+  /** Who the meal is for; null is everyone. */
+  attendees?: string[] | null;
 }
 
 export interface UpdateMealPlanEntryInput {
@@ -91,7 +95,8 @@ export interface UpdateMealPlanEntryInput {
   meal_type?: MealType;
   recipe_id?: string | null;
   note?: string | null;
-  servings?: number;
+  servings?: number | null;
+  attendees?: string[] | null;
 }
 
 // Fetching a week must stay read-only. A meal_plans upsert here used to UPDATE
@@ -225,11 +230,16 @@ export function useAddMealPlanEntry() {
   });
 }
 
-// Update meal plan entry (for rescheduling)
+/**
+ * Change a planned meal: its dish, servings, people, note, and its day and
+ * meal. A new day in another week moves the entry into that week's plan row,
+ * as a drag does, so the row's key and the entry's date never disagree.
+ */
 export function useUpdateMealPlanEntry() {
   const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
+  const { weekStartsOn } = useWeekStart();
 
   return useMutation({
     mutationFn: async ({
@@ -239,40 +249,31 @@ export function useUpdateMealPlanEntry() {
       update: UpdateMealPlanEntryInput;
     }): Promise<MealPlanEntry> => {
       const { id, ...updates } = update;
+      const row: TableUpdate<"meal_plan_entries"> = { ...updates };
+      if (updates.date) {
+        row.meal_plan_id = await getOrCreateMealPlanId(
+          db, requireFamilyId(family), getWeekStart(dayAsDate(updates.date), weekStartsOn),
+        );
+      }
 
-       
       const { data, error } = await db
         .from("meal_plan_entries")
-        .update(updates)
+        .update(row)
         .eq("id", id)
         .select()
         .single();
 
       if (error) throw error;
-      return data as MealPlanEntry;
+      return data as unknown as MealPlanEntry;
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: mealPlanQueryKeys.week(requireFamilyId(family), variables.weekStart),
-      });
-      // Also invalidate adjacent weeks in case entry was moved
-      const prevWeek = new Date(variables.weekStart);
-      prevWeek.setDate(prevWeek.getDate() - 7);
-      const nextWeek = new Date(variables.weekStart);
-      nextWeek.setDate(nextWeek.getDate() + 7);
-
-      queryClient.invalidateQueries({
-        queryKey: mealPlanQueryKeys.week(
-          requireFamilyId(family),
-          toLocalDateKey(prevWeek)
-        ),
-      });
-      queryClient.invalidateQueries({
-        queryKey: mealPlanQueryKeys.week(
-          requireFamilyId(family),
-          toLocalDateKey(nextWeek)
-        ),
-      });
+      const familyId = requireFamilyId(family);
+      queryClient.invalidateQueries({ queryKey: mealPlanQueryKeys.week(familyId, variables.weekStart) });
+      if (variables.update.date) {
+        queryClient.invalidateQueries({
+          queryKey: mealPlanQueryKeys.week(familyId, getWeekStart(dayAsDate(variables.update.date), weekStartsOn)),
+        });
+      }
     },
   });
 }
@@ -301,7 +302,7 @@ export function useRescheduleMealPlanEntry() {
       const dbAny = db as any;
 
       // Get the new week start for the target date
-      const newWeekStart = getWeekStart(new Date(newDate), weekStartsOn);
+      const newWeekStart = getWeekStart(dayAsDate(newDate), weekStartsOn);
 
       // Check if moving to a different week
       if (newWeekStart !== currentWeekStart) {
@@ -351,7 +352,7 @@ export function useRescheduleMealPlanEntry() {
         queryKey: mealPlanQueryKeys.week(requireFamilyId(family), variables.currentWeekStart),
       });
       // Invalidate target week if different
-      const newWeekStart = getWeekStart(new Date(variables.newDate), weekStartsOn);
+      const newWeekStart = getWeekStart(dayAsDate(variables.newDate), weekStartsOn);
       if (newWeekStart !== variables.currentWeekStart) {
         queryClient.invalidateQueries({
           queryKey: mealPlanQueryKeys.week(requireFamilyId(family), newWeekStart),
@@ -390,44 +391,56 @@ export function useDeleteMealPlanEntry() {
   });
 }
 
-// Generate shopping list from meal plan
-export function useGenerateShoppingFromMealPlan() {
+/**
+ * The week's meals with their recipes' ingredients, for "Für die Woche
+ * einkaufen". Read when the sheet opens, by the week's dates (as
+ * `useMealPlan` reads, and for the same reason).
+ */
+/**
+ * The day of one planned meal, for a link to it (Home's rows) when it is not
+ * in the week /meals opens on: Home's "today" is the device's, /meals' the
+ * family's, and around midnight at a week's end they differ.
+ */
+export function useMealEntryDate(id: string | null, enabled: boolean) {
   const db = createClient();
-  const queryClient = useQueryClient();
-  const { family, device } = useFamilyStore();
-  // The item's note in this screen's language; it was German for everyone.
-  const tMeals = useTranslations("meals");
+  const { family } = useFamilyStore();
+  return useQuery({
+    queryKey: [...mealPlanQueryKeys.all(family?.id ?? ""), "entry-date", id],
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await db
+        .from("meal_plan_entries")
+        .select("date, meal_plan:meal_plans!inner(family_id)")
+        .eq("id", id ?? "")
+        .eq("meal_plan.family_id", requireFamilyId(family))
+        .maybeSingle();
+      if (error) throw error;
+      return data?.date ?? null;
+    },
+    enabled: enabled && !!id && !!family?.id,
+  });
+}
 
-  return useMutation({
-    mutationFn: async ({
-      weekStart,
-      selectedEntryIds,
-    }: {
-      weekStart: string;
-      selectedEntryIds?: string[];
-    }): Promise<number> => {
-       
-      const dbAny = db as any;
+export function useWeekShoppingEntries(weekStart: string, enabled: boolean) {
+  const db = createClient();
+  const { family } = useFamilyStore();
 
-      /*
-        Bounded by the week's dates, for the same reason `useMealPlan` is: the
-        plan row's key follows the "week starts on" setting, so a week on screen
-        need not be one plan row. Reading this by `meal_plan_id` would have
-        shopped for part of a week — and silently, since a short list looks like
-        a light week rather than a bug.
-      */
+  return useQuery({
+    queryKey: [...mealPlanQueryKeys.week(family?.id ?? "", weekStart), "shopping"],
+    queryFn: async (): Promise<WeekShoppingEntry[]> => {
       const weekDates = getWeekDates(weekStart);
-
-      let query = dbAny
+      const { data, error } = await db
         .from("meal_plan_entries")
         .select(
           `
           id,
+          date,
+          meal_type,
           servings,
           recipe:recipes(
             id,
+            title,
             servings,
-            ingredients:recipe_ingredients(*)
+            ingredients:recipe_ingredients(id, name, quantity, unit, notes, category, sort_order)
           ),
           meal_plan:meal_plans!inner(family_id)
         `
@@ -435,99 +448,59 @@ export function useGenerateShoppingFromMealPlan() {
         .eq("meal_plan.family_id", requireFamilyId(family))
         .gte("date", weekDates[0])
         .lte("date", weekDates[6])
-        .not("recipe_id", "is", null);
+        .not("recipe_id", "is", null)
+        .order("date")
+        .order("meal_type");
+      if (error) throw error;
+      // A meal whose recipe is in the recycle bin has no recipe to shop
+      // for: the hidden recipe comes back empty, and the row was blank.
+      return ((data ?? []) as unknown as WeekShoppingEntry[]).filter((entry) => entry.recipe).map((entry) => ({
+        ...entry,
+        recipe: entry.recipe
+          ? {
+              ...entry.recipe,
+              ingredients: [...(entry.recipe.ingredients ?? [])].sort(
+                (a, b) => ((a as { sort_order?: number }).sort_order ?? 0) - ((b as { sort_order?: number }).sort_order ?? 0),
+              ),
+            }
+          : null,
+      }));
+    },
+    enabled: enabled && !!family?.id && !!weekStart,
+    staleTime: 0,
+  });
+}
 
-      if (selectedEntryIds && selectedEntryIds.length > 0) {
-        query = query.in("id", selectedEntryIds);
-      }
+/**
+ * Put the chosen meals' ingredients on the shopping list, each meal scaled
+ * to its planned servings and rounded for buying as a single recipe is
+ * (lib/meal-plan.ts weekShoppingRows), merged into what is already there.
+ * Resolves to how many items on the list the add touched: 0 means nothing
+ * was added, and the page says so.
+ */
+export function useAddMealsToShoppingList() {
+  const db = createClient();
+  const queryClient = useQueryClient();
+  const { family, device } = useFamilyStore();
 
-      const { data: entries, error: entriesError } = await query;
-      if (entriesError) throw entriesError;
+  return useMutation({
+    mutationFn: async ({ entries }: { entries: WeekShoppingEntry[] }): Promise<number> => {
+      const rows = weekShoppingRows(entries);
+      if (rows.length === 0) return 0;
 
-      // Aggregate ingredients
-      const ingredientMap = new Map<
-        string,
-        {
-          name: string;
-          quantity: number;
-          unit: string | null;
-          category: string | null;
-          recipeIds: Set<string>;
-        }
-      >();
-
-      for (const entry of entries || []) {
-        if (!entry.recipe?.ingredients) continue;
-
-        const recipeServings = entry.recipe.servings || 4;
-        const targetServings = entry.servings || recipeServings;
-        const multiplier = targetServings / recipeServings;
-
-        for (const ing of entry.recipe.ingredients) {
-          const key = `${ing.name.toLowerCase()}_${ing.unit || ""}`;
-          const existing = ingredientMap.get(key);
-
-          if (existing) {
-            existing.quantity += (ing.quantity || 0) * multiplier;
-            existing.recipeIds.add(entry.recipe.id);
-          } else {
-            ingredientMap.set(key, {
-              name: ing.name,
-              quantity: (ing.quantity || 0) * multiplier,
-              unit: ing.unit,
-              category: ing.category,
-              recipeIds: new Set([entry.recipe.id]),
-            });
-          }
-        }
-      }
-
-      if (ingredientMap.size === 0) {
-        return 0;
-      }
-
-      // Batch match ingredients against catalog for images and categories
-      let catalogMatches: Record<string, {
-        id: string | null;
-        name: string;
-        category: string | null;
-        image_url: string | null;
-        thumbnail_url: string | null;
-      } | null> = {};
-
-      try {
-        const ingredientNames = Array.from(ingredientMap.values()).map((ing) => ing.name);
-        const matchResponse = await fetch("/api/catalog/match", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            family_id: requireFamilyId(family),
-            items: ingredientNames,
-          }),
-        });
-
-        if (matchResponse.ok) {
-          const data = await matchResponse.json();
-          catalogMatches = data.matches || {};
-        }
-      } catch (err) {
-        console.log("Could not match catalog items:", err);
-        // Continue without catalog matching
-      }
-
-      // Create shopping items with catalog data
-      const shoppingItems = Array.from(ingredientMap.values()).map((ing) => {
-        const catalogMatch = catalogMatches[ing.name.toLowerCase().trim()];
+      const catalogMatches = await matchCatalogForList(requireFamilyId(family), rows.map((row) => row.name));
+      const shoppingItems = rows.map((row) => {
+        const catalogMatch = catalogMatches[row.name.toLowerCase().trim()];
         return {
           family_id: requireFamilyId(family),
-          name: ing.name,
-          quantity: ing.quantity || null,
-          unit: ing.unit,
-          // Use catalog data if available, else fall back to recipe/default
-          category: catalogMatch?.category || ing.category || "sonstiges",
+          name: row.name,
+          quantity: row.quantity,
+          unit: row.unit,
+          notes: row.notes,
+          category: catalogMatch?.category || row.category || "sonstiges",
           image_url: catalogMatch?.thumbnail_url || catalogMatch?.image_url || null,
           catalog_item_id: catalogMatch?.id || null,
-          notes: tMeals("shoppingNoteForRecipes", { count: ing.recipeIds.size }),
+          recipe_id: row.recipe_id,
           source_device_id: device?.id || null,
         };
       });
@@ -535,42 +508,15 @@ export function useGenerateShoppingFromMealPlan() {
       // Merged into what is already on the list (unticked), not inserted next
       // to it: milk for two recipes, or a recipe added twice, stays one milk
       // with the amounts added up — the rules the assistants' adds follow.
-      await addOrMergeShoppingItems(requireFamilyId(family), shoppingItems, shoppingStore(db));
-
-      return shoppingItems.length;
+      const { outcomes } = await addOrMergeShoppingItems(requireFamilyId(family), shoppingItems, shoppingStore(db));
+      return itemsTouched(outcomes);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.shoppingItems(requireFamilyId(family)),
       });
-    },
-  });
-}
-
-// Postpone meal to tomorrow
-export function usePostponeMeal() {
-  const rescheduleMeal = useRescheduleMealPlanEntry();
-
-  return useMutation({
-    mutationFn: async ({
-      entryId,
-      currentDate,
-      currentWeekStart,
-    }: {
-      entryId: string;
-      currentDate: string;
-      currentWeekStart: string;
-    }) => {
-      const tomorrow = new Date(currentDate);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      // toISOString here produced *today* for anyone east of Greenwich,
-      // so "move to tomorrow" silently left the meal where it was.
-      const newDate = toLocalDateKey(tomorrow);
-
-      return rescheduleMeal.mutateAsync({
-        entryId,
-        newDate,
-        currentWeekStart,
+      queryClient.invalidateQueries({
+        queryKey: recipeQueryKeys.openShopping(requireFamilyId(family)),
       });
     },
   });

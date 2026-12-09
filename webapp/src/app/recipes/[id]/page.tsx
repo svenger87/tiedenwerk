@@ -58,7 +58,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { parseInstructions } from "@/lib/recipe-instructions";
-import { formatAmount, scaleFactor } from "@/lib/recipe-amount";
+import { ingredientAmount, scaleFactor } from "@/lib/recipe-amount";
 import { groupIngredients } from "@/lib/recipe-ingredient-line";
 import {
   emptyCooking,
@@ -72,6 +72,7 @@ import type { MealType, RecipeIngredient, RecipeInstruction } from "@/types/data
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { RecipeShoppingSheet } from "@/components/recipes/recipe-shopping-sheet";
+import { RecipeIngredientList } from "@/components/recipes/recipe-ingredient-list";
 import { cn } from "@/lib/utils";
 
 const DIFFICULTY_COLORS: Record<string, string> = {
@@ -160,8 +161,7 @@ export default function RecipeDetailPage() {
   const factor = scaleFactor(recipe?.servings, servings);
   const instructions: RecipeInstruction[] = parseInstructions(recipe?.instructions);
   const formatTime = (m: number | null) => formatRecipeTime(t, m);
-  const amountOf = (ing: RecipeIngredient) =>
-    ing.quantity ? [formatAmount(ing.quantity * factor, ing.unit, locale), ing.unit].filter(Boolean).join(" ") : ing.unit ?? "";
+  const amountOf = (ing: RecipeIngredient) => ingredientAmount(ing, factor, locale);
 
   const setServings = (value: number) => {
     const next = Math.max(1, Math.min(99, value));
@@ -551,28 +551,7 @@ export default function RecipeDetailPage() {
                   </span>
                 )}
               </h2>
-              {groups.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("detail.noIngredients")}</p>
-              ) : (
-                <div className="flex flex-col gap-4">
-                  {groups.map((group, gi) => (
-                    <div key={gi}>
-                      {group.group && <h3 className="text-kiosk-label mb-1.5">{group.group}</h3>}
-                      <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-                        {group.items.map((ing) => (
-                          <li key={ing.id} className="flex gap-3 px-4 py-2.5">
-                            <span className="w-24 shrink-0 text-right font-medium tabular-nums">{amountOf(ing)}</span>
-                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                              {ing.name}
-                              {ing.notes && <span className="text-muted-foreground">, {ing.notes}</span>}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <RecipeIngredientList ingredients={recipe.ingredients ?? []} factor={factor} locale={locale} />
             </section>
 
             <section aria-labelledby="recipe-steps">

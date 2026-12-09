@@ -1,116 +1,128 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/page-header";
-import {
-  ChefHat,
-  Calendar,
-  Plus,
-  ShoppingCart,
-  Grid3X3,
-  List,
-} from "lucide-react";
+import { ChefHat, Calendar, Plus, ShoppingCart, Grid3X3, List, MoreHorizontal } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import {
-  useMealPlan,
-  useAddMealPlanEntry,
-  useRescheduleMealPlanEntry,
-  useRecipes,
-  useKeyboardShortcuts,
-  useSwipeNavigation,
-} from "@/hooks";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useMediaQuery } from "@/hooks/use-fit-to-width";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useMealEntryDate, useMealPlan, useRecipe, useRecipes, usePeople, useKeyboardShortcuts, useSwipeNavigation } from "@/hooks";
 import { ErrorState } from "@/components/error-state";
+import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { FAB } from "@/components/fab";
-import type { MealType } from "@/types/database";
+import { RecipeShoppingSheet } from "@/components/recipes/recipe-shopping-sheet";
+import { addDayFor, suggestedMealType } from "@/lib/meal-plan";
+import type { MealPlanEntryWithRecipe, MealType, Recipe } from "@/types/database";
 import { useMealWeek } from "./use-meal-week";
-import { useAddMeal } from "./use-add-meal";
 import { useMealDrag } from "./use-meal-drag";
-import { useWeekShopping } from "./use-week-shopping";
-import { useMealEntryDialogs } from "./use-meal-entry-dialogs";
-import { MealWeekNav } from "./meal-week-nav";
+import { useMealActions } from "./use-meal-actions";
+import { useMealSheet } from "./use-meal-sheet";
+import { MealWeekHeader } from "./meal-week-header";
 import { MealPlanLoading, MealPlanEmpty } from "./meal-plan-states";
 import { MealWeekGrid } from "./meal-week-grid";
 import { MealWeekList } from "./meal-week-list";
-import { AddMealDialog } from "./add-meal-dialog";
-import { WeekShoppingDialog } from "./week-shopping-dialog";
-import { RescheduleMealDialog, EditMealNoteDialog, DeleteMealDialog } from "./meal-entry-dialogs";
-import { MealIngredientsDialog, MealRecipeDetailDialog } from "./meal-recipe-dialogs";
+import { MealSheet } from "./meal-sheet";
+import { WeekShoppingSheet } from "./week-shopping-sheet";
+import type { MealCardAction } from "./meal-entry-card";
 
 /*
   The meal planner. It holds the week, the data and the state the pieces
   share; each concern lives next to it:
-    use-meal-week            which week, its days, the way to the others
-    use-add-meal             planning a meal into a slot (add-meal-dialog)
-    use-meal-drag            dragging a meal to another slot, in both views
-    use-week-shopping        the week's shopping list (week-shopping-dialog)
-    use-meal-entry-dialogs   what a planned meal's menu opens
-                             (meal-entry-dialogs, meal-recipe-dialogs)
+    use-meal-week       which week, its days, the way to the others
+    use-meal-sheet      the meal sheet: planning a meal, and a planned one
+    use-meal-actions    moving (with undo) and deleting (with undo)
+    use-meal-drag       dragging a meal to another slot, in both views
+    meal-sheet, week-shopping-sheet: the two sheets
     meal-week-grid, meal-week-list, meal-slot, meal-entry-card,
-    meal-plan-states, meal-week-nav, recipe-suggestions: what they draw.
+    meal-plan-states, meal-week-header, recipe-suggestions: what they draw.
+  The rules that are not drawing are in lib/meal-plan.ts.
 */
 export default function MealPlannerPage() {
   useKeyboardShortcuts();
-  useSwipeNavigation();
 
   const t = useTranslations("meals");
   const tRecipes = useTranslations("recipes");
   const intlLocale = useIntlLocale();
   const mealTypeLabel = (type: MealType) => t(`mealType.${type}` as "mealType.breakfast");
 
-  // State - default to list on mobile, grid on desktop
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  // The list on a phone, the grid from a tablet up; a choice made in the
+  // menu holds until the screen changes class.
+  const narrow = useMediaQuery("(max-width: 767px)");
+  const [picked, setPicked] = useState<{ narrow: boolean; mode: "grid" | "list" } | null>(null);
+  const viewMode: "grid" | "list" = picked && picked.narrow === narrow ? picked.mode : narrow ? "list" : "grid";
 
-  // Auto-switch to appropriate view based on screen size
-  useEffect(() => {
-    const checkScreenSize = () => {
-      const isMobile = window.innerWidth < 768;
-      setViewMode(isMobile ? "list" : "grid");
-    };
+  const { weekStart, weekDates, goToPrevWeek, goToNextWeek, goToCurrentWeek, goToDay, weekRangeDisplay, isCurrentWeek, today } =
+    useMealWeek(intlLocale);
 
-    checkScreenSize();
-    window.addEventListener("resize", checkScreenSize);
-    return () => window.removeEventListener("resize", checkScreenSize);
-  }, []);
-
-  const {
-    weekStart,
-    weekDates,
-    goToPrevWeek,
-    goToNextWeek,
-    goToCurrentWeek,
-    weekRangeDisplay,
-    isCurrentWeek,
-    today,
-  } = useMealWeek(intlLocale);
-
-  // Data fetching
   const { data: mealPlanData, isLoading: isMealPlanLoading, isError: isMealPlanError, refetch: refetchMealPlan } = useMealPlan(weekStart);
   const { data: recipes = [], isLoading: isRecipesLoading } = useRecipes();
+  const { data: peopleData } = usePeople();
+  const people = useMemo(() => peopleData ?? [], [peopleData]);
+  const entries = mealPlanData?.entries ?? [];
 
-  // Mutations
-  const addEntry = useAddMealPlanEntry();
-  // Shared by dragging and the Reschedule dialog.
-  const rescheduleEntry = useRescheduleMealPlanEntry();
+  const actions = useMealActions({ intlLocale, mealTypeLabel });
+  const sheet = useMealSheet({ people, weekOf: actions.weekOf, actions });
+  const { sensors, handleDragStart, handleDragEnd, isDragActive, activeEntry, draggingRef } = useMealDrag({ mealPlanData, actions });
 
-  const add = useAddMeal({ recipes, weekStart, addEntry });
-  const { handleAddClick } = add;
-  const shopping = useWeekShopping(weekStart);
-  const { setShowShoppingDialog } = shopping;
-  const dialogs = useMealEntryDialogs({ weekStart, rescheduleEntry });
-  const { handleEntryAction } = dialogs;
-  const { sensors, handleDragStart, handleDragEnd, isDragActive, activeEntry } =
-    useMealDrag({ weekStart, mealPlanData, rescheduleEntry });
+  const [showWeekShopping, setShowWeekShopping] = useState(false);
+  const [shopFor, setShopFor] = useState<{ recipeId: string; servings: number | null } | null>(null);
 
-  // Entries with recipes for shopping
-  const entriesWithRecipes = mealPlanData?.entries.filter((e) => e.recipe_id) || [];
+  // A sideways swipe turns the week, as on the calendar; not while a meal is dragged.
+  useSwipeNavigation({
+    onSwipe: (direction) => {
+      if (draggingRef.current) return;
+      if (direction === "left") goToNextWeek();
+      else goToPrevWeek();
+    },
+  });
 
-  // What both views of the week draw from.
+  const addDay = addDayFor(weekDates, today);
+  const handleAddClick = (date: string, mealType: MealType) => sheet.openNew(date, mealType);
+  const addAnywhere = () => sheet.openNew(addDay, suggestedMealType(entries.filter((e) => e.date === addDay)));
+  const onSuggestion = (recipe: Recipe) => sheet.openNew(addDay, suggestedMealType(entries.filter((e) => e.date === addDay)), recipe);
+
+  const handleEntryAction = (action: MealCardAction, entry: MealPlanEntryWithRecipe) => {
+    if (action === "open") sheet.openEntry(entry);
+    else if (action === "postpone") void actions.postpone(entry);
+    else if (action === "shopping" && entry.recipe_id) setShopFor({ recipeId: entry.recipe_id, servings: entry.servings });
+    else if (action === "delete") actions.setPendingDelete(entry);
+  };
+
+  // ?meal=<id> (a row on Home): that meal's sheet, once its week has loaded.
+  // Not in the week /meals opens on (Home counts "today" on the device,
+  // /meals in the family's zone): look up its day and go to that week.
+  const searchParams = useSearchParams();
+  const [mealParam] = useState(() => searchParams.get("meal"));
+  const deepLinked = useRef(false);
+  const inWeek = !!mealPlanData?.entries.some((e) => e.id === mealParam);
+  const { data: linkedDate, isFetched: linkedDateFetched } = useMealEntryDate(mealParam, !!mealPlanData && !inWeek);
+  useEffect(() => {
+    if (!mealParam || deepLinked.current || !mealPlanData) return;
+    const entry = mealPlanData.entries.find((e) => e.id === mealParam);
+    if (entry) {
+      deepLinked.current = true;
+      sheet.openEntry(entry);
+    } else if (linkedDate && !weekDates.includes(linkedDate)) {
+      goToDay(linkedDate);
+    } else if (linkedDateFetched) {
+      // Gone (deleted), or another family's: the week as it is.
+      deepLinked.current = true;
+    }
+  }, [mealParam, mealPlanData, sheet, linkedDate, linkedDateFetched, weekDates, goToDay]);
+
   const weekView = {
     sensors,
     handleDragStart,
@@ -120,6 +132,7 @@ export default function MealPlannerPage() {
     intlLocale,
     mealTypeLabel,
     mealPlanData,
+    people,
     handleAddClick,
     handleEntryAction,
     activeEntry,
@@ -128,60 +141,54 @@ export default function MealPlannerPage() {
   return (
     <TooltipProvider>
       <main id="main-content" className="min-h-page relative overflow-hidden">
-        {/* Background */}
         <div className="page-gradient" />
 
-        {/* The phone's add button (FAB, below) reserves room under the last
-            day itself. Without it the last day of the week ended at the bottom
-            of the scroll with its meals' option menus underneath the FAB, so
-            they could not be tapped: a Monday-start household lost Sunday's
-            menu, a Sunday-start one Saturday's (KB-04). */}
-        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
+        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset wall-portrait:max-w-none wall-portrait:p-6">
           <PageHeader
             icon={Calendar}
             title={t("title")}
-            subtitle={t("subtitle")}
             backHref="/"
-            className="mb-8"
+            className="mb-4"
             actions={
-              <>
-                <div className="hidden md:flex items-center border rounded-lg p-1">
-                  <Button aria-label={tRecipes("gridViewAria")} aria-pressed={viewMode === "grid"}
-                    variant={viewMode === "grid" ? "outline" : "ghost"}
-                    size="sm"
-                    onClick={() => setViewMode("grid")}
-                    className="h-8 px-3"
-                  >
-                    <Grid3X3 className="size-4" />
-                  </Button>
-                  <Button aria-label={tRecipes("listViewAria")} aria-pressed={viewMode === "list"}
-                    variant={viewMode === "list" ? "outline" : "ghost"}
-                    size="sm"
-                    onClick={() => setViewMode("list")}
-                    className="h-8 px-3"
-                  >
-                    <List className="size-4" />
-                  </Button>
-                </div>
+              <div className="flex items-center gap-2">
                 <Button
-                  onClick={() => setShowShoppingDialog(true)}
-                  disabled={entriesWithRecipes.length === 0}
+                  className="min-h-11 wall-portrait:min-h-14 wall-portrait:text-lg"
+                  onClick={() => setShowWeekShopping(true)}
+                  disabled={!entries.some((e) => e.recipe_id)}
+                  data-testid="week-shopping-open"
                 >
-                  <ShoppingCart className="size-4 mr-2" />
+                  <ShoppingCart className="size-4" aria-hidden="true" />
                   {t("shoppingButton")}
                 </Button>
-                <Link href="/recipes">
-                  <Button variant="outline">
-                    <ChefHat className="size-4 mr-2" />
-                    {t("recipesButton")}
-                  </Button>
-                </Link>
-              </>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" className="size-11 wall-portrait:size-14" aria-label={t("moreAria")}>
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                      <Link href="/recipes">
+                        <ChefHat className="size-4 mr-2" />
+                        {t("recipesButton")}
+                      </Link>
+                    </DropdownMenuItem>
+                    {!narrow && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => setPicked({ narrow, mode: viewMode === "grid" ? "list" : "grid" })}>
+                          {viewMode === "grid" ? <List className="size-4 mr-2" /> : <Grid3X3 className="size-4 mr-2" />}
+                          {viewMode === "grid" ? tRecipes("listViewAria") : tRecipes("gridViewAria")}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             }
           />
 
-          {/* Week Navigation */}
-          <MealWeekNav
+          <MealWeekHeader
             weekStart={weekStart}
             weekRangeDisplay={weekRangeDisplay}
             isCurrentWeek={isCurrentWeek}
@@ -190,66 +197,80 @@ export default function MealPlannerPage() {
             goToCurrentWeek={goToCurrentWeek}
           />
 
-          {/* Main Content */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-          >
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
             {isMealPlanError ? (
               <Card><CardContent className="p-4">
-                <ErrorState
-                  title={t("loadErrorTitle")}
-                  message={t("loadErrorMessage")}
-                  onRetry={() => refetchMealPlan()}
-                />
+                <ErrorState title={t("loadErrorTitle")} message={t("loadErrorMessage")} onRetry={() => refetchMealPlan()} />
               </CardContent></Card>
             ) : isMealPlanLoading ? (
               <MealPlanLoading viewMode={viewMode} />
-            ) : mealPlanData && mealPlanData.entries.length === 0 && viewMode === "list" ? (
-              <MealPlanEmpty today={today} recipes={recipes} weekStart={weekStart} handleAddClick={handleAddClick} />
+            ) : mealPlanData && entries.length === 0 && viewMode === "list" ? (
+              <MealPlanEmpty recipes={recipes} seed={weekStart} onAdd={addAnywhere} onSuggestion={onSuggestion} />
             ) : viewMode === "grid" ? (
-              <MealWeekGrid {...weekView} recipes={recipes} weekStart={weekStart} />
+              <MealWeekGrid {...weekView} recipes={recipes} onSuggestion={onSuggestion} />
             ) : (
-              // List View
               <MealWeekList {...weekView} isDragActive={isDragActive} />
             )}
           </motion.div>
         </div>
 
-        <AddMealDialog
-          add={add}
-          isRecipesLoading={isRecipesLoading}
-          addEntry={addEntry}
+        {sheet.draft && (
+          <MealSheet
+            sheet={sheet}
+            actions={actions}
+            recipes={recipes}
+            isRecipesLoading={isRecipesLoading}
+            people={people}
+            intlLocale={intlLocale}
+            mealTypeLabel={mealTypeLabel}
+            onShop={(recipeId, servings) => {
+              sheet.close();
+              setShopFor({ recipeId, servings });
+            }}
+          />
+        )}
+
+        <WeekShoppingSheet
+          open={showWeekShopping}
+          onOpenChange={setShowWeekShopping}
+          weekStart={weekStart}
+          today={today}
           intlLocale={intlLocale}
           mealTypeLabel={mealTypeLabel}
         />
 
-        <RescheduleMealDialog dialogs={dialogs} rescheduleEntry={rescheduleEntry} mealTypeLabel={mealTypeLabel} />
+        <MealShoppingSheet shopFor={shopFor} onClose={() => setShopFor(null)} />
 
-        <WeekShoppingDialog
-          shopping={shopping}
-          entriesWithRecipes={entriesWithRecipes}
-          intlLocale={intlLocale}
-          mealTypeLabel={mealTypeLabel}
+        <ConfirmDestructive
+          open={!!actions.pendingDelete}
+          onOpenChange={(open) => !open && actions.setPendingDelete(null)}
+          title={t("deleteDialogTitle")}
+          description={t("deleteDialogDescription")}
+          onConfirm={actions.confirmDelete}
         />
 
-        <MealIngredientsDialog dialogs={dialogs} />
-
-        <MealRecipeDetailDialog dialogs={dialogs} intlLocale={intlLocale} mealTypeLabel={mealTypeLabel} />
-
-        <EditMealNoteDialog dialogs={dialogs} weekStart={weekStart} />
-
-        <DeleteMealDialog dialogs={dialogs} />
-
-        {/* Mobile add FAB */}
-        <FAB
-          icon={Plus}
-          onClick={() => handleAddClick(today, "dinner")}
-          ariaLabel={t("fabAria")}
-          className="sm:hidden"
-        />
+        <FAB icon={Plus} onClick={addAnywhere} ariaLabel={t("fabAria")} className="sm:hidden" />
       </main>
     </TooltipProvider>
+  );
+}
+
+/** A planned recipe's "Auf die Einkaufsliste": /recipes' own sheet, at the planned servings. */
+function MealShoppingSheet({ shopFor, onClose }: { shopFor: { recipeId: string; servings: number | null } | null; onClose: () => void }) {
+  const { data: recipe } = useRecipe(shopFor?.recipeId ?? null);
+  const ingredients = useMemo(
+    () => [...(recipe?.ingredients ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+    [recipe],
+  );
+  if (!shopFor || !recipe || recipe.id !== shopFor.recipeId) return null;
+  return (
+    <RecipeShoppingSheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      recipeId={recipe.id}
+      recipeServings={recipe.servings}
+      servings={shopFor.servings ?? recipe.servings}
+      ingredients={ingredients}
+    />
   );
 }

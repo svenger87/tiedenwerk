@@ -141,33 +141,23 @@ test.describe("a dialog can still override the default", () => {
   });
 });
 
-test.describe("the add-meal dialog", () => {
-  const meals = readFileSync("src/app/meals/add-meal-dialog.tsx", "utf8");
-
-  test("its clamp has an overflow strategy", () => {
-    /*
-      This one is the hero bug (#231) in a dialog: the contents are sized in px
-      — header, search box, a 300px recipe list, footer, about 480px in all —
-      while the clamp is `max-h-[80vh]`. Below roughly a 620px viewport the
-      clamp landed under the content and the surplus was painted outside the
-      dialog with no way to scroll to it.
-
-      Measured before: 202px cut off at 1024x600, 298px at 800x480.
-    */
-    expect(
-      meals,
-      "the add-meal dialog clamps its height without saying what happens to the " +
-        "overflow",
-      // The clamp is min(80vh, the screen less the safety banner), so a banner can't push it under.
-    ).toContain('className="max-w-2xl max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-hidden flex flex-col"');
-  });
-
-  test("the recipe list shrinks instead of overflowing", () => {
-    // `min-h-0` is the load-bearing part: a flex child defaults to
-    // `min-height: auto` and refuses to shrink below its content, which
-    // silently recreates the overflow the clamp was meant to prevent.
-    expect(meals).toMatch(/ScrollArea className="min-h-0 flex-1 pr-4 sm:max-h-\[300px\]"/);
-  });
+test.describe("the meal sheets", () => {
+  /*
+    The add-meal dialog was the hero bug (#231) in a dialog: px-sized contents
+    under a `max-h-[80vh]` clamp, painted outside the dialog below a ~620px
+    viewport (202px cut off at 1024x600). Its successor, the meal sheet, and the
+    week's shopping sheet keep the same two guarantees.
+  */
+  for (const file of ["src/app/meals/meal-sheet.tsx", "src/app/meals/week-shopping-sheet.tsx"]) {
+    const src = readFileSync(file, "utf8");
+    test(`${file}: the clamp leaves room for the banner and the body scrolls`, () => {
+      expect(src).toContain("max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))]");
+      expect(src).toContain("flex flex-col");
+      // `min-h-0` is the load-bearing part: without it a flex child refuses
+      // to shrink below its content and the overflow comes back.
+      expect(src).toMatch(/className="[^"]*\bmin-h-0 flex-1\b[^"]*overflow-y-auto/);
+    });
+  }
 });
 
 test.describe("every dialog that sets its own height limit leaves room for the safety banner", () => {
@@ -179,8 +169,8 @@ test.describe("every dialog that sets its own height limit leaves room for the s
     "app/settings/catalogue/page.tsx",
     "app/settings/devices/page.tsx",
     "app/settings/homeassistant/page.tsx",
-    "app/meals/add-meal-dialog.tsx",
-    "app/meals/meal-recipe-dialogs.tsx",
+    "app/meals/meal-sheet.tsx",
+    "app/meals/week-shopping-sheet.tsx",
     "components/settings/import-rooms-dialog.tsx",
   ];
   const ROOT = join(__dirname, "..", "src");
