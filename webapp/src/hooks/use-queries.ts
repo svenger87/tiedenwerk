@@ -77,6 +77,7 @@ export const queryKeys = {
     ["schedules", familyId, personId] as const,
   birthdays: (familyId: string) => ["birthdays", familyId] as const,
   giftIdeas: (birthdayId: string) => ["giftIdeas", birthdayId] as const,
+  giftIdeaCounts: (familyId: string) => ["giftIdeaCounts", familyId] as const,
   notes: (familyId: string) => ["notes", familyId] as const,
   settings: (familyId: string, key: string) =>
     ["settings", familyId, key] as const,
@@ -2310,14 +2311,36 @@ export function useGiftIdeas(birthdayId: string | null) {
         .eq("birthday_id", birthdayId!) // enabled only with a birthday
         .order("created_at", { ascending: true });
 
-      if (error) {
-        // Table may not exist in dev — return empty instead of crashing.
-        console.warn("[useGiftIdeas] query failed:", error.message);
-        return [] as BirthdayGiftIdea[];
-      }
+      // A failure is a failure: turned into [] it read "Noch keine Ideen"
+      // over two saved ones.
+      if (error) throw error;
       return data as BirthdayGiftIdea[];
     },
     enabled: !!family?.id && !!birthdayId,
+  });
+}
+
+/**
+ * How many gift ideas each birthday has, by birthday id: the "3 Ideen" on a
+ * row of the birthdays page. One query for the family, not one per row.
+ */
+export function useGiftIdeaCounts(options?: { enabled?: boolean }) {
+  const db = createClient();
+  const { family } = useFamilyStore();
+
+  return useQuery({
+    queryKey: queryKeys.giftIdeaCounts(family?.id ?? ""),
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("birthday_gift_ideas")
+        .select("birthday_id")
+        .eq("family_id", requireFamilyId(family));
+      if (error) throw error;
+      const counts = new Map<string, number>();
+      for (const row of data ?? []) counts.set(row.birthday_id, (counts.get(row.birthday_id) ?? 0) + 1);
+      return counts;
+    },
+    enabled: !!family?.id && (options?.enabled ?? true),
   });
 }
 
@@ -2341,6 +2364,7 @@ export function useCreateGiftIdea() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.giftIdeas(variables.birthday_id),
       });
+      queryClient.invalidateQueries({ queryKey: ["giftIdeaCounts"] });
     },
   });
 }
@@ -2386,6 +2410,7 @@ export function useDeleteGiftIdea() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.giftIdeas(variables.birthday_id),
       });
+      queryClient.invalidateQueries({ queryKey: ["giftIdeaCounts"] });
     },
   });
 }

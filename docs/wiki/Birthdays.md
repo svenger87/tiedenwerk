@@ -6,15 +6,19 @@ The `/birthdays` page — family + extended-family birthday tracking with countd
 
 ## Adding birthdays
 
-Tap **+ Add birthday** on the page or via Settings → Family members → people who have a birthday recorded show up automatically.
+Tap **New birthday** at the top of the page (on a phone, the **+** button). Add and edit are the same form: a sheet from the bottom on a phone, a panel at the side on a landscape screen.
 
-Birthday entry asks for:
+**Family members count on their own.** A family member with a date of birth in **Settings → Family members** is on the list without an entry of their own, marked *Family member*. It is read from Settings every time, not copied: change the date there and the list follows. Their birthday opens like any other, but its **Edit in Settings** leads to the person, and it can't be deleted here. If you had also added them by hand (same name and day, or linked to them), they show once, as the family member; the gift ideas of the hand-made entry stay with them.
+
+The form asks for:
 
 - **Name**
-- **Date** — day and month; the **year is optional**. With a year, the page shows the age the person is turning; without one, no age is shown anywhere (the page, the dashboard, the screensaver, the Integration API, AI assistants, Home Assistant), so a missing year never turns into a wrong age. The form has a **Year unknown** choice for that. A birthday added without a year in an earlier version still carries the year it was entered and, from the next New Year on, would show an age: open it and pick *Year unknown* to fix it.
+- **Date** — day and month; the **year is optional**, and when given it has four digits and isn't in the future (the form says so at the field). With a year, the page shows the age the person is turning; without one, no age is shown anywhere (the page, the dashboard, the screensaver, the Integration API, AI assistants, Home Assistant), so a missing year never turns into a wrong age. The form has a **Year unknown** choice for that. A birthday added without a year in an earlier version still carries the year it was entered and, from the next New Year on, would show an age: open it and pick *Year unknown* to fix it.
 - **Person** (optional) — if this birthday is for an existing family member, link to their row to inherit color
-- **Photo** (optional) — shown on the hero card, the year-ring dot, and the list, instead of the linked person's avatar
-- **Notes** (optional) — gift ideas, what they like, allergies for kid party invites
+- **Photo** (optional) — shown in the list, the birthday's sheet and on the year ring, instead of a letter
+- **Reminder** — how many days before (see [Reminders](#reminders))
+
+There is no notes field. **Gift ideas** live in the birthday's sheet (below), not in the form.
 
 ## Importing from your contacts
 
@@ -49,38 +53,41 @@ Birthdays without a linked person stay separate from the family-member list. Use
 - Friends and extended family
 - Children's classmates whose parties you need to plan around
 
+## The list
+
+One list, every birthday once, in the order they come round: starting today and wrapping into next year, so last week's birthday is at the end. Three headings: **Today & tomorrow**, **In the next 30 days** and **Later** (by month). Each row shows:
+
+- Photo or initial, in the linked person's colour
+- Name, with the whole line to itself (long names wrap)
+- The day it is celebrated on (29 February shows as 1 March in years without one), the age the person turns ("turns 44", on the day itself "turns 10 today"), *Family member* where it comes from Settings, and how many gift ideas there are ("3 ideas")
+- **Today 🎉**, **Tomorrow** or "in 15 days"
+
+Tap a row to open the birthday's **sheet**: the next birthday's date, the birth date (or *Year unknown*), the reminder, its **gift ideas** (tick one off when bought; they save at once), and **Edit** / **Delete**. Delete asks first and offers Undo.
+
 ## Year ring
 
-The headline UI element: a circular SVG showing 12 month sectors, today as a tick mark, and one colored dot per upcoming birthday positioned by date. Birthdays in the next 30 days are larger + show the person's name.
+A ring of the twelve months, today as a tick, one dot per birthday at its date (dots close together become one with "+N"). The centre names the next birthday: who, the age they turn, and when. Tap a month to jump to it in the list. Beside the list on a landscape screen; under the next 30 days on a phone and on the wall.
 
 <img src="images/birthdays-year-ring.png" alt="Birthdays year-ring view: monthly arc with upcoming birthdays" width="420"/>
 
-The center shows the total count of tracked birthdays.
+## On the wall
 
-## List view
-
-Below the ring: a chronologically-sorted list of birthdays, **starting from today and wrapping to next year**. Each card shows:
-
-- Avatar / colored dot
-- Name + age the person is turning
-- Date (formatted per locale)
-- Days until / "Today!" / "Tomorrow"
-- Linked notes (gift ideas, etc.)
-
-The first card (closest birthday) is enlarged for emphasis.
+On the portrait wall panel (1080×1920) the page is in large type: today & tomorrow first, then the next 30 days, then the ring. No Import button and no gift ideas there: those are for a phone or a computer.
 
 ## Dashboard integration
 
 The dashboard's **birthday widget** surfaces:
 
-- The **next 3** upcoming birthdays
-- A "🎂 happening today" banner if anyone has a birthday today
+- The **next** birthdays, family members' included, with "Today 🎉", "Tomorrow" or the days to go
+- "Lena turns 10 today" on the day itself
 
 The today-strip ribbon also shows birthday names if today's the day.
 
 ## Reminders
 
-Push notifications for birthdays: enable the per-device toggle in **Settings → Notifications**, then set how much lead time you want per birthday — each birthday entry has its own **notify N days before** field, so a birthday that needs gift-shopping time can get a week's notice while others get a same-day nudge. Runs on the same cron infra as the [todo daily digest](Notifications#server-side-cron) and respects quiet hours. See [Notifications → Birthday reminders](Notifications#birthday-reminders).
+Push notifications for birthdays you have **added** (or imported or synced): enable the per-device toggle in **Settings → Notifications**, then set how much lead time you want per birthday — each birthday entry has its own **notify N days before** field, so a birthday that needs gift-shopping time can get a week's notice while others get a same-day nudge. Runs on the same cron infra as the [todo daily digest](Notifications#server-side-cron) and respects quiet hours. See [Notifications → Birthday reminders](Notifications#birthday-reminders).
+
+A family member's date of birth from Settings is shown everywhere on screen but sends **no reminder** of its own; add the birthday here as well if you want one (it will still show once). The Integration API and AI assistants see the added birthdays only, too: a date of birth from Settings is not handed to them.
 
 You can also add a Google Calendar entry the day before any birthday and it'll show up via the regular [Calendar](Calendar) events flow if you want it integrated with the calendar widget too.
 
@@ -95,7 +102,7 @@ You can also add a Google Calendar entry the day before any birthday and it'll s
 ## Patterns that work well
 
 - **Visual cue for kid parties:** the year ring makes it easy to see "oh there's two birthdays in May, plan accordingly"
-- **Gift idea capture:** the notes field is a year-round dumping ground for ideas — "she liked the puzzle book at Anna's house, would be a good 8th-birthday gift"
+- **Gift idea capture:** a birthday's gift ideas are a year-round dumping ground — "she liked the puzzle book at Anna's house, would be a good 8th-birthday gift"
 - **Extended-family awareness:** add aunts/uncles/cousins so the kids learn to remember them too
 
 ## What's not supported
@@ -106,5 +113,5 @@ You can also add a Google Calendar entry the day before any birthday and it'll s
 ## Related
 
 - [People-and-Devices](People-and-Devices) — link birthdays to family members for color matching
-- [Calendar](Calendar) — birthdays also appear as all-day events on the calendar
+- [Calendar](Calendar) — birthdays also appear as all-day entries on the calendar, behind its *Birthdays* chip
 - [Dashboard](Dashboard) — birthday widget

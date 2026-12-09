@@ -24,7 +24,7 @@ The default. 35-42 cells, one per day in the month. Each day shows:
 - The day number (today highlighted with the monthly theme color)
 - Up to 3 event chips, color-coded per person
 - Holiday indicator if applicable
-- Birthday indicator if applicable
+- Birthdays as all-day chips ("Lena wird 10"), behind the **Birthdays** chip (see below)
 
 Tap a day → day-detail panel slides in showing all events + birthdays + holidays for that date.
 
@@ -86,10 +86,16 @@ Tapping any day in month view (or any block in week view) opens a side panel wit
 - Date + day name
 - Holiday card if applicable
 - Event list for that day, grouped by all-day → timed → ended
-- Birthday cards for anyone celebrating that day
+- Birthday cards for anyone celebrating that day, with a cake: read-only, a tap opens the birthday on [Birthdays](Birthdays)
 - Add-event quick action
 
 The day panel is the main "interaction" surface — month/week views are glance surfaces.
+
+### Birthdays in the calendar
+
+Every birthday on the [Birthdays](Birthdays) page, family members' birth dates included, shows as an all-day entry on its day: "Lena wird 10", or "Oma Helga hat Geburtstag" when the year is unknown. 29 February is shown on 1 March in years without one. They are read-only here; tapping one opens it on the Birthdays page, where it is edited.
+
+The **Birthdays** chip beside the person chips shows and hides them. It is on by default and is kept for the whole family, like the other display switches in **Settings → Calendar** (where the same switch is, as *Birthdays*). A family with forty imported contacts can turn it off.
 
 ## Quick patterns
 

@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { personText, personTint } from "@/lib/person-color";
 
@@ -8,6 +9,8 @@ export interface PersonChipProps {
   selected?: boolean;
   onClick?: () => void;
   className?: string;
+  /** In place of the colour dot: a chip that filters a kind, not a person (the calendar's "Geburtstage"). */
+  icon?: LucideIcon;
 }
 
 export function PersonChip({
@@ -16,6 +19,7 @@ export function PersonChip({
   selected = true,
   onClick,
   className,
+  icon: Icon,
 }: PersonChipProps) {
   const base =
     // 32px tall was the second-largest cluster of undersized targets in
@@ -27,11 +31,15 @@ export function PersonChip({
     : undefined;
   const content = (
     <>
-      <span
-        className="size-2 shrink-0 rounded-full"
-        style={{ backgroundColor: selected ? color : undefined }}
-        aria-hidden="true"
-      />
+      {Icon ? (
+        <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      ) : (
+        <span
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: selected ? color : undefined }}
+          aria-hidden="true"
+        />
+      )}
       <span className="truncate">{name}</span>
     </>
   );

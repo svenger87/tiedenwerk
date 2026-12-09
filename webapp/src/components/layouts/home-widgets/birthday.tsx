@@ -5,8 +5,7 @@ import { useTranslations } from "next-intl";
 import { Cake, Gift, PartyPopper } from "lucide-react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { useHomeDataContext } from "@/components/layouts/home-data-context";
-import { birthdaysAhead, calculateUpcomingAge } from "@/components/widgets/birthday-widget";
-import { hasBirthYear } from "@/lib/birthday";
+import { birthdayBadge, birthdayLine, birthdaysAhead } from "@/components/widgets/birthday-widget";
 import { HOME_ROW, HomeEmptyLine, HomeList } from "./list-shared";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard } from "./frame";
@@ -39,9 +38,7 @@ export function BirthdayHomeWidget({ editing }: HomeWidgetProps) {
           )}
           <div className="min-w-0 flex-1">
             {/* No birth year stored means no age to announce - see hasBirthYear. */}
-            <p className="break-words home-body font-medium leading-snug">
-              {hasBirthYear(b.date) ? t("turnsAge", { name: b.name, age: calculateUpcomingAge(b.date, new Date(today)) }) : b.name}
-            </p>
+            <p className="break-words home-body font-medium leading-snug">{birthdayLine(t, b)}</p>
             <p className="home-meta tabular-nums text-muted-foreground">{formatDay(b.date, intlLocale, "dayMonth")}</p>
           </div>
           <span
@@ -49,7 +46,7 @@ export function BirthdayHomeWidget({ editing }: HomeWidgetProps) {
               isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"
             }`}
           >
-            {isToday ? t("todayBadge") : t("daysSuffix", { count: b.daysUntil })}
+            {birthdayBadge(t, b.daysUntil)}
           </span>
         </div>
       </>

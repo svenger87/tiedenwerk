@@ -131,9 +131,11 @@ for (const screen of [
       expect(await opacityOf(pin)).toBeGreaterThanOrEqual(0.5);
       expect(await opacityOf(page.getByRole("button", { name: "Delete note" }).first())).toBeGreaterThanOrEqual(0.5);
 
-      const edit = page.getByRole("button", { name: `Edit ${BIRTHDAY}` }).first();
-      await open(page, "/birthdays", edit);
-      expect(await opacityOf(edit)).toBeGreaterThanOrEqual(0.5);
+      // A birthday is one row that opens its sheet; it has no edit button of its own.
+      const row = page.getByRole("button", { name: new RegExp(BIRTHDAY) }).first();
+      await open(page, "/birthdays", row);
+      expect(await opacityOf(row)).toBeGreaterThanOrEqual(0.5);
+      expect(await missedCorners(row)).toEqual([]);
     });
 
     test("the Home notes card's buttons answer a finger", async ({ page }) => {

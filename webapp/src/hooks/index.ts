@@ -97,6 +97,7 @@ export {
   useUpdateBirthday,
   useDeleteBirthday,
   useGiftIdeas,
+  useGiftIdeaCounts,
   useCreateGiftIdea,
   useToggleGiftIdea,
   useDeleteGiftIdea,

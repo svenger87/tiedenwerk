@@ -11,12 +11,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { useBirthdays, usePeople, useToday } from "@/hooks";
-import {
-  parseBirthdayDate,
-  getNextBirthday,
-  getDaysUntilBirthday,
-  hasBirthYear,
-} from "@/lib/birthday";
+import { birthdayEntries } from "@/lib/birthday-list";
 import type { Birthday, Person } from "@/types/database";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
@@ -27,35 +22,43 @@ interface BirthdayWidgetProps {
   className?: string;
 }
 
-export function calculateUpcomingAge(birthDate: Date, now: Date = new Date()): number {
-  const nextBirthday = getNextBirthday(birthDate, now);
-  return nextBirthday.getFullYear() - birthDate.getFullYear();
-}
-
 /**
- * Every birthday as the widget shows it, the next one first: its date, the
- * days until it from `today` (a `useToday()` value) and its person's colour.
- * Shared by the Home card and Home's birthdays box.
+ * Every birthday as the widget shows it, the next one first: the day it is
+ * celebrated next, the days until it from `today` (a `useToday()` value), the
+ * age then, and its person's colour. Family members' birth dates count too,
+ * once (lib/birthday-list.ts). Shared by the Home card and this widget.
  */
 export function birthdaysAhead(
   birthdays: Birthday[] | null | undefined,
   people: Person[] | null | undefined,
   today: number,
 ) {
-  return (birthdays || [])
-    .map((birthday) => {
-      const person = people?.find((p) => p.id === birthday.person_id);
-      const date = parseBirthdayDate(birthday.date);
-      return {
-        id: birthday.id,
-        name: birthday.name,
-        date,
-        daysUntil: getDaysUntilBirthday(date, new Date(today)),
-        personColor: person?.color,
-        imageUrl: birthday.image_url,
-      };
-    })
-    .sort((a, b) => a.daysUntil - b.daysUntil);
+  return birthdayEntries(birthdays, people, new Date(today)).map((e) => ({
+    id: e.key,
+    name: e.name,
+    /** The day it is celebrated next (29 February on 1 March in other years). */
+    date: e.next,
+    daysUntil: e.daysUntil,
+    /** The age on `date`; null without a birth year. */
+    turns: e.turns,
+    personColor: e.color ?? undefined,
+    imageUrl: e.imageUrl,
+  }));
+}
+
+type Ahead = ReturnType<typeof birthdaysAhead>[number];
+
+/** "Lena-Sophie wird heute 10", "Opa wird 76", or the name alone without a year. */
+export function birthdayLine(t: (key: string, values?: Record<string, string | number>) => string, b: Ahead): string {
+  if (b.turns === null) return b.name;
+  return t(b.daysUntil === 0 ? "turnsAgeToday" : "turnsAge", { name: b.name, age: b.turns });
+}
+
+/** "Heute 🎉", "Morgen" or "N Tage". */
+export function birthdayBadge(t: (key: string, values?: Record<string, string | number>) => string, daysUntil: number): string {
+  if (daysUntil === 0) return t("todayBadge");
+  if (daysUntil === 1) return t("tomorrowBadge");
+  return t("daysSuffix", { count: daysUntil });
 }
 
 function BirthdayWidgetSkeleton() {
@@ -184,18 +187,10 @@ export function BirthdayWidget({
                 )}
                 <div className="min-w-0 flex-1">
                   {/* No birth year stored means no age to announce - see hasBirthYear. */}
-                  <p className="truncate text-sm font-medium">
-                    {hasBirthYear(birthday.date)
-                      ? t("turnsAge", { name: birthday.name, age: calculateUpcomingAge(birthday.date, new Date(today)) })
-                      : birthday.name}
-                  </p>
+                  <p className="truncate text-sm font-medium">{birthdayLine(t, birthday)}</p>
                   <p className="text-xs text-muted-foreground tabular-nums">{formatDay(birthday.date, intlLocale, "dayMonth")}</p>
                 </div>
-                {isToday ? (
-                  <Badge variant="default" className="tabular-nums">{t("todayBadge")}</Badge>
-                ) : (
-                  <Badge variant={isSoon ? "warning" : "neutral"} className="tabular-nums">{t("daysSuffix", { count: daysUntil })}</Badge>
-                )}
+                <Badge variant={isToday ? "default" : isSoon ? "warning" : "neutral"} className="tabular-nums">{birthdayBadge(t, daysUntil)}</Badge>
               </motion.div>
             );
           })}

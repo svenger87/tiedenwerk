@@ -6,8 +6,10 @@ import { dbContainer } from "./whole-database";
 /**
  * Two things from discussion #445, each only visible on a rendered page:
  *
- *   1. Today's birthday sits in the card at the top of /birthdays, and the
- *      list below starts after it, so it had no edit button anywhere.
+ *   1. Today's birthday sat in the card at the top of /birthdays, and the
+ *      list below started after it, so it had no edit button anywhere (and
+ *      no delete). Since the redesign every birthday is a row that opens
+ *      its sheet, with Bearbeiten and Löschen.
  *   2. In dark mode the theme button in the navigation showed no icon. The
  *      moon is absolutely positioned and the button wasn't `relative`, so its
  *      containing block lay outside the sideways-scrolling bar: scroll the bar
@@ -37,7 +39,7 @@ async function withFamily(page: Page, label: string, body: (familyId: string) =>
   }
 }
 
-test("today's birthday at the top of the page can be edited", async ({ page }) => {
+test("today's birthday at the top of the page can be edited and deleted", async ({ page }) => {
   test.setTimeout(90_000);
   await withFamily(page, "bday", async (familyId) => {
     // Born today, eight years ago: the top card, with nothing in the list for it.
@@ -46,11 +48,18 @@ test("today's birthday at the top of the page can be edited", async ({ page }) =
     );
     await gotoAfterJoin(page, "/birthdays");
 
-    const edit = page.getByTestId("birthday-hero-edit");
-    await expect(edit).toBeVisible({ timeout: 20_000 });
-    await edit.click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByRole("dialog").getByRole("textbox").first()).toHaveValue("Mira");
+    // First in the list, under "Heute & morgen".
+    const row = page.locator('[data-section="soon"] [data-birthday-row]').first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await expect(row).toContainText("Mira");
+    await row.click();
+    const sheet = page.getByTestId("birthday-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId("birthday-sheet-delete")).toBeVisible();
+    await sheet.getByTestId("birthday-sheet-edit").click();
+    const form = page.getByTestId("birthday-form");
+    await expect(form).toBeVisible();
+    await expect(form.getByRole("textbox").first()).toHaveValue("Mira");
   });
 });
 

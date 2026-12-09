@@ -551,7 +551,9 @@ export default function PeopleSettingsPage() {
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 20 }}
                   transition={{ delay: index * 0.05 }}
-                  className="flex items-center gap-4 p-4"
+                  // The birthdays page links a member's birthday here (#person-<id>).
+                  id={`person-${person.id}`}
+                  className="flex scroll-mt-24 items-center gap-4 p-4 target:bg-primary/10"
                 >
                   {/* Avatar */}
                   <div

@@ -213,8 +213,9 @@
     },
     "birthdayYearRing": {
       "centerLabel": "Anniversaires",
-      "centerTurns": "aura {age} ans",
-      "centerInDays": "{count, plural, one {dans # jour} other {dans # jours}}"
+      "ringLabel": "Anniversaires de l’année",
+      "monthButton": "{month} : {names}",
+      "monthButtonEmpty": "{month} : aucun anniversaire"
     },
     "push": {
       "subscribeError": "Échec de l'abonnement",
@@ -627,7 +628,6 @@
   },
   "birthdays": {
     "title": "Anniversaires",
-    "subtitleSaved": "{count, plural, one {# enregistré} other {# enregistrés}}",
     "subtitleUpcoming": "{count} dans les 30 prochains jours",
     "newButton": "Nouvel anniversaire",
     "addDialogTitle": "Ajouter un anniversaire",
@@ -635,17 +635,14 @@
     "fieldName": "Nom",
     "fieldDay": "Jour",
     "fieldMonth": "Mois",
-    "fieldYear": "Année",
     "fieldYearOptional": "Année (optionnel)",
-    "fieldPerson": "Membre de la famille",
     "fieldPersonOptional": "Membre de la famille (optionnel)",
     "fieldReminder": "Rappel",
-    "fieldReminderWithUnit": "Rappel (jours avant)",
     "fieldPhotoOptional": "Photo (optionnel)",
     "removePhoto": "Retirer",
     "monthPlaceholder": "Mois",
     "namePlaceholder": "ex. Mamie Hélène",
-    "personUnassigned": "Non assigné",
+    "personUnassigned": "Personne",
     "remind1Day": "1 jour avant",
     "remind3Days": "3 jours avant",
     "remind1Week": "1 semaine avant",
@@ -654,32 +651,18 @@
     "validationInvalidDate": "Date invalide : {month} n'a que {maxDays} jours",
     "saveFailed": "Échec de l'enregistrement de l'anniversaire",
     "deleteFailed": "Échec de la suppression de l'anniversaire",
-    "birthdayDeleted": "Anniversaire supprimé",
     "errorMessage": "Échec du chargement des anniversaires.",
     "yearOverview": "Aperçu annuel",
-    "monthEmptyTooltip": "Aucun anniversaire",
-    "todayHero": "Anniversaire aujourd'hui !",
-    "nextHero": "Prochain anniversaire",
-    "daysSuffix": "{count, plural, one {# jour} other {# jours}}",
-    "daysUnit": "{count, plural, one {jour} other {jours}}",
-    "soonSection": "Bientôt ({count})",
-    "moreSection": "Plus ({count})",
-    "perMonthCount": "{count, plural, one {# anniversaire} other {# anniversaires}}",
-    "ageTurns": "fête ses {age} ans",
-    "ageCurrent": "Actuellement {age} ans",
-    "editAria": "Modifier {name}",
-    "deleteAria": "Supprimer {name}",
     "deleteTitle": "Supprimer l'anniversaire ?",
     "deleteDescription": "Êtes-vous sûr de vouloir supprimer l'anniversaire de {name} ?",
     "emptyTitle": "Aucun anniversaire ajouté pour le moment",
-    "emptyDescription": "Ajoutez des anniversaires pour être rappelé à temps",
+    "emptyDescription": "Ajoutez des anniversaires ici ou importez-les de votre carnet d’adresses avec « Importer ». Les dates de naissance des membres de la famille apparaissent d’elles-mêmes.",
     "emptyAction": "Ajouter un premier anniversaire",
     "giftIdeasHeading": "Idées cadeaux",
     "giftIdeaPlaceholder": "Ajouter une idée cadeau…",
     "addGiftIdea": "Ajouter une idée cadeau",
     "giftIdeasEmpty": "Aucune idée pour l'instant",
     "removeGiftIdeaAria": "Supprimer l'idée cadeau",
-    "monthOverview": "Aperçu mensuel",
     "import": {
       "button": "Importer",
       "title": "Importer des anniversaires",
@@ -717,7 +700,41 @@
         "unreadable": "Le fichier n'a pas pu être lu."
       }
     },
-    "yearUnknown": "Année inconnue"
+    "yearUnknown": "Année inconnue",
+    "subtitleCount": "{count, plural, one {# anniversaire} other {# anniversaires}}",
+    "sectionSoon": "Aujourd’hui et demain",
+    "sectionMonth": "Dans les 30 prochains jours",
+    "sectionLater": "Plus tard",
+    "whenToday": "Aujourd’hui 🎉",
+    "whenTomorrow": "Demain",
+    "whenInDays": "{count, plural, one {dans # jour} other {dans # jours}}",
+    "turns": "va avoir {age} ans",
+    "turnsToday": "a {age} ans aujourd’hui",
+    "ideasCount": "{count, plural, one {# idée} other {# idées}}",
+    "memberBadge": "Membre de la famille",
+    "memberNote": "La date de naissance de {name} se trouve dans les paramètres, parmi les membres de la famille. Modifiez-la là-bas ; elle ne peut pas être supprimée ici.",
+    "editInSettings": "Modifier dans les paramètres",
+    "detailNext": "Prochain anniversaire",
+    "detailBorn": "Né(e) le",
+    "detailLeapDay": "Les années sans 29 février, on le fête le 1er mars.",
+    "detailPerson": "Associé à",
+    "remindDays": "{count, plural, =0 {Le jour même} one {# jour avant} other {# jours avant}}",
+    "birthdayDeletedNamed": "Anniversaire de {name} supprimé",
+    "error": {
+      "nameMissing": "Veuillez saisir un nom.",
+      "dayMissing": "Veuillez saisir le jour.",
+      "monthMissing": "Veuillez choisir le mois.",
+      "yearFormat": "Veuillez saisir l’année sur quatre chiffres, par exemple 1985."
+    },
+    "errorDayRange": "Veuillez saisir un jour entre 1 et 31.",
+    "errorYearTooEarly": "Veuillez saisir une année à partir de {year}.",
+    "errorYearFuture": "Cette année est dans le futur. Veuillez saisir {year} au plus.",
+    "giftIdeasLoadFailed": "Les idées n’ont pas pu être chargées.",
+    "giftIdeaAddFailed": "L’idée n’a pas pu être enregistrée. Elle est toujours dans le champ.",
+    "choosePhoto": "Choisir une photo",
+    "changePhoto": "Changer la photo",
+    "monthEmpty": "Aucun anniversaire en {month}.",
+    "ringHint": "Touchez un mois pour y aller."
   },
   "todos": {
     "fieldIcon": "Icône de la tâche",
@@ -3485,7 +3502,9 @@
       "holidaysAsEventsLabel": "Afficher les jours fériés parmi les événements",
       "holidaysAsEventsHint": "Les jours fériés apparaissent aussi parmi les événements : dans le widget Événements, l'Aperçu de la semaine et l'économiseur d'écran. Le calendrier et le widget Jours fériés les affichent de toute façon.",
       "tasksAsEventsLabel": "Traiter les tâches comme des événements",
-      "tasksAsEventsHint": "Les tâches apparaissent aussi parmi les événements : dans l'Aperçu de la semaine et la liste du jour du calendrier. Dans les listes à venir, une tâche récurrente n'apparaît qu'à sa prochaine occurrence. Le widget Événements affiche les tâches cochées « Afficher sous Événements sur l'accueil »."
+      "tasksAsEventsHint": "Les tâches apparaissent aussi parmi les événements : dans l'Aperçu de la semaine et la liste du jour du calendrier. Dans les listes à venir, une tâche récurrente n'apparaît qu'à sa prochaine occurrence. Le widget Événements affiche les tâches cochées « Afficher sous Événements sur l'accueil ».",
+      "birthdaysLabel": "Anniversaires",
+      "birthdaysHint": "Les anniversaires en entrées d’une journée, y compris ceux des membres de la famille. Dans le calendrier, le bouton « Anniversaires » les affiche ou les masque."
     },
     "calendarSyncRange": {
       "title": "Portée de synchronisation",
@@ -4509,7 +4528,10 @@
       "heading": "Les prochains jours",
       "tomorrow": "Demain",
       "nothing": "Rien de prévu"
-    }
+    },
+    "birthdayFilter": "Anniversaires",
+    "birthdayTurns": "{name} a {age} ans",
+    "birthdayPlain": "Anniversaire de {name}"
   },
   "weather": {
     "title": "Météo",
@@ -5823,10 +5845,12 @@
     "viewAllAria": "Voir tous les anniversaires",
     "viewAllTooltip": "Voir tous les anniversaires",
     "turnsAge": "{name} fête ses {age} ans",
-    "todayBadge": "Aujourd'hui !",
+    "todayBadge": "Aujourd’hui 🎉",
     "daysSuffix": "{count, plural, one {# jour} other {# jours}}",
     "emptyState": "Aucun anniversaire ajouté pour le moment",
-    "moreCount": "+{count} autres"
+    "moreCount": "+{count} autres",
+    "tomorrowBadge": "Demain",
+    "turnsAgeToday": "{name} a {age} ans aujourd’hui"
   },
   "holidayWidget": {
     "title": "Jours fériés",

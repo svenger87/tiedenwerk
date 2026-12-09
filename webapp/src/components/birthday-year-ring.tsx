@@ -19,12 +19,20 @@ interface BirthdayDot {
 interface BirthdayYearRingProps {
   birthdays: BirthdayDot[];
   size?: number;
+  /** The family's today: where the marker sits and which month is current. */
+  today: Date;
   /** Next-birthday person name for the center label. */
   nextName?: string;
-  /** Age the next person turns (omit if year unknown). */
-  nextAge?: number;
-  /** Whole days until the next birthday. */
-  nextDaysUntil?: number;
+  /** "wird 10" / "wird heute 10" for the next person; omit without a year. */
+  nextTurns?: string;
+  /** "Heute 🎉" / "Morgen" / "in 15 Tagen": the same words as the list's. */
+  nextWhen?: string;
+  /**
+   * A month (0-11) was tapped: the page jumps to it in the list. With this,
+   * each month label is a button named after the month and who is in it,
+   * which is also the ring's text alternative.
+   */
+  onMonth?: (month: number) => void;
 }
 
 function dayToAngle(dayOfYear: number, daysInYear: number) {
@@ -42,9 +50,11 @@ function angleToXY(angleDeg: number, radius: number, center: number) {
 export function BirthdayYearRing({
   birthdays,
   size = 360,
+  today: todayProp,
   nextName,
-  nextAge,
-  nextDaysUntil,
+  nextTurns,
+  nextWhen,
+  onMonth,
 }: BirthdayYearRingProps) {
   const t = useTranslations("components.birthdayYearRing");
   const dateLocale = useDateFnsLocale();
@@ -94,8 +104,18 @@ export function BirthdayYearRing({
     () => Array.from({ length: 12 }, (_, i) => format(new Date(2000, i, 1), "MMM", { locale: dateLocale })),
     [dateLocale]
   );
+  const monthNames = useMemo(
+    () => Array.from({ length: 12 }, (_, i) => format(new Date(2000, i, 1), "MMMM", { locale: dateLocale })),
+    [dateLocale]
+  );
+  // Who is in each month, for the month buttons' names.
+  const namesByMonth = useMemo(() => {
+    const out: string[][] = Array.from({ length: 12 }, () => []);
+    for (const b of birthdays) out[b.date.getMonth()].push(b.name);
+    return out;
+  }, [birthdays]);
 
-  const today = startOfDay(new Date());
+  const today = startOfDay(todayProp);
   const todayDayOfYear = getDayOfYear(today);
   const currentYear = today.getFullYear();
   const isLeapYear = new Date(currentYear, 1, 29).getDate() === 29;
@@ -177,7 +197,7 @@ export function BirthdayYearRing({
 
   return (
     <div className="flex items-center justify-center">
-      <svg ref={svgRef} viewBox={`0 0 ${size} ${size}`} className="w-full h-auto overflow-visible">
+      <svg ref={svgRef} viewBox={`0 0 ${size} ${size}`} role="group" aria-label={t("ringLabel")} className="w-full h-auto overflow-visible">
         {/* Background ring */}
         <circle
           cx={center}
@@ -201,18 +221,54 @@ export function BirthdayYearRing({
               strokeWidth={1}
               className={i === currentMonth ? "text-primary/60" : "text-foreground/15"}
             />
-            <text
-              x={tick.labelPos.x}
-              y={tick.labelPos.y}
-              textAnchor="middle"
-              dominantBaseline="central"
-              style={{ fontSize: labelFontSize }}
-              className={`font-medium ${
-                i === currentMonth ? "fill-primary" : "fill-muted-foreground/60"
-              }`}
-            >
-              {tick.label}
-            </text>
+            {onMonth ? (
+              <g
+                role="button"
+                tabIndex={0}
+                data-ring-month={i}
+                aria-label={
+                  namesByMonth[i].length > 0
+                    ? t("monthButton", { month: monthNames[i], names: namesByMonth[i].join(", ") })
+                    : t("monthButtonEmpty", { month: monthNames[i] })
+                }
+                className="cursor-pointer outline-none [&:focus-visible>circle]:stroke-ring"
+                onClick={() => onMonth(i)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onMonth(i);
+                  }
+                }}
+              >
+                {/* A finger-sized target around the label; the ring shows on keyboard focus. */}
+                <circle cx={tick.labelPos.x} cy={tick.labelPos.y} r={22 / scale} fill="transparent" stroke="transparent" strokeWidth={2} />
+                <text
+                  x={tick.labelPos.x}
+                  y={tick.labelPos.y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  style={{ fontSize: labelFontSize }}
+                  className={`font-medium ${
+                    i === currentMonth ? "fill-primary" : namesByMonth[i].length > 0 ? "fill-foreground/80" : "fill-muted-foreground/60"
+                  }`}
+                >
+                  {tick.label}
+                </text>
+              </g>
+            ) : (
+              <text
+                x={tick.labelPos.x}
+                y={tick.labelPos.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                style={{ fontSize: labelFontSize }}
+                className={`font-medium ${
+                  i === currentMonth ? "fill-primary" : "fill-muted-foreground/60"
+                }`}
+              >
+                {tick.label}
+              </text>
+            )}
           </g>
         ))}
 
@@ -234,7 +290,7 @@ export function BirthdayYearRing({
           const hasImage = isImageAvatar(dot.avatarUrl);
           const clipId = `bday-clip-${dot.id}`;
           return (
-            <g key={dot.id} className="cursor-pointer">
+            <g key={dot.id} aria-hidden="true">
               {/* Next-birthday highlight ring */}
               {isNext && (
                 <circle
@@ -319,28 +375,34 @@ export function BirthdayYearRing({
               x={center}
               y={center - 14}
               textAnchor="middle"
-              className="fill-foreground text-lg font-display font-medium"
+              style={{ fontSize: `calc(1.125rem / ${scale})` }}
+              className="fill-foreground font-display font-medium"
             >
-              {nextName}
+              {/* The inner circle holds about twenty letters. */}
+              {nextName.length > 20 ? `${nextName.slice(0, 19).trimEnd()}…` : nextName}
             </text>
-            {typeof nextAge === "number" && (
+            {nextTurns && (
               <text
                 x={center}
-                y={center + 6}
+                y={center + 8}
                 textAnchor="middle"
-                className="fill-primary text-2xs font-medium"
+                style={{ fontSize: `calc(0.875rem / ${scale})` }}
+                className="fill-primary font-medium"
               >
-                {t("centerTurns", { age: nextAge })}
+                {nextTurns}
               </text>
             )}
-            <text
-              x={center}
-              y={center + 24}
-              textAnchor="middle"
-              className="fill-muted-foreground text-3xs tabular-nums"
-            >
-              {t("centerInDays", { count: nextDaysUntil ?? 0 })}
-            </text>
+            {nextWhen && (
+              <text
+                x={center}
+                y={center + 30}
+                textAnchor="middle"
+                style={{ fontSize: `calc(0.8125rem / ${scale})` }}
+                className="fill-muted-foreground tabular-nums"
+              >
+                {nextWhen}
+              </text>
+            )}
           </>
         ) : (
           <>

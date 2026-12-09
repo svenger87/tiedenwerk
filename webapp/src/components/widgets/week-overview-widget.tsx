@@ -10,13 +10,9 @@ import Link from "next/link";
 import {
   format,
   addDays,
-  startOfDay,
   isSameDay,
-  setYear,
-  differenceInDays,
-  addYears,
-  parseISO,
 } from "date-fns";
+import { getNextBirthday, parseBirthdayDate } from "@/lib/birthday";
 import { useTranslations } from "next-intl";
 import { useTodos, useBirthdays, useSetting, useHolidayEntries } from "@/hooks";
 import { useHomeEvents } from "@/hooks/use-home-data";
@@ -34,19 +30,6 @@ import {
 import { entryCoversDay, keyToDate, type HolidayEntry } from "@/lib/holiday-entries";
 import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
-
-function parseBirthdayDate(dateStr: string): Date {
-  return parseISO(dateStr + "T12:00:00");
-}
-
-function getNextBirthday(date: Date, now: Date): Date {
-  const today = startOfDay(now);
-  const thisYearBirthday = startOfDay(setYear(date, today.getFullYear()));
-  if (differenceInDays(today, thisYearBirthday) > 0) {
-    return addYears(thisYearBirthday, 1);
-  }
-  return thisYearBirthday;
-}
 
 function WeekOverviewSkeleton() {
   const t = useTranslations("weekOverviewWidget");

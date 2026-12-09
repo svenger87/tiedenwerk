@@ -32,7 +32,7 @@
 
 import { createAdminClient } from "@/lib/db/server";
 import type { TableInsert, TableUpdate } from "@/types/database";
-import { storedDateHasYear, yearlessBirthdayDate } from "@/lib/birthday";
+import { calendarDayKey, calendarDayOf, nextBirthdayOn, storedDateHasYear, yearlessBirthdayDate } from "@/lib/birthday";
 import { familyPersonId, invalidRequest, isUuid, type TaskDb } from "@/lib/integration-tasks";
 
 export type BirthdayDb = TaskDb;
@@ -71,21 +71,7 @@ export interface Birthday {
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 const daysInMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
-
-/** A month/day in `year`, 29 February moving to 1 March when `year` has none. */
-function occurrence(year: number, month: number, day: number): { y: number; m: number; d: number } {
-  if (month === 2 && day === 29 && !isLeap(year)) return { y: year, m: 3, d: 1 };
-  return { y: year, m: month, d: day };
-}
-
-const key = (o: { y: number; m: number; d: number }) => `${o.y}-${pad(o.m)}-${pad(o.d)}`;
-const dayNumber = (o: { y: number; m: number; d: number }) => Date.UTC(o.y, o.m - 1, o.d) / 86_400_000;
-
-function splitDay(day: string): { y: number; m: number; d: number } {
-  return { y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)), d: Number(day.slice(8, 10)) };
-}
 
 /**
  * A stored row as the API reports it, relative to the family's `today`
@@ -93,13 +79,12 @@ function splitDay(day: string): { y: number; m: number; d: number } {
  * the server's zone nor DST can move a birthday by a day.
  */
 export function describeBirthday(row: Row, today: string): Birthday {
-  const born = splitDay(row.date);
-  const now = splitDay(today);
+  const born = calendarDayOf(row.date);
+  const now = calendarDayOf(today);
   const yearKnown = storedDateHasYear(row.date, today, row.year_known); // lib/birthday.ts hasBirthYear
 
-  let next = occurrence(now.y, born.m, born.d);
-  if (dayNumber(next) < dayNumber(now)) next = occurrence(now.y + 1, born.m, born.d);
-  const daysUntil = dayNumber(next) - dayNumber(now);
+  // 29 February: lib/birthday.ts's one rule, shared with the page and the reminders.
+  const { date: next, daysUntil } = nextBirthdayOn(born.m, born.d, now);
 
   // Age counts the occurrences already reached, under the same 29 February
   // rule as next_date, so on the day itself `age` and `turns` agree.
@@ -111,7 +96,7 @@ export function describeBirthday(row: Row, today: string): Birthday {
     name: row.name,
     date: yearKnown ? row.date.slice(0, 10) : `--${pad(born.m)}-${pad(born.d)}`,
     year_known: yearKnown,
-    next_date: key(next),
+    next_date: calendarDayKey(next),
     days_until: daysUntil,
     age: yearKnown ? age : null,
     turns: yearKnown ? turns : null,

@@ -408,6 +408,8 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
               queryKey: queryKeys.giftIdeas(birthdayId),
             });
           }
+          // The rows' "3 Ideen".
+          batch.invalidateQueries({ queryKey: queryKeys.giftIdeaCounts(family.id) });
           break;
         }
       }

@@ -213,8 +213,9 @@
     },
     "birthdayYearRing": {
       "centerLabel": "Birthdays",
-      "centerTurns": "turns {age}",
-      "centerInDays": "{count, plural, one {in # day} other {in # days}}"
+      "ringLabel": "Birthdays through the year",
+      "monthButton": "{month}: {names}",
+      "monthButtonEmpty": "{month}: no birthdays"
     },
     "push": {
       "subscribeError": "Subscription failed",
@@ -627,7 +628,6 @@
   },
   "birthdays": {
     "title": "Birthdays",
-    "subtitleSaved": "{count, plural, one {# saved} other {# saved}}",
     "subtitleUpcoming": "{count} in the next 30 days",
     "newButton": "New birthday",
     "addDialogTitle": "Add birthday",
@@ -635,17 +635,14 @@
     "fieldName": "Name",
     "fieldDay": "Day",
     "fieldMonth": "Month",
-    "fieldYear": "Year",
     "fieldYearOptional": "Year (optional)",
-    "fieldPerson": "Family member",
     "fieldPersonOptional": "Family member (optional)",
     "fieldReminder": "Reminder",
-    "fieldReminderWithUnit": "Reminder (days before)",
     "fieldPhotoOptional": "Photo (optional)",
     "removePhoto": "Remove",
     "monthPlaceholder": "Month",
     "namePlaceholder": "e.g. Grandma Helga",
-    "personUnassigned": "Not assigned",
+    "personUnassigned": "Nobody",
     "remind1Day": "1 day before",
     "remind3Days": "3 days before",
     "remind1Week": "1 week before",
@@ -654,32 +651,18 @@
     "validationInvalidDate": "Invalid date: {month} only has {maxDays} days",
     "saveFailed": "Failed to save birthday",
     "deleteFailed": "Failed to delete birthday",
-    "birthdayDeleted": "Birthday deleted",
     "errorMessage": "Failed to load birthdays.",
     "yearOverview": "Year overview",
-    "monthEmptyTooltip": "No birthdays",
-    "todayHero": "Birthday today!",
-    "nextHero": "Next birthday",
-    "daysSuffix": "{count, plural, one {# day} other {# days}}",
-    "daysUnit": "{count, plural, one {day} other {days}}",
-    "soonSection": "Soon ({count})",
-    "moreSection": "More ({count})",
-    "perMonthCount": "{count, plural, one {# birthday} other {# birthdays}}",
-    "ageTurns": "turns {age}",
-    "ageCurrent": "Currently {age} years old",
-    "editAria": "Edit {name}",
-    "deleteAria": "Delete {name}",
     "deleteTitle": "Delete birthday?",
     "deleteDescription": "Are you sure you want to delete {name}'s birthday?",
     "emptyTitle": "No birthdays added yet",
-    "emptyDescription": "Add birthdays to be reminded on time",
+    "emptyDescription": "Add birthdays here or bring them in from your address book with “Import”. Family members’ dates of birth appear on their own.",
     "emptyAction": "Add first birthday",
     "giftIdeasHeading": "Gift ideas",
     "giftIdeaPlaceholder": "Add a gift idea…",
     "addGiftIdea": "Add gift idea",
     "giftIdeasEmpty": "No ideas yet",
     "removeGiftIdeaAria": "Remove gift idea",
-    "monthOverview": "Month overview",
     "import": {
       "button": "Import",
       "title": "Import birthdays",
@@ -717,7 +700,41 @@
         "unreadable": "The file couldn't be read."
       }
     },
-    "yearUnknown": "Year unknown"
+    "yearUnknown": "Year unknown",
+    "subtitleCount": "{count, plural, one {# birthday} other {# birthdays}}",
+    "sectionSoon": "Today & tomorrow",
+    "sectionMonth": "In the next 30 days",
+    "sectionLater": "Later",
+    "whenToday": "Today 🎉",
+    "whenTomorrow": "Tomorrow",
+    "whenInDays": "{count, plural, one {in # day} other {in # days}}",
+    "turns": "turns {age}",
+    "turnsToday": "turns {age} today",
+    "ideasCount": "{count, plural, one {# idea} other {# ideas}}",
+    "memberBadge": "Family member",
+    "memberNote": "{name}’s date of birth is kept in Settings under family members. Change it there; it can’t be deleted here.",
+    "editInSettings": "Edit in Settings",
+    "detailNext": "Next birthday",
+    "detailBorn": "Born",
+    "detailLeapDay": "In years without 29 February, it’s celebrated on 1 March.",
+    "detailPerson": "Belongs to",
+    "remindDays": "{count, plural, =0 {On the day} one {# day before} other {# days before}}",
+    "birthdayDeletedNamed": "{name}’s birthday deleted",
+    "error": {
+      "nameMissing": "Please enter a name.",
+      "dayMissing": "Please enter the day.",
+      "monthMissing": "Please choose the month.",
+      "yearFormat": "Please enter the year with four digits, for example 1985."
+    },
+    "errorDayRange": "Please enter a day from 1 to 31.",
+    "errorYearTooEarly": "Please enter a year from {year} on.",
+    "errorYearFuture": "That year is in the future. Please enter {year} at most.",
+    "giftIdeasLoadFailed": "The ideas couldn’t be loaded.",
+    "giftIdeaAddFailed": "The idea couldn’t be saved. It’s still in the field.",
+    "choosePhoto": "Choose photo",
+    "changePhoto": "Change photo",
+    "monthEmpty": "No birthdays in {month}.",
+    "ringHint": "Tap a month to jump to it."
   },
   "todos": {
     "fieldIcon": "Task icon",
@@ -3485,7 +3502,9 @@
       "holidaysAsEventsLabel": "Show holidays among events",
       "holidaysAsEventsHint": "Holidays also appear among events: in the Events widget, the Week overview and the screensaver. The calendar and the Holidays widget show them either way.",
       "tasksAsEventsLabel": "Treat tasks as events",
-      "tasksAsEventsHint": "Tasks also appear among events: in the Week overview and the calendar's day list. In lists of what is coming up, a repeating task shows only its next time. The Events widget lists the tasks ticked “Show under Events on Home”."
+      "tasksAsEventsHint": "Tasks also appear among events: in the Week overview and the calendar's day list. In lists of what is coming up, a repeating task shows only its next time. The Events widget lists the tasks ticked “Show under Events on Home”.",
+      "birthdaysLabel": "Birthdays",
+      "birthdaysHint": "Birthdays as all-day entries, family members’ included. On the calendar the “Birthdays” chip shows and hides them."
     },
     "calendarSyncRange": {
       "title": "Sync range",
@@ -4509,7 +4528,10 @@
       "heading": "The next few days",
       "tomorrow": "Tomorrow",
       "nothing": "Nothing planned"
-    }
+    },
+    "birthdayFilter": "Birthdays",
+    "birthdayTurns": "{name} turns {age}",
+    "birthdayPlain": "{name}’s birthday"
   },
   "weather": {
     "title": "Weather",
@@ -5823,10 +5845,12 @@
     "viewAllAria": "View all birthdays",
     "viewAllTooltip": "View all birthdays",
     "turnsAge": "{name} turns {age}",
-    "todayBadge": "Today!",
+    "todayBadge": "Today 🎉",
     "daysSuffix": "{count, plural, one {# day} other {# days}}",
     "emptyState": "No birthdays added yet",
-    "moreCount": "+{count} more"
+    "moreCount": "+{count} more",
+    "tomorrowBadge": "Tomorrow",
+    "turnsAgeToday": "{name} turns {age} today"
   },
   "holidayWidget": {
     "title": "Holidays",

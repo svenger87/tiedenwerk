@@ -54,6 +54,13 @@ export function CalendarDisplayCard() {
       checked: current.tasksAsEvents,
       onChange: (v) => set({ tasksAsEvents: v }),
     },
+    {
+      id: "calendar-show-birthdays",
+      label: t("birthdaysLabel"),
+      hint: t("birthdaysHint"),
+      checked: current.showBirthdays,
+      onChange: (v) => set({ showBirthdays: v }),
+    },
   ];
 
   return (

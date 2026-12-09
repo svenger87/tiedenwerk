@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useId } from "react";
+import { toast } from "sonner";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { Trash2, Plus } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChecklistItem } from "@/components/checklist-item";
@@ -21,10 +23,12 @@ interface GiftIdeasListProps {
 export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
   const t = useTranslations("birthdays");
   const tCommon = useTranslations("common");
+  const tComponents = useTranslations("components");
   const [newText, setNewText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { data: ideas = [] } = useGiftIdeas(birthdayId);
+  const inputId = useId();
+  const { data: ideas, isLoading, isError, refetch } = useGiftIdeas(birthdayId);
   const createIdea = useCreateGiftIdea();
   const toggleIdea = useToggleGiftIdea();
   const deleteIdea = useDeleteGiftIdea();
@@ -32,8 +36,14 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
   const handleAdd = async () => {
     const text = newText.trim();
     if (!text) return;
-    setNewText("");
-    await createIdea.mutateAsync({ birthday_id: birthdayId, text });
+    // The text stays in the field until the idea is saved: a failed add
+    // used to clear it first and lose it without a word.
+    try {
+      await createIdea.mutateAsync({ birthday_id: birthdayId, text });
+      setNewText((current) => (current.trim() === text ? "" : current));
+    } catch {
+      toast.error(t("giftIdeaAddFailed"));
+    }
     inputRef.current?.focus();
   };
 
@@ -46,7 +56,20 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      {ideas.length === 0 ? (
+      {/* "Noch keine Ideen" only once it is known: it said so while loading and after a failure. */}
+      {isLoading ? (
+        <div className="flex flex-col gap-1.5" aria-busy="true">
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-2/3" />
+        </div>
+      ) : isError || !ideas ? (
+        <p className="flex flex-wrap items-center gap-x-2 py-1 text-sm text-destructive">
+          {t("giftIdeasLoadFailed")}
+          <Button variant="link" className="h-11 px-0" onClick={() => void refetch()}>
+            {tComponents("retry")}
+          </Button>
+        </p>
+      ) : ideas.length === 0 ? (
         <p className="text-sm text-muted-foreground py-1">{t("giftIdeasEmpty")}</p>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -81,18 +104,20 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
       )}
       {/* Add row */}
       <div className="flex gap-2 mt-1">
+        <label htmlFor={inputId} className="sr-only">{t("giftIdeaPlaceholder")}</label>
         <Input
+          id={inputId}
           ref={inputRef}
           value={newText}
           onChange={(e) => setNewText(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={t("giftIdeaPlaceholder")}
-          className="h-9 text-sm"
+          className="h-11"
         />
         <Button
           size="icon"
           variant="outline"
-          className="size-9 shrink-0"
+          className="size-11 shrink-0"
           aria-label={t("addGiftIdea")}
           onClick={() => void handleAdd()}
           disabled={!newText.trim() || createIdea.isPending}

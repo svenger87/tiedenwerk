@@ -32,6 +32,13 @@ export interface CalendarDisplaySettings {
    * widget may not want them twice. The calendar shows them either way.
    */
   holidaysAsEvents: boolean;
+  /**
+   * Birthdays (entered ones and family members') as all-day entries in the
+   * calendar, read-only, each opening on /birthdays. On unless switched off:
+   * the calendar's "Geburtstage" chip and Settings → Calendar both set it, so
+   * a family with forty imported contacts can hide them everywhere at once.
+   */
+  showBirthdays: boolean;
 }
 
 export const DEFAULT_CALENDAR_DISPLAY: CalendarDisplaySettings = {
@@ -39,6 +46,7 @@ export const DEFAULT_CALENDAR_DISPLAY: CalendarDisplaySettings = {
   showTasks: false,
   tasksAsEvents: false,
   holidaysAsEvents: true,
+  showBirthdays: true,
 };
 
 export interface MarkerTodo extends RecurringFields {

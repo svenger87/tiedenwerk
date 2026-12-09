@@ -17,6 +17,7 @@ import {
   Pencil,
   Search,
   X,
+  Cake,
 } from "lucide-react";
 import {
   isSameDay,
@@ -94,6 +95,7 @@ import {
   useUpdateEventSeries,
   useDeleteEventSeries,
   usePeople,
+  useBirthdays,
   useCalendars,
   useTodos,
   useSetting,
@@ -119,6 +121,7 @@ import {
   type CalendarDisplaySettings,
 } from "@/lib/calendar-markers";
 import { toLocalDateKey } from "@/lib/local-date";
+import { birthdayEntries, birthdayEventId, birthdayKeyOfEvent, birthdayOccurrences } from "@/lib/birthday-list";
 import { useFamilyTime } from "@/hooks/use-family-time";
 import { useToday } from "@/hooks/use-today";
 import { deviceTimeZone } from "@/lib/family-wall-time";
@@ -449,6 +452,55 @@ export default function CalendarPage() {
     });
     return { taskEvents: events, taskStatusById: statuses };
   }, [showTaskMarkers, tasksAsEvents, todos, people, dateRange.start, dateRange.end, selectedDate, currentDate, t, todoHistory, familyTime]);
+  // Birthdays, entered ones and family members' (lib/birthday-list.ts), as
+  // read-only all-day entries: in the grid's range, and the panel's day and
+  // the week after it, which its "next up" reads. Behind the "Geburtstage"
+  // chip, which is the family's calendar_display setting like the markers
+  // above, and on unless switched off.
+  const showBirthdays = calendarDisplay?.showBirthdays ?? true;
+  const { data: birthdayRows } = useBirthdays({ enabled: showBirthdays });
+  const birthdayEvents = useMemo((): CalendarEvent[] => {
+    if (!showBirthdays || !birthdayRows) return [];
+    const today = familyTime.now();
+    const entries = birthdayEntries(birthdayRows, people, today);
+    const panelDay = startOfDay(selectedDate ?? currentDate);
+    const seen = new Set<string>();
+    const events: CalendarEvent[] = [];
+    for (const [from, to] of [[new Date(dateRange.start), new Date(dateRange.end)], [panelDay, addDays(panelDay, 8)]] as const) {
+      for (const o of birthdayOccurrences(entries, from, to)) {
+        const id = birthdayEventId(o.entry.key, o.date.getFullYear());
+        if (seen.has(id)) continue;
+        seen.add(id);
+        events.push({
+          id,
+          title: o.turns !== null ? t("birthdayTurns", { name: o.entry.name, age: o.turns }) : t("birthdayPlain", { name: o.entry.name }),
+          start: o.date,
+          end: endOfDay(o.date),
+          allDay: true,
+          color: o.entry.color ?? "hsl(var(--primary))",
+        });
+      }
+    }
+    return events;
+  }, [showBirthdays, birthdayRows, people, dateRange.start, dateRange.end, selectedDate, currentDate, t, familyTime]);
+  const queryClient = useQueryClient();
+  const updateDisplay = useUpdateSetting<CalendarDisplaySettings>();
+  const toggleBirthdays = () => {
+    if (!family?.id) return;
+    const value: CalendarDisplaySettings = { ...DEFAULT_CALENDAR_DISPLAY, ...(calendarDisplay ?? {}), showBirthdays: !showBirthdays };
+    const key = queryKeys.settings(family.id, SETTINGS_KEYS.calendarDisplay);
+    // At once, not after the round trip: it is a filter.
+    queryClient.setQueryData(key, value);
+    updateDisplay.mutate(
+      { key: SETTINGS_KEYS.calendarDisplay, value },
+      {
+        onError: () => {
+          void queryClient.invalidateQueries({ queryKey: key });
+          toast.error(t("toastUpdateFailed"));
+        },
+      },
+    );
+  };
   const { data: googleStatus } = useGoogleCalendarStatus();
   const updateSetting = useUpdateSetting<string>();
   const createEvent = useCreateEvent();
@@ -483,7 +535,6 @@ export default function CalendarPage() {
       toast.error(ask.kind === "delete" ? t("toastDeleteFailed") : t("toastUpdateFailed"));
     }
   };
-  const queryClient = useQueryClient();
 
   const isLoading = loadingEvents || loadingPeople || loadingCalendars;
   const error = eventsError || peopleError || calendarsError;
@@ -572,7 +623,11 @@ export default function CalendarPage() {
     }
     return filtered;
   }, [selectedPersonIds, searchQuery]);
-  const visibleEvents = useMemo(() => filterForView(events), [events, filterForView]);
+  // Birthdays have no person on them, so only the search narrows them.
+  const visibleEvents = useMemo(
+    () => filterForView(birthdayEvents.length > 0 ? [...birthdayEvents, ...events] : events),
+    [events, birthdayEvents, filterForView],
+  );
   // Tasks go through the same person and search filters as events, then
   // become the grid's dots and, treated as events, the side panel's items.
   const visibleTaskEvents = useMemo(() => filterForView(taskEvents), [taskEvents, filterForView]);
@@ -606,6 +661,12 @@ export default function CalendarPage() {
     // would try to load one. It opens where it lives instead.
     if (isTaskEventId(event.id)) {
       router.push("/todos");
+      return;
+    }
+    // A birthday opens its sheet on the birthdays page, where it is edited.
+    const birthdayKey = birthdayKeyOfEvent(event.id);
+    if (birthdayKey) {
+      router.push(`/birthdays?open=${encodeURIComponent(birthdayKey)}`);
       return;
     }
     eventHistoryPushedRef.current = true;
@@ -1189,19 +1250,25 @@ export default function CalendarPage() {
             </div>
           )}
 
-          {people && people.length > 0 && (
-            <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={t("personFilterAria")}>
-              {people.map((person) => (
-                <PersonChip
-                  key={person.id}
-                  name={person.name}
-                  color={person.color}
-                  selected={!selectedPersonIds || selectedPersonIds.has(person.id)}
-                  onClick={() => togglePerson(person.id)}
-                />
-              ))}
-            </div>
-          )}
+          <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={t("personFilterAria")}>
+            {(people ?? []).map((person) => (
+              <PersonChip
+                key={person.id}
+                name={person.name}
+                color={person.color}
+                selected={!selectedPersonIds || selectedPersonIds.has(person.id)}
+                onClick={() => togglePerson(person.id)}
+              />
+            ))}
+            <PersonChip
+              name={t("birthdayFilter")}
+              color="hsl(var(--primary))"
+              icon={Cake}
+              selected={showBirthdays}
+              onClick={toggleBirthdays}
+              className={people && people.length > 0 ? "sm:ml-2" : undefined}
+            />
+          </div>
 
           {isWall ? (
             /* The kitchen's portrait screen: the month, and the week ahead under it in large type. */

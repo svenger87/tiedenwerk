@@ -56,12 +56,12 @@ test.describe("days until the next birthday", () => {
   });
 
   test("29 February falls back to 1 March in a non-leap year", () => {
-    // 2026 is not a leap year. Showing it on 1 March is what the rest of the
-    // app does; the important thing is that it resolves at all.
-    const days = daysUntilNextBirthday("2000-02-29", new Date(2026, 1, 27));
-    expect(days).not.toBeNull();
-    expect(days).toBeGreaterThanOrEqual(0);
-    expect(days).toBeLessThanOrEqual(3);
+    // 2026 is not a leap year: 1 March, two days after 27 February, as on
+    // the page and in the reminders. This said 1 (28 February) and passed,
+    // because it only asked for a number from 0 to 3.
+    expect(daysUntilNextBirthday("2000-02-29", new Date(2026, 1, 27))).toBe(2);
+    expect(daysUntilNextBirthday("2000-02-29", new Date(2026, 2, 1))).toBe(0);
+    expect(daysUntilNextBirthday("2000-02-29", new Date(2027, 11, 9))).toBe(82);
   });
 
   test("rejects unusable input instead of returning a wrong number", () => {
