@@ -2306,6 +2306,8 @@
       "invertLabel": "Inverser",
       "invertBatteryDescription": "À activer si ce capteur est négatif pendant la charge de la batterie",
       "invertGridDescription": "À activer si ce capteur est négatif quand vous tirez du réseau",
+      "homeIncludesWallboxLabel": "La consommation de la maison inclut la wallbox",
+      "homeIncludesWallboxDescription": "À activer si votre capteur de consommation compte déjà la recharge de la voiture (c'est le cas le plus courant). Désactivé : la puissance de charge est ajoutée en plus.",
       "costsDescription": "Sans prix, la page énergie n'affiche ni coût, ni économies, ni revenus. 0 est un prix.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Devise",
@@ -4738,6 +4740,7 @@
       "gridImporting": "Importation",
       "gridExporting": "Exportation",
       "nodeEv": "Voiture",
+      "evIncluded": "incluse dans la maison",
       "batteryCharging": "en charge",
       "batteryDischarging": "en décharge"
     },

@@ -2306,6 +2306,8 @@
       "invertLabel": "Umkehren",
       "invertBatteryDescription": "Einschalten, wenn dieser Sensor beim Laden der Batterie negativ ist",
       "invertGridDescription": "Einschalten, wenn dieser Sensor beim Netzbezug negativ ist",
+      "homeIncludesWallboxLabel": "Hausverbrauch enthält Wallbox",
+      "homeIncludesWallboxDescription": "Einschalten, wenn der Hausverbrauchs-Sensor das Laden des Autos schon mitzählt (bei den meisten der Fall). Aus: Die Ladeleistung wird zusätzlich addiert.",
       "costsDescription": "Ohne Preis zeigt die Energieseite keine Kosten, Ersparnis oder Vergütung. 0 ist ein Preis.",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "Währung",
@@ -4738,6 +4740,7 @@
       "gridImporting": "Netzbezug",
       "gridExporting": "Einspeisung",
       "nodeEv": "Auto",
+      "evIncluded": "in Haus enthalten",
       "batteryCharging": "lädt",
       "batteryDischarging": "entlädt"
     },

@@ -22,9 +22,9 @@ import {
 import { useCurrency } from "@/hooks/use-currency";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useFamilyStore } from "@/stores/family-store";
+import { includesWallbox } from "@/plugins/energy/model";
 import { isEnergyConfigured, livePowerEntityIds } from "@/plugins/energy/live-power";
 import { useLiveEnergy } from "@/plugins/energy/use-live-energy";
-import { useEvChargingW } from "@/plugins/energy/use-ev-charging";
 import { EnergyNowLine } from "./energy-now-line";
 import { EnergyCharts, useEnergySeriesPlan, type TimePeriod } from "./energy-charts";
 import {
@@ -74,10 +74,9 @@ export function EnergyPage() {
   const config = useMemo(() => energyConfig ?? {}, [energyConfig]);
 
   // Every live sensor, from the family's shared snapshot (as Home's box and menu line read it).
-  const { live, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled);
+  const { live, evW, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled);
   // The same sensors, for the power chart's default lines.
   const powerEntityIds = useMemo(() => livePowerEntityIds(config), [config]);
-  const evW = useEvChargingW();
 
   // Today's totals are live (the history path); the other periods add up
   // the same day or month buckets the bars are drawn from.
@@ -164,7 +163,7 @@ export function EnergyPage() {
               <>
                 <EnergyNowLine live={live} size="page" />
                 {/* Narrower beside the figures: at full column width its text outgrew the page's. */}
-                <EnergyFlow live={live} evW={evW} className="xl:max-w-md" />
+                <EnergyFlow live={live} evW={evW} evIncluded={includesWallbox(config)} className="xl:max-w-md" />
               </>
             )}
           </CardContent>

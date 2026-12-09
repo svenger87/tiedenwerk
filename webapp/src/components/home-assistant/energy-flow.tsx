@@ -78,7 +78,18 @@ interface NodeView {
  * one without a reading is drawn with "—" and no line; the car appears while
  * a car is charging (`evW`, watts; null when it charges at an unknown rate).
  */
-export function EnergyFlow({ live, evW, className }: { live: LiveEnergy; evW?: number | null; className?: string }) {
+export function EnergyFlow({
+  live,
+  evW,
+  evIncluded,
+  className,
+}: {
+  live: LiveEnergy;
+  evW?: number | null;
+  /** The house figure already counts the car: its node says it is part of Home, not extra. */
+  evIncluded?: boolean;
+  className?: string;
+}) {
   const t = useTranslations("homeAutomation.charts");
   const locale = useIntlLocale();
   const dash = "—";
@@ -133,7 +144,7 @@ export function EnergyFlow({ live, evW, className }: { live: LiveEnergy; evW?: n
       icon: Car,
       label: t("nodeEv"),
       value: power(evW),
-      sub: null,
+      sub: evIncluded ? t("evIncluded") : null,
       color: COLOR.ev,
       flow: evW === null ? null : { towardHome: false, watts: evW },
     });

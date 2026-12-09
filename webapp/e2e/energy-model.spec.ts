@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { liveEnergy, configuredNodes, energyNowParts, periodFigures, toKWh, type PeriodTotals } from "../src/plugins/energy/model";
+import { includesWallbox, withWallbox, liveEnergy, configuredNodes, energyNowParts, periodFigures, toKWh, type PeriodTotals } from "../src/plugins/energy/model";
 import { livePower } from "../src/plugins/energy/live-power";
 import { screensaverEnergyFigures } from "../src/lib/screensaver-energy";
 import type { EnergyConfig } from "../src/types/home-assistant";
@@ -124,5 +124,34 @@ test.describe("screensaver figures", () => {
     expect(f.gridPower).toBe(-1500);
     expect(f.solarPower).toBeNull();
     expect(f.batterySoc).toBeNull();
+  });
+});
+
+test.describe("the wallbox and the house sensor", () => {
+  const live = liveEnergy({ solar_power: "s", home_consumption: "h" }, new Map([["s", ent("s", "1000", "W")], ["h", ent("h", "1.1", "kW")]]));
+  const base: EnergyConfig = { solar_power: "s", home_consumption: "h" };
+
+  test("includes the wallbox (the default, or true): Home is the sensor as it stands", () => {
+    expect(withWallbox(live, 7400, base).homeW).toBe(1100);
+    expect(withWallbox(live, 7400, { ...base, home_includes_wallbox: true }).homeW).toBe(1100);
+    expect(includesWallbox(base)).toBe(true);
+  });
+
+  test("does not include it: the car's power is added on top", () => {
+    const cfg = { ...base, home_includes_wallbox: false };
+    expect(includesWallbox(cfg)).toBe(false);
+    expect(withWallbox(live, 7400, cfg).homeW).toBe(8500);
+    expect(withWallbox(live, undefined, cfg).homeW).toBe(1100);
+    expect(withWallbox(live, null, cfg).homeW).toBe(1100);
+  });
+
+  test("a house worked out from the other sensors includes the car whatever the setting says", () => {
+    const calc = liveEnergy({ solar_power: "s", grid_power: "g" }, new Map([["s", ent("s", "1000", "W")], ["g", ent("g", "6400", "W")]]));
+    expect(withWallbox(calc, 7400, { solar_power: "s", grid_power: "g", home_includes_wallbox: false }).homeW).toBe(calc.homeW);
+  });
+
+  test("an unknown house stays unknown", () => {
+    const unknown = liveEnergy(base, new Map([["s", ent("s", "1000", "W")], ["h", ent("h", "unavailable", "kW")]]));
+    expect(withWallbox(unknown, 7400, { ...base, home_includes_wallbox: false }).homeW).toBeNull();
   });
 });

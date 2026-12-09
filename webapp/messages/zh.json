@@ -2306,6 +2306,8 @@
       "invertLabel": "反转",
       "invertBatteryDescription": "如果电池充电时此传感器为负值，请打开",
       "invertGridDescription": "如果从电网购电时此传感器为负值，请打开",
+      "homeIncludesWallboxLabel": "家庭用电包含充电桩",
+      "homeIncludesWallboxDescription": "如果家庭用电传感器已包含汽车充电功率（多数如此），请打开。关闭则把充电功率额外叠加。",
       "costsDescription": "未设置价格时，能源页面不显示成本、节省或收入。0 也是一个价格。",
       "costUnit": "{currency}/kWh",
       "currencyLabel": "货币",
@@ -4738,6 +4740,7 @@
       "gridImporting": "购入中",
       "gridExporting": "输出中",
       "nodeEv": "汽车",
+      "evIncluded": "已计入家庭用电",
       "batteryCharging": "充电中",
       "batteryDischarging": "放电中"
     },

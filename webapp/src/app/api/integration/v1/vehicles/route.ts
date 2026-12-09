@@ -1,25 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withIntegrationAuth } from "@/lib/integration-route";
-import { createAdminClient } from "@/lib/db/server";
 import { logApiError } from "@/lib/api-error";
-import { getHaStates } from "@/lib/home/ha-client";
-import { listVehicleStatuses, type VehicleDeps, type VehicleRow } from "@/lib/vehicles/status";
+import { listVehicleStatuses } from "@/lib/vehicles/status";
+import { liveVehicleDeps } from "@/lib/vehicles/live-deps";
 
 export const dynamic = "force-dynamic";
-
-const liveVehicleDeps: VehicleDeps = {
-  loadVehicles: async (familyId) => {
-    const { data, error } = await createAdminClient()
-      .from("vehicles")
-      .select("id, family_id, vendor, nickname, config")
-      .eq("family_id", familyId)
-      .order("position", { ascending: true })
-      .limit(50);
-    if (error) throw error;
-    return (data ?? []) as VehicleRow[];
-  },
-  getHaStates: (familyId, entityIds) => getHaStates(familyId, entityIds),
-};
 
 /**
  * GET /api/integration/v1/vehicles

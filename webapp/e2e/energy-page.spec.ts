@@ -8,7 +8,8 @@ import { domRender, type DomRender } from "./helpers/dom-render";
 import { genericHaEnergyDriver } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { formatEnergyMoney } from "../src/plugins/energy/components/energy-figures";
 import { formatPercent } from "../src/lib/format-percent";
-import * as nowLine from "../src/plugins/energy/components/energy-now-line";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { invertedIds } from "../src/plugins/energy/series";
 import { withField } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { useFamilyStore } from "../src/stores/family-store";
@@ -146,7 +147,10 @@ test.describe("energy page", () => {
     useFamilyStore.setState({ family: { id: FAMILY } as never });
   });
 
-  test.afterEach(() => {
+  test.afterEach(async () => {
+    // Let the queries' own timers run out while the document is still there: one that fires after
+    // close() throws "window is not defined" into whichever test comes next.
+    await dom.wait(100);
     dom.close();
     globalThis.fetch = realFetch;
     useFamilyStore.setState({ family: null });
@@ -221,6 +225,40 @@ test.describe("energy page", () => {
       await show();
       expect(flowNode("ev")?.textContent).toContain("7.4 kW");
       expect(flowLink("ev")).not.toBeNull();
+    });
+
+    test("house sensor includes the wallbox (the default): Home is unchanged and the car is part of it", async () => {
+      config = { solar_power: "sensor.solar", grid_power: "sensor.grid", home_consumption: "sensor.house" };
+      vehicles = [BLITZ];
+      entities = [
+        ent("sensor.solar", "1200", "W"),
+        ent("sensor.grid", "6400", "W"),
+        ent("sensor.house", "7.6", "kW"),
+        ent("sensor.blitz_battery", "64", "%"),
+        ent("sensor.blitz_charging", "charging"),
+        ent("sensor.blitz_power", "7.4", "kW"),
+      ];
+      await show();
+      expect(text("[data-energy-now]")).toContain("Home 7.6 kW");
+      expect(flowNode("ev")?.textContent).toContain("7.4 kW");
+      expect(flowNode("ev")?.textContent).toContain(en.homeAutomation.charts.evIncluded);
+    });
+
+    test("house sensor without the wallbox: the car's power is added on top, and the car is not part of Home", async () => {
+      config = { solar_power: "sensor.solar", grid_power: "sensor.grid", home_consumption: "sensor.house", home_includes_wallbox: false };
+      vehicles = [BLITZ];
+      entities = [
+        ent("sensor.solar", "1200", "W"),
+        ent("sensor.grid", "6400", "W"),
+        ent("sensor.house", "1.1", "kW"),
+        ent("sensor.blitz_battery", "64", "%"),
+        ent("sensor.blitz_charging", "charging"),
+        ent("sensor.blitz_power", "7.4", "kW"),
+      ];
+      await show();
+      expect(text("[data-energy-now]")).toContain("Home 8.5 kW");
+      expect(flowNode("ev")?.textContent).toContain("7.4 kW");
+      expect(flowNode("ev")?.textContent).not.toContain(en.homeAutomation.charts.evIncluded);
     });
 
     test("no car, or no car charging: no car node", async () => {
@@ -531,6 +569,29 @@ test.describe("settings form", () => {
     expect(dom.document.getElementById("energy-invert-battery")).toBeNull();
   });
 
+  test("'House consumption includes the wallbox' is on by default; off stores false, on removes the key", async () => {
+    stored = { grid_power: "sensor.grid", home_consumption: "sensor.house" };
+    await showForm();
+    const sw = dom.document.getElementById("energy-home-includes-wallbox");
+    expect(sw?.getAttribute("role")).toBe("switch");
+    expect(sw?.getAttribute("aria-checked")).toBe("true");
+    click(sw);
+    await dom.wait(50);
+    expect((await save()).home_includes_wallbox).toBe(false);
+    click(sw);
+    await dom.wait(50);
+    expect("home_includes_wallbox" in (await save())).toBe(false);
+    await dom.wait(100);
+  });
+
+  test("no switch without a house sensor, and taking the sensor away takes the flag", async () => {
+    stored = { grid_power: "sensor.grid" };
+    await showForm();
+    expect(dom.document.getElementById("energy-home-includes-wallbox")).toBeNull();
+    expect(withField({ home_consumption: "sensor.h", home_includes_wallbox: false }, "home_consumption", "")).toEqual({});
+    await dom.wait(100);
+  });
+
   test("a currency field saves currency; empty removes the key", async () => {
     stored = { solar_power: "sensor.solar", currency: "SEK" };
     await showForm();
@@ -596,7 +657,7 @@ test("one percent formatter: the energy line and the cars line write the same st
   expect(formatPercent(64, "de")).toBe("64\u00a0%");
   expect(formatPercent(58.4, "fr")).toMatch(/^58\s%$/);
   // The energy page's own import is that formatter.
-  expect(nowLine.formatPercent).toBe(formatPercent);
+  expect(readFileSync(join(__dirname, "../src/plugins/energy/components/energy-now-line.tsx"), "utf8")).toContain('from "@/lib/format-percent"');
 });
 
 test("the power chart flips the sensors Invert flips, as the flow does", () => {

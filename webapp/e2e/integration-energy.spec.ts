@@ -5,6 +5,8 @@ import {
   buildEnergyStatus, energySensorIds, ENERGY_FIELDS, ENERGY_POWER_FIELDS, ENERGY_TODAY_FIELDS, toEnergyReading,
   type EnergySensorConfig,
 } from "../src/lib/integration-energy";
+import { applyWallbox } from "../src/lib/integration-energy";
+import { chargingCarsW } from "../src/lib/vehicles/status";
 import { readEnergyStatus } from "../src/lib/integration-energy-status";
 import { HA_STATES_MAX_BYTES } from "../src/lib/home/ha-client";
 import { counterGrowth, fetchHaStatistics, summedChange } from "../src/lib/home/ha-statistics";
@@ -437,6 +439,61 @@ test.describe("invert", () => {
     expect(status.power.battery_power?.value).toBe(850.5);
     const src = readFileSync(join(__dirname, "../src/app/api/integration/v1/energy/current/route.ts"), "utf8");
     expect(src).toContain("config.invert");
+  });
+});
+
+test.describe("house consumption and the wallbox", () => {
+  const now = new Date("2026-10-01T10:00:00.000Z");
+  const states = new Map(STATES.map((st) => [st.entity_id, st as never]));
+  const base = () => buildEnergyStatus(energySensorIds({ ...CONFIG, home_consumption: "sensor.pv_power" }), states, new Map(), now);
+
+  test("on (the default): the answer as it stands, and it says so", () => {
+    const status = base();
+    // The default leaves the pinned answer exactly as it was.
+    expect("home_includes_wallbox" in status).toBe(false);
+    expect(applyWallbox(status, true, 7400)).toBe(status);
+  });
+
+  test("off: the charging cars are added to the house sensor", () => {
+    const status = applyWallbox(base(), false, 7400);
+    expect(status.home_includes_wallbox).toBe(false);
+    expect(status.power.home_consumption?.value).toBe(3420 + 7400);
+    // Nothing else moves.
+    expect(status.power.solar_power).toEqual(base().power.solar_power);
+  });
+
+  test("off, but the cars' power or the house reading is unknown: nothing is added", () => {
+    expect(applyWallbox(base(), false, null).power.home_consumption?.value).toBe(3420);
+    const none = buildEnergyStatus(energySensorIds(CONFIG), states, new Map(), now);
+    expect(applyWallbox(none, false, 7400).power.home_consumption?.value ?? null).toBeNull();
+  });
+
+  test("readEnergyStatus asks for the cars only when the setting is off", async () => {
+    let asked = 0;
+    const carsW = async () => { asked++; return 2000; };
+    const cfg = energySensorIds({ ...CONFIG, home_consumption: "sensor.pv_power" });
+    const on = await readEnergyStatus("fam", cfg, BERLIN, stubHa().io, () => NOW, {}, carsW, true);
+    expect(asked).toBe(0);
+    expect(on.power.home_consumption?.value).toBe(3420);
+    const off = await readEnergyStatus("fam", cfg, BERLIN, stubHa().io, () => NOW, {}, carsW, false);
+    expect(asked).toBe(1);
+    expect(off.power.home_consumption?.value).toBe(5420);
+    // The cars failing to read leaves the house as it is.
+    const broken = await readEnergyStatus("fam", cfg, BERLIN, stubHa().io, () => NOW, {}, async () => { throw new Error("x"); }, false);
+    expect(broken.power.home_consumption?.value).toBe(3420);
+  });
+
+  test("the cars' power: charging ones summed, none is 0, an unknown rate is unknown", () => {
+    const car = (charging: boolean | null, kw: number | null, available = true) => ({ available, charging, charger_power_kw: kw });
+    expect(chargingCarsW([car(true, 7.4), car(true, 2.2), car(false, 11)])).toBeCloseTo(9600, 6);
+    expect(chargingCarsW([car(false, null), car(null, null), car(true, 5, false)])).toBe(0);
+    expect(chargingCarsW([car(true, 7.4), car(true, null)])).toBeNull();
+  });
+
+  test("the route hands the setting and the cars over", () => {
+    const src = readFileSync(join(__dirname, "../src/app/api/integration/v1/energy/current/route.ts"), "utf8");
+    expect(src).toContain("config.home_includes_wallbox !== false");
+    expect(src).toContain("chargingCarsW");
   });
 });
 

@@ -121,6 +121,8 @@ export interface EnergyStatus {
   power: Record<EnergyPowerField, EnergyReading | null>;
   energy_today: Record<EnergyTodayField, EnergyTodayReading | null>;
   battery_soc: EnergyReading | null;
+  /** Present (false) only when the family said the house sensor does not count the wallbox: charging cars are then added to `power.home_consumption`. */
+  home_includes_wallbox?: false;
   fetched_at: string;
 }
 
@@ -194,4 +196,18 @@ export function homeAssistantBase(raw: string): URL | null {
     return null;
   }
   return base;
+}
+
+/**
+ * The family's "house consumption includes the wallbox" setting applied to the
+ * answer. On (the default): as it stands. Off: the charging cars' power
+ * (`carsW`, watts) is added on top of the house sensor, the number the energy
+ * page shows. Without a house sensor, or a reading from it, nothing is added.
+ */
+export function applyWallbox(status: EnergyStatus, includes: boolean, carsW: number | null): EnergyStatus {
+  if (includes) return status;
+  const home = status.power.home_consumption;
+  const power =
+    home && home.value !== null && carsW !== null ? { ...status.power, home_consumption: { ...home, value: home.value + carsW } } : status.power;
+  return { ...status, power, home_includes_wallbox: false };
 }

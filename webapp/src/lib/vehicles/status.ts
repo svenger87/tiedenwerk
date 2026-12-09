@@ -292,3 +292,18 @@ export async function listVehicleStatuses(
   });
   return { vehicles, fetched_at: fetchedAt };
 }
+
+/**
+ * What the family's cars draw right now, in watts: the sum of `charger_power_kw`
+ * over every car that is charging; 0 when none is; null when one charges at a
+ * rate nothing reports (the figure is then unknown, not 0).
+ */
+export function chargingCarsW(vehicles: readonly Pick<VehicleStatus, "available" | "charging" | "charger_power_kw">[]): number | null {
+  let total = 0;
+  for (const v of vehicles) {
+    if (!v.available || v.charging !== true) continue;
+    if (v.charger_power_kw === null) return null;
+    total += v.charger_power_kw * 1000;
+  }
+  return total;
+}

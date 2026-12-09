@@ -48,6 +48,7 @@ export function withField(prev: EnergyConfig, field: keyof EnergyConfig, value: 
     if (Object.keys(invert).length === 0) delete next.invert;
     else next.invert = invert;
   }
+  if (field === "home_consumption" && next.home_consumption === undefined) delete next.home_includes_wallbox;
   return next as EnergyConfig;
 }
 
@@ -418,6 +419,15 @@ function EnergyConfigForm() {
                 onChange={(v) => updateField("home_consumption", v)}
                 entities={powerSensors}
               />
+              {config.home_consumption && (
+                <InvertSwitch
+                  id="energy-home-includes-wallbox"
+                  label={t("homeIncludesWallboxLabel")}
+                  description={t("homeIncludesWallboxDescription")}
+                  checked={config.home_includes_wallbox !== false}
+                  onChange={(on) => setConfig((prev) => withField(prev, "home_includes_wallbox", on ? undefined : false))}
+                />
+              )}
             </div>
           </div>
         </Card>

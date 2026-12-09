@@ -5,7 +5,8 @@ import { useEnergyConfig, useEnergyPeriodStats, useHomeAssistantEntityStates, us
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import type { EnergyConfig } from "@/types/home-assistant";
 import { isEnergyConfigured, livePowerEntityIds } from "./live-power";
-import { liveEnergy, type LiveEnergy } from "./model";
+import { liveEnergy, withWallbox, type LiveEnergy } from "./model";
+import { useEvChargingW } from "./use-ev-charging";
 
 const NO_CONFIG: EnergyConfig = {};
 
@@ -20,9 +21,14 @@ export function useLiveEnergy(config: EnergyConfig | null | undefined, enabled: 
   const ids = useMemo(() => livePowerEntityIds(cfg), [cfg]);
   const query = useHomeAssistantEntityStates(ids, enabled);
   const data = query.data;
-  const live: LiveEnergy = useMemo(() => liveEnergy(cfg, new Map((data ?? []).map((e) => [e.entity_id, e]))), [cfg, data]);
+  // What the cars charge with (undefined: none does): the house follows the "includes the wallbox" setting.
+  const evW = useEvChargingW();
+  const live: LiveEnergy = useMemo(
+    () => withWallbox(liveEnergy(cfg, new Map((data ?? []).map((e) => [e.entity_id, e]))), evW, cfg),
+    [cfg, data, evW],
+  );
   // `answered`: the poll has answered at least once, so a missing reading is missing, not on its way.
-  return { live, answered: data !== undefined, isLoading: query.isLoading, isFetching: query.isFetching, refetch: query.refetch };
+  return { live, evW, answered: data !== undefined, isLoading: query.isLoading, isFetching: query.isFetching, refetch: query.refetch };
 }
 
 /**
