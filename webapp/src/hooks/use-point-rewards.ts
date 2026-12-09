@@ -366,12 +366,34 @@ export function useDecideRedemption() {
 }
 
 /**
+ * A child takes back a request still waiting: no PIN, their own held points
+ * come back (api/rewards/redemptions/[id]/withdraw).
+ */
+export function useWithdrawRedemption() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const r = await fetch(`/api/rewards/redemptions/${id}/withdraw`, { method: "POST" });
+      if (!r.ok) throw await failure(r, "withdraw");
+    },
+    // Refused (a parent answered first), the list is stale: refetch either way.
+    onSettled: invalidate,
+  });
+}
+
+/**
  * Each child's points, from the awards the tasks page counts and the
  * requests above. `ready` is false until both have loaded: a screen must not
  * treat "not loaded yet" as "no points" -- the avatar would shrink and grow
  * back, and a celebration would fire for a stage reached long ago.
  */
-export function usePointTotals(): { ready: boolean; totalsFor: (personId: string) => PointTotals } {
+export function usePointTotals(): {
+  ready: boolean;
+  /** One of the three could not be read: the totals are not the child's, and a screen says so (with `retry`). */
+  failed: boolean;
+  retry: () => void;
+  totalsFor: (personId: string) => PointTotals;
+} {
   const awards = useTodoPoints();
   const redemptions = usePointRedemptions();
   const purchases = usePointPurchases();
@@ -380,6 +402,14 @@ export function usePointTotals(): { ready: boolean; totalsFor: (personId: string
   const purchaseRows = purchases.data ?? [];
   return {
     ready: awards.isSuccess && redemptions.isSuccess && purchases.isSuccess,
+    // Only a query with nothing to show: a background refetch that fails
+    // keeps the last good answer on screen, as everywhere else.
+    failed: (awards.isError && !awards.data) || (redemptions.isError && !redemptions.data) || (purchases.isError && !purchases.data),
+    retry: () => {
+      if (awards.isError) void awards.refetch();
+      if (redemptions.isError) void redemptions.refetch();
+      if (purchases.isError) void purchases.refetch();
+    },
     // Per child (RFC-017): the awards, the requests and the purchases are all
     // the person's.
     totalsFor: (personId) =>

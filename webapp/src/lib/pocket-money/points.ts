@@ -156,6 +156,16 @@ export function avatarStage(args: {
   };
 }
 
+/**
+ * How many more points a child must collect before `cost` can be asked for or
+ * bought: what `available` is short of it, plus any points still owed -- the
+ * next points earned pay those back first, so "Noch 30 Punkte" for a child who
+ * owes 20 was 20 short (owed > 0 means available is 0, so this is cost + owed).
+ */
+export function pointsMissing(totals: Pick<PointTotals, "available" | "owed">, cost: number): number {
+  return Math.max(0, cost - totals.available) + totals.owed;
+}
+
 /** How far a balance is toward a reward, 0..100. */
 export function rewardProgress(balance: number, cost: number): number {
   if (cost <= 0) return 100;

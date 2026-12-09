@@ -7,26 +7,29 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Gift, Palette, PawPrint, Star } from "lucide-react";
+import { Gift, Palette, PawPrint, Settings2, Sparkles, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { personText, personTint } from "@/lib/person-color";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
 import { ReactingCreature } from "@/components/pocket-money/creature-reaction";
 import { CreatureLookEditor } from "@/components/pocket-money/creature-look-editor";
 import { CelebrationOverlay } from "@/components/pocket-money/celebration-overlay";
 import { StagesSheet } from "@/components/pocket-money/stages-sheet";
-import { RewardsPanel } from "@/components/pocket-money/rewards-panel";
+import { PointsSummary, RewardsPanel } from "@/components/pocket-money/rewards-panel";
 import { CreatureShop } from "@/components/pocket-money/creature-shop";
+import { ShopCard } from "@/components/pocket-money/shop-card";
 import { useCreatureMood } from "@/hooks/use-creature-mood";
 import {
   usePeople,
   usePocketMoneyAccounts,
-  usePointRewards,
-  usePointRedemptions,
   usePointTotals,
   useOwnedItems,
   useCreatures,
@@ -37,11 +40,12 @@ import {
 import { creatureStage } from "@/lib/creatures/stage";
 import { creatureChildren, stageProgress } from "@/lib/creatures/surfaces";
 import { pointsStageWrites } from "@/lib/pocket-money/points";
-import { hasDrawnArt, readLook, type AvatarStyle, type CreatureLook } from "@/lib/pocket-money/creatures";
+import { hasDrawnArt, readLook, SHOP_SLOTS, shopItem, type AvatarStyle, type CreatureLook } from "@/lib/pocket-money/creatures";
 import type { StageUp } from "@/lib/pocket-money/creature-reactions";
 import { formatCents } from "@/lib/pocket-money/format";
+import { formatDay } from "@/lib/format-day";
 import type { Creature, Person, PocketMoneyAccount } from "@/types/database";
-import { useFestivalLook } from "@/hooks/use-festival";
+import { useFestival, useFestivalLook } from "@/hooks/use-festival";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
 /**
@@ -52,21 +56,25 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
  *
  * Only children with a creature switched on are here, and none of it needs a
  * pocket-money account: the points are the child's own (point_person_totals),
- * a reward request needs no PIN -- a parent decides it in Settings ->
- * Creatures & rewards -- and the creature grows with points unless a parent
- * set it to grow with the money in an account that exists.
+ * a reward request needs no PIN, and the creature grows with points unless a
+ * parent set it to grow with the money in an account that exists.
  *
- * The page is the creature first, then the child's points and the rewards,
- * then the shop (RFC-017 §5), when a parent has left it on for this child.
+ * Redesigned after the page audit of 2026-12-09: on a phone the creature,
+ * then the points (what can be spent now), the child's requests (withdraw;
+ * a parent's Yes / No behind the settings PIN), the rewards, and the shop as
+ * one card whose whole shop opens in a sheet (RFC-017 §5). From `lg` (a
+ * tablet in landscape, a desktop, the 1080×1920 wall panel) the creature and
+ * the points stand on the left and the rest on the right, with no text under
+ * 16 px there.
  */
 export default function RewardsPage() {
   useKeyboardShortcuts();
   useSwipeNavigation();
   const t = useTranslations("rewardsPage");
   const router = useRouter();
-  const { data: people, isPending: peoplePending } = usePeople();
-  const { data: creatures, isPending: creaturesPending, isError } = useCreatures();
-  const children = creatureChildren(people, creatures);
+  const people = usePeople();
+  const creatures = useCreatures();
+  const children = creatureChildren(people.data, creatures.data);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   // ?child=<person id>: read from the address, as the pocket-money page
@@ -74,12 +82,40 @@ export default function RewardsPage() {
   // whole page.
   const wantedChild = useBrowserValue(() => new URLSearchParams(window.location.search).get("child"), null);
 
-  if ((peoplePending || creaturesPending) && !isError) {
+  // A failed load is not "no creatures": that would offer a parent the setup
+  // for creatures that exist. Said as a failure, with a retry.
+  const failed = (people.isError && !people.data) || (creatures.isError && !creatures.data);
+  if (failed) {
     return (
-      <main id="main-content" className="p-8 max-w-2xl mx-auto space-y-3">
-        <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-56" />
-        <Skeleton className="h-32" />
+      <main id="main-content" className="mx-auto w-full max-w-2xl space-y-6 p-4 sm:p-6 safe-area-inset" data-testid="rewards-error">
+        <PageHeader title={t("title")} icon={Gift} />
+        <ErrorState
+          message={t("loadFailed")}
+          onRetry={() => {
+            if (people.isError) void people.refetch();
+            if (creatures.isError) void creatures.refetch();
+          }}
+        />
+      </main>
+    );
+  }
+
+  if (people.isPending || creatures.isPending) {
+    return (
+      <main id="main-content" className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6 lg:max-w-6xl" data-testid="rewards-loading" aria-busy="true">
+        <Skeleton className="h-11 w-48" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="flex flex-col items-center gap-3">
+            <Skeleton className="size-56 rounded-3xl" />
+            <Skeleton className="h-16 w-full max-w-sm" />
+            <Skeleton className="h-14 w-40" />
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+          </div>
+        </div>
       </main>
     );
   }
@@ -107,33 +143,32 @@ export default function RewardsPage() {
   return (
     <main
       id="main-content"
-      className="mx-auto w-full max-w-3xl space-y-6 p-6 pt-4 sm:pt-6 safe-area-inset lg:max-w-5xl"
+      className="mx-auto w-full max-w-3xl space-y-5 p-4 pt-4 sm:p-6 safe-area-inset lg:max-w-6xl"
       data-testid="rewards-page"
       data-child={active.person.id}
     >
       <PageHeader
         title={t("title")}
         icon={Gift}
+        // One row on a phone too: the title and a 44 px icon button, not
+        // "Verwalten" dropped onto a row of its own.
+        className="max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:[&>div:last-child]:w-auto max-sm:[&>div:last-child]:shrink-0"
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/settings/creatures">{t("manage")}</Link>
+          <Button asChild variant="outline" size="icon" className="size-11">
+            <Link href="/settings/creatures" aria-label={t("manage")} title={t("manage")} data-testid="rewards-manage">
+              <Settings2 className="size-5" aria-hidden="true" />
+            </Link>
           </Button>
         }
       />
 
       {children.length > 1 && (
-        // The control is inline-flex and as wide as its names: with four or
-        // more children on a phone it was wider than the screen and pushed
-        // the whole page sideways. It scrolls inside this box instead.
-        <div className="max-w-full overflow-x-auto" data-testid="child-chooser">
-          <SegmentedControl value={active.person.id} onValueChange={setActiveId} aria-label={t("chooseChild")}>
-            {children.map(({ person }) => (
-              <SegmentedControlItem key={person.id} value={person.id}>
-                {person.name}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-        </div>
+        <ChildChips
+          label={t("chooseChild")}
+          options={children.map(({ person }) => person)}
+          value={active.person.id}
+          onChange={setActiveId}
+        />
       )}
 
       {/* Keyed by child: the sheets, the draft look and the celebration
@@ -143,19 +178,96 @@ export default function RewardsPage() {
   );
 }
 
+/**
+ * The children as colour chips (the people's colours, as on the calendar),
+ * one chosen. With more than fit, the row scrolls inside itself and fades at the
+ * edge it continues past, so "Jo|" reads as "more this way".
+ */
+function ChildChips({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Person[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = row.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+  }, []);
+  // The chosen child in view: ?child= may pick one past the edge of a phone.
+  useEffect(() => {
+    row.current?.querySelector<HTMLElement>("[data-state=on]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [value]);
+  useEffect(() => {
+    measure();
+    const el = row.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure]);
+  const fade =
+    more.left && more.right
+      ? "[mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)]"
+      : more.right
+        ? "[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]"
+        : more.left
+          ? "[mask-image:linear-gradient(to_right,transparent,black_2.5rem)]"
+          : "";
+  return (
+    <div ref={row} onScroll={measure} className={`-mx-1 max-w-full overflow-x-auto px-1 py-0.5 [scrollbar-width:none] ${fade}`} data-testid="child-chooser">
+      {/* Radix's single toggle group, as before: radios with roving focus and
+          arrow keys; only the look changed, to the people's colour chips. */}
+      <SegmentedControl
+        value={value}
+        onValueChange={onChange}
+        aria-label={label}
+        className="h-auto justify-start gap-2 bg-transparent p-0"
+      >
+        {options.map((person) => {
+          const on = person.id === value;
+          return (
+            <SegmentedControlItem
+              key={person.id}
+              value={person.id}
+              className="min-h-11 shrink-0 gap-2 rounded-full bg-muted px-4 text-sm font-semibold text-muted-foreground data-[state=on]:bg-transparent data-[state=on]:shadow-none lg:text-base"
+              style={on ? { backgroundColor: personTint(person.color), color: personText(person.color) } : undefined}
+            >
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: on ? person.color : "hsl(var(--muted-foreground) / 0.5)" }}
+                aria-hidden="true"
+              />
+              {person.name}
+            </SegmentedControlItem>
+          );
+        })}
+      </SegmentedControl>
+    </div>
+  );
+}
+
 type CelebrationKind = "evolution";
 
 function ChildRewards({ person, creature }: { person: Person; creature: Creature }) {
   const t = useTranslations("rewardsPage");
   const intlLocale = useIntlLocale();
   const tPM = useTranslations("pocketMoney");
+  const tShop = useTranslations("shop");
   const { data: accounts = [] } = usePocketMoneyAccounts();
   const account: PocketMoneyAccount | undefined = accounts.find((a) => a.person_id === person.id);
   const { ready: pointsReady, totalsFor } = usePointTotals();
   const { ready: ownedReady, ownedFor } = useOwnedItems();
   const owned = ownedFor(person.id);
-  const { data: rewards = [] } = usePointRewards();
-  const { data: redemptions = [] } = usePointRedemptions();
   const updateCreature = useUpdateCreature();
   const mood = useCreatureMood(person.id);
   const pointThresholds = useGrowthPoints();
@@ -167,11 +279,14 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
   const style = creature.style ?? "classic";
   const look = readLook(creature.look, owned);
   const festive = useFestivalLook();
+  const festival = useFestival();
   const stageName = (tier: number) => tPM(`species.${species}.tier${tier}` as never);
   const currency = account?.currency ?? "EUR";
+  const shopOn = creature.shop_enabled && hasDrawnArt(species);
 
   const [lookOpen, setLookOpen] = useState(false);
   const [stagesOpen, setStagesOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [celebration, setCelebration] = useState<CelebrationKind | null>(null);
   const [celebrationFrom, setCelebrationFrom] = useState(1);
   const [celebrationTo, setCelebrationTo] = useState<number | null>(null);
@@ -214,107 +329,185 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
 
   const progressValue = pointsMode ? totals.earned : (account?.balance_cents ?? 0);
   const progress = stageProgress(stage, progressValue);
+  const shownLook = festive(look);
+
+  // A festival outfit over something the child bought and wears: say so,
+  // with the way to switch it off for this creature (look.festive = "off",
+  // the same switch as in Change look), so "Kappe ✓ Angezogen" in the shop
+  // and a Santa hat on the avatar do not contradict each other unexplained.
+  const covered = ownedReady
+    ? SHOP_SLOTS.filter((slot) => look[slot] && shownLook[slot] !== look[slot] && shopItem(look[slot]))
+        .map((slot) => tShop(`items.${look[slot]}` as never))
+    : [];
+  const creatureName = look.name || person.name;
+  const festiveEnd = festival?.end ? formatDay(new Date(`${festival.end}T12:00:00Z`), intlLocale, "dayMonth", "UTC") : null;
+  const festiveOff = () => {
+    const next: CreatureLook = { ...look, festive: "off" };
+    updateCreature
+      .mutateAsync({ personId: person.id, change: { look: next } })
+      .catch(() => toast.error(t("festiveOffFailed")));
+  };
 
   return (
     <>
-      <section className="flex flex-col items-center text-center space-y-3" aria-labelledby="creature-heading" data-testid="rewards-creature">
-        {look.name && (
-          <p className="text-2xl font-bold leading-tight" data-testid="creature-name">
-            {look.name}
-          </p>
-        )}
-        <ReactingCreature
-          personId={person.id}
-          onStageUp={({ from, to }: StageUp) => celebrateStage(from, to)}
-          species={species}
-          tier={stage.tier}
-          style={style}
-          // The festival's outfit on the avatar only: the editor and the shop show the child's own items.
-          look={festive(look)}
-          mood={mood}
-          size={220}
-          tappable
-          label={stageName(stage.tier)}
-          tapLabel={tPM("tapAvatarAria", { stage: stageName(stage.tier) })}
-        />
-        {hasDrawnArt(species) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            // Waits for the purchases: the editor saves the whole look, and
-            // one opened before they load would take worn items off.
-            disabled={!ownedReady}
-            onClick={() => setLookOpen(true)}
-            className="text-muted-foreground"
-            data-testid="change-look"
-          >
-            <Palette className="size-4 mr-1.5" />
-            {tPM("changeLook")}
-          </Button>
-        )}
-        <h2 id="creature-heading" className="text-lg font-semibold text-muted-foreground">
-          {person.name}
-        </h2>
-        <button
-          type="button"
-          onClick={() => setStagesOpen(true)}
-          className="flex w-full max-w-sm flex-col items-center gap-1.5 rounded-xl border border-border/70 px-4 py-2.5 transition hover:bg-white/[0.04] hover:border-border active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-month-primary/50"
-          aria-label={tPM("stagesSheetOpenAria")}
-          data-testid="stage-button"
-        >
-          <span className="text-xl font-bold flex items-center gap-2" data-testid="stage-name">
-            {stageName(stage.tier)}
-            {stage.best > stage.tier && (
-              <span
-                className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-500 dark:text-amber-300"
-                title={tPM("bestStageTooltip")}
-              >
-                <Star className="size-3 fill-current" />
-                {tPM("bestStageBadge", { stage: stageName(stage.best) })}
-              </span>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-10">
+        <div className="space-y-5 lg:sticky lg:top-4">
+          <section className="flex flex-col items-center space-y-3 text-center" aria-labelledby="creature-heading" data-testid="rewards-creature">
+            {look.name && (
+              <p className="text-2xl font-bold leading-tight" data-testid="creature-name">
+                {look.name}
+              </p>
             )}
-          </span>
-          <Progress
-            value={progress}
-            className="h-2 w-full"
-            aria-label={t("stageProgressAria", { percent: progress })}
-            data-testid="stage-progress"
-          />
-          <span className="text-sm font-medium text-muted-foreground">
-            {stage.next === null
-              ? tPM("maxStageHint")
-              : pointsMode
-                ? tPM("nextStageHintPoints", { stage: stageName(stage.next.tier), count: stage.next.at })
-                : tPM("nextStageHint", { stage: stageName(stage.next.tier), amount: formatCents(stage.next.at, currency, intlLocale) })}
-          </span>
-        </button>
-      </section>
+            <ReactingCreature
+              personId={person.id}
+              onStageUp={({ from, to }: StageUp) => celebrateStage(from, to)}
+              species={species}
+              tier={stage.tier}
+              style={style}
+              // The festival's outfit on the avatar only: the editor and the shop show the child's own items.
+              look={festive(look)}
+              mood={mood}
+              size={220}
+              tappable
+              label={stageName(stage.tier)}
+              tapLabel={tPM("tapAvatarAria", { stage: stageName(stage.tier) })}
+            />
+            {covered.length > 0 && (
+              <p className="max-w-sm text-sm text-muted-foreground lg:text-base" data-testid="festive-covers">
+                <Sparkles className="mr-1.5 inline size-4 -translate-y-px text-month-primary" aria-hidden="true" />
+                <span>
+                  {festiveEnd
+                    ? t("festiveCovers", { date: festiveEnd, name: creatureName, items: covered.join(", ") })
+                    : t("festiveCoversNow", { name: creatureName, items: covered.join(", ") })}
+                </span>
+                <Button
+                  variant="link"
+                  className="h-auto min-h-11 px-1 py-0 align-middle text-sm lg:text-base"
+                  disabled={updateCreature.isPending}
+                  onClick={festiveOff}
+                  data-testid="festive-off"
+                >
+                  {t("festiveOff", { name: creatureName })}
+                </Button>
+              </p>
+            )}
+            {hasDrawnArt(species) && (
+              <Button
+                variant="ghost"
+                // Waits for the purchases: the editor saves the whole look, and
+                // one opened before they load would take worn items off.
+                disabled={!ownedReady}
+                onClick={() => setLookOpen(true)}
+                className="min-h-11 text-muted-foreground lg:text-base"
+                data-testid="change-look"
+              >
+                <Palette className="size-4 mr-1.5" />
+                {tPM("changeLook")}
+              </Button>
+            )}
+            <h2 id="creature-heading" className="text-lg font-semibold text-muted-foreground">
+              {person.name}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setStagesOpen(true)}
+              className="flex w-full max-w-sm flex-col items-center gap-1.5 rounded-xl border border-border/70 px-4 py-2.5 transition hover:bg-white/[0.04] hover:border-border active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-month-primary/50"
+              // The visible stage and next step are the button's name; what it
+              // opens is said after them, not instead of them.
+              aria-haspopup="dialog"
+              aria-describedby="stage-button-hint"
+              data-testid="stage-button"
+            >
+              <span className="text-xl font-bold flex items-center gap-2" data-testid="stage-name">
+                {stageName(stage.tier)}
+                {stage.best > stage.tier && (
+                  <span
+                    className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-500 dark:text-amber-300"
+                    title={tPM("bestStageTooltip")}
+                  >
+                    <Star className="size-3 fill-current" aria-hidden="true" />
+                    {tPM("bestStageBadge", { stage: stageName(stage.best) })}
+                  </span>
+                )}
+              </span>
+              <Progress
+                value={progress}
+                className="h-2 w-full"
+                aria-label={t("stageProgressAria", { percent: progress })}
+                data-testid="stage-progress"
+              />
+              <span className="text-sm font-medium text-muted-foreground lg:text-base">
+                {stage.next === null
+                  ? tPM("maxStageHint")
+                  : pointsMode
+                    ? tPM("nextStageHintPoints", { stage: stageName(stage.next.tier), count: stage.next.at })
+                    : tPM("nextStageHint", { stage: stageName(stage.next.tier), amount: formatCents(stage.next.at, currency, intlLocale) })}
+              </span>
+              <span id="stage-button-hint" className="sr-only">{tPM("stagesSheetOpenAria")}</span>
+            </button>
+          </section>
 
-      <RewardsPanel
-        personId={person.id}
-        totals={totals}
-        rewards={rewards}
-        redemptions={redemptions.filter((r) => r.person_id === person.id)}
-      />
+          <PointsSummary personId={person.id} />
+        </div>
 
-      {/* RFC-017 step 3: the shop, under the rewards, while a parent leaves
-          it on. Turned off, it is gone; what was bought stays on. */}
-      {/* It waits for the purchases (and the points), as Change look does:
-          before they load every item would offer "Buy", an owned one too. */}
-      {creature.shop_enabled && hasDrawnArt(species) && !(ownedReady && pointsReady) && (
-        <Skeleton className="h-64 w-full" data-testid="creature-shop-loading" />
-      )}
-      {creature.shop_enabled && hasDrawnArt(species) && ownedReady && pointsReady && (
-        <CreatureShop
-          personId={person.id}
-          name={look.name || person.name}
-          species={species}
-          tier={stage.tier}
-          style={style}
-          look={look}
-          owned={owned}
-          totals={totals}
-        />
+        <div className="space-y-6">
+          <RewardsPanel personId={person.id} personName={person.name} showPoints={false} />
+
+          {/* RFC-017 step 3: the shop, while a parent leaves it on, as one
+              card whose whole shop opens in a sheet. Turned off, it is gone;
+              what was bought stays on. */}
+          {shopOn && ownedReady && pointsReady && (
+            <ShopCard
+              name={creatureName}
+              species={species}
+              tier={stage.tier}
+              style={style}
+              look={look}
+              owned={owned}
+              available={totals.available}
+              onOpen={() => setShopOpen(true)}
+            />
+          )}
+          {shopOn && !(ownedReady && pointsReady) && <Skeleton className="h-48 w-full" data-testid="creature-shop-loading" />}
+        </div>
+      </div>
+
+      {shopOn && (
+        <Dialog open={shopOpen} onOpenChange={setShopOpen}>
+          <DialogContent
+            className={`flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col gap-0 p-0 sm:max-w-2xl ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
+            overlayClassName={DOCKED_OVERLAY}
+            data-testid="shop-sheet"
+            // A purchase toast offers "Anziehen": tapping it must not count as
+            // a tap outside the sheet (globals.css lets the toast take the tap).
+            data-toasts-reachable=""
+            onInteractOutside={(e) => {
+              if ((e.target as Element | null)?.closest?.("[data-sonner-toaster]")) e.preventDefault();
+            }}
+          >
+            <DialogHeader className="p-5 pb-3 text-left">
+              <DialogTitle>{t("shopSheetTitle", { name: creatureName })}</DialogTitle>
+              <DialogDescription>{tShop("intro", { name: creatureName })}</DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+              {/* It waits for the purchases (and the points), as Change look does:
+                  before they load every item would offer "Buy", an owned one too. */}
+              {ownedReady && pointsReady && (
+                <CreatureShop
+                  personId={person.id}
+                  name={creatureName}
+                  species={species}
+                  tier={stage.tier}
+                  style={style}
+                  look={look}
+                  owned={owned}
+                  totals={totals}
+                  showHeading={false}
+                />
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       <CelebrationOverlay

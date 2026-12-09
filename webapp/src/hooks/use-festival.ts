@@ -48,11 +48,13 @@ export interface ShownFestival {
   visitorAt: number | null;
   /** A preview (§4): shown whatever the date. */
   preview: boolean;
+  /** The window's last day, `YYYY-MM-DD` in the family's calendar; null for a preview. */
+  end: string | null;
 }
 
 interface FestivalState {
   /** The family's festival now, from the clock; undefined until the setting has loaded. */
-  active: { id: FestivalId; stage: FestivalStage | null; visitorReady: boolean; visitorAt: number | null } | null | undefined;
+  active: { id: FestivalId; stage: FestivalStage | null; visitorReady: boolean; visitorAt: number | null; end: string } | null | undefined;
   /** A preview, until a time, at a stage of the festival. */
   preview: { id: FestivalId; until: number; stage: FestivalStage | null } | null;
 }
@@ -93,12 +95,12 @@ export function useFestival(): ShownFestival | null {
   return useMemo(() => {
     if (preview) {
       const kit = festivalKit(preview.id);
-      return kit ? { id: preview.id, stage: preview.stage, kit, visitor: kitVisitor(kit, preview.stage), visitorAt: null, preview: true } : null;
+      return kit ? { id: preview.id, stage: preview.stage, kit, visitor: kitVisitor(kit, preview.stage), visitorAt: null, preview: true, end: null } : null;
     }
     const kit = festivalKit(active?.id);
     if (!active || !kit) return null;
     // Before its time (St Martin before dusk): the wash and the dressing, but the visitor waits.
-    return { id: active.id, stage: active.stage, kit, visitor: active.visitorReady ? kitVisitor(kit, active.stage) : null, visitorAt: active.visitorAt, preview: false };
+    return { id: active.id, stage: active.stage, kit, visitor: active.visitorReady ? kitVisitor(kit, active.stage) : null, visitorAt: active.visitorAt, preview: false, end: active.end };
   }, [active, preview]);
 }
 
@@ -151,11 +153,12 @@ export function useFestivalSync() {
           visitorReady: on.visitorReady,
           // Fireworks at the family's midnight: the moment, to the second, not the next minute's tick.
           visitorAt: on.visitorIn !== null ? Math.round(now.getTime() + on.visitorIn) : null,
+          end: on.end,
         }
       : null;
     const prev = useFestivalStore.getState().active;
     // Undefined (not worked out yet) becomes null too: that is what lets the attribute go.
-    if (prev === undefined || prev?.id !== next?.id || prev?.stage !== next?.stage || prev?.visitorReady !== next?.visitorReady || prev?.visitorAt !== next?.visitorAt) {
+    if (prev === undefined || prev?.id !== next?.id || prev?.stage !== next?.stage || prev?.visitorReady !== next?.visitorReady || prev?.visitorAt !== next?.visitorAt || prev?.end !== next?.end) {
       useFestivalStore.setState({ active: next });
     }
     // Remembered for the next page load, so the wash and the dressing are

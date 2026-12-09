@@ -16,6 +16,7 @@ import { PinDigits, type PinDigitsHandle } from "@/components/settings/pin-digit
 import { grantUnlock } from "@/lib/pin-session";
 import { readPinCheck, type PinCheck } from "@/lib/sign-in-failures";
 import { useFamilyStore } from "@/stores/family-store";
+import { useQuery } from "@tanstack/react-query";
 
 /** The server refused for want of the settings PIN (a 403 `pin_required`, thrown as this message by the hooks). */
 export function isPinRequiredError(err: unknown): boolean {
@@ -85,12 +86,70 @@ export function useSettingsPinRetry(): {
   return { withSettingsPin, pinPrompt };
 }
 
+/**
+ * The settings PIN asked BEFORE an action, every time: `askPin()` resolves
+ * true after a right PIN (the server unlock recorded by `/api/pin`'s verify,
+ * as everywhere), false when cancelled. For a parent's decision outside
+ * Settings -- Yes / No on the Rewards page -- where the screen is a shared
+ * wall panel: an unlock left over from a parent's Settings visit minutes ago
+ * must not let a child's tap through without the PIN being typed. The route
+ * checks the server unlock all the same; this is the screen's half.
+ *
+ * A family with no PIN at all has nothing to ask (the routes are open to it,
+ * as Settings is): `askPin()` resolves true at once. While that is not known
+ * yet, or could not be read, it asks -- the verify then says what is wrong.
+ */
+export function useSettingsPinPrompt(description?: string): {
+  askPin: () => Promise<boolean>;
+  pinPrompt: ReactNode;
+} {
+  const familyId = useFamilyStore((s) => s.family?.id);
+  const { data: status } = useQuery({
+    queryKey: ["pin-status", familyId],
+    queryFn: async (): Promise<{ set: boolean }> => {
+      const res = await fetch(`/api/pin?family_id=${familyId}`);
+      if (!res.ok) throw new Error("Failed to load PIN status");
+      return res.json();
+    },
+    enabled: !!familyId,
+  });
+  const noPin = status?.set === false;
+  const [open, setOpen] = useState(false);
+  const [prompt, setPrompt] = useState(0);
+  const answer = useRef<((entered: boolean) => void) | null>(null);
+
+  const settle = useCallback((entered: boolean) => {
+    const resolve = answer.current;
+    answer.current = null;
+    setOpen(false);
+    resolve?.(entered);
+  }, []);
+
+  const askPin = useCallback(async (): Promise<boolean> => {
+    if (noPin) return true;
+    answer.current?.(false);
+    return new Promise<boolean>((resolve) => {
+      answer.current = resolve;
+      setPrompt((n) => n + 1);
+      setOpen(true);
+    });
+  }, [noPin]);
+
+  const pinPrompt = (
+    <SettingsPinDialog key={prompt} open={open} description={description} onUnlocked={() => settle(true)} onCancel={() => settle(false)} />
+  );
+  return { askPin, pinPrompt };
+}
+
 function SettingsPinDialog({
   open,
+  description,
   onUnlocked,
   onCancel,
 }: {
   open: boolean;
+  /** What the PIN is for; the settings change's own wording when left out. */
+  description?: string;
   onUnlocked: () => void;
   onCancel: () => void;
 }) {
@@ -157,7 +216,7 @@ function SettingsPinDialog({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("retryDescription")}</DialogDescription>
+          <DialogDescription>{description ?? t("retryDescription")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3 py-2">
           <PinDigits

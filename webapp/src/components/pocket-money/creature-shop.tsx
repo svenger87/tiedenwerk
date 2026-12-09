@@ -23,7 +23,7 @@ import {
   type ShopSlot,
 } from "@/lib/pocket-money/creatures";
 import type { AvatarTier } from "@/lib/pocket-money/types";
-import type { PointTotals } from "@/lib/pocket-money/points";
+import { pointsMissing, type PointTotals } from "@/lib/pocket-money/points";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
 /**
@@ -47,6 +47,7 @@ export function CreatureShop({
   look,
   owned,
   totals,
+  showHeading = true,
 }: {
   personId: string;
   /** The creature's name, or the child's. */
@@ -58,6 +59,8 @@ export function CreatureShop({
   look: CreatureLook;
   owned: ReadonlySet<string>;
   totals: PointTotals;
+  /** False inside the Rewards page's shop sheet, whose title and description already say it. */
+  showHeading?: boolean;
 }) {
   const t = useTranslations("shop");
   const buy = useBuyItem();
@@ -123,13 +126,15 @@ export function CreatureShop({
   };
 
   return (
-    <section className="w-full space-y-4" aria-labelledby="shop-heading" data-testid="creature-shop">
+    <section className="w-full space-y-4" aria-labelledby={showHeading ? "shop-heading" : undefined} data-testid="creature-shop">
       <div className="space-y-1">
-        <h2 id="shop-heading" className="flex items-center gap-2 text-lg font-semibold">
-          <ShoppingBag className="size-5 text-month-primary" aria-hidden="true" />
-          {t("title")}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t("intro", { name })}</p>
+        {showHeading && (
+          <h2 id="shop-heading" className="flex items-center gap-2 text-lg font-semibold">
+            <ShoppingBag className="size-5 text-month-primary" aria-hidden="true" />
+            {t("title")}
+          </h2>
+        )}
+        {showHeading && <p className="text-sm text-muted-foreground">{t("intro", { name })}</p>}
         {tier === 1 && <p className="text-xs text-muted-foreground" data-testid="shop-egg-hint">{t("eggHint", { name })}</p>}
       </div>
 
@@ -210,7 +215,7 @@ export function CreatureShop({
                             </Button>
                             {!affordable && (
                               <p id={`${uid}-${item.id}-missing`} className="mt-1 text-xs text-muted-foreground">
-                                {t("missing", { count: price(item) - totals.available })}
+                                {t("missing", { count: pointsMissing(totals, price(item)) })}
                               </p>
                             )}
                           </>

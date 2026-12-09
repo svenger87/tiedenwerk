@@ -53,6 +53,11 @@ const PIN_FREE_BY_DESIGN: Record<string, string> = {
   // parent decides it, and that decision (rewards/redemptions/[id]) checks
   // the PIN.
   "rewards/redemptions/route.ts": "a child's own request to redeem points, not the decision on it",
+  // Taking back a request still waiting (owner's decision, 2026-12-09): it
+  // only gives the child's own held points back and decides nothing; the DELETE
+  // matches a pending row of the session's family only, so it cannot undo a
+  // parent's approval or touch another family.
+  "rewards/redemptions/[id]/withdraw/route.ts": "a child taking back their own waiting request, which books nothing",
   // The same request on its old path, kept one release (RFC-017): it looks
   // the account's child up in the session's family and asks for them.
   "pocket-money/accounts/[id]/redemptions/route.ts": "a child's own request to redeem points, on its old path for one release",

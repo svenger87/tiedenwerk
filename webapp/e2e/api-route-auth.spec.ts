@@ -392,6 +392,10 @@ test("a route that still takes family_id checks it against the session", () => {
     "rewards/[id]/route.ts",
     "rewards/redemptions/[id]/route.ts",
     "rewards/redemptions/route.ts",
+    // A child withdrawing a waiting request: the `family_id` column the
+    // DELETE is scoped by is auth.session.familyId; the request carries the
+    // request's id in the path and nothing else.
+    "rewards/redemptions/[id]/withdraw/route.ts",
     // A child's creature (RFC-017). Same shape: the family is
     // auth.session.familyId; the request carries a person id (path or body)
     // and the creature's fields. A `family_id` a body still sends is accepted
