@@ -77,7 +77,14 @@ test.describe("shop prices", () => {
       expect([unknown.status, unknown.body?.error]).toEqual([400, "unknown_item"]);
 
       // The shop shows 7, and a purchase is charged 7 whatever the request says.
+      // The whole shop is a sheet behind the Shop card: open it, then read the prices.
       await page.goto(`/rewards?child=${kid}`, { waitUntil: "domcontentloaded" });
+      const open = page.getByTestId("shop-open");
+      await expect(open).toBeVisible({ timeout: 60_000 });
+      await expect(async () => {
+        if (!(await page.getByTestId("creature-shop").isVisible())) await open.click();
+        await expect(page.getByTestId("creature-shop")).toBeVisible({ timeout: 5_000 });
+      }).toPass({ timeout: 30_000 });
       await expect(page.getByTestId("shop-item-cap")).toContainText("7 points", { timeout: 30_000 });
       await expect(page.getByTestId("shop-item-scarf")).toContainText("20 points");
       const bought = await call(page, `/api/creatures/${kid}/purchases`, "POST", { item_id: "cap", cost: 1 });

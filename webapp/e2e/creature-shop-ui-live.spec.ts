@@ -151,6 +151,9 @@ test.describe("the shop on /rewards", () => {
     await establishSession(page, JOIN_CODE, DEVICE);
     await page.goto(`/rewards?child=${KID2}`, { waitUntil: "domcontentloaded" });
     const shop = await openShop(page);
+    // The sheet slides in: measure once it has come to rest, not mid-animation
+    // (on CI the cards were read ~1 px left of a sheet still moving).
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity), null, { timeout: 15_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     const box = (await shop.boundingBox())!;
     const cards = shop.locator('[data-testid^="shop-item-"]');
