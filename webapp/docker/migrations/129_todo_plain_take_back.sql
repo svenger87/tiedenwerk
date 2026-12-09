@@ -35,7 +35,8 @@
 --
 -- Any time sent is a tick, for the family's today, whatever day the
 -- screen's clock said (066's rule): a screen a few minutes slow just after
--- midnight, or a day behind, ticks today. A time not later than today's
+-- midnight, or a day behind, ticks today, and a time from another day is
+-- stored as now, so the page reads the chore as done today. A time not later than today's
 -- stored tick is a second tick -- two screens racing, or a screen behind a
 -- fast panel's -- and changes nothing: no undo, no award taken or paid, no
 -- log line. A time not later than an earlier day's tick (stamped today by a
@@ -126,7 +127,12 @@ BEGIN
   ELSIF NEW.last_completed IS NOT NULL
      AND (OLD.last_completed IS NULL OR NEW.last_completed > OLD.last_completed) THEN
     -- A tick: for the family's today, whatever day the screen's clock said.
+    -- A plain task's time is what the page reads "done today" from, so a
+    -- time from another day (a clock behind, or ahead) is stored as now.
     NEW.last_completed_day := today;
+    IF plain AND (NEW.last_completed AT TIME ZONE public.family_time_zone(NEW.family_id))::DATE <> today THEN
+      NEW.last_completed := greatest(now(), OLD.last_completed + INTERVAL '1 millisecond');
+    END IF;
   ELSIF plain AND NEW.last_completed IS NOT NULL AND NEW.last_completed IS DISTINCT FROM OLD.last_completed THEN
     IF OLD.last_completed_day = today THEN
       -- Not later than today's tick: a second tick -- two screens racing,
@@ -138,8 +144,8 @@ BEGIN
       -- A tick stamped before an earlier day's tick -- yesterday at 23:59,
       -- stamped 00:03 by a panel four minutes fast; this one at 00:02 -- is
       -- still a tick for today: stored just after that stamp, so every
-      -- trigger reads it as one.
-      NEW.last_completed := OLD.last_completed + INTERVAL '1 millisecond';
+      -- trigger reads it as one (or now, when that is later).
+      NEW.last_completed := greatest(now(), OLD.last_completed + INTERVAL '1 millisecond');
       NEW.last_completed_day := today;
     END IF;
   ELSE

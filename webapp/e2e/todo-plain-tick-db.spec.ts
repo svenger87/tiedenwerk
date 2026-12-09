@@ -733,3 +733,22 @@ test("a screen a day behind ticks today, at any hour: done, paid and logged for 
   slowTick(f, never, "1 day");
   expect(local(f, never)).toBe("0 | 0 | completed@0");
 });
+
+test("a slow screen's tick is stored within the family's today, so the page reads the chore done", () => {
+  for (const behind of ["5 minutes", "1 day"]) {
+    const f = justAfterMidnight();
+    const todo = weekly(f);
+    slowTick(f, todo, behind);
+    expect(psql(`SELECT (last_completed AT TIME ZONE family_time_zone('${f.id}'))::date = family_today('${f.id}') FROM todos WHERE id = '${todo}';`), behind).toBe("t");
+  }
+});
+
+test("a slow screen's second tap is a repeat: one log line, one award", () => {
+  for (const behind of ["5 minutes", "1 day"]) {
+    const f = justAfterMidnight();
+    const todo = weekly(f);
+    slowTick(f, todo, behind);
+    slowTick(f, todo, behind);
+    expect(local(f, todo), behind).toBe("0 | 0 | completed@0");
+  }
+});
