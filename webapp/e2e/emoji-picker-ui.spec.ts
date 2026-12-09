@@ -179,6 +179,8 @@ test("the task form opens the same picker", async ({ browser }) => {
     await page.goto("/todos", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: /new task|add task/i }).first().click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog");
+    // The icon sits under "More" in the task sheet.
+    await dialog.getByRole("button", { name: /^(More|Mehr|Plus)$/ }).click();
     await dialog.getByTestId("emoji-field").click();
     await expect(page.getByTestId("emoji-picker")).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("emoji-search").fill("broom");

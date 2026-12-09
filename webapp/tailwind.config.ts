@@ -214,6 +214,10 @@ const config: Config = {
       // wall panel or a tablet is touch at any width and never hovers, so a
       // control hidden there was simply gone (hover-reveal-source.spec.ts).
       addVariant("can-hover", "@media (hover: hover) and (pointer: fine)");
+      // `wall-portrait:` a portrait wall panel -- the kitchen's 1080×1920 --
+      // and nothing a phone or a tablet reaches: no phone is 1600 CSS px
+      // tall, and an iPad Pro in portrait is 1366.
+      addVariant("wall-portrait", "@media (min-width: 1000px) and (min-height: 1600px) and (orientation: portrait)");
       // `hit-44`: a finger-sized hit area around a smaller control without
       // changing its size or the layout. An invisible ::after, centred on
       // the control, at least 2.75rem (44 px) square; taps on it are taps on

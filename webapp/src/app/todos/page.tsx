@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, Plus, Filter } from "lucide-react";
+import { ListPlus, Plus, Filter } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useTodoPoints } from "@/hooks/use-todo-points";
 import { usePointTotals } from "@/hooks/use-point-rewards";
 import { useCreatures } from "@/hooks/use-creatures";
 import { useFamilyTimeZone } from "@/hooks/use-creature-mood";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { EmptyState } from "@/components/empty-state";
@@ -32,12 +33,9 @@ import { DoneByPicker } from "@/components/done-by-picker";
 import { useTodoFilters } from "./use-todo-filters";
 import { useTodoList } from "./use-todo-list";
 import { useTodoCompletion } from "./use-todo-completion";
-import { useCreateTodoForm } from "./use-create-todo-form";
-import { useEditTodoForm } from "./use-edit-todo-form";
-import { TodoProgressRing, TodoStats } from "./todo-stats";
-import { TodoToolbar } from "./todo-toolbar";
-import { CreateTodoDialog } from "./create-todo-dialog";
-import { EditTodoDialog } from "./edit-todo-dialog";
+import { useTodoForm } from "./use-todo-form";
+import { TodoFilterBar } from "./todo-filters";
+import { TodoSheet } from "./todo-sheet";
 import { TodoChildren } from "./todo-children";
 import { TodoQuickAdd } from "./todo-quick-add";
 import { TodoList, TodosSkeleton } from "./todo-list";
@@ -45,13 +43,12 @@ import { TodoList, TodosSkeleton } from "./todo-list";
 /*
   The tasks page. It holds the data and the state the pieces share; each
   concern lives next to it:
-    use-todo-filters      the three filters
-    use-todo-list         filtering, sorting, counts, next due day
-    use-todo-completion   tick, "who did it?", delete and its undo
-    use-create-todo-form  the New task dialog's fields and save
-    use-edit-todo-form    the edit dialog's fields and save
-    todo-toolbar, todo-stats, todo-children, todo-quick-add, todo-list,
-    todo-row, create-todo-dialog, edit-todo-dialog: what they draw.
+    use-todo-filters      the person chips (remembered here) and the menu
+    use-todo-list         filtering, sorting, sections (lib/todo-due.ts)
+    use-todo-completion   tick and take back, "who did it?", delete and undo
+    use-todo-form         the task sheet's fields and save, new or edit
+    todo-filters, todo-children, todo-quick-add, todo-list, todo-row,
+    todo-sheet: what they draw.
 */
 export default function TodosPage() {
   // Enable keyboard shortcuts and swipe navigation
@@ -63,11 +60,13 @@ export default function TodosPage() {
 
   const [quickAddTitle, setQuickAddTitle] = useState("");
   const filters = useTodoFilters();
-  const { filterPerson, setFilterPerson, filterStatus, setFilterStatus, filterRecurrence, setFilterRecurrence } = filters;
+  const { filterStatus, setFilterStatus, filterRecurrence, setFilterRecurrence } = filters;
 
   // Fetch data from the database
-  const { data: todos, isLoading: loadingTodos, error: todosError, refetch: refetchTodos } = useTodos();
-  const { data: people, isLoading: loadingPeople, error: peopleError, refetch: refetchPeople } = usePeople();
+  const todosQuery = useTodos();
+  const peopleQuery = usePeople();
+  const { data: todos } = todosQuery;
+  const { data: people } = peopleQuery;
   const { data: pointAwards = [] } = useTodoPoints();
   const { totalsFor: pointTotalsFor } = usePointTotals();
   // Each child's creature, beside their name in the points row (RFC-017 §4),
@@ -87,28 +86,28 @@ export default function TodosPage() {
   const updateTodo = useUpdateTodo();
   const deleteTodo = useDeleteTodo();
 
-  const createForm = useCreateTodoForm(createTodo);
-  const editForm = useEditTodoForm(updateTodo);
-  const { pickingFor, setPickingFor, handleToggleTask, toggleTask, handleDeleteTask, handleDeleteCompleted } =
-    useTodoCompletion({ todos, people, todayKey, updateTodo, deleteTodo });
-  const {
-    getPersonById,
-    personOf,
-    getEffectiveDueDate,
-    sortedTasks,
-    totalCount,
-    doneCount,
-    completedCount,
-    activeCount,
-    recurringCount,
-  } = useTodoList({ todos, people, todayKey, timeZone, filterPerson, filterStatus, filterRecurrence });
+  // A person remembered on this screen who has since left the family: everyone's.
+  const filterPerson = filters.filterPerson === "all" || (people ?? []).some((p) => p.id === filters.filterPerson)
+    ? filters.filterPerson
+    : "all";
 
-  const isLoading = loadingTodos || loadingPeople;
-  const error = todosError || peopleError;
+  const form = useTodoForm({ createTodo, updateTodo });
+  const { pickingFor, setPickingFor, handleToggleTask, toggleTask, isPending, handleDeleteTask, handleDeleteCompleted, deletingCompleted } =
+    useTodoCompletion({ todos, people, todayKey, timeZone, updateTodo, deleteTodo });
+  const { getPersonById, personOf, dueKeyOf, sortedTasks, sections, completedCount } =
+    useTodoList({ todos, people, todayKey, timeZone, filterPerson, filterStatus, filterRecurrence });
+
+  // A failed load shows at its first failure, with Retry; the query keeps
+  // retrying behind it. It used to show a skeleton for ~15 s of retries,
+  // under a header that said "0 offen … 0 %" as if the list were empty.
+  const failed = (todosQuery.failureCount > 0 && !todos) || (peopleQuery.failureCount > 0 && !people);
+  const isLoading = !failed && (todosQuery.isLoading || peopleQuery.isLoading);
+  const ready = !failed && !isLoading;
+  const filtered = filterPerson !== "all" || filterStatus !== "all" || filterRecurrence !== "all";
 
   const handleRetry = () => {
-    if (todosError) refetchTodos();
-    if (peopleError) refetchPeople();
+    if (!todos) void todosQuery.refetch();
+    if (!people) void peopleQuery.refetch();
   };
 
   const handleQuickAdd = async () => {
@@ -127,33 +126,31 @@ export default function TodosPage() {
     }
   };
 
+  const { counts } = sections;
+
   return (
     <TooltipProvider>
       <main id="main-content" className="min-h-page relative overflow-hidden">
         {/* Background */}
         <div className="fixed inset-0 bg-gradient-to-b from-background via-background to-month-primary/5 pointer-events-none" />
 
-        <div className="relative z-10 p-4 md:p-8 max-w-6xl mx-auto safe-area-inset overflow-x-hidden">
+        <div className="relative z-10 p-4 pb-24 sm:pb-8 md:p-8 max-w-6xl mx-auto safe-area-inset overflow-x-hidden">
           <PageHeader
             title={t("title")}
-            subtitle={t("subtitle", { active: activeCount, recurring: recurringCount, completed: doneCount })}
+            // One line, the sections' own numbers. Nothing while loading:
+            // there is nothing to count yet, and "0" would be a claim.
+            subtitle={ready && (todos ?? []).length > 0 ? (
+              <span data-testid="todo-summary" className="wall-portrait:text-lg">
+                {t("summary", { today: counts.today, overdue: counts.overdue, done: counts.done })}
+              </span>
+            ) : undefined}
             backHref="/"
-            className="mb-8"
-            iconSlot={<TodoProgressRing totalCount={totalCount} doneCount={doneCount} />}
+            className="mb-6"
             actions={
-              <>
-              <TodoToolbar
-                filters={filters}
-                people={people}
-                getPersonById={getPersonById}
-                completedCount={completedCount}
-                deleteTodo={deleteTodo}
-                handleDeleteCompleted={handleDeleteCompleted}
-              />
-
-              {/* Add Task Button */}
-              <CreateTodoDialog form={createForm} people={people} createTodo={createTodo} />
-              </>
+              <Button size="sm" className="hidden min-h-11 gap-2 sm:inline-flex wall-portrait:min-h-14 wall-portrait:text-lg" onClick={form.openNew}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t("newButton")}
+              </Button>
             }
           />
 
@@ -165,20 +162,12 @@ export default function TodosPage() {
             pointTotalsFor={pointTotalsFor}
           />
 
-          {/* Overview Stat Cards */}
-          {!isLoading && !error && (todos || []).length > 0 && (
-            <TodoStats
-              todos={todos}
-              totalCount={totalCount}
-              doneCount={doneCount}
-              activeCount={activeCount}
-              timeZone={timeZone}
-              getEffectiveDueDate={getEffectiveDueDate}
-            />
+          {ready && (todos ?? []).length > 0 && (people ?? []).length > 0 && (
+            <TodoFilterBar filters={filters} people={people} filterPerson={filterPerson} />
           )}
 
           {/* Quick Add Input */}
-          {!isLoading && !error && (
+          {ready && (
             <TodoQuickAdd
               quickAddTitle={quickAddTitle}
               setQuickAddTitle={setQuickAddTitle}
@@ -188,7 +177,7 @@ export default function TodosPage() {
           )}
 
           {/* Tasks List */}
-          {error ? (
+          {failed ? (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
               <Card className="p-2">
                 <ErrorState
@@ -205,35 +194,41 @@ export default function TodosPage() {
             </motion.div>
           ) : sortedTasks.length === 0 ? (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-              <Card className="p-8">
-                {filterPerson !== "all" || filterStatus !== "all" || filterRecurrence !== "all" ? (
-                  <EmptyState
-                    icon={Filter}
-                    title={t("emptyFilteredTitle")}
-                    description={t("emptyFilteredDescription")}
-                    action={{
-                      label: t("filterClear"),
-                      onClick: () => {
-                        setFilterPerson("all");
-                        setFilterStatus("all");
-                        setFilterRecurrence("all");
-                      },
-                    }}
-                  />
-                ) : (
-                  <EmptyState
-                    icon={CheckCircle2}
-                    title={t("emptyAllDoneTitle")}
-                    description={t("emptyAllDoneDescription")}
-                  />
-                )}
-              </Card>
+              {filtered ? (
+                <EmptyState
+                  icon={Filter}
+                  title={t("emptyFilteredTitle")}
+                  description={t("emptyFilteredDescription")}
+                  action={{
+                    label: t("filterClear"),
+                    onClick: () => {
+                      filters.setFilterPerson("all");
+                      setFilterStatus("all");
+                      setFilterRecurrence("all");
+                    },
+                  }}
+                />
+              ) : (
+                // No tasks at all: a family that has not made one yet. It
+                // said "Alles erledigt!" and pointed at a "+ Button oben" that
+                // sits bottom right on a phone.
+                <EmptyState
+                  icon={ListPlus}
+                  title={t("emptyNewTitle")}
+                  description={t("emptyNewDescription")}
+                  action={{ label: t("newButton"), onClick: form.openNew, variant: "default" }}
+                />
+              )}
             </motion.div>
           ) : (
             <TodoList
-              sortedTasks={sortedTasks}
+              sections={sections}
+              completedCount={completedCount}
+              deletingCompleted={deletingCompleted}
+              handleDeleteCompleted={handleDeleteCompleted}
+              now={new Date()}
               timeZone={timeZone}
-              getEffectiveDueDate={getEffectiveDueDate}
+              dueKeyOf={dueKeyOf}
               weekdaysLabel={weekdaysLabel}
               people={people}
               todayKey={todayKey}
@@ -241,16 +236,13 @@ export default function TodosPage() {
               getPersonById={getPersonById}
               personOf={personOf}
               handleToggleTask={handleToggleTask}
-              openEditDialog={editForm.openEditDialog}
-              handleDeleteTask={handleDeleteTask}
-              updateTodo={updateTodo}
-              deleteTodo={deleteTodo}
+              openEditDialog={form.openEdit}
+              isPending={isPending}
             />
           )}
 
         </div>
 
-        {/* Edit Dialog */}
         <DoneByPicker
           task={pickingFor}
           people={people ?? []}
@@ -263,12 +255,12 @@ export default function TodosPage() {
           onCancel={() => setPickingFor(null)}
         />
 
-        <EditTodoDialog form={editForm} people={people} updateTodo={updateTodo} />
+        <TodoSheet form={form} people={people} onDelete={(id) => void handleDeleteTask(id)} />
 
         {/* Mobile add FAB — desktop uses the header button */}
         <FAB
           icon={Plus}
-          onClick={() => createForm.setDialogOpen(true)}
+          onClick={form.openNew}
           ariaLabel={t("newButton")}
           className="sm:hidden"
         />

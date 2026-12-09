@@ -1,38 +1,26 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  CheckCircle2,
-  Circle,
-  Trash2,
-  Calendar as CalendarIcon,
-  Repeat,
-  Repeat2,
-} from "lucide-react";
+import { CheckCircle2, Circle, Calendar as CalendarIcon, Repeat, Repeat2, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import type { useDeleteTodo, useUpdateTodo } from "@/hooks";
 import type { useTodoHistory } from "@/hooks/use-todo-history";
 import { isRecurringTaskDue, recurrenceWeekdays } from "@/lib/todo-recurrence";
 import { TurnStrip } from "@/components/todo-turn-fields";
 import { currentDay, isScheduled, isTurnOpen, recentDays } from "@/lib/todo-turns";
+import { dueLabel, isDoneToday } from "@/lib/todo-due";
+import { personText, personTint } from "@/lib/person-color";
 import type { Person, Todo } from "@/types/database";
 import { formatDay } from "@/lib/format-day";
 import { pressable } from "@/lib/pressable";
-import { RECURRENCE_ICON_MAP, type Priority, type RecurrenceType } from "./todo-options";
+import { dateOfDayKey, type Priority, type RecurrenceType } from "./todo-options";
 
 export type TodoRowProps = {
   task: Todo;
   /** The row's place in the whole list, for its entrance delay. */
   itemIndex: number;
-  /** The moment the list was drawn: what "overdue" is measured against. */
+  /** The moment the list was drawn: what "due" is measured against. */
   now: Date;
   people: Person[] | undefined;
   todayKey: string;
@@ -40,17 +28,27 @@ export type TodoRowProps = {
   todoHistory: ReturnType<typeof useTodoHistory>["data"];
   getPersonById: (id: string | null) => Person | undefined;
   personOf: (task: Todo) => string | null;
-  getEffectiveDueDate: (todo: Todo) => Date | null;
+  /** The day the task is next due (lib/todo-due.ts), or null. */
+  dueKeyOf: (todo: Todo) => string | null;
   handleToggleTask: (task: Todo) => void;
   openEditDialog: (todo: Todo) => void;
-  handleDeleteTask: (id: string) => Promise<void>;
-  updateTodo: ReturnType<typeof useUpdateTodo>;
-  deleteTodo: ReturnType<typeof useDeleteTodo>;
+  /** This row's tick is being saved: only its own button waits. */
+  isPending: (id: string) => boolean;
   RECURRENCE_LABELS: Record<RecurrenceType, string>;
   weekdaysLabel: (days: readonly number[]) => string;
 };
 
-/** One task in the list: its tick, what it is and when, and its delete button. */
+const EDGE: Record<Priority, string> = {
+  high: "border-l-priority-high",
+  medium: "border-l-priority-medium",
+  low: "border-l-priority-low",
+};
+
+/**
+ * One task in the list: its tick, then what it is, who and when. A tap on
+ * the text opens the task's sheet, which is where it is deleted. One colour
+ * edge, the priority's; the title has the whole line and wraps.
+ */
 export function TodoRow({
   task,
   itemIndex,
@@ -61,12 +59,10 @@ export function TodoRow({
   todoHistory,
   getPersonById,
   personOf,
-  getEffectiveDueDate,
+  dueKeyOf,
   handleToggleTask,
   openEditDialog,
-  handleDeleteTask,
-  updateTodo,
-  deleteTodo,
+  isPending,
   RECURRENCE_LABELS,
   weekdaysLabel,
 }: TodoRowProps) {
@@ -75,182 +71,133 @@ export function TodoRow({
   const person = getPersonById(personOf(task));
   const strip = recentDays(task, todayKey, todoHistory?.get(task.id));
   const turnDone = isScheduled(task) && currentDay(task, todayKey) !== null && !isTurnOpen(task, todayKey);
-  const effectiveDue = getEffectiveDueDate(task);
-  const isOverdue = effectiveDue && !task.completed && effectiveDue < now;
+  const doneToday = isDoneToday(task, now, todayKey, timeZone);
+  const checked = task.completed || turnDone || doneToday;
+  const dueKey = dueKeyOf(task);
+  const due = checked ? null : dueLabel(task, dueKey, todayKey);
   const isRecurring = task.recurrence && task.recurrence !== "once";
-  const isDue = isRecurringTaskDue(task, new Date(), timeZone);
+  const isDue = isRecurringTaskDue(task, now, timeZone);
   // Plain repeating, not come round yet: a tick counts as done, and its
   // points come once per repeat (migrations/117_todo_plain_tick.sql).
   const notDue = Boolean(isRecurring) && !isScheduled(task) && !isDue;
   const priority = (task.priority as Priority) || "medium";
+  const pending = isPending(task.id);
+  const pickedDays = recurrenceWeekdays(task.recurrence);
+  const repeatLabel = !isRecurring ? null : pickedDays ? weekdaysLabel(pickedDays) : RECURRENCE_LABELS[task.recurrence as RecurrenceType];
+  const doer = task.last_completed_by ? getPersonById(task.last_completed_by) : person;
+  const rotation = task.rotation_person_ids ?? [];
+  const turnsNames = rotation.map((id) => getPersonById(id)?.name).filter(Boolean).join(", ");
+
+  const dueText = (() => {
+    if (!due) return null;
+    switch (due.kind) {
+      case "overdue": return { label: t("overdueByDays", { count: due.days }), tone: "text-destructive" };
+      case "today": return { label: t("dueToday"), tone: "text-month-primary font-medium" };
+      case "tomorrow": return { label: t("dueTomorrow"), tone: "text-muted-foreground" };
+      case "inDays": return { label: t("dueInDays", { count: due.days }), tone: "text-muted-foreground" };
+      default: return { label: formatDay(dateOfDayKey(dueKey)!, intlLocale, "dayMonth"), tone: "text-muted-foreground" };
+    }
+  })();
 
   return (
-    <motion.div
-      key={task.id}
+    <motion.li
       layout
       initial={{ opacity: 0, x: -20 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 20, scale: 0.95 }}
-      transition={{ delay: itemIndex * 0.02 }}
-      className={`group flex items-center gap-3 p-3.5 sm:p-4 rounded-xl transition-all hover:bg-white/5 overflow-hidden border-l-2 ${
-        task.completed ? "opacity-50 border-l-success/30" :
-        priority === "high" ? "border-l-priority-high" :
-        priority === "medium" ? "border-l-priority-medium" :
-        "border-l-priority-low"
-      } ${isRecurring && isDue ? "ring-1 ring-month-primary/30 bg-month-primary/5" : ""}`}
+      transition={{ delay: Math.min(itemIndex, 20) * 0.02 }}
+      data-testid="todo-row"
+      data-done={checked ? "" : undefined}
+      className={`flex items-start gap-2 border-l-[3px] py-2 pl-1 pr-3 transition-colors hover:bg-white/5 wall-portrait:gap-4 wall-portrait:py-4 ${
+        checked ? "border-l-transparent" : EDGE[priority]
+      }`}
     >
-      {/* Checkbox / Complete button */}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
+            type="button"
             onClick={() => handleToggleTask(task)}
-            className="shrink-0 -m-2.5 p-2.5 rounded-full"
-            disabled={updateTodo.isPending}
-            aria-label={task.completed || turnDone ? t("toggleAriaIncomplete", { title: task.title }) : t("toggleAriaComplete", { title: task.title })}
+            className="grid size-11 shrink-0 place-items-center rounded-full wall-portrait:size-16"
+            disabled={pending}
+            aria-busy={pending || undefined}
+            aria-label={checked ? t("toggleAriaIncomplete", { title: task.title }) : t("toggleAriaComplete", { title: task.title })}
           >
-            {task.completed || turnDone ? (
-              <CheckCircle2 className="size-6 text-success" />
+            {pending ? (
+              <Loader2 className="size-6 animate-spin text-muted-foreground wall-portrait:size-10" aria-hidden="true" />
+            ) : checked ? (
+              <CheckCircle2 className="size-6 text-success wall-portrait:size-10" aria-hidden="true" />
             ) : isRecurring ? (
-              <Repeat className={`size-6 ${isDue ? "text-month-primary" : "text-muted-foreground"} hover:text-foreground transition-colors`} />
+              <Repeat className={`size-6 ${isDue ? "text-month-primary" : "text-muted-foreground"} hover:text-foreground transition-colors wall-portrait:size-10`} aria-hidden="true" />
             ) : (
-              <Circle className="size-6 text-muted-foreground hover:text-foreground transition-colors" />
+              <Circle className="size-6 text-muted-foreground hover:text-foreground transition-colors wall-portrait:size-10" aria-hidden="true" />
             )}
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          {turnDone ? t("toggleTooltipUndo") : notDue ? t("toggleTooltipNotDue") : isRecurring ? t("toggleTooltipRecurring") : t("toggleTooltip")}
+          {turnDone || doneToday ? t("toggleTooltipUndo") : notDue ? t("toggleTooltipNotDue") : isRecurring ? t("toggleTooltipRecurring") : t("toggleTooltip")}
         </TooltipContent>
       </Tooltip>
 
-      {/* Priority indicator - visible on mobile since border-l may be subtle */}
-      {priority === "high" && !task.completed && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div className="size-2 rounded-full shrink-0 bg-priority-high animate-pulse" />
-          </TooltipTrigger>
-          <TooltipContent>
-            {t("highPriorityTooltip")}
-          </TooltipContent>
-        </Tooltip>
-      )}
-
-      {/* Content - clickable for editing */}
-      <div
-        className="flex-1 min-w-0 cursor-pointer"
-        {...pressable(() => openEditDialog(task))}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {task.icon && <span className="shrink-0 text-xl" aria-hidden="true">{task.icon}</span>}
-          <p
-            className={`font-medium truncate ${
-              task.completed
-                ? "line-through text-muted-foreground"
-                : ""
-            }`}
-          >
-            {task.title}
-          </p>
-          {task.points > 0 && <span className="shrink-0 text-xs text-primary">⭐ {task.points}</span>}
-          {isRecurring && task.recurrence && (() => {
-            const pickedDays = recurrenceWeekdays(task.recurrence);
-            const RecurrenceIcon = RECURRENCE_ICON_MAP[pickedDays ? "custom" : (task.recurrence as RecurrenceType)];
-            if (!RecurrenceIcon) return null;
-            return (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="shrink-0">
-                    <RecurrenceIcon className="size-3.5 text-muted-foreground" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {pickedDays ? weekdaysLabel(pickedDays) : RECURRENCE_LABELS[task.recurrence as RecurrenceType]}
-                </TooltipContent>
-              </Tooltip>
-            );
-          })()}
-        </div>
-        <div className="flex items-center gap-2 mt-1 flex-wrap min-w-0">
-          {person && (
-            <Badge
-              variant="outline"
-              className="text-xs"
-              style={{
-                borderColor: person.color,
-                color: person.color,
-              }}
+      <div className="min-w-0 flex-1 cursor-pointer py-1.5" {...pressable(() => openEditDialog(task))}>
+        <p
+          className={`flex min-w-0 items-start gap-2 font-medium leading-snug wall-portrait:text-2xl ${
+            task.completed ? "text-muted-foreground line-through" : ""
+          }`}
+        >
+          {task.icon && <span className="shrink-0 text-xl leading-snug wall-portrait:text-3xl" aria-hidden="true">{task.icon}</span>}
+          <span className="line-clamp-2 min-w-0 break-words">{task.title}</span>
+          {priority === "high" && !checked && <span className="sr-only">{t("highPriorityTooltip")}</span>}
+        </p>
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground wall-portrait:mt-2 wall-portrait:text-lg">
+          {(doneToday || turnDone) && task.last_completed && (
+            <span className="font-medium text-success" data-testid="todo-done-today">
+              {doneToday
+                ? doer ? t("doneTodayBy", { name: doer.name }) : t("doneToday")
+                : t("dayDone")}
+            </span>
+          )}
+          {person && !(doneToday && doer?.id === person.id) && (
+            <span
+              className="inline-flex items-center rounded-full px-2 py-0.5 font-medium"
+              style={{ backgroundColor: personTint(person.color), color: personText(person.color) }}
             >
               {person.name}
-            </Badge>
+            </span>
           )}
-          {(task.rotation_person_ids?.length ?? 0) > 1 && (
-            <span className="flex items-center gap-0.5" title={t("turnsBetween", { names: (task.rotation_person_ids ?? []).map((id) => getPersonById(id)?.name).filter(Boolean).join(", ") })}>
-              <Repeat2 className="size-3 text-muted-foreground" aria-hidden="true" />
-              {(task.rotation_person_ids ?? []).map((id) => (
-                <span key={id} className="size-2 rounded-full" style={{ backgroundColor: getPersonById(id)?.color }} />
+          {dueText && (
+            <span className={`inline-flex items-center gap-1 ${dueText.tone}`}>
+              <CalendarIcon className="size-3 wall-portrait:size-4" aria-hidden="true" />
+              {dueText.label}
+            </span>
+          )}
+          {repeatLabel && (
+            <span className="inline-flex items-center gap-1">
+              <Repeat className="size-3 wall-portrait:size-4" aria-hidden="true" />
+              {repeatLabel}
+            </span>
+          )}
+          {rotation.length > 1 && (
+            <span className="inline-flex items-center gap-0.5" title={t("turnsBetween", { names: turnsNames })}>
+              <Repeat2 className="size-3 wall-portrait:size-4" aria-hidden="true" />
+              {rotation.map((id) => (
+                <span key={id} className="size-2 rounded-full wall-portrait:size-3" style={{ backgroundColor: getPersonById(id)?.color }} />
               ))}
-              <span className="sr-only">{t("turnsBetween", { names: (task.rotation_person_ids ?? []).map((id) => getPersonById(id)?.name).filter(Boolean).join(", ") })}</span>
+              <span className="sr-only">{t("turnsBetween", { names: turnsNames })}</span>
             </span>
           )}
           <TurnStrip days={strip} people={people ?? []} />
-          {effectiveDue && (() => {
-            const today = new Date();
-            const dueDate = new Date(effectiveDue);
-            const diffDays = Math.ceil((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-            const isToday = dueDate.toDateString() === today.toDateString();
-            const isTomorrow = diffDays === 1 || (diffDays === 0 && dueDate.getDate() !== today.getDate());
-
-            let label: string;
-            let colorClass: string;
-            if (isOverdue) {
-              const overdueDays = Math.abs(diffDays);
-              label = t("overdueByDays", { count: overdueDays });
-              colorClass = "text-destructive";
-            } else if (isToday) {
-              label = t("dueToday");
-              colorClass = "text-month-primary";
-            } else if (isTomorrow) {
-              label = t("dueTomorrow");
-              colorClass = "text-month-primary";
-            } else if (diffDays <= 7) {
-              label = t("dueInDays", { count: diffDays });
-              colorClass = "text-muted-foreground";
-            } else {
-              label = formatDay(effectiveDue, intlLocale, "dayMonth");
-              colorClass = "text-muted-foreground";
-            }
-
-            return (
-              <span className={`text-xs flex items-center gap-1 ${colorClass}`}>
-                <CalendarIcon className="size-3" />
-                {label}
-              </span>
-            );
-          })()}
-          {isRecurring && task.last_completed && (
-            <span className="text-xs text-muted-foreground">
+          {task.points > 0 && <span className="text-primary">⭐ {task.points}</span>}
+          {isRecurring && task.last_completed && !doneToday && !turnDone && (
+            <span>
               {(() => {
-                const date = formatDay(new Date(task.last_completed), intlLocale, "dayMonth");
-                const by = task.last_completed_by
-                  ? people?.find((p) => p.id === task.last_completed_by)?.name
-                  : undefined;
+                const date = formatDay(new Date(task.last_completed), intlLocale, "dayMonth", timeZone);
+                const by = task.last_completed_by ? getPersonById(task.last_completed_by)?.name : undefined;
                 return by ? t("lastDoneBy", { date, name: by }) : t("lastDone", { date });
               })()}
             </span>
           )}
         </div>
       </div>
-
-      {/* Delete button */}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="text-destructive hover:text-destructive shrink-0"
-        onClick={() => handleDeleteTask(task.id)}
-        disabled={deleteTodo.isPending}
-        aria-label={t("deleteAria", { title: task.title })}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </motion.div>
+    </motion.li>
   );
 }

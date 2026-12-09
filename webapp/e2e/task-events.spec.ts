@@ -125,18 +125,17 @@ test("the switch that lists every task elsewhere says the Events widget lists th
   expect(en).not.toContain("in the Events widget");
 });
 
-test("both task dialogs carry the option, and save, reset and refill it", () => {
-  const createDialog = codeOnly(read("src/app/todos/create-todo-dialog.tsx"));
-  const editDialog = codeOnly(read("src/app/todos/edit-todo-dialog.tsx"));
-  const createForm = codeOnly(read("src/app/todos/use-create-todo-form.ts"));
-  const editForm = codeOnly(read("src/app/todos/use-edit-todo-form.ts"));
-  expect(codeOnly(sourcesIn("src/app/todos")).match(/<TodoEventsField /g)).toHaveLength(2);
-  expect(createDialog).toContain("<TodoEventsField checked={newTaskInEvents} onCheckedChange={setNewTaskInEvents} />");
-  expect(editDialog).toContain("<TodoEventsField checked={editInEvents} onCheckedChange={setEditInEvents} />");
-  expect(createForm).toContain("show_in_events: newTaskInEvents,");
-  expect(editForm).toContain("show_in_events: editInEvents,");
-  expect(createForm).toContain("setNewTaskInEvents(false);");
-  expect(editForm).toContain("setEditInEvents(Boolean(todo.show_in_events));");
+test("the task sheet carries the option, and saves, resets and refills it", () => {
+  // One sheet for new and edit (app/todos/todo-sheet.tsx), its fields in todo-options.ts.
+  const sheet = codeOnly(read("src/app/todos/todo-sheet.tsx"));
+  const options = codeOnly(read("src/app/todos/todo-options.ts"));
+  const form = codeOnly(read("src/app/todos/use-todo-form.ts"));
+  expect(codeOnly(sourcesIn("src/app/todos")).match(/<TodoEventsField /g)).toHaveLength(1);
+  expect(sheet).toContain('<TodoEventsField checked={f.inEvents} onCheckedChange={(v) => set("inEvents", v)} />');
+  expect(options).toContain("show_in_events: f.inEvents,");
+  expect(options).toContain("inEvents: Boolean(todo.show_in_events),");
+  expect(options).toMatch(/EMPTY_TODO_FORM: TodoFormFields = \{[^}]*inEvents: false,/);
+  expect(form).toContain("setFields(EMPTY_TODO_FORM);");
   const hook = codeOnly(read("src/hooks/use-queries.ts"));
   expect(hook).toContain("show_in_events?: boolean;");
 });

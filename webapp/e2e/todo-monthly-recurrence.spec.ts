@@ -177,6 +177,6 @@ test("the Integration API and assistants read monthly by the same date", () => {
 test("nothing works a plain monthly task out as 30 days any more", () => {
   const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
   expect(sourcesIn("src/app/todos")).not.toContain("30 * 24 * 60 * 60 * 1000");
-  expect(read("src/app/todos/use-todo-list.ts")).toContain("nextMonthlyDueKey(todo, timeZone)");
+  expect(read("src/lib/todo-due.ts")).toContain("nextMonthlyDueKey(todo, timeZone)");
   expect(read("src/app/api/cron/todo-reminders/route.ts")).not.toMatch(/monthly:\s*30/);
 });
