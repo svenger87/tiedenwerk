@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBringSettings, useBringSync, BringRequestError, type BringSyncResult } from "@/hooks/use-bring";
+import { onQueueDrained } from "@/hooks/use-offline-queue";
 
 /**
  * Where the family's Bring! connection stands, from the last real answer —
@@ -49,20 +50,11 @@ const SETTLE_MS = 1500;
  * `onFailure` is called once per page visit, for the first sync after a change
  * that fails — the badge shows the state from then on.
  *
- * `queueSyncing` is the offline queue's "sending" flag: changes made offline
- * reach the database only when the queue drains after reconnecting, which is
- * usually after the reconnect sync has already run, so a sync is asked for
- * again once it has drained.
+ * Changes made offline reach the database only when the offline queue drains
+ * after reconnecting — usually after the reconnect sync has already run — so
+ * a sync is asked for again once a drain has sent something.
  */
-export function useBringLink({
-  isOnline,
-  onFailure,
-  queueSyncing = false,
-}: {
-  isOnline: boolean;
-  onFailure?: (state: BringState) => void;
-  queueSyncing?: boolean;
-}) {
+export function useBringLink({ isOnline, onFailure }: { isOnline: boolean; onFailure?: (state: BringState) => void }) {
   const { data: settings } = useBringSettings();
   const connected = !!settings?.credentials && !!settings?.selectedListId;
   const sync = useBringSync();
@@ -123,11 +115,7 @@ export function useBringLink({
   }, [connected, isOnline, run]);
 
   // The offline queue has just drained: what it sent has not reached Bring! yet.
-  const wasQueueSyncing = useRef(queueSyncing);
-  useEffect(() => {
-    if (wasQueueSyncing.current && !queueSyncing) changed();
-    wasQueueSyncing.current = queueSyncing;
-  }, [queueSyncing, changed]);
+  useEffect(() => onQueueDrained(() => changed()), [changed]);
 
   // Leaving the page with a change still waiting: send it now rather than
   // leave it for the background run (which "Auto sync" may have switched off).

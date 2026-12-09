@@ -70,7 +70,6 @@ export default function EinkaufenPage() {
   // quietly — the shop app has no status line of its own.
   const bring = useBringLink({
     isOnline,
-    queueSyncing: isSyncing,
     onFailure: (state) => toast.warning(state.kind === "signin" ? tShopping("bring.toastSignIn") : tShopping("bring.toastFailed")),
   });
 

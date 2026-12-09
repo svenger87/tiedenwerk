@@ -13,6 +13,7 @@ import type { ScannedItem } from "@/components/shopping/barcode-scanner-dialog";
 import { detectCategory } from "@/lib/shopping-categories";
 import { itemFromInput, renameUnlinks, restoredRowForUndo, UNLINKED } from "@/lib/shopping-list";
 import { bringSpecification } from "@/lib/bring-spec";
+import { useBringSettings } from "@/hooks/use-bring";
 
 type Shopping = ReturnType<typeof useOfflineShopping>;
 
@@ -61,6 +62,9 @@ export function useShoppingActions({
 }) {
   const { items, isOnline, createItem, updateItem, deleteItem } = shopping;
   const queryClient = useQueryClient();
+  // Two-way sync unless switched off, as the server reads it (bring-sync.ts).
+  const { data: bringSettings } = useBringSettings();
+  const twoWay = bringSettings?.twoWaySync !== false;
   const { family } = useFamilyStore();
 
   const after = useCallback(() => {
@@ -160,12 +164,14 @@ export function useShoppingActions({
       ("quantity" in patch && patch.quantity !== item.quantity) ||
       ("unit" in patch && patch.unit !== item.unit) ||
       ("notes" in patch && patch.notes !== item.notes);
-    if (renameUnlinks(item, patch.name)) {
+    if (renameUnlinks(item, patch.name, twoWay)) {
       // A new name is a new item for Bring!: see renameUnlinks.
       Object.assign(update, UNLINKED);
     } else if (amountOrNoteChanged && item.bring_item_id && item.bring_spec == null) {
-      // Linked before anything was agreed: record what Bring! had, so the
-      // sync sees this edit as made here and sends it.
+      // Linked before anything was agreed (before migration 127): record this
+      // row's own previous value as the baseline. The sync then sees the edit
+      // as made here and sends it — over a differing value in Bring! too,
+      // which is right for a change the user just made by hand.
       update.bring_spec = bringSpecification(item);
     }
     try {

@@ -244,12 +244,18 @@ export const UNLINKED: Unlinked = { bring_item_id: null, bring_checked: null, br
  * a deleted item and puts "Hafermilch" on. A ticked item is in Bring!'s
  * "recently" already and keeps its link; a change of case or spaces only is
  * not a rename.
+ *
+ * With two-way sync off (`twoWay` false) nothing is sent to Bring!, so the
+ * removal would be ignored and Bring!'s "Milch" read back in beside
+ * "Hafermilch". There the rename stays local and the link is kept: the
+ * renamed row goes on following Bring!'s item, as everything does one-way.
  */
 export function renameUnlinks(
   item: { name: string; checked?: boolean | null; bring_item_id?: string | null },
   newName: string | undefined,
+  twoWay = true,
 ): boolean {
-  if (newName === undefined || !item.bring_item_id || item.checked) return false;
+  if (!twoWay || newName === undefined || !item.bring_item_id || item.checked) return false;
   const key = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleLowerCase("de-DE");
   return key(newName) !== key(item.name);
 }

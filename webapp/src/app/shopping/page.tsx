@@ -124,7 +124,6 @@ export default function ShoppingPage() {
   // Bring!: synced as the page opens and shortly after every change here.
   const bring = useBringLink({
     isOnline,
-    queueSyncing: isSyncing,
     onFailure: (state) => toast.warning(state.kind === "signin" ? t("bring.toastSignIn") : t("bring.toastFailed")),
   });
 

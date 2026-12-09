@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {
+  liveBringSyncDeps,
   planBringSync,
   syncBringFamily,
   type BringSyncDeps,
@@ -308,6 +309,9 @@ test.describe("renaming a linked item", () => {
     expect(renameUnlinks(milk, undefined)).toBe(false);
     expect(renameUnlinks({ ...milk, checked: true }, "Hafermilch")).toBe(false);
     expect(renameUnlinks({ ...milk, bring_item_id: null }, "Hafermilch")).toBe(false);
+    // Two-way sync off: Bring! would never hear of the removal and read
+    // "Milch" back in beside "Hafermilch"; the rename stays local instead.
+    expect(renameUnlinks(milk, "Hafermilch", false)).toBe(false);
     expect(UNLINKED).toEqual({ bring_item_id: null, bring_checked: null, bring_list_id: null, bring_spec: null });
   });
 
@@ -332,13 +336,22 @@ test.describe("renaming a linked item", () => {
     expect(stale.bringRemove).toEqual([]);
   });
 
+  test("with two-way sync off, a renamed item stays linked and Bring!'s item is not read in twice", () => {
+    const renamed = row({ name: "Hafermilch", bring_item_id: "Milch", bring_checked: false, bring_spec: "1 L", quantity: 1, unit: "L", notes: null });
+    const plan = planBringSync({ purchase: [item("Milch", "1 L")], rows: [renamed], push: false });
+    expect(plan.inserts).toEqual([]);
+    expect(plan.bringAdd).toEqual([]);
+    expect(plan.bringRemove).toEqual([]);
+  });
+
   test("the unlink is recorded by a trigger on the update, for open items only", () => {
     const sql = read("docker", "migrations/128_bring_removal_on_unlink.sql");
     expect(sql).toContain("AFTER UPDATE OF bring_item_id ON public.shopping_items");
     expect(sql).toContain("WHEN (OLD.bring_item_id IS NOT NULL AND NEW.bring_item_id IS NULL AND OLD.checked IS NOT TRUE)");
     expect(sql).toContain("EXECUTE FUNCTION public.record_bring_removal()");
     const actions = read("src", "components", "shopping", "use-shopping-actions.ts");
-    expect(actions).toMatch(/if \(renameUnlinks\(item, patch\.name\)\) \{\s*\/\/[^\n]*\n\s*Object\.assign\(update, UNLINKED\);/);
+    expect(actions).toMatch(/if \(renameUnlinks\(item, patch\.name, twoWay\)\) \{\s*\/\/[^\n]*\n\s*Object\.assign\(update, UNLINKED\);/);
+    expect(actions).toMatch(/const twoWay = bringSettings\?\.twoWaySync !== false;/);
   });
 });
 
@@ -455,6 +468,56 @@ test.describe("applying a plan", () => {
     expect(db.get(read.id)).toMatchObject({ quantity: 5, bring_spec: "5 L" });
   });
 
+  test("the real database write applies the guard as filters: a changed row is not touched", async () => {
+    // liveBringSyncDeps.update against a stand-in for the database client that
+    // behaves like PostgREST: an UPDATE touches the rows matching every filter
+    // (eq: equal, is null: null). The test above fakes the guard itself; this
+    // one runs the production update, so dropping its filters goes red.
+    type Stored = Record<string, unknown>;
+    const table: Stored[] = [];
+    const client = {
+      from: () => ({
+        update(patch: Stored) {
+          const filters: [string, "eq" | "is", unknown][] = [];
+          const query = {
+            eq(column: string, value: unknown) {
+              filters.push([column, "eq", value]);
+              return query;
+            },
+            is(column: string, value: unknown) {
+              filters.push([column, "is", value]);
+              return query;
+            },
+            then(resolve: (r: { error: null; count: number }) => void) {
+              const hits = table.filter((r) =>
+                filters.every(([c, op, v]) => (op === "is" ? (r[c] ?? null) === v : r[c] === v)),
+              );
+              for (const r of hits) Object.assign(r, patch);
+              resolve({ error: null, count: hits.length });
+            },
+          };
+          return query;
+        },
+      }),
+    };
+    const update = liveBringSyncDeps(client as never).update;
+    const asRead: RowContent = { quantity: 1, unit: "L", notes: null, bring_spec: "1 L" };
+
+    // Edited meanwhile (5 L): the pull of "2 L" must not land.
+    table.push({ id: "r1", family_id: "fam", quantity: 5, unit: "L", notes: null, bring_spec: "1 L" });
+    await update("fam", "r1", { quantity: 2, bring_spec: "2 L" }, asRead);
+    expect(table[0]).toMatchObject({ quantity: 5, bring_spec: "1 L" });
+
+    // Unchanged since the read: it lands, null note matched with `is`.
+    table.push({ id: "r2", family_id: "fam", quantity: 1, unit: "L", notes: null, bring_spec: "1 L" });
+    await update("fam", "r2", { quantity: 2, bring_spec: "2 L" }, asRead);
+    expect(table[1]).toMatchObject({ quantity: 2, bring_spec: "2 L" });
+
+    // No guard (a tick): written by id and family alone.
+    await update("fam", "r1", { checked: true });
+    expect(table[0]).toMatchObject({ checked: true, quantity: 5 });
+  });
+
   test("a failed push changes no row, so the next sync tries again", async () => {
     const { deps, calls } = fakeDeps({ rows: [row({ name: "Brot" })], failAdd: true });
     await expect(syncBringFamily("fam-d", deps)).rejects.toThrow("Bring! is down");
@@ -552,6 +615,13 @@ test.describe("wiring", () => {
     const actions = read("src", "components", "shopping", "use-shopping-actions.ts");
     const restore = actions.slice(actions.indexOf("const restore = async"));
     expect(restore).toMatch(/\.insert\(back\.map\(\(i\) => restoredRowForUndo\(i\)\)/);
+    // Offline changes reach Bring! once the queue has drained — told by
+    // whichever hook instance drained, not by the page's own (which loses
+    // the race for the reconnect drain and never flips).
+    const queue = read("src", "hooks", "use-offline-queue.ts");
+    expect(queue).toMatch(/for \(const listener of drainListeners\) listener\(familyId, result\.syncedCount\);/);
+    const link = read("src", "components", "shopping", "use-bring-link.ts");
+    expect(link).toMatch(/useEffect\(\(\) => onQueueDrained\(\(\) => changed\(\)\), \[changed\]\);/);
   });
 
   test("deletions are recorded by a trigger, for every path that deletes", () => {

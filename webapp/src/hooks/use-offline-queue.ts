@@ -62,6 +62,23 @@ interface UseOfflineQueueOptions {
  */
 const drainingFamilies = new Set<string>();
 
+/**
+ * Told after a drain that sent something, whichever hook instance ran it.
+ * Only one instance per family drains (see above), so watching one
+ * instance's `isSyncing` misses the automatic reconnect drain, which the
+ * first-mounted instance usually wins. The shopping pages use this to ask
+ * Bring! for a sync once offline changes have reached the database.
+ */
+type DrainListener = (familyId: string, syncedCount: number) => void;
+const drainListeners = new Set<DrainListener>();
+
+export function onQueueDrained(listener: DrainListener): () => void {
+  drainListeners.add(listener);
+  return () => {
+    drainListeners.delete(listener);
+  };
+}
+
 const DEFAULT_OPTIONS: Required<UseOfflineQueueOptions> = {
   autoSync: true,
   maxRetries: 3,
@@ -281,6 +298,7 @@ export function useOfflineQueue(options: UseOfflineQueueOptions = {}) {
       // Invalidate relevant queries to refresh data
       if (result.syncedCount > 0) {
         queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(familyId) });
+        for (const listener of drainListeners) listener(familyId, result.syncedCount);
       }
 
       await refreshStats();
