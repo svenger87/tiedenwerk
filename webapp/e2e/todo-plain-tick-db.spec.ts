@@ -31,11 +31,11 @@ function psql(sql: string): string {
 
 /**
  * Applied before every test, inside the lock: 083 too, whose record_todo_points
- * pays these ticks, and 127, which replaces 117's functions for a take-back -- todo-turns-db.spec.ts re-applies 066's older one. Both
+ * pays these ticks, and 129, which replaces 117's functions for a take-back -- todo-turns-db.spec.ts re-applies 066's older one. Both
  * idempotent; a stack applies them at boot, in name order.
  */
 function applyMigration(): void {
-  for (const file of ["083_todo_done_by.sql", "117_todo_plain_tick.sql", "127_todo_plain_take_back.sql"]) {
+  for (const file of ["083_todo_done_by.sql", "117_todo_plain_tick.sql", "129_todo_plain_take_back.sql"]) {
     execFileSync("bash", ["-c",
       `docker exec -i ${dbContainer()} psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < webapp/docker/migrations/${file}`],
       { cwd: process.cwd().replace(/\/webapp$/, ""), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -333,7 +333,7 @@ test("a write that sends today's tick back, with a day still to come, is a take-
   const f = makeFamily();
   const todo = psql(`INSERT INTO todos (family_id, title, recurrence, person_id, points) VALUES ('${f.id}', 'Bed', 'daily', '${f.mira}', 1) RETURNING id;`);
   tick(todo); // paid today
-  // Moving today's tick back takes it back (127): the day goes to the tick
+  // Moving today's tick back takes it back (129): the day goes to the tick
   // before -- none here -- never to the day sent, and today's award goes.
   const forged = asScreen(f.id, `UPDATE todos SET last_completed = now() - INTERVAL '30 days',
     last_completed_day = (now() AT TIME ZONE 'UTC')::date + 3 WHERE id = '${todo}';`);
@@ -475,7 +475,7 @@ test("a family that ticks whenever the list says due is paid for each of those t
   expect(cases.length).toBeGreaterThan(1000);
 });
 
-// migrations/127_todo_plain_take_back.sql: a second tap on the task page takes
+// migrations/129_todo_plain_take_back.sql: a second tap on the task page takes
 // back a plain repeating chore ticked today -- its points, its day, who did
 // it, and the log line.
 

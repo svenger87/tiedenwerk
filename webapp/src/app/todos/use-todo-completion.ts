@@ -49,7 +49,7 @@ export function useTodoCompletion({
   const isPending = (id: string) => pendingIds.has(id);
   // A plain chore's last tick before the one made here. The database picks
   // what a take-back goes back to from the task log
-  // (migrations/127_todo_plain_take_back.sql); this is only what it falls
+  // (migrations/129_todo_plain_take_back.sql); this is only what it falls
   // back on when the log no longer has it.
   const before = useRef(new Map<string, string | null>());
   const [deletingCompleted, setDeletingCompleted] = useState(false);
@@ -94,7 +94,7 @@ export function useTodoCompletion({
       if (recurrence && recurrence !== "once") {
         if (isDoneToday(task, new Date(), todayKey, timeZone)) {
           // Ticked today: a second tap takes it back. The database undoes
-          // it fully (127_todo_plain_take_back.sql): back to the tick before
+          // it fully (129_todo_plain_take_back.sql): back to the tick before
           // and whoever did it, today's points gone, logged as taken back.
           await updateTodo.mutateAsync({ id, last_completed: before.current.get(id) ?? null });
           before.current.delete(id);

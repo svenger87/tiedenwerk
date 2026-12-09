@@ -24,7 +24,7 @@
 > ^procacl\|public\.todo_plain_pays\(p_recurrence text, p_last_paid date, p_week_paid integer, p_today date\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
 > ^procacl\|public\.(todo_last_award_day\(p_todo uuid\)|todo_week_awards\(p_todo uuid, p_day date\))\|service_role\|EXECUTE\|f\|t$
 
-# 127_todo_plain_take_back.sql: a plain repeating chore taken back on the
+# 129_todo_plain_take_back.sql: a plain repeating chore taken back on the
 # task page goes back to the tick before, which this helper reads from any
 # task's log. SECURITY DEFINER; the service role's only. The three trigger
 # functions it replaces keep their grants (todo-plain-tick-db.spec.ts).
