@@ -12,26 +12,8 @@ import { isDoneToday } from "@/lib/todo-due";
 import type { Person, Todo } from "@/types/database";
 import { asksWhoDidIt } from "@/lib/done-by";
 
-/**
- * The plain chore's tick before today's, to put back when today's is taken
- * back: the newest tick the task log (todo_events) holds from an earlier
- * day, or none -- then the chore reads as never done, which is due. The log
- * is the family's to read; the row keeps only its latest tick.
- */
-async function tickBeforeToday(familyId: string, todoId: string, todayKey: string): Promise<string | null> {
-  const db = createClient();
-  const { data, error } = await db
-    .from("todo_events")
-    .select("at,day")
-    .eq("family_id", familyId)
-    .eq("todo_id", todoId)
-    .eq("kind", "completed")
-    .lt("day", todayKey)
-    .order("at", { ascending: false })
-    .limit(1);
-  if (error) throw error;
-  return (data?.[0] as { at: string } | undefined)?.at ?? null;
-}
+/** How many tasks one "Delete completed" request names: a long id list outgrows the request line. */
+const DELETE_BATCH = 100;
 
 /**
  * Ticking, un-ticking and deleting tasks, with "Who did it?" for a tick
@@ -65,8 +47,10 @@ export function useTodoCompletion({
   // on three chores dropped two of them.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
   const isPending = (id: string) => pendingIds.has(id);
-  // A plain chore's last tick before the one made here, for a take-back
-  // in this visit without asking the log.
+  // A plain chore's last tick before the one made here. The database picks
+  // what a take-back goes back to from the task log
+  // (migrations/127_todo_plain_take_back.sql); this is only what it falls
+  // back on when the log no longer has it.
   const before = useRef(new Map<string, string | null>());
   const [deletingCompleted, setDeletingCompleted] = useState(false);
 
@@ -109,14 +93,10 @@ export function useTodoCompletion({
       // For recurring tasks, update last_completed instead of marking as completed
       if (recurrence && recurrence !== "once") {
         if (isDoneToday(task, new Date(), todayKey, timeZone)) {
-          // Ticked today: a second tap takes it back, to the tick before.
-          // The database keeps the day's points (117_todo_plain_tick.sql:
-          // a tick moved back takes no award back), so a tick again today
-          // pays nothing twice.
-          const previous = before.current.has(id)
-            ? before.current.get(id) ?? null
-            : family?.id ? await tickBeforeToday(family.id, id, todayKey) : null;
-          await updateTodo.mutateAsync({ id, last_completed: previous });
+          // Ticked today: a second tap takes it back. The database undoes
+          // it fully (127_todo_plain_take_back.sql): back to the tick before
+          // and whoever did it, today's points gone, logged as taken back.
+          await updateTodo.mutateAsync({ id, last_completed: before.current.get(id) ?? null });
           before.current.delete(id);
           return;
         }
@@ -168,34 +148,43 @@ export function useTodoCompletion({
   };
 
   /**
-   * "Delete completed": one request for all of them, so it is all or
-   * nothing -- one DELETE per task let some go and others stay when one
-   * failed. They go to the recycle bin, and the toast brings them back.
+   * "Delete completed": the ticked-off tasks go to the recycle bin in a few
+   * requests of up to DELETE_BATCH each -- one DELETE per task let some go
+   * and others stay when one failed, and one request naming every id can
+   * outgrow the request line. The toast brings back whatever went, also
+   * when a later batch failed.
    */
   const handleDeleteCompleted = async () => {
     const ids = (todos || []).filter((task) => task.completed).map((task) => task.id);
     if (ids.length === 0 || !family?.id) return;
     const familyId = family.id;
     setDeletingCompleted(true);
+    const gone: string[] = [];
     try {
       const db = createClient();
-      const { error } = await db.from("todos").delete().eq("family_id", familyId).in("id", ids);
-      if (error) throw error;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.todos(familyId) });
-      void queryClient.invalidateQueries({ queryKey: ["todo-events", familyId] });
-      showUndoToast({
-        message: t("deleteCompletedToast", { count: ids.length }),
-        undoLabel: tCommon("undo"),
-        errorMessage: tCommon("undoFailed"),
-        onUndo: async () => {
-          for (const id of ids) await restoreFromBin(familyId, "todos", id);
-          queryClient.invalidateQueries({ queryKey: queryKeys.todos(familyId) });
-        },
-      });
+      for (let i = 0; i < ids.length; i += DELETE_BATCH) {
+        const batch = ids.slice(i, i + DELETE_BATCH);
+        const { error } = await db.from("todos").delete().eq("family_id", familyId).in("id", batch);
+        if (error) throw error;
+        gone.push(...batch);
+      }
     } catch {
       toast.error(t("deleteCompletedFailed"));
     } finally {
       setDeletingCompleted(false);
+      if (gone.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.todos(familyId) });
+        void queryClient.invalidateQueries({ queryKey: ["todo-events", familyId] });
+        showUndoToast({
+          message: t("deleteCompletedToast", { count: gone.length }),
+          undoLabel: tCommon("undo"),
+          errorMessage: tCommon("undoFailed"),
+          onUndo: async () => {
+            for (const id of gone) await restoreFromBin(familyId, "todos", id);
+            queryClient.invalidateQueries({ queryKey: queryKeys.todos(familyId) });
+          },
+        });
+      }
     }
   };
 

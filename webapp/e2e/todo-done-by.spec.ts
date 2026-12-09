@@ -38,7 +38,7 @@ test.describe("when the picker asks", () => {
 
   test("un-ticking never asks", () => {
     const page = codeOnly(readFileSync(join(__dirname, "..", "src", "app", "todos", "use-todo-completion.ts"), "utf8"));
-    expect(page).toContain("if (!unticking && asksWhoDidIt(task, people ?? []))");
+    expect(page).toContain("if (!isUnticking(task) && asksWhoDidIt(task, people ?? []))");
   });
 });
 
