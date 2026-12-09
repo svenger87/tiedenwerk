@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { scaleImageForUpload } from "@/lib/scale-image";
 import { useFamilyStore } from "@/stores/family-store";
 import { pressable } from "@/lib/pressable";
 
@@ -47,6 +49,8 @@ export function RecipeImagePicker({
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  // A failed search is not "no pictures": it used to say "Keine Bilder gefunden".
+  const [searchFailed, setSearchFailed] = useState(false);
 
   // Upload state
   const [isUploading, setIsUploading] = useState(false);
@@ -92,39 +96,44 @@ export function RecipeImagePicker({
 
     setIsSearching(true);
     setHasSearched(true);
+    setSearchFailed(false);
 
     try {
       const res = await fetch(
         `/api/images/search?q=${encodeURIComponent(searchQuery + " " + t("searchAppend"))}&limit=12`
       );
+      if (!res.ok) throw new Error(`image search: ${res.status}`);
       const data = await res.json();
       setSearchResults(data.results || []);
     } catch (error) {
       console.error("Image search failed:", error);
       setSearchResults([]);
+      setSearchFailed(true);
     } finally {
       setIsSearching(false);
     }
   };
 
   // Handle file upload
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (original: File) => {
     if (!family?.id) return;
 
     // Validate file
-    if (!file.type.startsWith("image/")) {
-      alert(t("alertImageType"));
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      alert(t("alertImageSize"));
+    if (!original.type.startsWith("image/")) {
+      toast.error(t("alertImageType"));
       return;
     }
 
     setIsUploading(true);
 
     try {
+      // A phone photo is often over the 5 MB the server takes; scaled to
+      // 1600 px it is a few hundred KB, and that is all a recipe needs.
+      const file = await scaleImageForUpload(original);
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(t("alertImageSize"));
+        return;
+      }
       const formData = new FormData();
       formData.append("image", file);
       formData.append("family_id", family.id);
@@ -142,7 +151,7 @@ export function RecipeImagePicker({
       onChange(data.url);
     } catch (error) {
       console.error("Upload failed:", error);
-      alert(t("alertUploadFailed"));
+      toast.error(t("alertUploadFailed"));
     } finally {
       setIsUploading(false);
     }
@@ -173,17 +182,23 @@ export function RecipeImagePicker({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
       });
+      // The <video> only exists once isCameraActive renders it; the effect
+      // below attaches the stream then. Setting srcObject here found no
+      // element, so the preview stayed black and nothing could be captured.
       setCameraStream(stream);
       setIsCameraActive(true);
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
     } catch (error) {
       console.error("Camera access failed:", error);
-      alert(t("alertCameraDenied"));
+      toast.error(t("alertCameraDenied"));
     }
   };
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!isCameraActive || !cameraStream || !video) return;
+    video.srcObject = cameraStream;
+    void video.play().catch(() => {});
+  }, [isCameraActive, cameraStream]);
 
   // Stop camera
   const stopCamera = useCallback(() => {
@@ -202,7 +217,10 @@ export function RecipeImagePicker({
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
 
-    if (!ctx) return;
+    if (!ctx || !video.videoWidth) {
+      toast.error(t("cameraNotReady"));
+      return;
+    }
 
     // Set canvas size to video size
     canvas.width = video.videoWidth;
@@ -220,7 +238,7 @@ export function RecipeImagePicker({
         setIsUploading(true);
 
         try {
-          const file = new File([blob], "camera-photo.jpg", { type: "image/jpeg" });
+          const file = await scaleImageForUpload(new File([blob], "camera-photo.jpg", { type: "image/jpeg" }));
           const formData = new FormData();
           formData.append("image", file);
           formData.append("family_id", family.id);
@@ -238,7 +256,7 @@ export function RecipeImagePicker({
           onChange(data.url);
         } catch (error) {
           console.error("Photo upload failed:", error);
-          alert(t("alertUploadFailed"));
+          toast.error(t("alertUploadFailed"));
         } finally {
           setIsUploading(false);
         }
@@ -261,7 +279,7 @@ export function RecipeImagePicker({
       {/* Current image preview */}
       {value && (
         <div className="relative">
-          <div className="relative aspect-video rounded-xl overflow-hidden bg-muted">
+          <div className="relative aspect-video max-h-56 w-full max-w-sm rounded-xl overflow-hidden bg-muted">
             <img
               src={value}
               alt={t("imageAlt")}
@@ -286,16 +304,16 @@ export function RecipeImagePicker({
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
             <TabsList className="w-full grid grid-cols-3 mb-4">
               <TabsTrigger value="search" className="gap-2">
-                <Search className="size-4" />
-                <span className="hidden sm:inline">{t("tabSearch")}</span>
+                <Search className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t("tabSearch")}</span>
               </TabsTrigger>
               <TabsTrigger value="upload" className="gap-2">
-                <Upload className="size-4" />
-                <span className="hidden sm:inline">{t("tabUpload")}</span>
+                <Upload className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t("tabUpload")}</span>
               </TabsTrigger>
               <TabsTrigger value="camera" className="gap-2" disabled={!hasCamera}>
-                <Camera className="size-4" />
-                <span className="hidden sm:inline">{t("tabCamera")}</span>
+                <Camera className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t("tabCamera")}</span>
               </TabsTrigger>
             </TabsList>
 
@@ -351,6 +369,19 @@ export function RecipeImagePicker({
                         />
                       </motion.button>
                     ))}
+                  </motion.div>
+                ) : searchFailed ? (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    role="alert"
+                    className="text-center py-8 text-muted-foreground"
+                  >
+                    <ImageIcon className="size-8 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">{t("searchError")}</p>
+                    <Button variant="link" size="sm" onClick={handleSearch}>
+                      {t("searchRetry")}
+                    </Button>
                   </motion.div>
                 ) : hasSearched ? (
                   <motion.div

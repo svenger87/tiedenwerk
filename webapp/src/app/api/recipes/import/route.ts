@@ -1,19 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateExternalUrl } from "@/lib/validate-external-url";
 import { safeFetch, isBlockedAddressError } from "@/lib/safe-fetch";
-import { extractRecipeFromHtml, parseRecipeYield, type SchemaOrgRecipe } from "@/lib/recipe-json-ld";
+import { extractRecipeFromHtml, statedServings } from "@/lib/recipe-json-ld";
+import type { RecipeImportErrorCode } from "@/lib/recipe-import-errors";
 import { browserCompatibleUserAgent } from "@/lib/user-agent";
 import { requireSession } from "@/lib/require-session";
 import { getImageUrl, parseDuration, parseIngredient, parseInstructions } from "@/lib/recipe-import";
 
 // Parsed recipe result
 interface ParsedRecipe {
+  /** Empty when the page names none; the screen says "Unbenanntes Rezept" in its own language. */
   title: string;
   description: string | null;
   source_url: string;
   source_domain: string;
   image_url: string | null;
-  servings: number;
+  servings: number | null;
   prep_time_minutes: number | null;
   cook_time_minutes: number | null;
   total_time_minutes: number | null;
@@ -29,25 +31,6 @@ interface ParsedRecipe {
   }[];
 }
 
-// Estimate difficulty based on various factors
-function estimateDifficulty(
-  recipe: SchemaOrgRecipe
-): "einfach" | "mittel" | "schwer" | null {
-  const totalMinutes = parseDuration(recipe.totalTime);
-  const ingredientCount = recipe.recipeIngredient?.length || 0;
-  const instructionCount = Array.isArray(recipe.recipeInstructions)
-    ? recipe.recipeInstructions.length
-    : 1;
-
-  // Simple heuristics
-  if (totalMinutes && totalMinutes <= 30 && ingredientCount <= 6) return "einfach";
-  if (totalMinutes && totalMinutes > 90) return "schwer";
-  if (ingredientCount > 15 || instructionCount > 10) return "schwer";
-  if (ingredientCount > 10 || instructionCount > 6) return "mittel";
-
-  return "mittel";
-}
-
 // Get domain from URL
 function getDomain(url: string): string {
   try {
@@ -56,6 +39,16 @@ function getDomain(url: string): string {
   } catch {
     return "unknown";
   }
+}
+
+/**
+ * A refusal the screen can explain. `code` says which ("Auf dieser Seite
+ * wurde kein Rezept gefunden"); `error` stays the English sentence for logs
+ * and older screens. Every one of these used to reach the family as
+ * "Rezept konnte nicht importiert werden".
+ */
+function refuse(code: RecipeImportErrorCode, error: string, status: number) {
+  return NextResponse.json({ error, code }, { status });
 }
 
 /**
@@ -107,10 +100,7 @@ export async function POST(request: NextRequest) {
     const { url } = body;
 
     if (!url || typeof url !== "string") {
-      return NextResponse.json(
-        { error: "URL is required" },
-        { status: 400 }
-      );
+      return refuse("invalid_url", "URL is required", 400);
     }
 
     // Shape check first, so a typo gets a clear 400 rather than a
@@ -118,7 +108,11 @@ export async function POST(request: NextRequest) {
     const validated = validateExternalUrl(url);
     if (!validated.ok) {
       return NextResponse.json(
-        { error: "Invalid URL format", reason: validated.reason },
+        {
+          error: "Invalid URL format",
+          reason: validated.reason,
+          code: (validated.reason === "private-or-loopback-host" ? "blocked" : "invalid_url") satisfies RecipeImportErrorCode,
+        },
         { status: 400 }
       );
     }
@@ -148,19 +142,16 @@ export async function POST(request: NextRequest) {
     } catch (err) {
       // Also a refusal at connection time, which arrives wrapped.
       if (isBlockedAddressError(err)) {
-        return NextResponse.json(
-          { error: "That address is not reachable on the public internet." },
-          { status: 400 }
-        );
+        return refuse("blocked", "That address is not reachable on the public internet.", 400);
       }
-      throw err;
+      // A name that does not resolve, a refused connection, the timeout:
+      // the site could not be reached, which is not the same as no recipe.
+      console.error("Recipe import: could not reach the page:", err);
+      return refuse("unreachable", "The page could not be reached.", 502);
     }
 
     if (!response.ok) {
-      return NextResponse.json(
-        { error: `Failed to fetch URL: ${response.status}` },
-        { status: 400 }
-      );
+      return refuse("unreachable", `Failed to fetch URL: ${response.status}`, 400);
     }
 
     // Read with a cap rather than response.text(). The timeout bounds
@@ -174,24 +165,25 @@ export async function POST(request: NextRequest) {
     const schemaRecipe = extractRecipeFromHtml(html);
 
     if (!schemaRecipe) {
-      return NextResponse.json(
-        { error: "No recipe found on this page. The site may not support structured recipe data." },
-        { status: 404 }
-      );
+      return refuse("no_recipe", "No recipe found on this page. The site may not support structured recipe data.", 404);
     }
 
     // Parse the recipe
     const parsedRecipe: ParsedRecipe = {
-      title: schemaRecipe.name || "Unbenanntes Rezept",
+      title: (schemaRecipe.name || "").trim(),
       description: schemaRecipe.description || null,
       source_url: url,
       source_domain: getDomain(url),
       image_url: getImageUrl(schemaRecipe.image, parsedUrl.toString()),
-      servings: parseRecipeYield(schemaRecipe.recipeYield),
+      // Only what the page says: no yield, or one without a number ("eine
+      // Form"), is no servings, not "4".
+      servings: statedServings(schemaRecipe.recipeYield),
       prep_time_minutes: parseDuration(schemaRecipe.prepTime),
       cook_time_minutes: parseDuration(schemaRecipe.cookTime),
       total_time_minutes: parseDuration(schemaRecipe.totalTime),
-      difficulty: estimateDifficulty(schemaRecipe),
+      // Schema.org has no difficulty. This used to be guessed from the
+      // number of ingredients and shown as if the page had said so.
+      difficulty: null,
       instructions: parseInstructions(schemaRecipe.recipeInstructions),
       ingredients: (schemaRecipe.recipeIngredient || []).map((ing, index) => ({
         ...parseIngredient(ing),
@@ -210,12 +202,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Error importing recipe:", error);
     if (isBlockedAddressError(error)) {
-      return NextResponse.json(
-        { error: "That address is not reachable on the public internet." },
-        { status: 400 }
-      );
+      return refuse("blocked", "That address is not reachable on the public internet.", 400);
     }
     // The cause stays in the server log; the reply says only that it failed.
-    return NextResponse.json({ error: "Failed to import recipe" }, { status: 500 });
+    return refuse("failed", "Failed to import recipe", 500);
   }
 }

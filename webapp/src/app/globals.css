@@ -1498,3 +1498,37 @@ html[data-screensaver] body {
     font-size: 1rem;
   }
 }
+
+/*
+  Printing a recipe (the printer button on /recipes/[id]): light paper,
+  ingredients and steps only. Without this the print was the dark page with
+  the navigation bar across the middle, the buttons and the photo.
+*/
+@media print {
+  body:has(.recipe-print) {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body:has(.recipe-print) nav,
+  body:has(.recipe-print) [data-sonner-toaster],
+  body:has(.recipe-print) .page-gradient,
+  .recipe-print [data-print-hide] {
+    display: none !important;
+  }
+  .recipe-print,
+  .recipe-print * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: #ccc !important;
+  }
+  .recipe-print .text-muted-foreground {
+    color: #444 !important;
+  }
+  .recipe-print section {
+    break-inside: auto;
+  }
+  .recipe-print li {
+    break-inside: avoid;
+  }
+}

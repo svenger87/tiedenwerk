@@ -63,9 +63,10 @@ export function RecipeTagInput({
                 type="button"
                 onClick={() => remove(tag)}
                 aria-label={t("form.tagRemoveAria", { tag })}
-                className="rounded-full hover:bg-muted-foreground/20 p-0.5"
+                // A 32px target inside the chip; the 16px cross was hard to hit on a phone.
+                className="-my-1 -mr-0.5 inline-flex size-8 items-center justify-center rounded-full hover:bg-muted-foreground/20"
               >
-                <X className="size-3" />
+                <X className="size-3.5" />
               </button>
             </Badge>
           ))}

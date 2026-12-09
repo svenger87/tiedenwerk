@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   ChefHat,
@@ -12,36 +10,17 @@ import {
   Heart,
   Clock,
   Users,
-  ExternalLink,
   Grid3X3,
   List,
   Import,
   Trash2,
-  Loader2,
+  X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { FAB } from "@/components/fab";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,30 +28,29 @@ import { useFamilyStore } from "@/stores/family-store";
 import { showUndoToast } from "@/lib/undo-toast";
 import { restoreFromBin } from "@/lib/recycle-bin";
 import { ErrorState } from "@/components/error-state";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import {
   useRecipes,
-  useRecipeSearch,
   useToggleRecipeFavorite,
   useDeleteRecipe,
-  useImportRecipe,
   useRecipeTags,
   useKeyboardShortcuts,
   useSwipeNavigation,
   recipeQueryKeys,
 } from "@/hooks";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatRecipeTime } from "@/lib/recipe-time";
-import type { Recipe, RecipeWithIngredients } from "@/types/database";
+import { filterRecipes, usedTags, MIN_QUERY, type RecipeSort } from "@/lib/recipe-library";
+import type { RecipeWithIngredients } from "@/types/database";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { RecipeImportSheet } from "@/components/recipes/recipe-import-sheet";
+import { cn } from "@/lib/utils";
 
-// Type for recipe card that accepts either Recipe or RecipeWithIngredients
-type RecipeCardData = Recipe & { ingredients?: RecipeWithIngredients["ingredients"] };
-
-// Difficulty colors
-const DIFFICULTY_COLORS: Record<string, { bg: string; text: string }> = {
-  einfach: { bg: "bg-success/10", text: "text-success" },
-  mittel: { bg: "bg-warning/10", text: "text-warning" },
-  schwer: { bg: "bg-destructive/10", text: "text-destructive" },
+const DIFFICULTY_COLORS: Record<string, string> = {
+  einfach: "bg-success/15 text-success",
+  mittel: "bg-warning/15 text-warning",
+  schwer: "bg-destructive/15 text-destructive",
 };
 
 export default function RecipesPage() {
@@ -81,69 +59,40 @@ export default function RecipesPage() {
 
   const t = useTranslations("recipes");
   const tCommon = useTranslations("common");
+  const locale = useIntlLocale();
 
-  // State
-  const [searchQuery, setSearchQuery] = useState("");
+  const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [filter, setFilter] = useState<"all" | "favorites">("all");
-  const [activeTagId, setActiveTagId] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<"recent" | "name" | "time">("recent");
-  const [importUrl, setImportUrl] = useState("");
-  const [showImportDialog, setShowImportDialog] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [tagId, setTagId] = useState<string | null>(null);
+  const [sort, setSort] = useState<RecipeSort>("recent");
+  const [showImport, setShowImport] = useState(false);
   const [deleteRecipeId, setDeleteRecipeId] = useState<string | null>(null);
 
-  // Data fetching
-  const { data: recipes = [], isLoading, error, refetch } = useRecipes({
-    favorites: filter === "favorites",
-  });
-  const { data: searchResults = [] } = useRecipeSearch(searchQuery);
+  // One query for the collection; search, favourites and tags filter it here.
+  const { data: recipes = [], isLoading, error, refetch } = useRecipes();
   const toggleFavorite = useToggleRecipeFavorite();
   const deleteRecipe = useDeleteRecipe();
-  const importRecipe = useImportRecipe();
-  const { data: tags = [] } = useRecipeTags();
+  const { data: allTags = [] } = useRecipeTags();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
-  const router = useRouter();
+  const tags = usedTags(allTags, recipes);
+  const activeTag = tags.find((tag) => tag.id === tagId) ?? null;
+  const shown = filterRecipes(recipes, { query, favoritesOnly, tagId: activeTag?.id ?? null, sort }, locale);
+  const searching = query.trim().length >= MIN_QUERY;
+  const filtered = searching || favoritesOnly || !!activeTag;
+  const formatTime = (m: number | null) => formatRecipeTime(t, m);
 
-  // Filter and sort recipes
-  const baseRecipes = searchQuery.length >= 2 ? searchResults : recipes;
-  const displayedRecipes = activeTagId
-    ? baseRecipes.filter((r) =>
-        ((r as RecipeWithIngredients).tags ?? []).some((tag) => tag.id === activeTagId)
-      )
-    : baseRecipes;
-
-  const sortedRecipes = [...displayedRecipes].sort((a, b) => {
-    switch (sortBy) {
-      case "name":
-        return a.title.localeCompare(b.title);
-      case "time":
-        return (a.total_time_minutes || 999) - (b.total_time_minutes || 999);
-      default:
-        return new Date(b.updated_at ?? 0).getTime() - new Date(a.updated_at ?? 0).getTime();
-    }
-  });
-
-  // Handle import
-  const handleImport = async () => {
-    // A second Enter while the first import runs would import the recipe twice.
-    if (!importUrl.trim() || importRecipe.isPending) return;
-
-    try {
-      await importRecipe.mutateAsync(importUrl);
-      setImportUrl("");
-      setShowImportDialog(false);
-    } catch {
-      toast.error(t("importFailed"));
-    }
+  const resetFilters = () => {
+    setQuery("");
+    setFavoritesOnly(false);
+    setTagId(null);
   };
 
-  // Handle delete
   const handleDelete = async () => {
     if (!deleteRecipeId) return;
     const id = deleteRecipeId;
-
     try {
       await deleteRecipe.mutateAsync(id);
       setDeleteRecipeId(null);
@@ -164,389 +113,225 @@ export default function RecipesPage() {
     }
   };
 
-  // Format time
-  const formatTime = (m: number | null) => formatRecipeTime(t, m);
+  const header = (subtitle: React.ReactNode) => (
+    <PageHeader
+      icon={ChefHat}
+      title={t("title")}
+      subtitle={subtitle}
+      backHref="/"
+      className="mb-5"
+      actions={
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <Button variant="outline" size="sm" className="flex-1 sm:flex-none" onClick={() => setShowImport(true)}>
+            <Import className="size-4" />
+            {t("importButton")}
+          </Button>
+          <Button asChild variant="outline" size="sm" className="flex-1 sm:flex-none">
+            <Link href="/recipes/search" aria-label={t("searchButtonAria")}>
+              <Search className="size-4" />
+              {t("searchButton")}
+            </Link>
+          </Button>
+          <Button asChild size="sm" className="flex-1 sm:flex-none">
+            <Link href="/recipes/new">
+              <Plus className="size-4" />
+              {t("newButton")}
+            </Link>
+          </Button>
+        </div>
+      }
+    />
+  );
 
-  // Loading state
   if (isLoading) {
     return (
-      <TooltipProvider>
-        <main id="main-content" className="min-h-page relative overflow-hidden">
-          <div className="page-gradient" />
-          <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
-            <PageHeader
-              icon={ChefHat}
-              title={t("title")}
-              backHref="/"
-              className="mb-8"
-              subtitle={<Skeleton className="h-4 w-32" />}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Card key={i} className="overflow-hidden">
-                  <Skeleton className="h-48 w-full" />
-                  <div className="p-4">
-                    <Skeleton className="h-6 w-3/4 mb-2" />
-                    <Skeleton className="h-4 w-1/2 mb-2" />
-                    <div className="flex gap-2">
-                      <Skeleton className="h-5 w-16 rounded-full" />
-                      <Skeleton className="h-5 w-12 rounded-full" />
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
+      <main id="main-content" className="min-h-page relative overflow-hidden">
+        <div className="page-gradient" />
+        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
+          {header(<Skeleton className="h-4 w-32" />)}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <Skeleton key={i} className="h-60 w-full rounded-2xl" />
+            ))}
           </div>
-        </main>
-      </TooltipProvider>
+        </div>
+      </main>
     );
   }
 
-  // Error state
   if (error) {
     return (
-      <TooltipProvider>
-        <main id="main-content" className="min-h-page relative overflow-hidden">
-          <div className="page-gradient" />
-          <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
-            <Card className="p-8">
-              <ErrorState
-                icon={ChefHat}
-                message={t("errorMessage")}
-                onRetry={() => refetch()}
-              />
-            </Card>
-          </div>
-        </main>
-      </TooltipProvider>
+      <main id="main-content" className="min-h-page relative overflow-hidden">
+        <div className="page-gradient" />
+        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
+          {header(null)}
+          <Card className="p-8">
+            <ErrorState icon={ChefHat} message={t("errorMessage")} onRetry={() => refetch()} />
+          </Card>
+        </div>
+      </main>
     );
   }
+
+  const empty = (() => {
+    if (recipes.length === 0) {
+      return (
+        <EmptyState
+          icon={ChefHat}
+          title={t("emptyTitle")}
+          description={t("emptyDescription")}
+          action={{ label: t("importButton"), onClick: () => setShowImport(true), variant: "default" }}
+        />
+      );
+    }
+    const title = searching
+      ? t("emptySearchTitle")
+      : activeTag
+        ? t("emptyTagTitle", { tag: activeTag.name })
+        : t("emptyFavoritesTitle");
+    const description = searching
+      ? activeTag
+        ? t("emptySearchInTag", { query: query.trim(), tag: activeTag.name })
+        : t("emptySearchDescription", { query: query.trim() })
+      : favoritesOnly && !activeTag
+        ? t("emptyFavoritesDescription")
+        : undefined;
+    return (
+      <EmptyState
+        icon={searching ? Search : favoritesOnly ? Heart : ChefHat}
+        title={title}
+        description={description}
+        action={{ label: t("emptyFavoritesAction"), onClick: resetFilters, variant: "outline" }}
+      />
+    );
+  })();
 
   return (
     <TooltipProvider>
       <main id="main-content" className="min-h-page relative overflow-hidden">
-        {/* Background */}
         <div className="page-gradient" />
 
-        {/* pb clears the fixed mobile nav (and the FAB) — without it the last
-            recipe card stays under it no matter how far you scroll. */}
         <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
-          <PageHeader
-            icon={ChefHat}
-            title={t("title")}
-            subtitle={t("subtitleCount", { count: recipes.length })}
-            backHref="/"
-            className="mb-6"
-            actions={
-              <div className="flex items-center gap-2">
-              {/* Import Button */}
-              <Dialog open={showImportDialog} onOpenChange={setShowImportDialog}>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <Import className="size-4 mr-2" />
-                    {t("importButton")}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>{t("importDialogTitle")}</DialogTitle>
-                    <DialogDescription>
-                      {t("importDialogDescription")}
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="py-4">
-                    <Input
-                      placeholder={t("importPlaceholder")}
-                      value={importUrl}
-                      onChange={(e) => setImportUrl(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleImport();
-                      }}
-                    />
-                  </div>
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowImportDialog(false)}
-                    >
-                      {tCommon("cancel")}
-                    </Button>
-                    <Button
-                      onClick={handleImport}
-                      disabled={!importUrl.trim() || importRecipe.isPending}
-                    >
-                      {importRecipe.isPending ? (
-                        <>
-                          <Loader2 className="size-4 mr-2 animate-spin" />
-                          {t("importingLabel")}
-                        </>
-                      ) : (
-                        t("importButton")
-                      )}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+          {header(t("subtitleCount", { count: recipes.length }))}
 
-              {/* Search in Chefkoch */}
-              <Link href="/recipes/search">
-                <Button variant="outline" size="sm">
-                  <Search className="size-4 mr-2" />
-                  {t("searchButton")}
-                </Button>
-              </Link>
-
-              {/* Create New */}
-              <Link href="/recipes/new">
-                <Button size="sm">
-                  <Plus className="size-4 mr-2" />
-                  {t("newButton")}
-                </Button>
-              </Link>
-              </div>
-            }
-          />
-
-          {/* Filters and Search */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="mb-6 sticky top-0 z-20"
-          >
-            <Card className="p-4">
-              <div className="flex flex-col sm:flex-row gap-3">
-                {/* Search */}
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          {recipes.length > 0 && (
+            <div className="mb-5 flex flex-col gap-3">
+              {/* The search has its own line: beside the chips it was squeezed to "Re…" on the wall. */}
+              <div className="flex gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                   <Input
+                    type="search"
+                    aria-label={t("searchPlaceholder")}
                     placeholder={t("searchPlaceholder")}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 focus-visible:border-primary"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="h-11 pl-10 pr-10"
                   />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      aria-label={t("emptySearchAction")}
+                      className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )}
                 </div>
-
-                {/* Filters */}
-                <div className="flex flex-wrap gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RecipeFilterChip
-                      label={t("filterAll")}
-                      active={filter === "all" && !activeTagId}
-                      onClick={() => {
-                        setFilter("all");
-                        setActiveTagId(null);
-                      }}
-                    />
-                    <RecipeFilterChip
-                      label={t("filterFavorites")}
-                      active={filter === "favorites"}
-                      onClick={() => {
-                        setActiveTagId(null);
-                        setFilter(filter === "favorites" ? "all" : "favorites");
-                      }}
-                    />
-                    {tags.map((tag) => (
-                      <RecipeFilterChip
-                        key={tag.id}
-                        label={tag.name}
-                        active={activeTagId === tag.id}
-                        onClick={() => {
-                          setFilter("all");
-                          setActiveTagId(activeTagId === tag.id ? null : tag.id);
-                        }}
-                      />
-                    ))}
-                  </div>
-
-                  <Select value={sortBy} onValueChange={(v) => setSortBy(v as "recent" | "name" | "time")}>
-                    <SelectTrigger className="w-32">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="recent">{t("sortRecent")}</SelectItem>
-                      <SelectItem value="name">{t("sortName")}</SelectItem>
-                      <SelectItem value="time">{t("sortTime")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  {/* View Mode Toggle */}
-                  <div className="flex border rounded-lg">
-                    <Button
-                      variant={viewMode === "grid" ? "outline" : "ghost"}
-                      size="icon"
-                      className="size-9 rounded-r-none"
-                      onClick={() => setViewMode("grid")}
-                      aria-label={t("gridViewAria")}
-                      aria-pressed={viewMode === "grid"}
-                    >
-                      <Grid3X3 className="size-4" />
-                    </Button>
-                    <Button
-                      variant={viewMode === "list" ? "outline" : "ghost"}
-                      size="icon"
-                      className="size-9 rounded-l-none"
-                      onClick={() => setViewMode("list")}
-                      aria-label={t("listViewAria")}
-                      aria-pressed={viewMode === "list"}
-                    >
-                      <List className="size-4" />
-                    </Button>
-                  </div>
+                <Select value={sort} onValueChange={(v) => setSort(v as RecipeSort)}>
+                  <SelectTrigger className="h-11 w-auto min-w-[7.5rem] shrink-0" aria-label={t("sortLabel")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="recent">{t("sortRecent")}</SelectItem>
+                    <SelectItem value="name">{t("sortName")}</SelectItem>
+                    <SelectItem value="time">{t("sortTime")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <div className="hidden shrink-0 rounded-lg border sm:flex">
+                  <Button
+                    variant={viewMode === "grid" ? "outline" : "ghost"}
+                    size="icon"
+                    className="size-11 rounded-r-none"
+                    onClick={() => setViewMode("grid")}
+                    aria-label={t("gridViewAria")}
+                    aria-pressed={viewMode === "grid"}
+                  >
+                    <Grid3X3 className="size-4" />
+                  </Button>
+                  <Button
+                    variant={viewMode === "list" ? "outline" : "ghost"}
+                    size="icon"
+                    className="size-11 rounded-l-none"
+                    onClick={() => setViewMode("list")}
+                    aria-label={t("listViewAria")}
+                    aria-pressed={viewMode === "list"}
+                  >
+                    <List className="size-4" />
+                  </Button>
                 </div>
               </div>
-            </Card>
-          </motion.div>
 
-          {/* Active filters & results summary */}
-          {(searchQuery.length >= 2 || filter !== "all" || sortBy !== "recent") && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              className="flex flex-wrap items-center gap-2 mb-4"
-            >
-              <span className="text-sm text-muted-foreground">
-                {t("resultsCount", { count: sortedRecipes.length })}
-              </span>
-              {searchQuery.length >= 2 && (
-                <Badge
-                  variant="secondary"
-                  className="gap-1 cursor-pointer hover:bg-destructive/20"
-                  onClick={() => setSearchQuery("")}
-                >
-                  {t("filterSearchBadge", { query: searchQuery })}
-                  <span className="text-xs ml-1">×</span>
-                </Badge>
+              {/* One row of chips that scrolls sideways instead of wrapping into a wall. */}
+              <div
+                className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:-mx-0 md:flex-wrap md:overflow-visible md:px-0"
+                role="group"
+                aria-label={t("filtersAria")}
+              >
+                <RecipeFilterChip label={t("filterAll")} active={!favoritesOnly && !activeTag} onClick={() => { setFavoritesOnly(false); setTagId(null); }} />
+                <RecipeFilterChip
+                  label={t("filterFavorites")}
+                  icon={<Heart className={cn("size-3.5", favoritesOnly && "fill-current")} aria-hidden="true" />}
+                  active={favoritesOnly}
+                  onClick={() => setFavoritesOnly(!favoritesOnly)}
+                />
+                {tags.map((tag) => (
+                  <RecipeFilterChip
+                    key={tag.id}
+                    label={tag.name}
+                    active={activeTag?.id === tag.id}
+                    onClick={() => setTagId(activeTag?.id === tag.id ? null : tag.id)}
+                  />
+                ))}
+              </div>
+
+              {filtered && shown.length > 0 && (
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  {t("resultsCount", { count: shown.length })}
+                </p>
               )}
-              {filter === "favorites" && (
-                <Badge
-                  variant="secondary"
-                  className="gap-1 cursor-pointer hover:bg-destructive/20"
-                  onClick={() => setFilter("all")}
-                >
-                  <Heart className="size-3" /> {t("filterFavoritesBadge")}
-                  <span className="text-xs ml-1">×</span>
-                </Badge>
-              )}
-              {sortBy !== "recent" && (
-                <Badge variant="outline" className="text-xs">
-                  {sortBy === "name" ? t("sortedByName") : t("sortedByTime")}
-                </Badge>
-              )}
-            </motion.div>
+            </div>
           )}
 
-          {/* Recipe List */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-          >
-            {/* Phones scroll the page itself: the fixed-height viewport left the
-                last card behind the nav, reachable only by a second scroll. */}
-            <ScrollArea className="h-auto md:h-[calc(100vh-280px)]">
-              <AnimatePresence mode="popLayout">
-                {sortedRecipes.length === 0 ? (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="flex flex-col items-center justify-center py-16 text-muted-foreground"
-                  >
-                    <ChefHat className="size-12 mb-4 opacity-30" />
-                    {searchQuery.length >= 2 ? (
-                      <>
-                        <p>{t("emptySearchTitle")}</p>
-                        <p className="text-sm mt-1">
-                          {t("emptySearchDescription", { query: searchQuery })}
-                        </p>
-                        <Button
-                          variant="outline"
-                          className="mt-4"
-                          onClick={() => setSearchQuery("")}
-                        >
-                          {t("emptySearchAction")}
-                        </Button>
-                      </>
-                    ) : filter === "favorites" ? (
-                      <>
-                        <p>{t("emptyFavoritesTitle")}</p>
-                        <p className="text-sm mt-1">
-                          {t("emptyFavoritesDescription")}
-                        </p>
-                        <Button
-                          variant="outline"
-                          className="mt-4"
-                          onClick={() => setFilter("all")}
-                        >
-                          {t("emptyFavoritesAction")}
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <p>{t("emptyTitle")}</p>
-                        <p className="text-sm mt-1">
-                          {t("emptyDescription")}
-                        </p>
-                        <div className="flex gap-2 mt-4">
-                          <Button
-                            variant="outline"
-                            onClick={() => setShowImportDialog(true)}
-                          >
-                            <Import className="size-4 mr-2" />
-                            {t("importButton")}
-                          </Button>
-                          <Link href="/recipes/new">
-                            <Button>
-                              <Plus className="size-4 mr-2" />
-                              {t("newButton")}
-                            </Button>
-                          </Link>
-                        </div>
-                      </>
-                    )}
-                  </motion.div>
-                ) : viewMode === "grid" ? (
-                  // Grid View
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {sortedRecipes.map((recipe) => (
-                      <RecipeCard
-                        key={recipe.id}
-                        recipe={recipe}
-                        formatTime={formatTime}
-                        onToggleFavorite={() =>
-                          toggleFavorite.mutate({
-                            id: recipe.id,
-                            is_favorite: !recipe.is_favorite,
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  // List View
-                  <div className="flex flex-col gap-2">
-                    {sortedRecipes.map((recipe) => (
-                      <RecipeListItem
-                        key={recipe.id}
-                        recipe={recipe}
-                        formatTime={formatTime}
-                        onToggleFavorite={() =>
-                          toggleFavorite.mutate({
-                            id: recipe.id,
-                            is_favorite: !recipe.is_favorite,
-                          })
-                        }
-                        onDelete={() => setDeleteRecipeId(recipe.id)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </AnimatePresence>
-            </ScrollArea>
-          </motion.div>
+          {shown.length === 0 ? (
+            empty
+          ) : viewMode === "grid" ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              {shown.map((recipe) => (
+                <RecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  formatTime={formatTime}
+                  onToggleFavorite={() => toggleFavorite.mutate({ id: recipe.id, is_favorite: !recipe.is_favorite })}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {shown.map((recipe) => (
+                <RecipeListItem
+                  key={recipe.id}
+                  recipe={recipe}
+                  formatTime={formatTime}
+                  onToggleFavorite={() => toggleFavorite.mutate({ id: recipe.id, is_favorite: !recipe.is_favorite })}
+                  onDelete={() => setDeleteRecipeId(recipe.id)}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Delete Confirmation Dialog */}
         <ConfirmDestructive
           open={!!deleteRecipeId}
           onOpenChange={() => setDeleteRecipeId(null)}
@@ -556,271 +341,168 @@ export default function RecipesPage() {
           onConfirm={() => void handleDelete()}
         />
 
-        {/* Mobile FAB */}
-        <div className="sm:hidden">
-          <FAB
-            icon={Plus}
-            onClick={() => router.push("/recipes/new")}
-            ariaLabel={t("newButton")}
-          />
-        </div>
+        <RecipeImportSheet open={showImport} onOpenChange={setShowImport} />
       </main>
     </TooltipProvider>
   );
 }
 
-// Recipe Card Component (Grid View)
+function FavoriteButton({ recipe, onToggle, className }: { recipe: RecipeWithIngredients; onToggle: () => void; className?: string }) {
+  const t = useTranslations("recipes");
+  return (
+    <button
+      type="button"
+      aria-label={t("favoriteAria", { title: recipe.title })}
+      aria-pressed={!!recipe.is_favorite}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggle();
+      }}
+      className={cn("flex size-11 items-center justify-center rounded-full transition-colors", className)}
+    >
+      <Heart className={cn("size-5", recipe.is_favorite && "fill-destructive text-destructive")} strokeWidth={1.75} />
+    </button>
+  );
+}
+
 function RecipeCard({
   recipe,
   formatTime,
   onToggleFavorite,
 }: {
-  recipe: RecipeCardData;
+  recipe: RecipeWithIngredients;
   formatTime: (minutes: number | null) => string | null;
   onToggleFavorite: () => void;
 }) {
   const t = useTranslations("recipes");
-  const difficulty = DIFFICULTY_COLORS[recipe.difficulty || ""] || DIFFICULTY_COLORS.einfach;
-  const difficultyLabels: Record<string, string> = {
-    einfach: t("difficulty.einfach"),
-    mittel: t("difficulty.mittel"),
-    schwer: t("difficulty.schwer"),
-  };
-
   return (
-    <motion.div layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <Link href={`/recipes/${recipe.id}`}>
-        <Card className="overflow-hidden group cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all">
-          {/* Image with gradient overlay */}
-          <div className="relative h-52 bg-muted">
-            {recipe.image_url ? (
-              <img
-                src={recipe.image_url}
-                alt={recipe.title}
-                loading="lazy"
-                decoding="async"
-                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-            ) : (
-              <div className="size-full flex items-center justify-center bg-gradient-to-br from-muted to-muted/50">
-                <ChefHat className="size-16 text-muted-foreground/20" />
-              </div>
-            )}
-
-            {/* Gradient overlay for text readability. The lower stop is /90
-                rather than /80: at /80 the title measured 4.39:1 against the
-                light-mode placeholder — just under the 4.5:1 it needs at
-                16px/600 — and a pale photograph behaves the same way. The
-                `text-shadow-sm` that used to sit on the title was the intended
-                safety net, but Tailwind ships no text-shadow utility and this
-                project registers no plugin providing one, so it never rendered
-                (audit KB-11). The scrim is now the only thing holding this up,
-                so it carries the margin. */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
-
-            {/* Favorite Button */}
-            <button aria-label={t("favoriteAria", { title: recipe.title })} aria-pressed={!!recipe.is_favorite}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onToggleFavorite();
-              }}
-              className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-card"
-            >
-              <Heart
-                className={`size-4 ${recipe.is_favorite ? "fill-destructive text-destructive" : ""}`}
-                strokeWidth={1.75}
-              />
-            </button>
-
-            {/* Source badge */}
-            {recipe.source_domain && (
-              <div className="absolute top-3 left-3">
-                <Badge variant="secondary" className="text-3xs border-0 bg-black/55 text-white/90">
-                  <ExternalLink className="size-2.5 mr-1" />
-                  {recipe.source_domain}
-                </Badge>
-              </div>
-            )}
-
-            {/* Title + meta overlaid on image bottom */}
-            <div className="absolute bottom-0 left-0 right-0 p-4">
-              <h2 className="font-semibold text-white line-clamp-2 leading-tight">
-                {recipe.title}
-              </h2>
-              <div className="flex items-center gap-2.5 mt-2">
-                {recipe.total_time_minutes && (
-                  <span className="flex items-center gap-1 text-xs text-white/85">
-                    <Clock className="size-3" />
-                    {formatTime(recipe.total_time_minutes)}
-                  </span>
-                )}
-                {recipe.servings && (
-                  <span className="flex items-center gap-1 text-xs text-white/85">
-                    <Users className="size-3" />
-                    {recipe.servings}
-                  </span>
-                )}
-                {recipe.difficulty && (
-                  <Badge className={`${difficulty.bg} ${difficulty.text} border-0 text-3xs py-0 h-5`}>
-                    {difficultyLabels[recipe.difficulty] || recipe.difficulty}
-                  </Badge>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Description — only if present, kept compact */}
-          {recipe.description && (
-            <div className="px-4 py-3">
-              <p className="text-xs text-muted-foreground line-clamp-2">
-                {recipe.description}
-              </p>
+    <Link href={`/recipes/${recipe.id}`} className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Card className="h-full overflow-hidden transition-shadow group-hover:ring-2 group-hover:ring-primary/40">
+        <div className="relative aspect-[16/10] bg-muted">
+          {recipe.image_url ? (
+            <img src={recipe.image_url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+          ) : (
+            <div className="flex size-full items-center justify-center bg-gradient-to-br from-muted to-muted/50">
+              <ChefHat className="size-14 text-muted-foreground/25" aria-hidden="true" />
             </div>
           )}
-        </Card>
-      </Link>
-    </motion.div>
+          <FavoriteButton recipe={recipe} onToggle={onToggleFavorite} className="absolute right-2 top-2 border border-border bg-card text-foreground" />
+        </div>
+        <div className="flex flex-col gap-1.5 p-4">
+          <h2 className="line-clamp-2 font-semibold leading-snug md:text-lg [html[data-kiosk]_&]:text-xl">{recipe.title}</h2>
+          <RecipeMeta recipe={recipe} formatTime={formatTime} />
+          {recipe.description && (
+            <p className="line-clamp-2 text-sm text-muted-foreground">{recipe.description}</p>
+          )}
+          {recipe.source_domain && <p className="text-xs text-muted-foreground">{t("cardSource", { domain: recipe.source_domain })}</p>}
+        </div>
+      </Card>
+    </Link>
   );
 }
 
-// Recipe List Item Component (List View)
+function RecipeMeta({ recipe, formatTime }: { recipe: RecipeWithIngredients; formatTime: (m: number | null) => string | null }) {
+  const t = useTranslations("recipes");
+  const time = formatTime(recipe.total_time_minutes);
+  if (!time && !recipe.servings && !recipe.difficulty) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground [html[data-kiosk]_&]:text-base">
+      {time && (
+        <span className="inline-flex items-center gap-1">
+          <Clock className="size-3.5" aria-hidden="true" />
+          {time}
+        </span>
+      )}
+      {recipe.servings && (
+        <span className="inline-flex items-center gap-1">
+          <Users className="size-3.5" aria-hidden="true" />
+          {t("servingsCount", { count: recipe.servings })}
+        </span>
+      )}
+      {recipe.difficulty && (
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", DIFFICULTY_COLORS[recipe.difficulty])}>
+          {t(`difficulty.${recipe.difficulty}`)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function RecipeListItem({
   recipe,
   formatTime,
   onToggleFavorite,
   onDelete,
 }: {
-  recipe: RecipeCardData;
+  recipe: RecipeWithIngredients;
   formatTime: (minutes: number | null) => string | null;
   onToggleFavorite: () => void;
   onDelete: () => void;
 }) {
   const t = useTranslations("recipes");
-  const difficulty = DIFFICULTY_COLORS[recipe.difficulty || ""] || DIFFICULTY_COLORS.einfach;
-  const difficultyLabels: Record<string, string> = {
-    einfach: t("difficulty.einfach"),
-    mittel: t("difficulty.mittel"),
-    schwer: t("difficulty.schwer"),
-  };
-
   return (
-    <motion.div layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <Link href={`/recipes/${recipe.id}`}>
-        <Card className="p-4 group cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all">
-          <div className="flex gap-4">
-            {/* Image */}
-            <div className="shrink-0 size-24 rounded-lg bg-muted overflow-hidden">
-              {recipe.image_url ? (
-                <img
-                  src={recipe.image_url}
-                  alt={recipe.title}
-                  className="size-full object-cover"
-                />
-              ) : (
-                <div className="size-full flex items-center justify-center">
-                  <ChefHat className="size-8 text-muted-foreground/30" />
-                </div>
-              )}
+    <Link href={`/recipes/${recipe.id}`} className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Card className="flex gap-4 p-3 transition-shadow group-hover:ring-2 group-hover:ring-primary/40">
+        <div className="size-20 shrink-0 overflow-hidden rounded-lg bg-muted">
+          {recipe.image_url ? (
+            <img src={recipe.image_url} alt="" loading="lazy" className="size-full object-cover" />
+          ) : (
+            <div className="flex size-full items-center justify-center">
+              <ChefHat className="size-8 text-muted-foreground/30" aria-hidden="true" />
             </div>
-
-            {/* Content */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="font-semibold truncate group-hover:text-primary transition-colors">
-                  {recipe.title}
-                </h2>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button aria-label={t("favoriteAria", { title: recipe.title })} aria-pressed={!!recipe.is_favorite}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onToggleFavorite();
-                    }}
-                    className="p-1.5 rounded-lg hover:bg-muted transition-colors"
-                  >
-                    <Heart
-                      className={`size-4 ${
-                        recipe.is_favorite ? "fill-destructive text-destructive" : "text-muted-foreground"
-                      }`}
-                    />
-                  </button>
-                  <button aria-label={t("deleteAria", { title: recipe.title })}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onDelete();
-                    }}
-                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-destructive transition-colors"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
-                {recipe.total_time_minutes && (
-                  <span className="flex items-center gap-1">
-                    <Clock className="size-3.5" />
-                    {formatTime(recipe.total_time_minutes)}
-                  </span>
-                )}
-                {recipe.servings && (
-                  <span className="flex items-center gap-1">
-                    <Users className="size-3.5" />
-                    {t("servingsCount", { count: recipe.servings })}
-                  </span>
-                )}
-                {recipe.difficulty && (
-                  <Badge className={`${difficulty.bg} ${difficulty.text} border-0 text-xs`}>
-                    {difficultyLabels[recipe.difficulty] || recipe.difficulty}
-                  </Badge>
-                )}
-                {recipe.source_domain && (
-                  <Badge variant="outline" className="text-xs">
-                    {recipe.source_domain}
-                  </Badge>
-                )}
-              </div>
-
-              {recipe.description && (
-                <p className="text-sm text-muted-foreground mt-2 line-clamp-1">
-                  {recipe.description}
-                </p>
-              )}
-
-              <p className="text-xs text-muted-foreground mt-2">
-                {t("ingredientsCount", { count: recipe.ingredients?.length || 0 })}
-              </p>
-            </div>
-          </div>
-        </Card>
-      </Link>
-    </motion.div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-semibold">{recipe.title}</h2>
+          <RecipeMeta recipe={recipe} formatTime={formatTime} />
+          <p className="mt-1 text-xs text-muted-foreground">{t("ingredientsCount", { count: recipe.ingredients?.length || 0 })}</p>
+        </div>
+        <div className="flex shrink-0 items-start">
+          <FavoriteButton recipe={recipe} onToggle={onToggleFavorite} className="hover:bg-muted" />
+          <button
+            type="button"
+            aria-label={t("deleteAria", { title: recipe.title })}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+          >
+            <Trash2 className="size-4" />
+          </button>
+        </div>
+      </Card>
+    </Link>
   );
 }
 
-// Library filter chip (All / Favorites / tag). Mirrors the PersonChip toggle pattern.
+// Library filter chip (All / Favourites / tag). The active one is filled, so it reads as chosen.
 function RecipeFilterChip({
   label,
   active,
   onClick,
+  icon,
 }: {
   label: string;
   active: boolean;
   onClick: () => void;
+  icon?: React.ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex min-h-[36px] items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors [transition-duration:120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+      className={cn(
+        "inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors [transition-duration:120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
         active
-          ? "bg-primary/12 text-primary"
-          : "bg-muted text-muted-foreground hover:bg-muted/80"
-      }`}
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-border bg-card text-muted-foreground hover:bg-muted",
+      )}
     >
+      {icon}
       {label}
     </button>
   );
