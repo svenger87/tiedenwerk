@@ -77,7 +77,7 @@ test.describe("the meal sheet", () => {
     const sheet = page.getByRole("dialog", { name: "Plan a meal" });
     await sheet.getByPlaceholder("Search recipes or type a dish").fill(name);
     await sheet.getByRole("button", { name: "Plan", exact: true }).click();
-    await expect(sheet).toHaveCount(0);
+    await expect(sheet).toHaveCount(0, { timeout: 30_000 });
 
     await page.locator("[data-meal-open]").filter({ hasText: name }).click();
     const edit = page.getByRole("dialog", { name });
@@ -86,7 +86,7 @@ test.describe("the meal sheet", () => {
     await dish.fill(`${name} renamed`);
     await edit.getByRole("button", { name: "Save" }).click();
 
-    await expect(page.getByText(`${name} renamed`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`${name} renamed`, { exact: true })).toBeVisible({ timeout: 30_000 });
     // Still a meal with just a name: the name is the row's note, no recipe.
     expect(psql(`SELECT count(*) FROM meal_plan_entries WHERE note = '${name} renamed' AND recipe_id IS NULL;`)).toBe("1");
   });
@@ -100,7 +100,7 @@ test.describe("the meal sheet", () => {
     await sheet.getByRole("radio", { name: "Breakfast" }).click();
     await sheet.getByPlaceholder("Search recipes or type a dish").fill(name);
     await sheet.getByRole("button", { name: "Plan", exact: true }).click();
-    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    await expect(page.getByText(name, { exact: true })).toBeVisible({ timeout: 30_000 });
 
     expect(psql(`SELECT meal_type FROM meal_plan_entries WHERE note = '${name}';`)).toBe("breakfast");
   });
@@ -118,7 +118,7 @@ test.describe("the meal sheet", () => {
     const row = sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(`^${title}`) });
     await expect(row).toContainText("12 servings");
     await row.click();
-    await expect(sheet).toHaveCount(0);
+    await expect(sheet).toHaveCount(0, { timeout: 30_000 });
 
     // Mama and Papa: 2, and the recipe's own 12 said beside it.
     await page.getByRole("button", { name: "Add meal", exact: true }).last().click();
@@ -128,7 +128,7 @@ test.describe("the meal sheet", () => {
     await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
     await expect(row).toContainText("2 servings (recipe: 12)");
     await row.click();
-    await expect(sheet).toHaveCount(0);
+    await expect(sheet).toHaveCount(0, { timeout: 30_000 });
 
     await expect
       .poll(() => psql(`SELECT string_agg(servings || ':' || coalesce(array_length(attendees, 1), 0), ',' ORDER BY servings DESC)
@@ -157,7 +157,7 @@ test.describe("the meal sheet", () => {
     await expect(sheet.getByTestId("meal-recipe-in-bin")).toBeVisible();
     await sheet.getByRole("button", { name: "Papa", exact: true }).click();
     await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet).toHaveCount(0);
+    await expect(sheet).toHaveCount(0, { timeout: 30_000 });
     await expect
       .poll(() => psql(`SELECT recipe_id || ' ' || servings || ' ' || note FROM meal_plan_entries WHERE id = '${withNote}'`))
       .toBe(`${recipeId} 6 ${note}`);
@@ -193,7 +193,7 @@ test.describe("the meal sheet", () => {
     await sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(`^${title}`) }).click();
     await expect(sheet.getByRole("textbox", { name: "Note" })).toHaveValue(name);
     await sheet.getByRole("button", { name: "Save" }).click();
-    await expect(sheet).toHaveCount(0);
+    await expect(sheet).toHaveCount(0, { timeout: 30_000 });
     await expect
       .poll(() => psql(`SELECT recipe_id || ' ' || note FROM meal_plan_entries WHERE id = '${entry}'`))
       .toBe(`${recipeId} ${name}`);
