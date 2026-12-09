@@ -134,7 +134,7 @@ export function TodoRow({
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          {turnDone || doneToday ? t("toggleTooltipUndo") : notDue ? t("toggleTooltipNotDue") : isRecurring ? t("toggleTooltipRecurring") : t("toggleTooltip")}
+          {turnDone ? t("toggleTooltipUndo") : doneToday ? t("toggleTooltipDoneToday") : notDue ? t("toggleTooltipNotDue") : isRecurring ? t("toggleTooltipRecurring") : t("toggleTooltip")}
         </TooltipContent>
       </Tooltip>
 

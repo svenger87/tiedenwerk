@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
-import type { TodoSections } from "@/lib/todo-due";
+import type { SectionKey, TodoSections } from "@/lib/todo-due";
 import type { Todo } from "@/types/database";
 import type { RecurrenceType } from "./todo-options";
 import { TodoRow, type TodoRowProps } from "./todo-row";
@@ -27,8 +27,6 @@ export function TodosSkeleton() {
     </div>
   );
 }
-
-type SectionKey = "overdue" | "recurring" | "today" | "upcoming" | "completed";
 
 const SECTION_STYLE: Record<SectionKey, { icon: LucideIcon; accent: string }> = {
   overdue: { icon: CalendarIcon, accent: "text-destructive" },
@@ -74,16 +72,9 @@ export function TodoList({
     upcoming: t("sectionUpcoming"),
     completed: t("sectionCompleted"),
   };
-  // Each section's number is its open rows -- the repeating one's ticked
-  // rows count as done -- and Erledigt's its ticked-off ones, so the header
-  // line above adds up from these.
-  const shown: Record<SectionKey, number> = {
-    overdue: sections.overdue.length,
-    recurring: sections.counts.today - sections.today.length,
-    today: sections.today.length,
-    upcoming: sections.upcoming.length,
-    completed: sections.completed.length,
-  };
+  // Each section's number is its open rows, Erledigt's its ticked-off ones
+  // (chores ticked today count as done), so the header line adds up from these.
+  const shown = sections.open;
 
   let index = 0;
   const renderSection = (key: SectionKey, sIndex: number) => {

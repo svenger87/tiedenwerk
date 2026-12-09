@@ -125,6 +125,35 @@ test("a chore ticked today keeps its place with a green check, and a second tap 
   expect(lastCompleted).toBe(before);
 });
 
+test("a chore ticked today stays exactly where it was, among several in its section", async ({ page }) => {
+  // Three daily chores done yesterday (due today: "Wiederkehrend fällig"),
+  // high, medium and low priority so their order is fixed; two weekly ones
+  // done 9 and 10 days ago (overdue), the older first.
+  psql(`INSERT INTO todos (family_id, title, recurrence, priority, last_completed, last_completed_day) VALUES
+        (${q(familyId)}, ${q(`${prefix} due A`)}, 'daily', 'high', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1),
+        (${q(familyId)}, ${q(`${prefix} due B`)}, 'daily', 'medium', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1),
+        (${q(familyId)}, ${q(`${prefix} due C`)}, 'daily', 'low', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1),
+        (${q(familyId)}, ${q(`${prefix} late 1`)}, 'weekly', 'medium', now() - interval '10 days', CURRENT_DATE - 10),
+        (${q(familyId)}, ${q(`${prefix} late 2`)}, 'weekly', 'medium', now() - interval '9 days', CURRENT_DATE - 9);`);
+  await openTodos(page);
+  const order = (section: string) =>
+    page.getByTestId(`todo-section-${section}`).locator("[data-testid=todo-row]", { hasText: prefix })
+      .evaluateAll((rows) => rows.map((r) => `${r.querySelector("p span.line-clamp-2")?.textContent?.replace(/^.* /, "")}${r.hasAttribute("data-done") ? "✓" : ""}`));
+  await expect.poll(() => order("recurring"), { timeout: 30_000 }).toEqual(["A", "B", "C"]);
+  await expect.poll(() => order("overdue")).toEqual(["1", "2"]);
+  await page.waitForTimeout(2_500); // the app's own re-navigation after a load (CLAUDE.md, WebKit)
+
+  const tickRow = (title: string) =>
+    row(page, `${prefix} ${title}`).getByRole("button", { name: /als erledigt markieren|as complete$|comme terminée$|标记为完成/i }).click();
+  await tickRow("due A");
+  await expect(row(page, `${prefix} due A`).getByTestId("todo-done-today")).toBeVisible({ timeout: 15_000 });
+  await tickRow("late 1");
+  await expect(row(page, `${prefix} late 1`).getByTestId("todo-done-today")).toBeVisible({ timeout: 15_000 });
+  // Same sections, same places, now with their checks.
+  await expect.poll(() => order("recurring")).toEqual(["A✓", "B", "C"]);
+  await expect.poll(() => order("overdue")).toEqual(["1✓", "2"]);
+});
+
 test("a person and a date can be taken off a task, and delete is in the sheet with its undo", async ({ page }) => {
   const person = psql(`SELECT id FROM people WHERE family_id = ${q(familyId)} AND deleted_at IS NULL ORDER BY created_at LIMIT 1`);
   expect(person, "the family has people").toMatch(/^[0-9a-f-]{36}$/);
@@ -136,13 +165,13 @@ test("a person and a date can be taken off a task, and delete is in the sheet wi
   await sheet.getByLabel(/^(Fällig am|Due date|Date d'échéance|到期日期)$/).click();
   await page.getByRole("button", { name: /^(Kein Datum|No date|Pas de date|无日期)$/ }).click();
   await sheet.getByRole("button", { name: /^(Speichern|Save|Enregistrer|保存)$/ }).click();
-  await expect(sheet).toBeHidden();
+  await expect(sheet).toBeHidden({ timeout: 20_000 }); // a `next dev` still compiling can take a while over the save
   await expect.poll(() => psql(`SELECT coalesce(person_id::text, 'null') || ',' || coalesce(due_date::text, 'null') FROM todos WHERE title = ${q(`${prefix} edit`)}`))
     .toBe("null,null");
 
   sheet = await openSheet(page, `${prefix} edit`);
   await sheet.getByRole("button", { name: /^(Aufgabe löschen|Delete task|Supprimer la tâche|删除任务)$/ }).click();
-  await expect(sheet).toBeHidden();
+  await expect(sheet).toBeHidden({ timeout: 20_000 });
   await expect(row(page, `${prefix} edit`)).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole("button", { name: /^(Rückgängig|Undo|Annuler|撤销)$/ }).click();
   // The restore goes through /api/recycle-bin, which `next dev` may compile first.

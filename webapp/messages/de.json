@@ -815,6 +815,7 @@
     "recentDays": "Die letzten fälligen Tage",
     "noTurnOpen": "Der Wechsel dieser Aufgabe hat noch nicht begonnen",
     "toggleTooltipUndo": "Für diese Runde erledigt – tippen zum Zurücknehmen",
+    "toggleTooltipDoneToday": "Heute erledigt – tippen zum Zurücknehmen",
     "toggleTooltipNotDue": "Noch nicht fällig – Abhaken zählt als erledigt; Punkte gibt es einmal pro Wiederholung",
     "turnsBetween": "Im Wechsel: {names}",
     "creatureAria": "Kreatur von {name}",
@@ -5311,6 +5312,7 @@
       "chargingOff": "Lädt nicht"
     },
     "editor": {
+      "editTitle": "Dashboard bearbeiten",
       "fieldName": "Name",
       "fieldIcon": "Symbol",
       "saving": "Speichern…",

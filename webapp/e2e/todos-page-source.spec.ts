@@ -28,12 +28,15 @@ test("one tick in flight waits on its own row only", () => {
   expect(all).not.toContain("disabled={updateTodo.isPending");
 });
 
-test("Delete completed is one request, to the recycle bin, with an undo", () => {
+test("Delete completed goes in batches, to the recycle bin, with an undo for what went", () => {
   const completion = read("use-todo-completion.ts");
   const handler = completion.slice(completion.indexOf("const handleDeleteCompleted"), completion.indexOf("return {", completion.indexOf("const handleDeleteCompleted")));
-  expect(handler).toContain('.delete().eq("family_id", familyId).in("id", ids)');
+  expect(completion).toContain("const DELETE_BATCH = 100;");
+  expect(handler).toContain("ids.slice(i, i + DELETE_BATCH)");
+  expect(handler).toContain('.delete().eq("family_id", familyId).in("id", batch)');
   expect(handler).not.toContain("Promise.all");
   expect(handler).toContain('restoreFromBin(familyId, "todos", id)');
+  expect(handler).toContain("for (const id of gone)");
   for (const locale of ["de", "en", "fr", "zh"]) {
     const messages = JSON.parse(readFileSync(join(process.cwd(), `messages/${locale}.json`), "utf8"));
     const text: string = messages.todos.deleteCompletedMessage;
@@ -41,17 +44,20 @@ test("Delete completed is one request, to the recycle bin, with an undo", () => 
   }
 });
 
-test("a chore ticked today can be taken back, to the tick before", () => {
+test("a chore ticked today can be taken back; the database decides what to (127_todo_plain_take_back.sql)", () => {
   const completion = read("use-todo-completion.ts");
   expect(completion).toContain("if (recurring) return isDoneToday(task, new Date(), todayKey, timeZone);");
-  expect(completion).toContain("await updateTodo.mutateAsync({ id, last_completed: previous });");
-  expect(completion).toContain('.from("todo_events")');
+  expect(completion).toContain("await updateTodo.mutateAsync({ id, last_completed: before.current.get(id) ?? null });");
+  // The browser no longer picks the tick to go back to from the log.
+  expect(completion).not.toContain('.from("todo_events")');
 });
 
-test("while the list loads or fails, the header claims no numbers, and a failure shows at once", () => {
+test("while the list loads or fails, the header claims no numbers, and a failure shows after one retry", () => {
   const page = read("page.tsx");
   expect(page).toContain("subtitle={ready && (todos ?? []).length > 0 ? (");
-  expect(page).toContain("todosQuery.failureCount > 0 && !todos");
+  // A short grace: the first retry, not the fourth (~15 s).
+  expect(page).toContain("const LOAD_GRACE_FAILURES = 2;");
+  expect(page).toContain("todosQuery.failureCount >= LOAD_GRACE_FAILURES && !todos");
   expect(all).not.toContain("TodoProgressRing");
 });
 
@@ -60,6 +66,15 @@ test("the form's fields are named by their labels", () => {
   for (const field of ["title", "person", "repeat", "date", "priority"]) {
     expect(sheet, field).toContain(`htmlFor={ids.${field}}`);
     expect(sheet, field).toContain(`id={ids.${field}}`);
+  }
+});
+
+test("a plain chore done today has its own tooltip, not the turns one", () => {
+  const row = read("todo-row.tsx");
+  expect(row).toContain('turnDone ? t("toggleTooltipUndo") : doneToday ? t("toggleTooltipDoneToday")');
+  for (const locale of ["de", "en", "fr", "zh"]) {
+    const messages = JSON.parse(readFileSync(join(process.cwd(), `messages/${locale}.json`), "utf8"));
+    expect(messages.todos.toggleTooltipDoneToday, locale).toBeTruthy();
   }
 });
 

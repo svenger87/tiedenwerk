@@ -815,6 +815,7 @@
     "recentDays": "最近的到期日",
     "noTurnOpen": "此任务的轮次尚未开始",
     "toggleTooltipUndo": "此轮已完成 — 点击撤回",
+    "toggleTooltipDoneToday": "今天已完成 — 点按可撤销",
     "toggleTooltipNotDue": "尚未到期 — 勾选即算完成；每个周期只计一次积分",
     "turnsBetween": "轮次：{names}",
     "creatureAria": "{name} 的伙伴",
@@ -5311,6 +5312,7 @@
       "chargingOff": "未充电"
     },
     "editor": {
+      "editTitle": "编辑仪表盘",
       "fieldName": "名称",
       "fieldIcon": "图标",
       "saving": "保存中…",

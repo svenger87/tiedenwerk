@@ -97,10 +97,14 @@ export default function TodosPage() {
   const { getPersonById, personOf, dueKeyOf, sortedTasks, sections, completedCount } =
     useTodoList({ todos, people, todayKey, timeZone, filterPerson, filterStatus, filterRecurrence });
 
-  // A failed load shows at its first failure, with Retry; the query keeps
-  // retrying behind it. It used to show a skeleton for ~15 s of retries,
-  // under a header that said "0 offen … 0 %" as if the list were empty.
-  const failed = (todosQuery.failureCount > 0 && !todos) || (peopleQuery.failureCount > 0 && !people);
+  // A failed load shows once the first retry has failed too (about a second
+  // in), with Retry; the query keeps retrying behind it. One failure alone
+  // is often a wall panel waking up, and the retry fixes it before anyone
+  // sees an error. It used to show a skeleton for ~15 s of retries, under a
+  // header that said "0 offen … 0 %" as if the list were empty.
+  const LOAD_GRACE_FAILURES = 2;
+  const failed = (todosQuery.failureCount >= LOAD_GRACE_FAILURES && !todos)
+    || (peopleQuery.failureCount >= LOAD_GRACE_FAILURES && !people);
   const isLoading = !failed && (todosQuery.isLoading || peopleQuery.isLoading);
   const ready = !failed && !isLoading;
   const filtered = filterPerson !== "all" || filterStatus !== "all" || filterRecurrence !== "all";

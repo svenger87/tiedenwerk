@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dueLabel, isDoneToday, todoDueKey, todoSections, type DueTask } from "../src/lib/todo-due";
+import { dueLabel, isDoneToday, placementsOf, todoDueKey, todoSections, type DueTask } from "../src/lib/todo-due";
 
 /**
  * The task page's days (lib/todo-due.ts): when a task is next due, what its
@@ -174,4 +174,35 @@ test.describe("sections and the header line", () => {
     const s = todoSections([later, undated], now, today, BERLIN);
     expect(s.upcoming).toEqual([later, undated]);
   });
+
+  test("a chore ticked today stays exactly where it stood: same section, same place (owner: \"so the list doesn't jump\")", () => {
+    const at = (day: string) => berlin(day, "09:00").toISOString();
+    const late = task({ recurrence: "weekly", last_completed: at("2026-11-29") });
+    const lateToo = task({ recurrence: "weekly", last_completed: at("2026-11-30") });
+    const a = task({ recurrence: "weekly", last_completed: at("2026-12-02") });
+    const b = task({ recurrence: "weekly", last_completed: at("2026-12-02") });
+    const c = task({ recurrence: "daily", last_completed: at("2026-12-08") });
+    const early = task({ recurrence: "weekly", last_completed: at("2026-12-07") });
+    const before = todoSections([late, lateToo, a, b, c, early], now, today, BERLIN);
+    expect(before.overdue).toEqual([late, lateToo]);
+    expect(before.recurring).toEqual([a, b, c]);
+    expect(before.upcoming).toEqual([early]);
+    const placed = placementsOf(before);
+
+    // Ticked today: the first overdue one, the first of three due, and one not due yet.
+    const ticked = (t: DueTask) => ({ ...t, last_completed: berlin(today, "06:00").toISOString(), last_completed_day: today });
+    const list = [ticked(late), lateToo, ticked(a), b, c, ticked(early)];
+    const after = todoSections(list, now, today, BERLIN, placed);
+    expect(after.overdue.map((t) => t.id)).toEqual([late.id, lateToo.id]);
+    expect(after.recurring.map((t) => t.id)).toEqual([a.id, b.id, c.id]);
+    expect(after.upcoming.map((t) => t.id)).toEqual([early.id]);
+    // The numbers are the open rows: what was ticked counts as done.
+    expect(after.open).toMatchObject({ overdue: 1, recurring: 2, upcoming: 0 });
+    expect(after.counts).toEqual({ today: 2, overdue: 1, done: 3 });
+
+    // Without a placement (ticked before the page opened) it sits with the repeating ones, at the end.
+    const fresh = todoSections(list, now, today, BERLIN);
+    expect(fresh.recurring.map((t) => t.id)).toEqual([b.id, c.id, late.id, a.id, early.id]);
+  });
 });
+

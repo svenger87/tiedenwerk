@@ -1,8 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { comparePriority } from "@/lib/todo-priority";
 import { isRecurringTaskDue } from "@/lib/todo-recurrence";
 import { matchesStatus, todoCounts } from "@/lib/todo-counts";
-import { todoDueKey, todoSections } from "@/lib/todo-due";
+import { isDoneToday, placementsOf, todoDueKey, todoSections, type Placement } from "@/lib/todo-due";
 import { todayPerson } from "@/lib/todo-turns";
 import type { Person, Todo } from "@/types/database";
 import type { TodoFilters } from "./use-todo-filters";
@@ -64,11 +64,32 @@ export function useTodoList({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- dueKeyOf reads todayKey, which is today
   }), [filteredTasks, todayKey, timeZone]);
 
+  // Where each row stood when the list was last drawn, this visit and this
+  // day: a chore ticked today stays there (lib/todo-due.ts, todoSections)
+  // instead of jumping to another place or section under the finger. Rows
+  // already done today keep the place they had before their tick. Kept as
+  // state and updated while rendering, only when it changed (React's
+  // "information from previous renders").
+  const [placed, setPlaced] = useState<{ day: string; at: Map<string, Placement>; key: string }>(
+    () => ({ day: todayKey, at: new Map(), key: "" }),
+  );
+  const memory = placed.day === todayKey ? placed.at : undefined;
+
   // The sections, and the header line counted from them.
   const sections = useMemo(
-    () => todoSections(sortedTasks, new Date(), todayKey, timeZone),
-    [sortedTasks, todayKey, timeZone],
+    () => todoSections(sortedTasks, new Date(), todayKey, timeZone, memory),
+    [sortedTasks, todayKey, timeZone, memory],
   );
+  const next = placementsOf(sections);
+  if (memory) {
+    const now = new Date();
+    for (const [id, at] of memory) {
+      const todo = sortedTasks.find((t) => t.id === id);
+      if (todo && isDoneToday(todo, now, todayKey, timeZone)) next.set(id, at);
+    }
+  }
+  const nextKey = JSON.stringify([...next].sort(([a], [b]) => (a < b ? -1 : 1)));
+  if (placed.day !== todayKey || nextKey !== placed.key) setPlaced({ day: todayKey, at: next, key: nextKey });
 
   // Only "Delete completed" counts ticked-off rows, which is what it removes
   // (lib/todo-counts.ts): across the whole list, not the filtered one.
