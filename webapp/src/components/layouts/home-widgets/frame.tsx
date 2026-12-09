@@ -77,12 +77,6 @@ export const HOME_VALUE_EM = { date: 0.83, greeting: 0.89 } as const;
 /** The card's padding, corner and the gap under its title row, in em: 16px at M, as today's cards. */
 export const HOME_PAD_EM = 0.89;
 
-/**
- * A text field in a dialog a widget opens over the layout: the app's own
- * 16px (no zoom on a phone), not the box's scale, since the dialog is not in the box.
- */
-export const HOME_DIALOG_INPUT = "text-base";
-
 /** A touch target's height: 48px at least, whatever the text size. */
 export const HOME_TARGET_H = "min-h-[48px]";
 

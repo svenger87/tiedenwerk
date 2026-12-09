@@ -34,7 +34,7 @@ test("restoreFromBin asks the bin to restore that row, and throws when it cannot
 
 const PAGES: [file: string, table: string][] = [
   ["src/app/todos/use-todo-completion.ts", "todos"],
-  ["src/app/notes/page.tsx", "notes"],
+  ["src/components/notes/use-note-actions.tsx", "notes"],
   ["src/app/birthdays/page.tsx", "birthdays"],
   ["src/app/recipes/page.tsx", "recipes"],
   ["src/app/recipes/[id]/page.tsx", "recipes"],

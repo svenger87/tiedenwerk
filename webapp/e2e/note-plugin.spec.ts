@@ -341,8 +341,8 @@ test.describe("the notes plugin's wiring", () => {
     const editor = read(join(SRC, "components", "note-editor.tsx"));
     expect(editor).toContain("notePngBlob");
     expect(editor).toContain("noteExportFilename");
-    const notesPage = read(join(SRC, "app", "notes", "page.tsx"));
-    expect(notesPage).toContain("NoteEditor");
+    const noteSheet = read(join(SRC, "components", "notes", "note-sheet.tsx"));
+    expect(noteSheet).toContain("NoteEditor");
     // Nothing frames or fetches: the note is drawn on the device.
     for (const file of [editor, canvas]) {
       expect(file).not.toContain("<iframe");
@@ -402,20 +402,24 @@ test.describe("the notes plugin's wiring", () => {
     expect(card).toContain("-rotate-1");
     expect(card).toContain("paperColor={paper}");
     // The ✕ is a sibling of the link, not a passenger inside it: it
-    // unpins through the same notes-table write the Notes page's unpin
-    // makes, and it never navigates.
+    // takes the note off the wall through the shared note actions (the
+    // unpin with its undo toast), and it never navigates.
     expect(card).toContain('data-testid="pinned-note-dismiss"');
     expect(card).toContain('aria-label={t("dismiss")}');
-    expect(card).toContain("useUpdateNote");
-    expect(card).toContain("pinned: false");
+    expect(card).toContain("useNoteActions");
+    expect(card).toContain("takeOffWall(pick)");
+    const actions = read(join(SRC, "components", "notes", "use-note-actions.tsx"));
+    expect(actions).toContain("updateNote.mutateAsync({ id: note.id, pinned: false })");
     expect(card.indexOf("</Link>")).toBeLessThan(card.indexOf('data-testid="pinned-note-dismiss"'));
     // The editor writes on the same paper the displays show, and the
     // PNG export is printed on it too.
     const editor = read(join(SRC, "components", "note-editor.tsx"));
     expect(editor).toContain("notePngBlob(strokes, paperColor)");
-    const notesPage = read(join(SRC, "app", "notes", "page.tsx"));
-    expect(notesPage).toContain("notePaperColor");
-    expect(notesPage).toContain("paperColor={paperColor}");
+    for (const surface of [join(SRC, "app", "notes", "page.tsx"), join(SRC, "components", "notes", "note-sheet.tsx")]) {
+      const src = read(surface);
+      expect(src).toContain("notePaperColor");
+      expect(src).toContain("paperColor={paperColor}");
+    }
     // The dress is picked in Settings → Notes, from the lib's lists,
     // merged onto the stored settings value fetched fresh.
     const settings = read(join(SRC, "app", "settings", "notes", "page.tsx"));
@@ -455,10 +459,9 @@ test.describe("the notes plugin's wiring", () => {
     expect(card).toContain("-top-2 -right-2");
     expect(card).toContain("size-11");
     expect(card.split('data-testid="pinned-note-dismiss"')).toHaveLength(3);
-    // Its tap is the unpin write for the picked note — the same
-    // mutation the list's and the editor's unpin make.
+    // Its tap takes the picked note off the wall, with the undo toast.
     expect(card).toContain("onClick={dismiss}");
-    expect(card).toContain("updateNote.mutate({ id: pick.id, pinned: false })");
+    expect(card).toContain("void takeOffWall(pick)");
     // The drawn card paints through the one fitted view, capped as
     // the screensaver's is: both surfaces draw the ink crop
     // (noteContentBox) at the crop's own shape (noteViewFitStyle),
@@ -479,9 +482,18 @@ test.describe("the notes plugin's wiring", () => {
       "nav.notes",
       ...[
         "title", "intro", "penColour", "brushSize", "eraser", "undo", "clear",
-        "save", "saving", "saved", "saveFailed", "unsaved", "pin", "unpin",
         "exportPng", "empty", "cardTitle", "dismiss",
+        "penColours.ink", "penColours.red", "penColours.orange", "penColours.ochre",
+        "penColours.green", "penColours.blue", "penColours.violet", "penColours.pink",
+        "brushSizes.fine", "brushSizes.medium", "brushSizes.marker",
       ].map((k) => `note.${k}`),
+      ...[
+        "onWall", "pinnedBadge", "drawnNote", "sheetNewTitle", "sheetEditTitle", "fieldText",
+        "authorLabel", "authorNone", "pinLabel", "pinHint", "pinHintMoves", "pinHintMovesDrawn",
+        "discardTitle", "discardDescription", "discardConfirm", "discardCancel",
+        "toastCreatedOnWall", "toastSavedOnWall", "toastOffWall", "toastOffWallNext",
+        "toastOffWallNextDrawn", "toastDeletedNext", "toastDeletedNextDrawn",
+      ].map((k) => `notes.${k}`),
       "notes.modeLabel",
       "notes.modeWrite",
       "notes.modeDraw",
