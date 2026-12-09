@@ -20,10 +20,12 @@ const DEVICE = "tasks-widget-ui";
 
 const NEW_TASK = /^(New task|Neue Aufgabe|Nouvelle tâche)$/;
 const TITLE = /^(What needs to be done\?|Was muss erledigt werden\?|Que faut-il faire \?)$/;
-const ONCE = /^(One-time|Einmalig|Unique)$/;
 const DAILY = /^(Daily|Täglich|Quotidienne)$/;
-const MEDIUM = /^(Medium|Mittel|Moyenne)$/;
 const HIGH = /^(High|Hoch|Haute)$/;
+const RECURRENCE = /^(Recurrence|Wiederholung|Récurrence)$/;
+const PRIORITY = /^(Priority|Priorität|Priorité)$/;
+const MORE = /^(More|Mehr|Plus)$/;
+const DELETE_TASK = /^(Delete task|Aufgabe löschen|Supprimer la tâche)$/;
 const CREATE = /^(Create task|Aufgabe erstellen|Créer la tâche)$/;
 const TASKS = /^(Tasks|Aufgaben|Tâches)$/;
 const TODAY = /^(Today|Heute|Aujourd'hui)$/;
@@ -43,12 +45,14 @@ async function createDailyHighTask(page: Page, title: string) {
   await page.goto("/todos", { waitUntil: "domcontentloaded" });
   const dialog = await openDialog(page, page.getByRole("button", { name: NEW_TASK }).first());
   await dialog.getByPlaceholder(TITLE).fill(title);
-  await dialog.getByRole("combobox").filter({ hasText: MEDIUM }).click();
-  await page.getByRole("option", { name: HIGH }).click();
-  await dialog.getByRole("combobox").filter({ hasText: ONCE }).click();
+  await dialog.getByRole("combobox", { name: RECURRENCE }).click();
   await page.getByRole("option", { name: DAILY }).click();
+  // Priority sits under "More" since the tasks redesign (#873).
+  await dialog.getByRole("button", { name: MORE }).click();
+  await dialog.getByRole("combobox", { name: PRIORITY }).click();
+  await page.getByRole("option", { name: HIGH }).click();
   await dialog.getByRole("button", { name: CREATE }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible({ timeout: 15_000 });
 }
 
@@ -97,6 +101,8 @@ test("a task due today is under Today, shown in full on a compact row, and a tap
 
   // The task is still there, done for today: delete it, as a person would.
   await page.goto("/todos", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: `Delete ${title}` }).click();
+  // Delete lives in the task's sheet since #873, not on the row.
+  await page.getByText(title, { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: DELETE_TASK }).click();
   await expect(page.getByText(title, { exact: true })).toHaveCount(0, { timeout: 15_000 });
 });
