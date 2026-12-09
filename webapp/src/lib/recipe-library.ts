@@ -69,11 +69,15 @@ export function usedTags<T extends { id: string }>(tags: T[], recipes: LibraryRe
   return tags.filter((tag) => used.has(tag.id));
 }
 
+/** Query parameters that track a click rather than name a recipe. */
+const TRACKING = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid|ref|igshid)$/i;
+
 /**
- * Two links to the same recipe? Compared without scheme, "www.", query,
- * fragment and trailing slash; for Chefkoch by its recipe number, because
- * the search links to /rezepte/123 and the page itself is
- * /rezepte/123/gruenkohl.html.
+ * Two links to the same recipe? Compared without scheme, "www.", fragment,
+ * trailing slash and tracking parameters; the rest of the query is kept,
+ * sorted, because some sites name the recipe there (/rezept.php?id=12). For
+ * Chefkoch by its recipe number, because the search links to /rezepte/123
+ * and the page itself is /rezepte/123/gruenkohl.html.
  */
 export function recipeSourceKey(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -85,7 +89,12 @@ export function recipeSourceKey(url: string | null | undefined): string | null {
       const id = path.match(/^\/rezepte\/(\d+)/)?.[1];
       if (id) return `chefkoch.de/rezepte/${id}`;
     }
-    return `${host}${path}`;
+    const query = [...parsed.searchParams.entries()]
+      .filter(([name]) => !TRACKING.test(name))
+      .sort(([a, av], [b, bv]) => (a === b ? av.localeCompare(bv) : a.localeCompare(b)))
+      .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+      .join("&");
+    return query ? `${host}${path}?${query}` : `${host}${path}`;
   } catch {
     return null;
   }

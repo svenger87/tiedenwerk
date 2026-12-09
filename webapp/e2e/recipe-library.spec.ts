@@ -64,6 +64,13 @@ test("the same recipe behind two links", () => {
   expect(recipeSourceKey("https://chefkoch.de/rezepte/1234")).toBe("chefkoch.de/rezepte/1234");
   expect(recipeSourceKey("https://www.kitchenstories.com/de/rezepte/ofengemuese/")).toBe("kitchenstories.com/de/rezepte/ofengemuese");
   expect(recipeSourceKey("kein link")).toBeNull();
+  // A site that names its recipes in the query keeps it, minus tracking and in a stable order.
+  expect(recipeSourceKey("https://koch.example/rezept.php?id=12")).toBe("koch.example/rezept.php?id=12");
+  expect(recipeSourceKey("https://koch.example/rezept.php?id=12")).not.toBe(recipeSourceKey("https://koch.example/rezept.php?id=13"));
+  expect(recipeSourceKey("https://koch.example/rezept.php?utm_source=x&portion=4&id=12&fbclid=y#oben")).toBe(
+    "koch.example/rezept.php?id=12&portion=4",
+  );
+  expect(recipeSourceKey("https://koch.example/suppe/?utm_medium=mail")).toBe("koch.example/suppe");
   const saved = [{ id: "a", source_url: "https://www.chefkoch.de/rezepte/1234/gruenkohl.html" }, { id: "b", source_url: null }];
   expect(findBySource(saved, "https://www.chefkoch.de/rezepte/1234")?.id).toBe("a");
   expect(findBySource(saved, "https://www.chefkoch.de/rezepte/999")).toBeNull();

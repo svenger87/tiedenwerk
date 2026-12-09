@@ -303,17 +303,17 @@ export function RecipeImagePicker({
         <Card className="p-4">
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
             <TabsList className="w-full grid grid-cols-3 mb-4">
-              <TabsTrigger value="search" className="gap-2" aria-label={t("tabSearch")}>
-                <Search className="size-4" />
-                <span className="hidden sm:inline">{t("tabSearch")}</span>
+              <TabsTrigger value="search" className="gap-2">
+                <Search className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t("tabSearch")}</span>
               </TabsTrigger>
-              <TabsTrigger value="upload" className="gap-2" aria-label={t("tabUpload")}>
-                <Upload className="size-4" />
-                <span className="hidden sm:inline">{t("tabUpload")}</span>
+              <TabsTrigger value="upload" className="gap-2">
+                <Upload className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t("tabUpload")}</span>
               </TabsTrigger>
-              <TabsTrigger value="camera" className="gap-2" aria-label={t("tabCamera")} disabled={!hasCamera}>
-                <Camera className="size-4" />
-                <span className="hidden sm:inline">{t("tabCamera")}</span>
+              <TabsTrigger value="camera" className="gap-2" disabled={!hasCamera}>
+                <Camera className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t("tabCamera")}</span>
               </TabsTrigger>
             </TabsList>
 
@@ -326,7 +326,7 @@ export function RecipeImagePicker({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
                 />
-                <Button aria-label={t("tabSearch")} onClick={handleSearch} disabled={isSearching}>
+                <Button onClick={handleSearch} disabled={isSearching}>
                   {isSearching ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
