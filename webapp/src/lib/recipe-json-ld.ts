@@ -39,6 +39,20 @@ export function parseRecipeYield(yield_: SchemaOrgRecipe["recipeYield"]): number
   return match ? parseInt(match[1], 10) : 4;
 }
 
+/**
+ * The servings a page actually states: a positive number in its yield, or
+ * null. `parseRecipeYield` falls back to 4 for its other callers; an import
+ * must not invent "4 Portionen" from "eine Form" or an empty yield.
+ */
+export function statedServings(yield_: SchemaOrgRecipe["recipeYield"] | unknown): number | null {
+  const value = Array.isArray(yield_) ? yield_[0] : yield_ !== null && typeof yield_ === "object" ? (yield_ as { value?: unknown }).value : yield_;
+  if (typeof value === "number") return Number.isFinite(value) && value >= 1 ? Math.round(value) : null;
+  if (typeof value !== "string") return null;
+  const match = value.match(/(\d+)/);
+  const n = match ? parseInt(match[1], 10) : 0;
+  return n > 0 ? n : null;
+}
+
 function isRecipeType(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(isRecipeType);
   return typeof value === "string" && /(?:^|[/#])Recipe$/.test(value);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateExternalUrl } from "@/lib/validate-external-url";
 import { safeFetch, isBlockedAddressError } from "@/lib/safe-fetch";
-import { extractRecipeFromHtml, parseRecipeYield } from "@/lib/recipe-json-ld";
+import { extractRecipeFromHtml, statedServings } from "@/lib/recipe-json-ld";
 import type { RecipeImportErrorCode } from "@/lib/recipe-import-errors";
 import { browserCompatibleUserAgent } from "@/lib/user-agent";
 import { requireSession } from "@/lib/require-session";
@@ -175,8 +175,9 @@ export async function POST(request: NextRequest) {
       source_url: url,
       source_domain: getDomain(url),
       image_url: getImageUrl(schemaRecipe.image, parsedUrl.toString()),
-      // Only what the page says: no yield is no servings, not "4".
-      servings: schemaRecipe.recipeYield == null || schemaRecipe.recipeYield === "" ? null : parseRecipeYield(schemaRecipe.recipeYield),
+      // Only what the page says: no yield, or one without a number ("eine
+      // Form"), is no servings, not "4".
+      servings: statedServings(schemaRecipe.recipeYield),
       prep_time_minutes: parseDuration(schemaRecipe.prepTime),
       cook_time_minutes: parseDuration(schemaRecipe.cookTime),
       total_time_minutes: parseDuration(schemaRecipe.totalTime),

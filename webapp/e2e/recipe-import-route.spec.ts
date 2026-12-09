@@ -111,6 +111,19 @@ test("a yield on the page is still read", async () => {
   expect(body).toMatchObject({ title: "Suppe", servings: 6 });
 });
 
+test("a yield without a number is no servings, not 4", async () => {
+  const yields: unknown[] = ["eine Form", "Für ein Blech", "0 Portionen", [], {}, [""], { value: "ein Kuchen" }];
+  for (const [i, recipeYield] of yields.entries()) {
+    const url = `https://rezepte.example/kuchen-${i}`;
+    pages.set(url, () => html({ name: "Kuchen", recipeYield, recipeIngredient: [] }));
+    const body = await (await importUrl(url)).json();
+    expect(body, JSON.stringify(recipeYield)).toMatchObject({ title: "Kuchen", servings: null });
+  }
+  // …while a number anywhere in it is still read.
+  pages.set("https://rezepte.example/blech", () => html({ name: "Blech", recipeYield: ["12 Stück"], recipeIngredient: [] }));
+  expect(await (await importUrl("https://rezepte.example/blech")).json()).toMatchObject({ servings: 12 });
+});
+
 test("the Chefkoch search leaves an unknown difficulty unknown", async () => {
   pages.set(
     "https://api.chefkoch.de/v2/search-gateway/recipes?query=Suppe&limit=20&offset=0&orderBy=1",
