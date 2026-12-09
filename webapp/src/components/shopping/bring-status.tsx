@@ -34,7 +34,8 @@ export function BringStatus({ state }: { state: BringState }) {
     try {
       time = new Intl.DateTimeFormat(intlLocale, { hour: "2-digit", minute: "2-digit", timeZone }).format(state.at);
     } catch {
-      time = state.at.toLocaleTimeString();
+      // An unknown time zone: the family's clock is unavailable, the device's will do.
+      time = new Intl.DateTimeFormat(intlLocale, { hour: "2-digit", minute: "2-digit" }).format(state.at);
     }
     return (
       <span className="inline-flex items-center gap-1.5 text-success" data-testid="bring-status" data-state="ok">

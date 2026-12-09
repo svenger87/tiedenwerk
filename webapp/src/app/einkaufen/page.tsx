@@ -263,7 +263,7 @@ export default function EinkaufenPage() {
   if (isLoading) {
     return (
       <main id="main-content" className="min-h-page bg-background text-foreground safe-area-inset">
-        <header className="sticky top-0 z-50 bg-card border-b border-border safe-area-top">
+        <header className="sticky top-[var(--safe-top,0px)] z-50 bg-card border-b border-border">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-3">
               <Skeleton className="size-9 rounded-xl" />
@@ -312,7 +312,7 @@ export default function EinkaufenPage() {
   if (error) {
     return (
       <main id="main-content" className="min-h-page bg-background text-foreground safe-area-inset">
-        <header className="sticky top-0 z-50 bg-card border-b border-border safe-area-top">
+        <header className="sticky top-[var(--safe-top,0px)] z-50 bg-card border-b border-border">
           <div className="flex items-center justify-between gap-2 p-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-xl bg-primary/10">
@@ -410,7 +410,7 @@ export default function EinkaufenPage() {
           now moves down with it instead of the first category disappearing
           under it — exactly when the shop app is needed, with bad reception
           in a supermarket. */}
-      <header className="sticky top-0 z-50 bg-card border-b border-border safe-area-top" data-testid="einkaufen-header">
+      <header className="sticky top-[var(--safe-top,0px)] z-50 bg-card border-b border-border" data-testid="einkaufen-header">
         <div className="flex items-center justify-between gap-2 p-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="p-2 rounded-xl bg-primary/10">
