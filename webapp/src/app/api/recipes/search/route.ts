@@ -8,7 +8,7 @@ interface ChefkochSearchResult {
   imageUrl: string | null;
   rating: number;
   ratingCount: number;
-  difficulty: string;
+  difficulty: string | null;
   prepTime: number | null;
   sourceUrl: string;
   sourceDomain: string;
@@ -37,8 +37,9 @@ interface ChefkochSearchResponse {
   }>;
 }
 
-// Map Chefkoch difficulty to German labels
-function mapDifficulty(difficulty: number | undefined): string {
+// Chefkoch's difficulty as our three words. Unknown stays unknown: it used to
+// default to "mittel", shown as if Chefkoch had said so.
+function mapDifficulty(difficulty: number | undefined): string | null {
   switch (difficulty) {
     case 1:
       return "einfach";
@@ -47,7 +48,7 @@ function mapDifficulty(difficulty: number | undefined): string {
     case 3:
       return "schwer";
     default:
-      return "mittel";
+      return null;
   }
 }
 
@@ -180,7 +181,7 @@ async function searchChefkochFallback(
                   imageUrl: typeof recipe.image === "string" ? recipe.image : recipe.image?.url || null,
                   rating: recipe.aggregateRating?.ratingValue || 0,
                   ratingCount: recipe.aggregateRating?.ratingCount || 0,
-                  difficulty: "mittel",
+                  difficulty: null,
                   prepTime: null,
                   sourceUrl: recipe.url || "",
                   sourceDomain: "chefkoch.de",

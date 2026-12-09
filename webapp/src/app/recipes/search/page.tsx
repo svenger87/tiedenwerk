@@ -1,38 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations } from "next-intl";
-import {
-  Search,
-  ChefHat,
-  Clock,
-  Star,
-  ExternalLink,
-  Loader2,
-  Import,
-  Check,
-} from "lucide-react";
+import { Search, ChefHat, Clock, Star, Loader2, Check, CloudOff } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { toast } from "sonner";
+import { EmptyState } from "@/components/empty-state";
 import {
   useExternalRecipeSearch,
-  useImportRecipe,
+  useRecipes,
   useDebounce,
   useKeyboardShortcuts,
   useSwipeNavigation,
@@ -41,350 +20,166 @@ import {
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { formatNumber } from "@/i18n/format-number";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { pressable } from "@/lib/pressable";
+import { findBySource } from "@/lib/recipe-library";
+import { RecipeImportSheet } from "@/components/recipes/recipe-import-sheet";
+import { cn } from "@/lib/utils";
 
-// Difficulty colors
-const DIFFICULTY_COLORS: Record<string, { bg: string; text: string }> = {
-  einfach: { bg: "bg-success/10", text: "text-success" },
-  mittel: { bg: "bg-warning/10", text: "text-warning" },
-  schwer: { bg: "bg-destructive/10", text: "text-destructive" },
+const DIFFICULTY_COLORS: Record<string, string> = {
+  einfach: "bg-success/15 text-success",
+  mittel: "bg-warning/15 text-warning",
+  schwer: "bg-destructive/15 text-destructive",
 };
 
+/**
+ * Search Chefkoch and import from it. A result opens the same import sheet as
+ * every other way in (components/recipes/recipe-import-sheet.tsx). What is
+ * already in the collection is marked from the collection itself — the mark
+ * used to live in page state and was gone after a reload.
+ */
 export default function RecipeSearchPage() {
   useKeyboardShortcuts();
   useSwipeNavigation();
 
   const t = useTranslations("recipes");
-  const difficultyLabels: Record<string, string> = {
-    einfach: t("difficulty.einfach"),
-    mittel: t("difficulty.mittel"),
-    schwer: t("difficulty.schwer"),
-  };
-
-  // State
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedRecipe, setSelectedRecipe] = useState<ExternalRecipeResult | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
-  const [importedRecipes, setImportedRecipes] = useState<Set<string>>(new Set());
-
-  // Debounced search
+  const [selected, setSelected] = useState<ExternalRecipeResult | null>(null);
   const debouncedQuery = useDebounce(searchQuery, 500);
-
-  // Data fetching
-  const { data: searchResults = [], isLoading } = useExternalRecipeSearch(debouncedQuery);
-  const importRecipe = useImportRecipe();
-
-  // Handle import
-  const handleImport = async (recipe: ExternalRecipeResult) => {
-    try {
-      await importRecipe.mutateAsync(recipe.sourceUrl);
-      setImportedRecipes((prev) => {
-        const newSet = new Set(prev);
-        newSet.add(recipe.id);
-        return newSet;
-      });
-      setShowPreview(false);
-      setSelectedRecipe(null);
-    } catch {
-      toast.error(t("importFailed"));
-    }
-  };
-
-  // Format time
+  const { data: results = [], isFetching, isError, refetch } = useExternalRecipeSearch(debouncedQuery);
+  const { data: recipes = [] } = useRecipes();
+  const locale = useIntlLocale();
   const formatTime = (m: number | null) => formatRecipeTime(t, m);
+  const active = debouncedQuery.trim().length >= 2;
 
-  // Format rating
-  const intlLocale = useIntlLocale();
-  const formatRating = (rating: number) => {
-    return formatNumber(rating, intlLocale, 1);
-  };
+  let body: React.ReactNode;
+  if (!active) {
+    body = <EmptyState icon={ChefHat} title={t("search.emptyHeroTitle")} description={t("search.emptyHeroDescription")} />;
+  } else if (isError) {
+    // A failed search is not "nothing found": the query was fine.
+    body = (
+      <EmptyState
+        icon={CloudOff}
+        title={t("search.errorTitle")}
+        description={t("search.errorDescription")}
+        action={{ label: t("search.errorAction"), onClick: () => void refetch(), variant: "outline", loading: isFetching }}
+      />
+    );
+  } else if (isFetching && results.length === 0) {
+    body = (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+          <Skeleton key={i} className="h-64 w-full rounded-2xl" />
+        ))}
+      </div>
+    );
+  } else if (results.length === 0) {
+    body = (
+      <EmptyState
+        icon={Search}
+        title={t("search.emptyResultsTitle")}
+        description={t("search.emptyResultsDescription", { query: debouncedQuery.trim() })}
+      />
+    );
+  } else {
+    body = (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {results.map((recipe) => {
+          const saved = findBySource(recipes, recipe.sourceUrl);
+          return (
+            <button
+              key={recipe.id}
+              type="button"
+              onClick={() => setSelected(recipe)}
+              className="group rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Card className={cn("h-full overflow-hidden transition-shadow group-hover:ring-2 group-hover:ring-primary/40", saved && "ring-2 ring-success/50")}>
+                <div className="relative aspect-[3/2] bg-muted">
+                  {recipe.imageUrl ? (
+                    <img
+                      src={recipe.imageUrl}
+                      alt=""
+                      loading="lazy"
+                      className="size-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <div className="flex size-full items-center justify-center">
+                      <ChefHat className="size-12 text-muted-foreground/30" aria-hidden="true" />
+                    </div>
+                  )}
+                  {saved && (
+                    <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-success px-2.5 py-1 text-xs font-medium text-white">
+                      <Check className="size-3.5" aria-hidden="true" />
+                      {t("search.inCollection")}
+                    </span>
+                  )}
+                </div>
+                <div className="p-4">
+                  <h2 className="line-clamp-2 font-semibold">{recipe.title}</h2>
+                  {recipe.subtitle && <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{recipe.subtitle}</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                    {recipe.rating > 0 && (
+                      <span className="inline-flex items-center gap-1">
+                        <Star className="size-3.5 fill-warning text-warning" aria-hidden="true" />
+                        {formatNumber(recipe.rating, locale, 1)}
+                        {recipe.ratingCount > 0 && <span className="text-xs">{t("search.ratingsCount", { count: recipe.ratingCount })}</span>}
+                      </span>
+                    )}
+                    {recipe.prepTime ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3.5" aria-hidden="true" />
+                        {formatTime(recipe.prepTime)}
+                      </span>
+                    ) : null}
+                    {recipe.difficulty && (
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", DIFFICULTY_COLORS[recipe.difficulty])}>
+                        {t(`difficulty.${recipe.difficulty}`)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <TooltipProvider>
       <main id="main-content" className="min-h-page relative overflow-hidden">
-        {/* Background */}
         <div className="page-gradient" />
-
         <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset">
-          <PageHeader
-            icon={Search}
-            title={t("search.title")}
-            subtitle={t("search.subtitle")}
-            backHref="/recipes"
-            className="mb-6"
-          />
+          <PageHeader icon={Search} title={t("search.title")} subtitle={t("search.subtitle")} backHref="/recipes" className="mb-5" />
 
-          {/* Search Input */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="mb-6"
-          >
-            <Card className="p-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-muted-foreground" />
-                <Input
-                  placeholder={t("search.placeholder")}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-11 h-12 text-lg"
-                  autoFocus
-                />
-                {isLoading && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                    <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                  </div>
-                )}
-              </div>
-            </Card>
-          </motion.div>
+          <div className="relative mb-6">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label={t("search.title")}
+              placeholder={t("search.placeholder")}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-12 pl-11 text-lg"
+              autoFocus
+            />
+            {isFetching && active && (
+              <Loader2 className="absolute right-3 top-1/2 size-5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden="true" />
+            )}
+          </div>
 
-          {/* Search Results */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-          >
-            <ScrollArea className="h-[calc(100vh-280px)]">
-              <AnimatePresence mode="popLayout">
-                {!searchQuery ? (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="flex flex-col items-center justify-center py-16 text-muted-foreground"
-                  >
-                    <ChefHat className="size-16 mb-4 opacity-30" />
-                    <p className="text-lg">{t("search.emptyHeroTitle")}</p>
-                    <p className="text-sm mt-1">
-                      {t("search.emptyHeroDescription")}
-                    </p>
-                  </motion.div>
-                ) : isLoading ? (
-                  // Loading skeleton
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                      <Card key={i} className="overflow-hidden">
-                        <Skeleton className="h-48 w-full" />
-                        <div className="p-4">
-                          <Skeleton className="h-6 w-3/4 mb-2" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                ) : searchResults.length === 0 && debouncedQuery.length >= 2 ? (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="flex flex-col items-center justify-center py-16 text-muted-foreground"
-                  >
-                    <Search className="size-12 mb-4 opacity-30" />
-                    <p>{t("search.emptyResultsTitle")}</p>
-                    <p className="text-sm mt-1">
-                      {t("search.emptyResultsDescription")}
-                    </p>
-                  </motion.div>
-                ) : (
-                  // Results grid
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {searchResults.map((recipe) => {
-                      const isImported = importedRecipes.has(recipe.id);
-                      const difficulty = DIFFICULTY_COLORS[recipe.difficulty] || DIFFICULTY_COLORS.mittel;
-
-                      return (
-                        <motion.div
-                          key={recipe.id}
-                          layout
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                        >
-                          <Card
-                            className={`overflow-hidden cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all ${
-                              isImported ? "ring-2 ring-success/50" : ""
-                            }`}
-                            {...pressable(() => {
-                              setSelectedRecipe(recipe);
-                              setShowPreview(true);
-                            })}
-                          >
-                            {/* Image */}
-                            <div className="relative h-48 bg-muted">
-                              {recipe.imageUrl ? (
-                                <img
-                                  src={recipe.imageUrl}
-                                  alt={recipe.title}
-                                  className="size-full object-cover"
-                                  onError={(e) => {
-                                    (e.target as HTMLImageElement).style.display = 'none';
-                                  }}
-                                />
-                              ) : (
-                                <div className="size-full flex items-center justify-center">
-                                  <ChefHat className="size-12 text-muted-foreground/30" />
-                                </div>
-                              )}
-
-                              {/* Imported badge */}
-                              {isImported && (
-                                <div className="absolute top-2 right-2">
-                                  <Badge className="bg-success text-white">
-                                    <Check className="size-3 mr-1" />
-                                    {t("search.importedBadge")}
-                                  </Badge>
-                                </div>
-                              )}
-
-                              {/* Source badge */}
-                              <div className="absolute bottom-2 left-2">
-                                <Badge variant="secondary" className="border-0 bg-black/55 text-xs text-white/90">
-                                  <ExternalLink className="size-3 mr-1" />
-                                  {recipe.sourceDomain}
-                                </Badge>
-                              </div>
-                            </div>
-
-                            {/* Content */}
-                            <div className="p-4">
-                              <h3 className="font-semibold line-clamp-2 group-hover:text-primary transition-colors">
-                                {recipe.title}
-                              </h3>
-
-                              {recipe.subtitle && (
-                                <p className="text-sm text-muted-foreground line-clamp-1 mt-1">
-                                  {recipe.subtitle}
-                                </p>
-                              )}
-
-                              <div className="flex items-center gap-3 mt-3 text-sm text-muted-foreground">
-                                {recipe.rating > 0 && (
-                                  <span className="flex items-center gap-1">
-                                    <Star className="size-3.5 fill-warning text-warning" />
-                                    {formatRating(recipe.rating)}
-                                    {recipe.ratingCount > 0 && (
-                                      <span className="text-xs">({recipe.ratingCount})</span>
-                                    )}
-                                  </span>
-                                )}
-                                {recipe.prepTime && (
-                                  <span className="flex items-center gap-1">
-                                    <Clock className="size-3.5" />
-                                    {formatTime(recipe.prepTime)}
-                                  </span>
-                                )}
-                                <Badge className={`${difficulty.bg} ${difficulty.text} border-0 text-xs`}>
-                                  {difficultyLabels[recipe.difficulty] || recipe.difficulty}
-                                </Badge>
-                              </div>
-                            </div>
-                          </Card>
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                )}
-              </AnimatePresence>
-            </ScrollArea>
-          </motion.div>
+          {/* The page scrolls itself: the fixed-height box cut the results off under the nav. */}
+          {body}
         </div>
 
-        {/* Recipe Preview Dialog */}
-        <Dialog open={showPreview} onOpenChange={setShowPreview}>
-          <DialogContent className="max-w-2xl">
-            {selectedRecipe && (
-              <>
-                <DialogHeader>
-                  <DialogTitle className="pr-8">{selectedRecipe.title}</DialogTitle>
-                  {selectedRecipe.subtitle && (
-                    <DialogDescription>{selectedRecipe.subtitle}</DialogDescription>
-                  )}
-                </DialogHeader>
-
-                <div className="py-4">
-                  {/* Image */}
-                  {selectedRecipe.imageUrl && (
-                    <div className="rounded-xl overflow-hidden mb-4">
-                      <img
-                        src={selectedRecipe.imageUrl}
-                        alt={selectedRecipe.title}
-                        className="w-full h-64 object-cover"
-                      />
-                    </div>
-                  )}
-
-                  {/* Meta info */}
-                  <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                    {selectedRecipe.rating > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Star className="size-4 fill-warning text-warning" />
-                        {formatRating(selectedRecipe.rating)}
-                        {selectedRecipe.ratingCount > 0 && (
-                          <span>{t("search.ratingsCount", { count: selectedRecipe.ratingCount })}</span>
-                        )}
-                      </span>
-                    )}
-                    {selectedRecipe.prepTime && (
-                      <span className="flex items-center gap-1">
-                        <Clock className="size-4" />
-                        {formatTime(selectedRecipe.prepTime)}
-                      </span>
-                    )}
-                    <Badge
-                      className={`${DIFFICULTY_COLORS[selectedRecipe.difficulty]?.bg || ""} ${
-                        DIFFICULTY_COLORS[selectedRecipe.difficulty]?.text || ""
-                      } border-0`}
-                    >
-                      {difficultyLabels[selectedRecipe.difficulty] || selectedRecipe.difficulty}
-                    </Badge>
-                  </div>
-
-                  <div className="mt-4 p-4 bg-muted/50 rounded-lg">
-                    <p className="text-sm text-muted-foreground">
-                      {t("search.previewNote", { domain: selectedRecipe.sourceDomain })}
-                    </p>
-                  </div>
-                </div>
-
-                <DialogFooter className="flex-col sm:flex-row gap-2">
-                  <a
-                    href={selectedRecipe.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 sm:flex-initial"
-                  >
-                    <Button variant="outline" className="w-full">
-                      <ExternalLink className="size-4 mr-2" />
-                      {t("search.viewSource", { domain: selectedRecipe.sourceDomain })}
-                    </Button>
-                  </a>
-                  <Button
-                    onClick={() => handleImport(selectedRecipe)}
-                    disabled={importRecipe.isPending || importedRecipes.has(selectedRecipe.id)}
-                    className="flex-1 sm:flex-initial"
-                  >
-                    {importRecipe.isPending ? (
-                      <>
-                        <Loader2 className="size-4 mr-2 animate-spin" />
-                        {t("importingLabel")}
-                      </>
-                    ) : importedRecipes.has(selectedRecipe.id) ? (
-                      <>
-                        <Check className="size-4 mr-2" />
-                        {t("search.alreadyImported")}
-                      </>
-                    ) : (
-                      <>
-                        <Import className="size-4 mr-2" />
-                        {t("search.saveToCollection")}
-                      </>
-                    )}
-                  </Button>
-                </DialogFooter>
-              </>
-            )}
-          </DialogContent>
-        </Dialog>
+        <RecipeImportSheet
+          open={!!selected}
+          onOpenChange={(open) => !open && setSelected(null)}
+          url={selected?.sourceUrl}
+          heading={selected?.title}
+        />
       </main>
     </TooltipProvider>
   );

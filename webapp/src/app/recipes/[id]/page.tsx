@@ -1,19 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
   ChefHat,
   ArrowLeft,
+  ChevronLeft,
   Heart,
   Clock,
-  Users,
   ExternalLink,
   ShoppingCart,
-  Edit,
+  Pencil,
   Trash2,
   Check,
   Minus,
@@ -22,14 +21,12 @@ import {
   Printer,
   Flame,
   CalendarPlus,
+  CookingPot,
+  X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChecklistItem } from "@/components/checklist-item";
-import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,7 +46,6 @@ import {
   useRecipe,
   useToggleRecipeFavorite,
   useDeleteRecipe,
-  useAddRecipeToShoppingList,
   useAddMealPlanEntry,
   getWeekStart,
   useWeekStart,
@@ -56,22 +53,66 @@ import {
   useSwipeNavigation,
   recipeQueryKeys,
 } from "@/hooks";
+import { useWakeLock } from "@/hooks/use-wake-lock";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { parseInstructions } from "@/lib/recipe-instructions";
-import type { RecipeInstruction, MealType } from "@/types/database";
-import { formatNumber } from "@/i18n/format-number";
+import { formatAmount, scaleFactor } from "@/lib/recipe-amount";
+import { groupIngredients } from "@/lib/recipe-ingredient-line";
+import {
+  emptyCooking,
+  hasProgress,
+  readCooking,
+  toggleIn,
+  writeCooking,
+  type CookingState,
+} from "@/lib/recipe-cooking";
+import type { MealType, RecipeIngredient, RecipeInstruction } from "@/types/database";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { pressable } from "@/lib/pressable";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { RecipeShoppingSheet } from "@/components/recipes/recipe-shopping-sheet";
+import { cn } from "@/lib/utils";
 
-// Difficulty colors
-const DIFFICULTY_COLORS: Record<string, { bg: string; text: string }> = {
-  einfach: { bg: "bg-success/10", text: "text-success" },
-  mittel: { bg: "bg-warning/10", text: "text-warning" },
-  schwer: { bg: "bg-destructive/10", text: "text-destructive" },
+const DIFFICULTY_COLORS: Record<string, string> = {
+  einfach: "bg-success/10 text-success",
+  mittel: "bg-warning/10 text-warning",
+  schwer: "bg-destructive/10 text-destructive",
 };
+
+/*
+  Cooking progress lives in localStorage (lib/recipe-cooking.ts). Read
+  through useSyncExternalStore so the server render (no storage) and the
+  first client render agree, and every write re-renders.
+*/
+const cookingListeners = new Set<() => void>();
+function subscribeCooking(listener: () => void) {
+  cookingListeners.add(listener);
+  const onStorage = () => listener();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    cookingListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+const cookingSnapshots = new Map<string, { raw: string | null; state: CookingState | null }>();
+function cookingSnapshot(recipeId: string): CookingState | null {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(`tiedenwerk.cooking.${recipeId}`);
+  } catch {
+    raw = null;
+  }
+  const cached = cookingSnapshots.get(recipeId);
+  if (cached && cached.raw === raw) return cached.state;
+  const state = readCooking(window.localStorage, recipeId);
+  cookingSnapshots.set(recipeId, { raw, state });
+  return state;
+}
+function saveCooking(recipeId: string, state: CookingState | null) {
+  writeCooking(typeof window === "undefined" ? null : window.localStorage, recipeId, state);
+  cookingListeners.forEach((l) => l());
+}
 
 export default function RecipeDetailPage() {
   useKeyboardShortcuts();
@@ -83,10 +124,9 @@ export default function RecipeDetailPage() {
   const params = useParams();
   const router = useRouter();
   const recipeId = params.id as string;
+  const locale = useIntlLocale();
 
-  // State
-  const [servings, setServings] = useState<number | null>(null);
-  const [selectedIngredients, setSelectedIngredients] = useState<Set<string>>(new Set());
+  const [pickedServings, setPickedServings] = useState<number | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showShoppingDialog, setShowShoppingDialog] = useState(false);
   const [showMealPlanDialog, setShowMealPlanDialog] = useState(false);
@@ -98,49 +138,51 @@ export default function RecipeDetailPage() {
     return `${y}-${m}-${d}`;
   });
   const [mealPlanType, setMealPlanType] = useState<MealType>("dinner");
-  const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
 
-  // Data fetching
+  const cooking = useSyncExternalStore(
+    subscribeCooking,
+    () => cookingSnapshot(recipeId),
+    () => null,
+  );
+  const cookingOpen = !!cooking?.open;
+  useWakeLock(cookingOpen);
+
   const { data: recipe, isLoading, error } = useRecipe(recipeId);
   const toggleFavorite = useToggleRecipeFavorite();
   const deleteRecipe = useDeleteRecipe();
-  const addToShoppingList = useAddRecipeToShoppingList();
   const addMealPlanEntry = useAddMealPlanEntry();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
-
-  // Initialize servings from recipe
-  const effectiveServings = servings ?? recipe?.servings ?? 4;
-  const multiplier = recipe?.servings ? effectiveServings / recipe.servings : 1;
-
-  // Parse instructions
-  const instructions: RecipeInstruction[] = parseInstructions(recipe?.instructions);
-
-  // Format time
-  // The meal a recipe is added to must land in the week the planner shows.
   const { weekStartsOn } = useWeekStart();
-  const formatTime = (m: number | null) => formatRecipeTime(t, m);
 
-  // Format quantity
-  const intlLocale = useIntlLocale();
-  const formatQuantity = (quantity: number | null) => {
-    if (!quantity) return "";
-    const scaled = quantity * multiplier;
-    // Round to nice fractions
-    if (scaled % 1 === 0) return formatNumber(scaled, intlLocale);
-    if (scaled % 0.5 === 0) return formatNumber(scaled, intlLocale, 1);
-    return formatNumber(scaled, intlLocale, 0, 2);
+  // No servings on the recipe: nothing to scale, and no invented "4".
+  const servings = recipe?.servings ? (cooking?.servings ?? pickedServings ?? recipe.servings) : null;
+  const factor = scaleFactor(recipe?.servings, servings);
+  const instructions: RecipeInstruction[] = parseInstructions(recipe?.instructions);
+  const formatTime = (m: number | null) => formatRecipeTime(t, m);
+  const amountOf = (ing: RecipeIngredient) =>
+    ing.quantity ? [formatAmount(ing.quantity * factor, ing.unit, locale), ing.unit].filter(Boolean).join(" ") : ing.unit ?? "";
+
+  const setServings = (value: number) => {
+    const next = Math.max(1, Math.min(99, value));
+    setPickedServings(next);
+    if (cooking) saveCooking(recipeId, { ...cooking, servings: next });
   };
 
-  // Handle delete
+  const startCooking = () =>
+    saveCooking(recipeId, cooking ? { ...cooking, open: true } : { ...emptyCooking(), servings: pickedServings });
+  const leaveCooking = () => cooking && saveCooking(recipeId, { ...cooking, open: false });
+  const finishCooking = () => {
+    saveCooking(recipeId, null);
+    toast.success(t("cook.finished"));
+  };
+
   const handleDelete = async () => {
     if (!recipe) return;
-
     try {
       await deleteRecipe.mutateAsync(recipeId);
+      saveCooking(recipeId, null);
       router.push("/recipes");
-      // Fire the undo toast after navigation — sonner's Toaster is mounted at
-      // the root layout, so it survives the route change to /recipes.
       showUndoToast({
         message: t("recipeDeleted"),
         undoLabel: tCommon("undo"),
@@ -158,7 +200,6 @@ export default function RecipeDetailPage() {
     }
   };
 
-  // Handle add to meal plan
   const handleAddToMealPlan = async () => {
     try {
       await addMealPlanEntry.mutateAsync({
@@ -167,7 +208,7 @@ export default function RecipeDetailPage() {
           date: mealPlanDate,
           meal_type: mealPlanType,
           recipe_id: recipe!.id,
-          servings: effectiveServings,
+          servings: servings ?? undefined,
         },
       });
       setShowMealPlanDialog(false);
@@ -177,81 +218,20 @@ export default function RecipeDetailPage() {
     }
   };
 
-  // Handle add to shopping list
-  const handleAddToShoppingList = async (selectedOnly: boolean) => {
-    try {
-      await addToShoppingList.mutateAsync({
-        recipeId,
-        servings: effectiveServings,
-        ingredientIds: selectedOnly ? Array.from(selectedIngredients) : undefined,
-      });
-      setShowShoppingDialog(false);
-      setSelectedIngredients(new Set());
-    } catch {
-      toast.error(t("detail.addFailed"));
-    }
-  };
-
-  // Toggle ingredient selection
-  const toggleIngredient = (id: string) => {
-    const newSet = new Set(selectedIngredients);
-    if (newSet.has(id)) {
-      newSet.delete(id);
-    } else {
-      newSet.add(id);
-    }
-    setSelectedIngredients(newSet);
-  };
-
-  // Toggle all ingredients
-  const toggleAllIngredients = () => {
-    if (selectedIngredients.size === recipe?.ingredients?.length) {
-      setSelectedIngredients(new Set());
-    } else {
-      setSelectedIngredients(new Set(recipe?.ingredients?.map((i) => i.id) || []));
-    }
-  };
-
-  // Toggle step completion
-  const toggleStep = (step: number) => {
-    const newSet = new Set(completedSteps);
-    if (newSet.has(step)) {
-      newSet.delete(step);
-    } else {
-      newSet.add(step);
-    }
-    setCompletedSteps(newSet);
-  };
-
-  // Loading state
   if (isLoading) {
     return (
       <TooltipProvider>
         <main id="main-content" className="min-h-page relative overflow-hidden">
           <div className="page-gradient" />
           <div className="relative z-10 p-4 md:p-8 max-w-6xl mx-auto safe-area-inset">
-            <div className="flex items-center gap-3 mb-8">
-              <Skeleton className="size-10 rounded-lg" />
-              <Skeleton className="h-8 w-48" />
-            </div>
-            <Skeleton className="h-64 w-full rounded-xl mb-6" />
-            <div className="grid md:grid-cols-2 gap-6">
-              <Card className="p-4">
-                <Skeleton className="h-6 w-24 mb-4" />
-                <div className="flex flex-col gap-2">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <Skeleton key={i} className="h-8 w-full" />
-                  ))}
-                </div>
-              </Card>
-              <Card className="p-4">
-                <Skeleton className="h-6 w-32 mb-4" />
-                <div className="flex flex-col gap-3">
-                  {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-16 w-full" />
-                  ))}
-                </div>
-              </Card>
+            <Skeleton className="h-10 w-48 mb-6" />
+            <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
+              <Skeleton className="aspect-[4/3] w-full rounded-2xl" />
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-10 w-3/4" />
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-12 w-full" />
+              </div>
             </div>
           </div>
         </main>
@@ -259,7 +239,6 @@ export default function RecipeDetailPage() {
     );
   }
 
-  // Error or not found
   if (error || !recipe) {
     return (
       <TooltipProvider>
@@ -269,15 +248,13 @@ export default function RecipeDetailPage() {
             <Card className="p-8 text-center">
               <ChefHat className="size-12 mx-auto mb-3 text-destructive opacity-50" />
               <p className="text-destructive font-medium">{t("detail.notFoundTitle")}</p>
-              <p className="text-sm text-muted-foreground mt-1 mb-4">
-                {t("detail.notFoundDescription")}
-              </p>
-              <Link href="/recipes">
-                <Button variant="outline">
-                  <ArrowLeft className="size-4 mr-2" />
+              <p className="text-sm text-muted-foreground mt-1 mb-4">{t("detail.notFoundDescription")}</p>
+              <Button asChild variant="outline">
+                <Link href="/recipes">
+                  <ArrowLeft className="size-4" />
                   {t("detail.backToRecipes")}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </Card>
           </div>
         </main>
@@ -285,306 +262,354 @@ export default function RecipeDetailPage() {
     );
   }
 
-  const difficulty = DIFFICULTY_COLORS[recipe.difficulty || ""] || DIFFICULTY_COLORS.einfach;
-  const difficultyLabels: Record<string, string> = {
-    einfach: t("difficulty.einfach"),
-    mittel: t("difficulty.mittel"),
-    schwer: t("difficulty.schwer"),
-  };
+  const groups = groupIngredients(recipe.ingredients ?? []);
+  const stepsDone = cooking?.steps.filter((s) => instructions.some((i) => i.step === s)).length ?? 0;
+  const nextStep = instructions.find((i) => !cooking?.steps.includes(i.step))?.step;
+
+  const servingsStepper = servings !== null && (
+    <div className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-1" data-print-hide>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 rounded-full"
+        aria-label={t("detail.servingsDecreaseAria")}
+        disabled={servings <= 1}
+        onClick={() => setServings(servings - 1)}
+      >
+        <Minus className="size-4" />
+      </Button>
+      <span className="min-w-[6.5rem] text-center text-sm font-medium tabular-nums" aria-live="polite">
+        {t("servingsCount", { count: servings })}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 rounded-full"
+        aria-label={t("detail.servingsIncreaseAria")}
+        onClick={() => setServings(servings + 1)}
+      >
+        <Plus className="size-4" />
+      </Button>
+    </div>
+  );
+
+  // ── Cooking mode ─────────────────────────────────────────────────────────
+  if (cookingOpen && cooking) {
+    return (
+      <main id="main-content" className="min-h-page relative" data-cooking="">
+        <div className="sticky top-[var(--safe-top,0px)] z-30 border-b border-border bg-background">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-2 md:px-8">
+            <Button variant="ghost" size="icon" className="size-11 shrink-0" onClick={leaveCooking} aria-label={t("cook.exit")}>
+              <X className="size-5" />
+            </Button>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-display text-lg font-semibold md:text-xl">{recipe.title}</h1>
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {t("cook.progress", { done: stepsDone, total: instructions.length })}
+              </p>
+            </div>
+            {servingsStepper}
+            <Button onClick={finishCooking} className="shrink-0">
+              <Check className="size-4" />
+              {t("cook.finish")}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:px-8">
+          <section aria-labelledby="cook-ingredients" className="md:sticky md:top-24 md:self-start">
+            <h2 id="cook-ingredients" className="mb-1 font-display text-xl font-semibold md:text-2xl">
+              {t("detail.ingredientsHeading")}
+            </h2>
+            <p className="mb-3 text-sm text-muted-foreground">{t("cook.ingredientsHint")}</p>
+            <div className="flex flex-col gap-4">
+              {groups.map((group, gi) => (
+                <div key={gi}>
+                  {group.group && <h3 className="text-kiosk-label mb-2">{group.group}</h3>}
+                  <ul className="flex flex-col gap-1.5">
+                    {group.items.map((ing) => {
+                      const have = cooking.ingredients.includes(ing.id);
+                      return (
+                        <li key={ing.id}>
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={have}
+                            onClick={() => saveCooking(recipeId, { ...cooking, ingredients: toggleIn(cooking.ingredients, ing.id) })}
+                            className={cn(
+                              "flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-left text-lg transition-opacity md:text-xl",
+                              have && "opacity-50",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "flex size-6 shrink-0 items-center justify-center rounded-md border-2",
+                                have ? "border-success bg-success text-white" : "border-muted-foreground/40",
+                              )}
+                              aria-hidden="true"
+                            >
+                              {have && <Check className="size-4" />}
+                            </span>
+                            <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", have && "line-through")}>
+                              {ing.name}
+                              {ing.notes && <span className="text-muted-foreground">, {ing.notes}</span>}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-muted-foreground">{amountOf(ing)}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="cook-steps">
+            <h2 id="cook-steps" className="mb-3 font-display text-xl font-semibold md:text-2xl">
+              {t("detail.instructionsHeading")}
+            </h2>
+            <ol className="flex flex-col gap-3">
+              {instructions.map((step) => {
+                const done = cooking.steps.includes(step.step);
+                const next = step.step === nextStep;
+                return (
+                  <li key={step.step}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={done}
+                      onClick={() => saveCooking(recipeId, { ...cooking, steps: toggleIn(cooking.steps, step.step) })}
+                      className={cn(
+                        "flex w-full gap-4 rounded-2xl border bg-card p-4 text-left transition-opacity md:p-5",
+                        done ? "border-border opacity-50" : next ? "border-primary ring-2 ring-primary/40" : "border-border",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex size-10 shrink-0 items-center justify-center rounded-full text-lg font-semibold",
+                          done ? "bg-success text-white" : "bg-primary/10 text-primary",
+                        )}
+                        aria-hidden="true"
+                      >
+                        {done ? <Check className="size-5" /> : step.step}
+                      </span>
+                      <span className="flex-1">
+                        <span className={cn("block text-xl leading-relaxed md:text-2xl", done && "line-through")}>{step.text}</span>
+                        {step.image_url && (
+                          <img
+                            src={step.image_url}
+                            alt={t("detail.stepImageAlt", { step: step.step })}
+                            className="mt-3 max-h-64 rounded-xl object-cover"
+                          />
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <Button size="lg" className="mt-6 w-full" onClick={finishCooking}>
+              <Check className="size-5" />
+              {t("cook.finish")}
+            </Button>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  // ── Reading the recipe ───────────────────────────────────────────────────
+  const meta = [
+    recipe.total_time_minutes ? { icon: Clock, text: formatTime(recipe.total_time_minutes) } : null,
+    recipe.prep_time_minutes ? { icon: Clock, text: `${t("detail.metaPrep")} ${formatTime(recipe.prep_time_minutes)}` } : null,
+    recipe.cook_time_minutes ? { icon: Flame, text: `${t("detail.metaCook")} ${formatTime(recipe.cook_time_minutes)}` } : null,
+  ].filter((m): m is { icon: typeof Clock; text: string } => !!m && !!m.text);
+  const resume = hasProgress(cooking);
 
   return (
     <TooltipProvider>
-      <main id="main-content" className="min-h-page relative overflow-hidden">
-        {/* Background */}
+      <main id="main-content" className="recipe-print min-h-page relative overflow-hidden">
         <div className="page-gradient" />
 
         <div className="relative z-10 p-4 md:p-8 max-w-6xl mx-auto safe-area-inset">
-          <PageHeader
-            icon={ChefHat}
-            title={recipe.title}
-            backHref="/recipes"
-            className="mb-6"
-            actions={
-              <>
-                <Button variant="ghost" size="icon" onClick={() => window.print()} aria-label={t("detail.printAria")}>
-                  <Printer className="size-5" />
-                </Button>
-                <Link href={`/recipes/${recipe.id}/edit`}>
-                  <Button variant="ghost" size="icon" aria-label={t("detail.editAria")}>
-                    <Edit className="size-5" />
-                  </Button>
+          {/* One way back, and the actions in one row however long the title is. */}
+          <div className="mb-4 flex items-center gap-2" data-print-hide>
+            <Button asChild variant="ghost" size="sm" className="-ml-2">
+              <Link href="/recipes">
+                <ChevronLeft className="size-5" aria-hidden="true" />
+                {t("title")}
+              </Link>
+            </Button>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-pressed={!!recipe.is_favorite}
+                aria-label={recipe.is_favorite ? t("detail.favoriteRemove") : t("detail.favoriteAdd")}
+                onClick={() => toggleFavorite.mutate({ id: recipe.id, is_favorite: !recipe.is_favorite })}
+              >
+                <Heart className={cn("size-5", recipe.is_favorite && "fill-destructive text-destructive")} />
+              </Button>
+              <Button variant="ghost" size="icon" className="size-11" onClick={() => window.print()} aria-label={t("detail.printAria")}>
+                <Printer className="size-5" />
+              </Button>
+              <Button asChild variant="ghost" size="icon" className="size-11">
+                <Link href={`/recipes/${recipe.id}/edit`} aria-label={t("detail.editAria")}>
+                  <Pencil className="size-5" />
                 </Link>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-destructive"
-                  aria-label={t("detail.deleteAria")}
-                  onClick={() => setShowDeleteDialog(true)}
-                >
-                  <Trash2 className="size-5" />
-                </Button>
-              </>
-            }
-          />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11 text-destructive"
+                aria-label={t("detail.deleteAria")}
+                onClick={() => setShowDeleteDialog(true)}
+              >
+                <Trash2 className="size-5" />
+              </Button>
+            </div>
+          </div>
 
-          {/* Photo header */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="mb-6"
-          >
-            <div className="relative h-64 md:h-80 overflow-hidden rounded-2xl bg-muted">
+          <div className="mb-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+            <div className="relative h-56 overflow-hidden rounded-2xl bg-muted sm:h-72 lg:h-auto lg:aspect-[4/3]" data-print-hide>
               {recipe.image_url ? (
-                <img
-                  src={recipe.image_url}
-                  alt={recipe.title}
-                  className="size-full object-cover"
-                />
+                <img src={recipe.image_url} alt="" className="size-full object-cover" />
               ) : (
                 <div className="flex size-full items-center justify-center">
-                  <ChefHat className="size-20 text-muted-foreground/20" strokeWidth={1.75} />
+                  <ChefHat className="size-20 text-muted-foreground/20" strokeWidth={1.75} aria-hidden="true" />
                 </div>
               )}
-              {/* Scrim for control legibility over the photo */}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-transparent" />
+            </div>
 
-              <Link href="/recipes" aria-label={t("detail.backToRecipes")}>
-                <span className="absolute left-4 top-4 flex size-11 items-center justify-center rounded-xl bg-card text-foreground transition-colors hover:bg-card">
-                  <ArrowLeft className="size-5" strokeWidth={1.75} />
-                </span>
-              </Link>
+            <div className="flex min-w-0 flex-col gap-4">
+              <h1 className="font-display text-3xl font-semibold leading-tight [overflow-wrap:anywhere] md:text-4xl">{recipe.title}</h1>
+              {recipe.description && <p className="text-muted-foreground md:text-lg">{recipe.description}</p>}
 
-              <button
-                type="button"
-                aria-label={recipe.is_favorite ? t("detail.favoriteRemove") : t("detail.favoriteAdd")}
-                onClick={() =>
-                  toggleFavorite.mutate({
-                    id: recipe.id,
-                    is_favorite: !recipe.is_favorite,
-                  })
-                }
-                className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-xl bg-card text-foreground transition-colors hover:bg-card"
-              >
-                <Heart
-                  className={`size-5 ${recipe.is_favorite ? "fill-destructive text-destructive" : ""}`}
-                  strokeWidth={1.75}
-                />
-              </button>
+              {(meta.length > 0 || recipe.difficulty) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground md:text-base">
+                  {meta.map((m, i) => (
+                    <span key={i} className="inline-flex items-center gap-1.5">
+                      <m.icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                      {m.text}
+                    </span>
+                  ))}
+                  {recipe.difficulty && (
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium", DIFFICULTY_COLORS[recipe.difficulty])}>
+                      {t(`difficulty.${recipe.difficulty}`)}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {recipe.source_url && (
                 <a
                   href={recipe.source_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-4 right-4"
+                  className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                 >
-                  <Badge variant="secondary" className="border-0 bg-black/55 text-white/90">
-                    <ExternalLink className="size-3 mr-1" />
-                    {recipe.source_domain || t("detail.sourceFallback")}
-                  </Badge>
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                  {t("detail.sourceLink", { domain: recipe.source_domain || t("detail.sourceFallback") })}
                 </a>
               )}
-            </div>
-          </motion.div>
 
-          {/* Meta Info */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="mb-6"
-          >
-            <Card className="p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                {recipe.total_time_minutes && (
-                  <Badge variant="neutral" className="gap-1.5 px-3 py-1.5 text-sm">
-                    <Clock className="size-4 text-primary" strokeWidth={1.75} />
-                    {formatTime(recipe.total_time_minutes)}
-                  </Badge>
-                )}
-                {recipe.prep_time_minutes && (
-                  <Badge variant="neutral" className="gap-1.5 px-3 py-1.5 text-sm">
-                    <Clock className="size-4 text-muted-foreground" strokeWidth={1.75} />
-                    {t("detail.metaPrep")} {formatTime(recipe.prep_time_minutes)}
-                  </Badge>
-                )}
-                {recipe.cook_time_minutes && (
-                  <Badge variant="neutral" className="gap-1.5 px-3 py-1.5 text-sm">
-                    <Clock className="size-4 text-muted-foreground" strokeWidth={1.75} />
-                    {t("detail.metaCook")} {formatTime(recipe.cook_time_minutes)}
-                  </Badge>
-                )}
-
-                {/* Servings adjuster pill */}
-                <div className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1">
-                  <Users className="size-4 text-muted-foreground" strokeWidth={1.75} />
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="size-8"
-                    aria-label={t("detail.servingsDecreaseAria")}
-                    onClick={() => setServings(Math.max(1, effectiveServings - 1))}
-                  >
-                    <Minus className="size-3" />
-                  </Button>
-                  <span className="w-6 text-center font-medium">{effectiveServings}</span>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="size-8"
-                    aria-label={t("detail.servingsIncreaseAria")}
-                    onClick={() => setServings(effectiveServings + 1)}
-                  >
-                    <Plus className="size-3" />
-                  </Button>
-                  <span className="text-sm text-muted-foreground">{t("detail.servingsLabel")}</span>
-                </div>
-
-                {recipe.difficulty && (
-                  <Badge className={`${difficulty.bg} ${difficulty.text} gap-1.5 border-0 px-3 py-1.5 text-sm`}>
-                    <Flame className="size-4" strokeWidth={1.75} />
-                    {difficultyLabels[recipe.difficulty] || recipe.difficulty}
-                  </Badge>
-                )}
+              <div className="flex flex-wrap items-center gap-3" data-print-hide>
+                {servingsStepper}
               </div>
 
-              {recipe.description && (
-                <p className="mt-4 text-muted-foreground">{recipe.description}</p>
-              )}
-            </Card>
-          </motion.div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" data-print-hide>
+                <Button size="lg" onClick={startCooking} className="sm:flex-1" data-testid="start-cooking">
+                  <CookingPot className="size-5" />
+                  {resume ? t("cook.resume") : t("cook.start")}
+                  {resume && (
+                    <span className="font-normal opacity-80">
+                      · {t("cook.progress", { done: stepsDone, total: instructions.length })}
+                    </span>
+                  )}
+                </Button>
+                <Button size="lg" variant="outline" onClick={() => setShowShoppingDialog(true)} className="sm:flex-1">
+                  <ShoppingCart className="size-5" />
+                  {t("detail.toListButton")}
+                </Button>
+                <Button size="lg" variant="ghost" onClick={() => setShowMealPlanDialog(true)}>
+                  <CalendarPlus className="size-5" />
+                  {t("detail.toMealPlanButton")}
+                </Button>
+              </div>
+            </div>
+          </div>
 
-          {/* Main Content Grid */}
-          <div className="grid md:grid-cols-[300px_1fr] gap-6">
-            {/* Ingredients */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-            >
-              <Card className="p-4">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="font-semibold">{t("detail.ingredientsHeading")}</h2>
-                  <Button variant="outline" size="sm" onClick={() => setShowShoppingDialog(true)}>
-                    <ShoppingCart className="size-4 mr-2" />
-                    {t("detail.toListButton")}
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  {recipe.ingredients?.map((ingredient) => (
-                    <ChecklistItem
-                      key={ingredient.id}
-                      checked={selectedIngredients.has(ingredient.id)}
-                      onCheckedChange={() => toggleIngredient(ingredient.id)}
-                      label={
-                        <>
-                          {ingredient.name}
-                          {ingredient.notes && (
-                            <span className="text-muted-foreground"> ({ingredient.notes})</span>
-                          )}
-                        </>
-                      }
-                      meta={
-                        ingredient.quantity ? (
-                          <span className="tabular-nums">
-                            {formatQuantity(ingredient.quantity)}
-                            {ingredient.unit ? ` ${ingredient.unit}` : ""}
-                          </span>
-                        ) : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              </Card>
-            </motion.div>
-
-            {/* Instructions */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25 }}
-            >
-              <Card className="p-4">
-                <h2 className="font-semibold mb-4">{t("detail.instructionsHeading")}</h2>
-
+          <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <section aria-labelledby="recipe-ingredients">
+              <h2 id="recipe-ingredients" className="mb-3 flex items-baseline gap-2 font-display text-xl font-semibold">
+                {t("detail.ingredientsHeading")}
+                {servings !== null && (
+                  <span className="text-sm font-normal text-muted-foreground">
+                    {t("detail.forServings", { count: servings })}
+                  </span>
+                )}
+              </h2>
+              {groups.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("detail.noIngredients")}</p>
+              ) : (
                 <div className="flex flex-col gap-4">
-                  {instructions.map((instruction, index) => (
-                    <div
-                      key={index}
-                      className={`flex gap-4 p-3 rounded-lg transition-all cursor-pointer ${
-                        completedSteps.has(instruction.step)
-                          ? "bg-success/10 opacity-60"
-                          : "hover:bg-muted/50"
-                      }`}
-                      {...pressable(() => toggleStep(instruction.step))} role="checkbox" aria-checked={completedSteps.has(instruction.step)}
-                    >
-                      <div
-                        className={`shrink-0 size-8 rounded-full flex items-center justify-center font-medium ${
-                          completedSteps.has(instruction.step)
-                            ? "bg-success text-white"
-                            : "bg-primary/10 text-primary"
-                        }`}
-                      >
-                        {completedSteps.has(instruction.step) ? (
-                          <Check className="size-4" />
-                        ) : (
-                          instruction.step
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <p
-                          className={
-                            completedSteps.has(instruction.step)
-                              ? "line-through text-muted-foreground"
-                              : ""
-                          }
-                        >
-                          {instruction.text}
-                        </p>
-                        {instruction.image_url && (
-                          <img
-                            src={instruction.image_url}
-                            alt={t("detail.stepImageAlt", { step: instruction.step })}
-                            className="mt-2 rounded-lg max-h-48 object-cover"
-                          />
-                        )}
-                      </div>
+                  {groups.map((group, gi) => (
+                    <div key={gi}>
+                      {group.group && <h3 className="text-kiosk-label mb-1.5">{group.group}</h3>}
+                      <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                        {group.items.map((ing) => (
+                          <li key={ing.id} className="flex gap-3 px-4 py-2.5">
+                            <span className="w-24 shrink-0 text-right font-medium tabular-nums">{amountOf(ing)}</span>
+                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                              {ing.name}
+                              {ing.notes && <span className="text-muted-foreground">, {ing.notes}</span>}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   ))}
                 </div>
-              </Card>
-            </motion.div>
-          </div>
+              )}
+            </section>
 
-          {/* Footer actions */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="mt-6 flex flex-col gap-3 sm:flex-row"
-          >
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={() => setShowMealPlanDialog(true)}
-            >
-              <CalendarPlus className="size-4 mr-2" />
-              {t("detail.toMealPlanButton")}
-            </Button>
-            <Button
-              variant="default"
-              className="flex-1"
-              onClick={() => setShowShoppingDialog(true)}
-            >
-              <ShoppingCart className="size-4 mr-2" />
-              {t("detail.toListButton")}
-            </Button>
-          </motion.div>
+            <section aria-labelledby="recipe-steps">
+              <h2 id="recipe-steps" className="mb-3 font-display text-xl font-semibold">
+                {t("detail.instructionsHeading")}
+              </h2>
+              {instructions.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("detail.noSteps")}</p>
+              ) : (
+                <ol className="flex flex-col gap-4">
+                  {instructions.map((step) => (
+                    <li key={step.step} className="flex gap-4">
+                      <span
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 font-medium text-primary"
+                        aria-hidden="true"
+                      >
+                        {step.step}
+                      </span>
+                      <div className="min-w-0 flex-1 pt-1">
+                        <p className="leading-relaxed md:text-lg">{step.text}</p>
+                        {step.image_url && (
+                          <img
+                            src={step.image_url}
+                            alt={t("detail.stepImageAlt", { step: step.step })}
+                            className="mt-2 max-h-56 rounded-xl object-cover"
+                            data-print-hide
+                          />
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
         </div>
 
-        {/* Delete Dialog */}
         <ConfirmDestructive
           open={showDeleteDialog}
           onOpenChange={setShowDeleteDialog}
@@ -594,25 +619,18 @@ export default function RecipeDetailPage() {
           onConfirm={() => void handleDelete()}
         />
 
-        {/* Meal Plan Dialog */}
         <Dialog open={showMealPlanDialog} onOpenChange={setShowMealPlanDialog}>
-          <DialogContent>
+          <DialogContent className={`sm:max-w-md ${BOTTOM_SHEET} ${DOCKED_PANEL}`} overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30">
             <DialogHeader>
               <DialogTitle>{t("detail.mealPlanDialogTitle")}</DialogTitle>
               <DialogDescription>{t("detail.mealPlanDialogDescription")}</DialogDescription>
             </DialogHeader>
-
-            <div className="flex flex-col gap-4 py-4">
+            <div className="flex flex-col gap-4 py-2">
               <div className="flex flex-col gap-2">
                 <label htmlFor="mealPlanDate" className="text-sm font-medium">
                   {t("detail.mealPlanDateLabel")}
                 </label>
-                <Input
-                  id="mealPlanDate"
-                  type="date"
-                  value={mealPlanDate}
-                  onChange={(e) => setMealPlanDate(e.target.value)}
-                />
+                <Input id="mealPlanDate" type="date" value={mealPlanDate} onChange={(e) => setMealPlanDate(e.target.value)} />
               </div>
               <div className="flex flex-col gap-2">
                 <label htmlFor="mealPlanType" className="text-sm font-medium">
@@ -631,96 +649,26 @@ export default function RecipeDetailPage() {
                 </Select>
               </div>
             </div>
-
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button variant="outline" onClick={() => setShowMealPlanDialog(false)}>
                 {tCommon("cancel")}
               </Button>
               <Button onClick={handleAddToMealPlan} disabled={addMealPlanEntry.isPending}>
-                {addMealPlanEntry.isPending ? (
-                  <>
-                    <Loader2 className="size-4 mr-2 animate-spin" />
-                    {t("detail.mealPlanAdding")}
-                  </>
-                ) : (
-                  t("detail.mealPlanConfirm")
-                )}
+                {addMealPlanEntry.isPending && <Loader2 className="size-4 animate-spin" />}
+                {addMealPlanEntry.isPending ? t("detail.mealPlanAdding") : t("detail.mealPlanConfirm")}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
-        {/* Shopping List Dialog */}
-        <Dialog open={showShoppingDialog} onOpenChange={setShowShoppingDialog}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t("detail.shoppingDialogTitle")}</DialogTitle>
-              <DialogDescription>
-                {t("detail.shoppingDialogDescription")}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="py-4">
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-sm text-muted-foreground">
-                  {t("detail.selectedCount", {
-                    selected: selectedIngredients.size,
-                    total: recipe.ingredients?.length || 0,
-                  })}
-                </span>
-                <Button variant="ghost" size="sm" onClick={toggleAllIngredients}>
-                  {selectedIngredients.size === recipe.ingredients?.length
-                    ? t("detail.deselectAll")
-                    : t("detail.selectAll")}
-                </Button>
-              </div>
-
-              <div className="max-h-64 overflow-y-auto flex flex-col gap-2">
-                {recipe.ingredients?.map((ingredient) => (
-                  <label
-                    key={ingredient.id}
-                    className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={selectedIngredients.has(ingredient.id)}
-                      onCheckedChange={() => toggleIngredient(ingredient.id)}
-                    />
-                    <span>
-                      {ingredient.quantity && (
-                        <span className="font-medium">
-                          {formatQuantity(ingredient.quantity)}
-                          {ingredient.unit && ` ${ingredient.unit}`}{" "}
-                        </span>
-                      )}
-                      {ingredient.name}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowShoppingDialog(false)}>
-                {tCommon("cancel")}
-              </Button>
-              <Button
-                onClick={() => handleAddToShoppingList(selectedIngredients.size > 0)}
-                disabled={addToShoppingList.isPending}
-              >
-                {addToShoppingList.isPending ? (
-                  <>
-                    <Loader2 className="size-4 mr-2 animate-spin" />
-                    {t("detail.addingLabel")}
-                  </>
-                ) : selectedIngredients.size > 0 ? (
-                  t("detail.addSelected", { count: selectedIngredients.size })
-                ) : (
-                  t("detail.addAll")
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <RecipeShoppingSheet
+          open={showShoppingDialog}
+          onOpenChange={setShowShoppingDialog}
+          recipeId={recipe.id}
+          recipeServings={recipe.servings}
+          servings={servings}
+          ingredients={[...(recipe.ingredients ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))}
+        />
       </main>
     </TooltipProvider>
   );

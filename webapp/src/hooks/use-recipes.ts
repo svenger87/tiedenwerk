@@ -8,6 +8,9 @@ import { queryKeys, requireFamilyId } from "./use-queries";
 import { addOrMergeShoppingItems, shoppingStore } from "@/lib/shopping-add";
 import { syncRecipeTags } from "@/lib/recipe-tags";
 import { saveImportedRecipe } from "@/lib/recipe-import";
+import { roundAmount, scaleFactor } from "@/lib/recipe-amount";
+import type { IngredientSavePlan } from "@/lib/recipe-ingredient-line";
+import { importErrorCode, RecipeImportError } from "@/lib/recipe-import-errors";
 import type {
   Recipe,
   RecipeIngredient,
@@ -25,11 +28,26 @@ export const recipeQueryKeys = {
     ["recipes", familyId, recipeId] as const,
   favorites: (familyId: string) => ["recipes", familyId, "favorites"] as const,
   tags: (familyId: string) => ["recipe-tags", familyId] as const,
-  search: (familyId: string, query: string) =>
-    ["recipes", familyId, "search", query] as const,
   externalSearch: (query: string) =>
     ["recipes", "external-search", query] as const,
+  openShopping: (familyId: string) => ["recipes", familyId, "open-shopping"] as const,
 };
+
+/**
+ * The names on the shopping list that are not ticked yet, so the recipe's
+ * shopping sheet can say "schon auf der Liste" before a second add doubles
+ * the milk without a word.
+ */
+export function useOpenShoppingItems(enabled: boolean) {
+  const db = createClient();
+  const { family } = useFamilyStore();
+  return useQuery({
+    queryKey: recipeQueryKeys.openShopping(family?.id ?? ""),
+    queryFn: () => shoppingStore(db).openItems(requireFamilyId(family)),
+    enabled: enabled && !!family?.id,
+    staleTime: 10_000,
+  });
+}
 
 // External recipe search result type
 export interface ExternalRecipeResult {
@@ -39,7 +57,8 @@ export interface ExternalRecipeResult {
   imageUrl: string | null;
   rating: number;
   ratingCount: number;
-  difficulty: string;
+  /** null when Chefkoch doesn't say. */
+  difficulty: string | null;
   prepTime: number | null;
   sourceUrl: string;
   sourceDomain: string;
@@ -52,11 +71,11 @@ export interface CreateRecipeInput {
   source_url?: string;
   source_domain?: string;
   image_url?: string;
-  servings?: number;
+  servings?: number | null;
   prep_time_minutes?: number;
   cook_time_minutes?: number;
   total_time_minutes?: number;
-  difficulty?: "einfach" | "mittel" | "schwer";
+  difficulty?: "einfach" | "mittel" | "schwer" | null;
   instructions: RecipeInstruction[];
   ingredients: Omit<RecipeIngredient, "id" | "recipe_id" | "created_at">[];
   tags?: string[];
@@ -71,9 +90,18 @@ export interface UpdateRecipeInput
     | "cook_time_minutes"
     | "total_time_minutes"
     | "source_url"
+    | "ingredients"
   > {
   id: string;
   is_favorite?: boolean;
+
+  /**
+   * What to write to the ingredients (lib/recipe-ingredient-line.ts
+   * planIngredientSave): only the rows that changed. Leave it out to leave
+   * them alone. This used to be the whole list, written by deleting every
+   * row and inserting the form's — groups, categories and ids went with it.
+   */
+  ingredientPlan?: IngredientSavePlan;
 
   /**
    * Nullable columns have to be settable to null, or a field can never be
@@ -158,32 +186,6 @@ export function useRecipe(recipeId: string | null) {
   });
   useKeepRemoteImages("recipe", result.data ? [result.data] : null, ["recipes"]);
   return result;
-}
-
-// Search recipes
-export function useRecipeSearch(query: string) {
-  const db = createClient();
-  const { family } = useFamilyStore();
-
-  return useQuery({
-    queryKey: recipeQueryKeys.search(family?.id ?? "", query),
-    queryFn: async (): Promise<Recipe[]> => {
-      if (!query || query.length < 2) return [];
-
-       
-      const { data, error } = await db
-        .from("recipes")
-        .select("*")
-        .eq("family_id", requireFamilyId(family))
-        .ilike("title", `%${query}%`)
-        .order("updated_at", { ascending: false })
-        .limit(20);
-
-      if (error) throw error;
-      return data as Recipe[];
-    },
-    enabled: !!family?.id && query.length >= 2,
-  });
 }
 
 // Fetch recipe tags
@@ -276,53 +278,39 @@ export function useUpdateRecipe() {
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async (input: UpdateRecipeInput): Promise<Recipe> => {
-      const { id, ingredients, tags, ...updates } = input;
+    mutationFn: async (input: UpdateRecipeInput): Promise<{ id: string }> => {
+      const { id, ingredientPlan, tags, ...updates } = input;
 
-      // Prepare the update data
+      // Only the columns the caller sends. The trigger stamps updated_at.
       const { instructions, ...columns } = updates;
       const updateData: TableUpdate<"recipes"> = {
         ...columns,
         ...(instructions !== undefined ? { instructions: asJson(instructions) } : {}),
       };
-      // JSONB columns automatically serialize objects - don't stringify
-      updateData.updated_at = new Date().toISOString();
 
-      // Update the recipe
-       
-      const { data: recipe, error: recipeError } = await db
-        .from("recipes")
-        .update(updateData)
-        .eq("id", id)
-        .eq("family_id", requireFamilyId(family))
-        .select()
-        .single();
+      if (Object.keys(updateData).length > 0) {
+        const { error: recipeError } = await db
+          .from("recipes")
+          .update(updateData)
+          .eq("id", id)
+          .eq("family_id", requireFamilyId(family));
+        if (recipeError) throw recipeError;
+      }
 
-      if (recipeError) throw recipeError;
-
-      // Update ingredients if provided
-      if (ingredients !== undefined) {
-        // Delete existing ingredients
-         
-        const { error: deleteError } = await db
-          .from("recipe_ingredients")
-          .delete()
-          .eq("recipe_id", id);
-        if (deleteError) throw deleteError;
-
-        // Insert new ingredients
-        if (ingredients.length > 0) {
-          const ingredientsWithRecipeId = ingredients.map((ing, index) => ({
-            ...ing,
-            recipe_id: id,
-            sort_order: index,
-          }));
-
-           
-          const { error: insertError } = await db
+      if (ingredientPlan && !ingredientPlan.unchanged) {
+        if (ingredientPlan.deletes.length > 0) {
+          const { error } = await db.from("recipe_ingredients").delete().eq("recipe_id", id).in("id", ingredientPlan.deletes);
+          if (error) throw error;
+        }
+        for (const { id: rowId, patch } of ingredientPlan.updates) {
+          const { error } = await db.from("recipe_ingredients").update(patch).eq("recipe_id", id).eq("id", rowId);
+          if (error) throw error;
+        }
+        if (ingredientPlan.inserts.length > 0) {
+          const { error } = await db
             .from("recipe_ingredients")
-            .insert(ingredientsWithRecipeId);
-          if (insertError) throw insertError;
+            .insert(ingredientPlan.inserts.map((row) => ({ ...row, recipe_id: id })));
+          if (error) throw error;
         }
       }
 
@@ -333,7 +321,7 @@ export function useUpdateRecipe() {
         await syncRecipeTags(db, requireFamilyId(family), id, tags);
       }
 
-      return recipe as Recipe;
+      return { id };
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({
@@ -366,7 +354,9 @@ export function useToggleRecipeFavorite() {
        
       const { data, error } = await db
         .from("recipes")
-        .update({ is_favorite, updated_at: new Date().toISOString() })
+        // No updated_at: a heart is not an edit. (The table's trigger still
+        // stamps it, which is why "Neueste" sorts by created_at.)
+        .update({ is_favorite })
         .eq("id", id)
         .eq("family_id", requireFamilyId(family))
         .select()
@@ -426,7 +416,7 @@ export function useAddRecipeToShoppingList() {
       recipeId: string;
       servings?: number;
       ingredientIds?: string[]; // Optional: only add specific ingredients
-    }): Promise<void> => {
+    }): Promise<{ added: number; merged: number }> => {
       // Fetch the recipe with ingredients
        
       const { data: recipe, error: recipeError } = await db
@@ -442,9 +432,8 @@ export function useAddRecipeToShoppingList() {
 
       if (recipeError) throw recipeError;
 
-      const recipeServings = recipe.servings || 4;
-      const targetServings = servings || recipeServings;
-      const multiplier = targetServings / recipeServings;
+      // A recipe without servings has nothing to scale from (was: "assume 4").
+      const multiplier = scaleFactor(recipe.servings, servings);
 
       // Filter ingredients if specific ones are requested
       let ingredients = recipe.ingredients as RecipeIngredient[];
@@ -489,7 +478,8 @@ export function useAddRecipeToShoppingList() {
         return {
           family_id: requireFamilyId(family),
           name: ing.name,
-          quantity: ing.quantity ? ing.quantity * multiplier : null,
+          // What you buy: 160 ml, two packs — not 156,25 ml and 1,25 Packung.
+          quantity: ing.quantity ? roundAmount(ing.quantity * multiplier, ing.unit, "shop") : null,
           unit: ing.unit,
           notes: ing.notes,
           // Use catalog data if available, else fall back to recipe/default
@@ -504,12 +494,16 @@ export function useAddRecipeToShoppingList() {
       // Merged into what is already on the list (unticked), not inserted next
       // to it: milk for two recipes, or a recipe added twice, stays one milk
       // with the amounts added up — the rules the assistants' adds follow.
-      await addOrMergeShoppingItems(requireFamilyId(family), shoppingItems, shoppingStore(db));
-
+      const { outcomes } = await addOrMergeShoppingItems(requireFamilyId(family), shoppingItems, shoppingStore(db));
+      const merged = outcomes.filter((o) => o.merged).length;
+      return { added: outcomes.length - merged, merged };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.shoppingItems(requireFamilyId(family)),
+      });
+      queryClient.invalidateQueries({
+        queryKey: recipeQueryKeys.openShopping(requireFamilyId(family)),
       });
     },
   });
@@ -517,12 +511,14 @@ export function useAddRecipeToShoppingList() {
 
 // Parse-only result from POST /api/recipes/import (no DB write).
 export interface ParsedRecipe {
+  /** Empty when the page names none. */
   title: string;
   description: string | null;
   source_url: string;
   source_domain: string;
   image_url: string | null;
-  servings: number;
+  /** null when the page gives no yield. */
+  servings: number | null;
   prep_time_minutes: number | null;
   cook_time_minutes: number | null;
   total_time_minutes: number | null;
@@ -538,58 +534,40 @@ export interface ParsedRecipe {
   }[];
 }
 
-// Import recipe from URL and save to database
-export function useImportRecipe() {
+/**
+ * Save a recipe the import preview showed. The preview's parse is what is
+ * saved: the page is not fetched a second time (it was, and the saved
+ * recipe could differ from what had been shown).
+ */
+export function useSaveParsedRecipe() {
   const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async (url: string): Promise<Recipe> => {
-      // 1. Fetch and parse the recipe from the URL
-      const response = await fetch("/api/recipes/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, family_id: requireFamilyId(family) }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to import recipe");
-      }
-
-      const parsed = await response.json();
-
-      // 2. Save the recipe, then its ingredients. If the ingredients fail the
+    mutationFn: async ({ parsed, title }: { parsed: ParsedRecipe; title: string }): Promise<Recipe> => {
+      // Save the recipe, then its ingredients. If the ingredients fail the
       // recipe is removed again (out of the recycle bin too), so a failed
       // import leaves no bare recipe behind and a retry makes no duplicate.
       const familyId = requireFamilyId(family);
-      type ParsedIngredientRow = {
-        name: string;
-        quantity: number | null;
-        unit: string | null;
-        notes: string | null;
-        category: string | null;
-        sort_order: number;
-      };
-      const recipe = await saveImportedRecipe<Recipe, ParsedIngredientRow>(parsed.ingredients ?? [], {
+      return saveImportedRecipe<Recipe, ParsedRecipe["ingredients"][number]>(parsed.ingredients ?? [], {
         insertRecipe: async () => {
           const { data, error } = await db
             .from("recipes")
             .insert({
               family_id: familyId,
-              title: parsed.title,
+              title,
               description: parsed.description,
               source_url: parsed.source_url,
               source_domain: parsed.source_domain,
               image_url: parsed.image_url,
-              servings: parsed.servings || 4,
+              servings: parsed.servings ?? null,
               prep_time_minutes: parsed.prep_time_minutes,
               cook_time_minutes: parsed.cook_time_minutes,
               total_time_minutes: parsed.total_time_minutes,
               difficulty: parsed.difficulty,
               // JSONB columns automatically serialize objects - don't stringify
-              instructions: parsed.instructions,
+              instructions: asJson(parsed.instructions),
             })
             .select()
             .single();
@@ -629,8 +607,6 @@ export function useImportRecipe() {
           if (!purge.ok) throw new Error(`purge: ${purge.status}`);
         },
       });
-
-      return recipe;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -653,8 +629,8 @@ export function useParseRecipeUrl() {
       });
 
       if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || "Failed to parse recipe");
+        const body = await response.json().catch(() => ({}));
+        throw new RecipeImportError(importErrorCode(body), body?.error || "Failed to parse recipe");
       }
 
       return (await response.json()) as ParsedRecipe;
@@ -745,5 +721,7 @@ export function useExternalRecipeSearch(query: string, options?: { enabled?: boo
     },
     enabled: (options?.enabled ?? true) && query.length >= 2,
     staleTime: 1000 * 60 * 60, // 1 hour
+    // One retry, then the page says Chefkoch is not answering.
+    retry: 1,
   });
 }
