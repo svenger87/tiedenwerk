@@ -11,13 +11,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { RecipeImportForm } from "@/components/recipes/recipe-import-sheet";
-import {
-  RecipeForm,
-  emptyRecipeForm,
-  stepsFromForm,
-  wholeNumber,
-  type RecipeFormValues,
-} from "@/components/recipes/recipe-form";
+import { RecipeForm } from "@/components/recipes/recipe-form";
+import { emptyRecipeForm, minutes, stepsFromForm, wholeNumber, type RecipeFormValues } from "@/lib/recipe-edit";
 import { useCreateRecipe, useKeyboardShortcuts, useSwipeNavigation, type CreateRecipeInput } from "@/hooks";
 import { planIngredientSave } from "@/lib/recipe-ingredient-line";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
@@ -39,8 +34,8 @@ export default function NewRecipePage() {
 
   const handleCreate = async () => {
     if (!values.title.trim()) return;
-    const prep = wholeNumber(values.prepTime);
-    const cook = wholeNumber(values.cookTime);
+    const prep = minutes(values.prepTime);
+    const cook = minutes(values.cookTime);
     // The same reading of a line as the edit page and the importer: "1,5 kg" is 1,5 kg.
     const ingredients = planIngredientSave([], values.ingredients, locale).inserts.map((row) => ({
       ...row,
@@ -53,7 +48,7 @@ export default function NewRecipePage() {
       servings: wholeNumber(values.servings),
       prep_time_minutes: prep ?? undefined,
       cook_time_minutes: cook ?? undefined,
-      total_time_minutes: (prep ?? 0) + (cook ?? 0) || undefined,
+      total_time_minutes: prep === null && cook === null ? undefined : (prep ?? 0) + (cook ?? 0),
       difficulty: values.difficulty,
       ingredients,
       instructions: stepsFromForm(values.steps),

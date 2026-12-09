@@ -13,56 +13,17 @@ import { RecipeImagePicker } from "@/components/recipe-image-picker";
 import { RecipeTagInput } from "@/components/recipe-tag-input";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatAmount } from "@/lib/recipe-amount";
-import { lineToIngredient, type EditorLine } from "@/lib/recipe-ingredient-line";
-import type { RecipeInstruction } from "@/types/database";
+import { lineToIngredient } from "@/lib/recipe-ingredient-line";
+import { newKey, type Difficulty, type RecipeFormValues } from "@/lib/recipe-edit";
 
-export type Difficulty = "einfach" | "mittel" | "schwer";
-
-/** What the form holds. Strings for the number fields: empty means "not given". */
-export interface RecipeFormValues {
-  title: string;
-  description: string;
-  imageUrl: string | null;
-  servings: string;
-  prepTime: string;
-  cookTime: string;
-  difficulty: Difficulty | null;
-  tags: string[];
-  ingredients: (EditorLine & { key: string })[];
-  /** A step keeps its picture: the old form saved text only, and the pictures were gone. */
-  steps: { key: string; text: string; image_url?: string }[];
-}
-
-let keySeq = 0;
-export const newKey = () => `k${++keySeq}`;
-
-export function emptyRecipeForm(): RecipeFormValues {
-  return {
-    title: "",
-    description: "",
-    imageUrl: null,
-    servings: "",
-    prepTime: "",
-    cookTime: "",
-    difficulty: null,
-    tags: [],
-    ingredients: [{ key: newKey(), line: "", group: null }],
-    steps: [{ key: newKey(), text: "" }],
-  };
-}
-
-/** A number field's value: a whole positive number, or null for empty or nonsense. */
-export function wholeNumber(value: string): number | null {
-  const n = parseInt(value.trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-export function stepsFromForm(steps: RecipeFormValues["steps"]): RecipeInstruction[] {
-  return steps
-    .map((s) => ({ text: s.text.trim(), image_url: s.image_url }))
-    .filter((s) => s.text)
-    .map((s, i) => (s.image_url ? { step: i + 1, text: s.text, image_url: s.image_url } : { step: i + 1, text: s.text }));
-}
+export {
+  emptyRecipeForm,
+  newKey,
+  stepsFromForm,
+  wholeNumber,
+  type Difficulty,
+  type RecipeFormValues,
+} from "@/lib/recipe-edit";
 
 const NONE = "none";
 

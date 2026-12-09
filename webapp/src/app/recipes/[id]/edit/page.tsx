@@ -13,69 +13,8 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { useRecipe, useUpdateRecipe, useKeyboardShortcuts, useSwipeNavigation, type UpdateRecipeInput } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { parseInstructions } from "@/lib/recipe-instructions";
-import { linesFromRows, planIngredientSave } from "@/lib/recipe-ingredient-line";
-import {
-  RecipeForm,
-  newKey,
-  stepsFromForm,
-  wholeNumber,
-  type Difficulty,
-  type RecipeFormValues,
-} from "@/components/recipes/recipe-form";
-import type { RecipeWithIngredients } from "@/types/database";
-
-function formFromRecipe(recipe: RecipeWithIngredients, locale: string | undefined): RecipeFormValues {
-  const lines = linesFromRows(recipe.ingredients ?? [], locale).map((l) => ({ ...l, key: newKey() }));
-  const steps = parseInstructions(recipe.instructions).map((s) => ({ key: newKey(), text: s.text, image_url: s.image_url }));
-  return {
-    title: recipe.title ?? "",
-    description: recipe.description ?? "",
-    imageUrl: recipe.image_url ?? null,
-    // Empty stays empty: the old form made "no servings" 4 and "no difficulty" Mittel.
-    servings: recipe.servings ? String(recipe.servings) : "",
-    prepTime: recipe.prep_time_minutes ? String(recipe.prep_time_minutes) : "",
-    cookTime: recipe.cook_time_minutes ? String(recipe.cook_time_minutes) : "",
-    difficulty: (recipe.difficulty as Difficulty | null) ?? null,
-    tags: (recipe.tags ?? []).map((tag) => tag.name),
-    ingredients: lines.length > 0 ? lines : [{ key: newKey(), line: "", group: null }],
-    steps: steps.length > 0 ? steps : [{ key: newKey(), text: "" }],
-  };
-}
-
-/**
- * What a save has to send: only what differs from the recipe as loaded. A
- * save that changes nothing sends nothing, so the row (and its updated_at)
- * stays exactly as it was.
- */
-function changes(recipe: RecipeWithIngredients, before: RecipeFormValues, now: RecipeFormValues, locale: string | undefined) {
-  const out: Omit<UpdateRecipeInput, "id"> = {};
-  const title = now.title.trim();
-  if (title !== (recipe.title ?? "")) out.title = title;
-  const description = now.description.trim() || null;
-  if (description !== (recipe.description ?? null)) out.description = description;
-  if ((now.imageUrl || null) !== (recipe.image_url ?? null)) out.image_url = now.imageUrl || null;
-  const servings = wholeNumber(now.servings);
-  if (servings !== (recipe.servings ?? null)) out.servings = servings;
-  const prep = wholeNumber(now.prepTime);
-  const cook = wholeNumber(now.cookTime);
-  if (prep !== (recipe.prep_time_minutes ?? null) || cook !== (recipe.cook_time_minutes ?? null)) {
-    out.prep_time_minutes = prep;
-    out.cook_time_minutes = cook;
-    out.total_time_minutes = (prep ?? 0) + (cook ?? 0) || null;
-  }
-  if (now.difficulty !== ((recipe.difficulty as Difficulty | null) ?? null)) out.difficulty = now.difficulty;
-
-  const stepsNow = stepsFromForm(now.steps);
-  if (JSON.stringify(stepsNow) !== JSON.stringify(stepsFromForm(before.steps))) out.instructions = stepsNow;
-
-  const plan = planIngredientSave(recipe.ingredients ?? [], now.ingredients, locale);
-  if (!plan.unchanged) out.ingredientPlan = plan;
-
-  const tagsBefore = [...before.tags].sort().join("\u0000");
-  if ([...now.tags].sort().join("\u0000") !== tagsBefore) out.tags = now.tags;
-  return out;
-}
+import { formFromRecipe, recipeChanges, type RecipeFormValues } from "@/lib/recipe-edit";
+import { RecipeForm } from "@/components/recipes/recipe-form";
 
 export default function EditRecipePage() {
   useKeyboardShortcuts();
@@ -103,7 +42,7 @@ export default function EditRecipePage() {
 
   const handleSave = async () => {
     if (!recipe || !values || !loaded || !values.title.trim()) return;
-    const patch = changes(recipe, loaded.values, values, locale);
+    const patch: Omit<UpdateRecipeInput, "id"> = recipeChanges(recipe, loaded.values, values, locale);
     if (Object.keys(patch).length === 0) {
       router.push(`/recipes/${recipeId}`);
       return;

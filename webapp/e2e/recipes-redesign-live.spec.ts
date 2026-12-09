@@ -50,8 +50,15 @@ test.beforeAll(async ({}, testInfo) => {
   psql(`INSERT INTO settings (family_id, key, value) VALUES ('${family.id}', 'locale', '"de"')`);
   // Groups, categories, a step picture, no difficulty, no servings.
   // servings defaults to 4 in the table; this recipe says nothing about it.
+  // A 0 cook time (imports write PT0M), a total longer than prep + cook (the
+  // dough rests overnight) and an untrimmed description: none of it may be
+  // rewritten by a save that does not touch it.
   ids.cookies = insertRecipe("Plätzchen", {
     servings: "NULL",
+    description: "E'Omas Rezept.\\n'",
+    prep_time_minutes: "20",
+    cook_time_minutes: "0",
+    total_time_minutes: "1440",
     instructions: `$$[{"step":1,"text":"Teig kneten."},{"step":2,"text":"Backen.","image_url":"/games/jigsaw/samples/sample-3.jpg"}]$$::jsonb`,
   });
   psql(`INSERT INTO recipe_ingredients (recipe_id, name, quantity, unit, group_name, notes, category, sort_order) VALUES
@@ -80,7 +87,16 @@ test.afterAll(() => {
 
 async function open(page: Page, path: string) {
   await establishSession(page, family!.joinCode, `e2e recipes ${test.info().project.name}`);
-  await page.goto(path, { waitUntil: "domcontentloaded" });
+  // WebKit: the app's own re-navigation after the session page can land on
+  // top of this goto ("interrupted by another navigation"); once more after
+  // it settles.
+  try {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+  } catch (error) {
+    if (!String(error).includes("interrupted by another navigation")) throw error;
+    await page.waitForTimeout(2500);
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+  }
   await expect(page.locator("main#main-content")).toBeVisible({ timeout: 60_000 });
   // The app replaces its own URL once after a load (WebKit late): let it pass.
   await page.waitForTimeout(2500);
@@ -95,7 +111,7 @@ test("the edit form saves without losing what it does not show", async ({ page }
   const before = snapshot(ids.cookies);
   await open(page, `/recipes/${ids.cookies}/edit`);
   const lines = page.getByTestId("ingredient-line");
-  await expect(lines).toHaveCount(4);
+  await expect(lines).toHaveCount(4, { timeout: 60_000 });
   await expect(lines.nth(1)).toHaveValue("⅓ TL Zucker, fein");
   await expect(page.getByText("Spitzbuben", { exact: true })).toBeVisible();
 
@@ -118,6 +134,15 @@ test("the edit form saves without losing what it does not show", async ({ page }
   const recipe = JSON.parse(after.recipe);
   expect(recipe).toMatchObject({ difficulty: null, servings: null });
   expect(recipe.instructions[1].image_url).toBe("/games/jigsaw/samples/sample-3.jpg");
+  expect(recipe).toMatchObject({ prep_time_minutes: 20, cook_time_minutes: 0, total_time_minutes: 1440, description: "Omas Rezept.\n" });
+
+  // Editing prep keeps a total that was more than prep + cook.
+  await page.goto(`/recipes/${ids.cookies}/edit`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#cookTime")).toHaveValue("0", { timeout: 60_000 });
+  await page.locator("#prepTime").fill("25");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.waitForURL(`**/recipes/${ids.cookies}`);
+  expect(JSON.parse(snapshot(ids.cookies).recipe)).toMatchObject({ prep_time_minutes: 25, cook_time_minutes: 0, total_time_minutes: 1440 });
 });
 
 test("search and a tag chip together", async ({ page }) => {
