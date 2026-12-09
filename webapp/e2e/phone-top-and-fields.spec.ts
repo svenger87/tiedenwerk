@@ -194,7 +194,7 @@ test.describe("phone pages", () => {
 test.describe("phone dialogs", () => {
   const DIALOGS: Array<{ route: string; button: RegExp }> = [
     { route: "/todos", button: /Neue Aufgabe|New task/i },
-    { route: "/calendar", button: /^(Termin|Event)$/i },
+    { route: "/calendar", button: /^(Neuer Termin|New event)$/i },
     { route: "/birthdays", button: /Neuer Geburtstag|New birthday/i },
   ];
 
