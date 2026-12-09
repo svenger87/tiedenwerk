@@ -95,6 +95,10 @@ function routeFiles(root: string): string[] {
   return found;
 }
 
+// requireUnlockOrPin (lib/settings-pin.ts) is requireSettingsUnlock, or the
+// PIN sent with that one request: the reward decision on the Rewards page.
+const checksPin = (source: string) => /requireSettingsUnlock\(|requireUnlockOrPin\(/.test(source);
+
 const allRoutes = () => ROOTS.flatMap((r) => routeFiles(join(API, r))).map((f) => f.slice(API.length + 1));
 
 test("every mutating pocket-money, creature and reward route checks the settings PIN unless named as the child's own", () => {
@@ -110,7 +114,7 @@ test("every mutating pocket-money, creature and reward route checks the settings
     if (!MUTATING_VERB.test(source)) continue; // read-only: nothing to gate
     if (rel in PIN_FREE_BY_DESIGN) continue;
     if (rel in FORWARDS) continue; // checked below: the target is what holds the PIN
-    if (!source.includes("requireSettingsUnlock")) missing.push(rel);
+    if (!checksPin(source)) missing.push(rel);
   }
 
   expect(missing).toEqual([]);
@@ -122,7 +126,7 @@ test("the kid-side allowlist is the only thing keeping those routes PIN-free", (
   // first test would pass empty and hide that the allowlist protects nothing.
   const flagged = allRoutes().filter((rel) => {
     const source = readFileSync(join(API, rel), "utf8");
-    return MUTATING_VERB.test(source) && !source.includes("requireSettingsUnlock") && !(rel in FORWARDS);
+    return MUTATING_VERB.test(source) && !checksPin(source) && !(rel in FORWARDS);
   });
 
   expect(flagged.sort()).toEqual(Object.keys(PIN_FREE_BY_DESIGN).sort());
@@ -140,7 +144,7 @@ test("each forward only hands over to a route that checks the PIN, and is marked
     expect(source, from).not.toMatch(/createAdminClient|\.from\(/);
     for (const verb of source.match(/export function (POST|PATCH|PUT|DELETE)/g) ?? []) {
       const name = verb.split(" ").pop()!;
-      expect(target, `${to} ${name}`).toMatch(new RegExp(`export async function ${name}[\\s\\S]*?requireSettingsUnlock`));
+      expect(target, `${to} ${name}`).toMatch(new RegExp(`export async function ${name}[\\s\\S]*?(requireSettingsUnlock|requireUnlockOrPin)\\(`));
     }
   }
 });

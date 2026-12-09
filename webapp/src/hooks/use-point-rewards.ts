@@ -351,11 +351,12 @@ export function useRequestRedemption() {
 export function useDecideRedemption() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: "approved" | "denied" }) => {
+    // `pin`: typed for this decision (the Rewards page); checked by the route, stored nowhere.
+    mutationFn: async ({ id, status, pin }: { id: string; status: "approved" | "denied"; pin?: string }) => {
       const r = await fetch(`/api/rewards/redemptions/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(pin ? { status, pin } : { status }),
       });
       if (!r.ok) throw await failure(r, "decide");
     },

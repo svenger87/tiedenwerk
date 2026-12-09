@@ -6497,6 +6497,7 @@
     "requestWithdrawFailed": "Zurückziehen hat nicht geklappt. Bitte noch einmal versuchen.",
     "decideNotEnoughPoints": "Dafür reichen die Punkte nicht mehr. Es wurde nichts abgezogen.",
     "decideFailed": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
+    "decidePinRefused": "Ohne die richtige Eltern-PIN geht das nicht.",
     "rewardRequestedBadge": "Angefragt",
     "rewardGone": "Diese Belohnung gibt es gerade nicht mehr.",
     "rewardNoCreature": "Die Kreatur ist gerade ausgeschaltet. Frag deine Eltern.",

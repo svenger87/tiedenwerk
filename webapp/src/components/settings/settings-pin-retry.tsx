@@ -87,29 +87,25 @@ export function useSettingsPinRetry(): {
 }
 
 /**
- * The settings PIN asked BEFORE an action, every time: `askPin()` resolves
- * true after a right PIN (the server unlock recorded by `/api/pin`'s verify,
- * as everywhere), false when cancelled. For a parent's decision outside
- * Settings -- Yes / No on the Rewards page -- where the screen is a shared
- * wall panel: an unlock left over from a parent's Settings visit minutes ago
- * must not let a child's tap through without the PIN being typed. The route
- * checks the server unlock all the same; this is the screen's half.
+ * The settings PIN asked FOR one action, every time: a parent's decision
+ * outside Settings -- Yes / No on the Rewards page -- where the screen is a
+ * shared wall panel, so an unlock left over from a Settings visit must not
+ * let a child's tap through without the PIN being typed.
  *
- * A family with no PIN at all has nothing to ask (the routes are open to it,
- * as Settings is): `askPin()` resolves true at once. While that is not known
- * yet, or could not be read, it asks -- the verify then says what is wrong.
- * `askPin({ force: true })` asks even then: the route answered pin_required,
- * so a PIN was set since the status was read.
- *
- * A PIN typed here opens one decision, not Settings: the verify is sent with
- * scope "decision", so the browser's settings unlock (grantUnlock) is not
- * written and the server records a one-minute unlock instead of Settings'
- * fifteen (an unlock the device already had is never shortened). Otherwise a
- * parent's Yes on the wall's Rewards page would leave Settings open to the
- * next tap on "Verwalten".
+ * `withPin(send)` opens the PIN dialog and hands the typed PIN to `send`,
+ * which makes the request with the PIN in it (the decide route checks it,
+ * rate limited as /api/pin, and stores nothing). The PIN unlocks nothing:
+ * /api/pin is not called, so neither the browser's settings unlock
+ * (grantUnlock) nor the server's is written, and "Verwalten" on the same
+ * screen asks again. `send` answers "valid" (done: the dialog closes,
+ * withPin resolves true), "wrong" / "rateLimited" / "unavailable" (said in
+ * the dialog, type again), or throws (the dialog closes, withPin rejects
+ * with that error). Cancel resolves false.
  */
 export function useSettingsPinPrompt(description?: string): {
-  askPin: (options?: { force?: boolean }) => Promise<boolean>;
+  withPin: (send: (pin: string) => Promise<PinCheck>) => Promise<boolean>;
+  /** false: the family has no PIN, there is nothing to ask. Unknown (loading, failed): ask. */
+  pinSet: boolean | undefined;
   pinPrompt: ReactNode;
 } {
   const familyId = useFamilyStore((s) => s.family?.id);
@@ -122,52 +118,65 @@ export function useSettingsPinPrompt(description?: string): {
     },
     enabled: !!familyId,
   });
-  const noPin = status?.set === false;
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState(0);
-  const answer = useRef<((entered: boolean) => void) | null>(null);
+  const answer = useRef<{ resolve: (done: boolean) => void; reject: (err: unknown) => void } | null>(null);
+  const sender = useRef<((pin: string) => Promise<PinCheck>) | null>(null);
 
-  const settle = useCallback((entered: boolean) => {
-    const resolve = answer.current;
+  const settle = useCallback((outcome: { done: boolean } | { error: unknown }) => {
+    const pending = answer.current;
     answer.current = null;
     setOpen(false);
-    resolve?.(entered);
+    if (!pending) return;
+    if ("error" in outcome) pending.reject(outcome.error);
+    else pending.resolve(outcome.done);
   }, []);
 
-  const askPin = useCallback(async (options?: { force?: boolean }): Promise<boolean> => {
-    if (noPin && !options?.force) return true;
-    answer.current?.(false);
-    return new Promise<boolean>((resolve) => {
-      answer.current = resolve;
+  const withPin = useCallback((send: (pin: string) => Promise<PinCheck>): Promise<boolean> => {
+    answer.current?.resolve(false);
+    sender.current = send;
+    return new Promise<boolean>((resolve, reject) => {
+      answer.current = { resolve, reject };
       setPrompt((n) => n + 1);
       setOpen(true);
     });
-  }, [noPin]);
+  }, []);
 
   const pinPrompt = (
-    <SettingsPinDialog key={prompt} open={open} scope="decision" description={description} onUnlocked={() => settle(true)} onCancel={() => settle(false)} />
+    <SettingsPinDialog
+      key={prompt}
+      open={open}
+      description={description}
+      submit={(pin) => (sender.current ? sender.current(pin) : Promise.resolve<PinCheck>("unavailable"))}
+      onUnlocked={() => settle({ done: true })}
+      onCancel={() => settle({ done: false })}
+      onFailed={(error) => settle({ error })}
+    />
   );
-  return { askPin, pinPrompt };
+  return { withPin, pinSet: status?.set, pinPrompt };
 }
 
 function SettingsPinDialog({
   open,
-  scope = "settings",
+  submit,
   description,
   onUnlocked,
   onCancel,
+  onFailed,
 }: {
   open: boolean;
   /**
-   * "settings" (the default) unlocks Settings, in the browser and on the
-   * server, as PinGuard does. "decision" opens only the action it was asked
-   * for: no browser unlock, a short server one (useSettingsPinPrompt).
+   * Left out: the PIN unlocks Settings (/api/pin verify, then the browser's
+   * unlock), as PinGuard does. Given: the PIN goes to `submit` instead and
+   * unlocks nothing (useSettingsPinPrompt).
    */
-  scope?: "settings" | "decision";
+  submit?: (pin: string) => Promise<PinCheck>;
   /** What the PIN is for; the settings change's own wording when left out. */
   description?: string;
   onUnlocked: () => void;
   onCancel: () => void;
+  /** `submit` threw: not a PIN problem, the caller says what happened. */
+  onFailed?: (error: unknown) => void;
 }) {
   const t = useTranslations("components.pin");
   const familyId = useFamilyStore((s) => s.family?.id);
@@ -201,20 +210,31 @@ function SettingsPinDialog({
     setChecking(true);
     setError(null);
     let outcome: PinCheck;
-    try {
-      const res = await fetch("/api/pin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ family_id: familyId, action: "verify", pin, ...(scope === "decision" ? { scope } : {}) }),
-      });
-      outcome = await readPinCheck(res);
-    } catch {
-      outcome = "unavailable";
+    if (submit) {
+      try {
+        outcome = await submit(pin);
+      } catch (err) {
+        if (!asking.current) return;
+        setChecking(false);
+        onFailed?.(err);
+        return;
+      }
+    } else {
+      try {
+        const res = await fetch("/api/pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ family_id: familyId, action: "verify", pin }),
+        });
+        outcome = await readPinCheck(res);
+      } catch {
+        outcome = "unavailable";
+      }
     }
     if (!asking.current) return;
     setChecking(false);
     if (outcome === "valid") {
-      if (scope === "settings") grantUnlock(familyId);
+      if (!submit) grantUnlock(familyId);
       onUnlocked();
       return;
     }

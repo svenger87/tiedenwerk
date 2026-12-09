@@ -11,8 +11,6 @@ import {
   setSettingsPinIfAbsent,
   settleAfterPinSet,
   unlockSettings,
-  unlockSettingsUntil,
-  decisionUnlockUntil,
   verifySettingsPin,
 } from "@/lib/settings-pin";
 
@@ -24,7 +22,6 @@ import {
 //
 // GET  ?family_id                              → { set: boolean }
 // POST { family_id, action: "verify", pin }     → { valid: boolean }
-//   (scope: "decision" → a one-minute server unlock for one decision, not Settings)
 // POST { family_id, action: "set", pin }        → { success: true }
 // POST { family_id, action: "remove" }          → { success: true }
 //
@@ -96,15 +93,7 @@ export async function POST(request: NextRequest) {
     let result: Awaited<ReturnType<typeof verifySettingsPin>>;
     try {
       result = await verifySettingsPin(familyId, pin);
-      if (result === "valid") {
-        if (body?.scope === "decision") {
-          // One decision outside Settings: a short window, never shortening a longer one.
-          const until = decisionUnlockUntil(auth.session.settingsUnlockedUntil);
-          if (until) await unlockSettingsUntil(auth.session.sessionId, until);
-        } else {
-          await unlockSettings(auth.session.sessionId);
-        }
-      }
+      if (result === "valid") await unlockSettings(auth.session.sessionId);
     } catch (err) {
       console.error("pin: verify failed:", err);
       return NextResponse.json({ error: "Failed to verify PIN" }, { status: 500 });

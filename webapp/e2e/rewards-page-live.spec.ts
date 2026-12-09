@@ -12,8 +12,8 @@ import { psql, psqlRow, sqlText } from "./helpers/assistant-connect";
  *   - asked again, "Yes" asks for the settings PIN: a wrong one is refused
  *     and nothing is decided, the right one approves;
  *   - that PIN opened the decision, not Settings: "Manage" on the same
- *     screen asks for the PIN again, and the server's window is about a
- *     minute, not Settings' fifteen (review B1).
+ *     screen asks for the PIN again, and the server recorded no unlock at
+ *     all (review B1, re-review R1).
  *
  * A throwaway family `claude-rp-*` with a PIN, removed afterwards. Needs
  * FAMILY_CODE (a running stack and server, PLAYWRIGHT_BASE_URL).
@@ -109,10 +109,8 @@ test("ask, withdraw with no PIN, then Yes: a wrong PIN is refused, the right one
 
   // The PIN opened that decision, not Settings: no browser unlock left behind...
   expect(await page.evaluate(() => sessionStorage.getItem("tiedenwerk_settings_unlock"))).toBeNull();
-  // ...the server's window is about a minute...
-  const left = Number(psql(`SELECT coalesce(extract(epoch FROM max(settings_unlocked_until) - now()), 0)::int
-    FROM device_sessions WHERE family_id = ${sqlText(famId)}`));
-  expect(left).toBeLessThanOrEqual(61);
+  // ...none on the server either: the PIN came with the decision and was stored nowhere...
+  expect(psql(`SELECT count(*) FROM device_sessions WHERE family_id = ${sqlText(famId)} AND settings_unlocked_until IS NOT NULL`)).toBe("0");
   // ...and "Manage" on the same screen asks for the PIN again.
   await page.getByTestId("rewards-manage").click();
   await expect(page).toHaveURL(/\/settings\/creatures/, { timeout: 60_000 });

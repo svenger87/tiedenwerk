@@ -12,7 +12,8 @@ import {
 } from "../src/lib/pocket-money/reward-requests";
 import { withdrawRedemption, type WithdrawStore } from "../src/lib/pocket-money/rewards";
 import { shopSuggestions } from "../src/lib/pocket-money/creatures/shop";
-import { DECISION_UNLOCK_TTL_S, decisionUnlockUntil } from "../src/lib/settings-pin";
+import { requireSettingsUnlock, requireUnlockOrPin, verifySettingsPin } from "../src/lib/settings-pin";
+import type { SessionContext } from "../src/lib/session";
 
 /**
  * The Rewards page redesign (page audit 2026-12-09): the points a child can
@@ -113,8 +114,10 @@ test.describe("the request list", () => {
     expect(withdrawErrorKey("already_decided")).toBe("requestAnsweredMeanwhile");
     expect(withdrawErrorKey("not found")).toBe("requestAnsweredMeanwhile");
     expect(withdrawErrorKey("withdraw: 500")).toBe("requestWithdrawFailed");
-    expect(decideErrorKey("pin_not_entered")).toBeNull();
-    expect(decideErrorKey("pin_required")).toBeNull();
+    // Refused for the PIN after all: a toast that says so, not silence (re-review).
+    expect(decideErrorKey("pin_required")).toBe("decidePinRefused");
+    expect(decideErrorKey("pin_wrong")).toBe("decidePinRefused");
+    expect(decideErrorKey("rate_limited")).toBe("decidePinRefused");
     expect(decideErrorKey("already_decided")).toBe("requestAnsweredMeanwhile");
     expect(decideErrorKey("insufficient_points")).toBe("decideNotEnoughPoints");
     expect(decideErrorKey("decide: 500")).toBe("decideFailed");
@@ -186,7 +189,7 @@ test.describe("withdrawing a waiting request", () => {
     // Its own file, not a DELETE beside the parent's PATCH: the PIN scan reads that file as wholly the parent's.
     const decide = codeOnly(read("src/app/api/rewards/redemptions/[id]/route.ts"));
     expect(decide).not.toMatch(/export async function (DELETE|POST)/);
-    expect(decide).toMatch(/const locked = await requireSettingsUnlock\(auth\.session\);\s*if \(locked\) return locked;/);
+    expect(decide).toMatch(/const locked = await requireUnlockOrPin\(auth\.session, body\?\.pin\);\s*if \(locked\) return locked;/);
   });
 });
 
@@ -195,42 +198,69 @@ test.describe("deciding on the Rewards page", () => {
     const panel = codeOnly(read("src/components/pocket-money/rewards-panel.tsx"));
     // The client asks first, always: a server unlock left by a parent's Settings visit on the
     // same wall screen must not let a child's tap through without the PIN being typed.
-    expect(panel).toMatch(/await askPin\(\)[\s\S]{0,400}decide\.mutateAsync/);
-    expect(read("src/app/api/rewards/redemptions/[id]/route.ts")).toContain("requireSettingsUnlock");
+    expect(panel).toMatch(/else if \(!\(await withPin\(withTypedPin\)\)\)/);
+    expect(read("src/app/api/rewards/redemptions/[id]/route.ts")).toContain("requireUnlockOrPin");
   });
 });
 
-test.describe("a PIN typed for a decision opens that decision, not Settings (review B1)", () => {
-  const retry = () => codeOnly(read("src/components/settings/settings-pin-retry.tsx"));
+test.describe("a PIN typed for a decision opens that decision, not Settings (review B1, re-review R1)", () => {
+  const NOW = new Date("2026-12-09T10:00:00Z");
+  const locked: SessionContext = { familyId: "fam-b1", deviceId: "dev-b1", sessionId: "ses-b1", settingsUnlockedUntil: null };
+  const unlocked: SessionContext = { ...locked, settingsUnlockedUntil: "2026-12-09T10:10:00Z" };
+  const hasPin = async () => true;
+  const status = async (res: Response | null) => (res ? [res.status, (await res.json()).error] : null);
 
-  test("the screen: the Rewards prompt asks with scope 'decision' and leaves no browser unlock behind", () => {
-    const src = retry();
-    const prompt = src.slice(src.indexOf("export function useSettingsPinPrompt"), src.indexOf("function SettingsPinDialog"));
-    expect(prompt).toContain('scope="decision"');
-    // Settings' own retry (useSettingsPinRetry) keeps the default: it unlocks Settings, as before.
-    const settingsRetry = src.slice(src.indexOf("export function useSettingsPinRetry"), src.indexOf("export function useSettingsPinPrompt"));
-    expect(settingsRetry).not.toContain("scope=");
-    const dialog = src.slice(src.indexOf("function SettingsPinDialog"));
-    // grantUnlock (the browser's settings unlock) only for scope "settings".
-    expect(dialog).toMatch(/if \(scope === "settings"\) grantUnlock\(familyId\)/);
+  test("the decide route: a Settings unlock as before, else the PIN in the request; nothing is stored", async () => {
+    const calls: string[] = [];
+    const verify = async (_f: string, pin: string) => (calls.push(pin), pin === "2468" ? ("valid" as const) : ("invalid" as const));
+    // A device unlocked for Settings decides without the PIN, as in Settings' inbox.
+    expect(await requireUnlockOrPin(unlocked, undefined, { hasPin, verify, now: NOW })).toBeNull();
+    // A family with no PIN: open, as Settings is.
+    expect(await requireUnlockOrPin(locked, undefined, { hasPin: async () => false, verify, now: NOW })).toBeNull();
+    expect(calls).toEqual([]);
+    // Locked: no PIN sent -> pin_required; a wrong one -> pin_wrong; the right one -> this request.
+    expect(await status(await requireUnlockOrPin(locked, undefined, { hasPin, verify, now: NOW }))).toEqual([403, "pin_required"]);
+    expect(await status(await requireUnlockOrPin(locked, "12ab", { hasPin, verify, now: NOW }))).toEqual([403, "pin_required"]);
+    expect(await status(await requireUnlockOrPin(locked, "1111", { hasPin, verify, now: NOW }))).toEqual([403, "pin_wrong"]);
+    expect(await requireUnlockOrPin(locked, "2468", { hasPin, verify, now: NOW })).toBeNull();
+    // ...and only this request: the session is as locked as before for everything behind requireSettingsUnlock.
+    expect(locked.settingsUnlockedUntil).toBeNull();
+    expect(await status(await requireSettingsUnlock(locked, hasPin, NOW))).toEqual([403, "pin_required"]);
+    expect(await status(await requireUnlockOrPin(locked, undefined, { hasPin, verify, now: NOW }))).toEqual([403, "pin_required"]);
+  });
+
+  test("wrong PINs count with /api/pin's: the same verifySettingsPin, the same lockout", async () => {
+    const load = async () => "2468";
+    const verify = (f: string, pin: string) => verifySettingsPin(f, pin, load);
+    const fam = { ...locked, familyId: `fam-b1-rate-${Date.now()}` };
+    const answers: unknown[] = [];
+    for (let i = 0; i < 6; i++) answers.push(await status(await requireUnlockOrPin(fam, "0000", { hasPin, verify, now: NOW })));
+    expect(answers.slice(0, 5)).toEqual(Array(5).fill([403, "pin_wrong"]));
+    expect(answers[5]).toEqual([429, "rate_limited"]);
+    // /api/pin's verify for that family is locked out by the same tries, the right PIN included.
+    expect(await verifySettingsPin(fam.familyId, "2468", load)).toBe("rate_limited");
+  });
+
+  test("the sources: the decide route uses it, nothing writes an unlock for a decision, the screen never calls /api/pin for one", () => {
+    const route = codeOnly(read("src/app/api/rewards/redemptions/[id]/route.ts"));
+    expect(route).toMatch(/requireUnlockOrPin\(auth\.session, body\?\.pin\)[\s\S]*?if \(locked\) return locked;[\s\S]*?decideRedemption\(/);
+    expect(route).not.toContain("requireSettingsUnlock(");
+    const lib = codeOnly(read("src/lib/settings-pin.ts"));
+    const fn = lib.slice(lib.indexOf("export async function requireUnlockOrPin"));
+    expect(fn).not.toMatch(/unlockSettings|settings_unlocked_until|grantUnlock/);
+    expect(lib).not.toMatch(/decisionUnlockUntil|DECISION_UNLOCK|unlockSettingsUntil/);
+    expect(codeOnly(read("src/app/api/pin/route.ts"))).not.toContain("scope");
+    const retry = codeOnly(read("src/components/settings/settings-pin-retry.tsx"));
+    const dialog = retry.slice(retry.indexOf("function SettingsPinDialog"));
+    // The browser unlock only after /api/pin's verify, never after a submit of the caller's.
+    expect(dialog).toMatch(/if \(!submit\) grantUnlock\(familyId\)/);
     expect(dialog.match(/grantUnlock\(/g)).toHaveLength(1);
-    expect(dialog).toMatch(/action: "verify", pin, \.\.\.\(scope === "decision" \? \{ scope \} : \{\}\)/);
-  });
-
-  test("the server: a 'decision' verify unlocks for a minute and never shortens a longer unlock", () => {
-    const now = new Date("2026-12-09T10:00:00Z");
-    expect(DECISION_UNLOCK_TTL_S).toBe(60);
-    expect(decisionUnlockUntil(null, now)).toBe("2026-12-09T10:01:00.000Z");
-    expect(decisionUnlockUntil("2026-12-09T09:59:00Z", now)).toBe("2026-12-09T10:01:00.000Z");
-    // A parent's Settings window (15 minutes) is kept as it is.
-    expect(decisionUnlockUntil("2026-12-09T10:12:00Z", now)).toBeNull();
-    const route = codeOnly(read("src/app/api/pin/route.ts"));
-    expect(route).toMatch(/body\?\.scope === "decision"[\s\S]*?decisionUnlockUntil\(auth\.session\.settingsUnlockedUntil\)[\s\S]*?unlockSettingsUntil\(auth\.session\.sessionId, until\)[\s\S]*?else \{\s*await unlockSettings\(auth\.session\.sessionId\)/);
-  });
-
-  test("a pin_required from the route asks for the PIN again instead of a generic error", () => {
+    const prompt = retry.slice(retry.indexOf("export function useSettingsPinPrompt"), retry.indexOf("function SettingsPinDialog"));
+    expect(prompt).toContain("submit={");
+    expect(prompt).not.toContain("/api/pin\"");
     const panel = codeOnly(read("src/components/pocket-money/rewards-panel.tsx"));
-    expect(panel).toMatch(/errorCode\(err\) !== "pin_required" \|\| !\(await askPin\(\{ force: true \}\)\)/);
+    expect(panel).toMatch(/decide\.mutateAsync\(\{ id: r\.id, status, pin \}\)/);
+    expect(panel).toMatch(/withPin\(withTypedPin\)/);
   });
 });
 
@@ -261,7 +291,7 @@ test.describe("copy", () => {
       "pocketMoney.withdraw", "pocketMoney.withdrawAria", "pocketMoney.withdrawn",
       "pocketMoney.approveShort", "pocketMoney.decidePinDescription", "pocketMoney.denyShort", "pocketMoney.approveAria", "pocketMoney.denyAria", "pocketMoney.parentsOnly",
       "pocketMoney.requestApproved", "pocketMoney.requestDenied", "pocketMoney.requestAnsweredMeanwhile", "pocketMoney.requestWithdrawFailed",
-      "pocketMoney.decideNotEnoughPoints", "pocketMoney.decideFailed", "pocketMoney.rewardRequestedBadge", "pocketMoney.rewardGone",
+      "pocketMoney.decideNotEnoughPoints", "pocketMoney.decideFailed", "pocketMoney.decidePinRefused", "pocketMoney.rewardRequestedBadge", "pocketMoney.rewardGone",
       "pocketMoney.rewardNoCreature", "pocketMoney.loadFailed", "pocketMoney.rewardsLoadFailed",
       "rewardsPage.shopCardTitle", "rewardsPage.shopCardWearing", "rewardsPage.shopCardIdeas", "rewardsPage.shopSeeAll",
       "rewardsPage.shopSheetTitle", "rewardsPage.loadFailed", "rewardsPage.festiveCovers", "rewardsPage.festiveOff",

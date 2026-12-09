@@ -75,13 +75,15 @@ export function withdrawErrorKey(code: string): "requestAnsweredMeanwhile" | "re
  * The message for a refused decision. Null when the PIN was asked for and
  * the person cancelled: nothing happened and nothing needs saying.
  */
-export function decideErrorKey(code: string): "requestAnsweredMeanwhile" | "decideNotEnoughPoints" | "decideFailed" | null {
+export function decideErrorKey(code: string): "requestAnsweredMeanwhile" | "decideNotEnoughPoints" | "decidePinRefused" | "decideFailed" {
   switch (code) {
-    case "pin_not_entered":
-    case "pin_required": return null; // the PIN prompt was the answer (asked again, or cancelled)
     case "already_decided":
     case "not found": return "requestAnsweredMeanwhile";
     case "insufficient_points": return "decideNotEnoughPoints";
+    // Refused for the PIN after all (none sent, a wrong one, too many tries): say so.
+    case "pin_required":
+    case "pin_wrong":
+    case "rate_limited": return "decidePinRefused";
     default: return "decideFailed";
   }
 }

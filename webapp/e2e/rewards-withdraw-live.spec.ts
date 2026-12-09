@@ -12,7 +12,8 @@ import { psql, psqlRow, sqlText } from "./helpers/assistant-connect";
  *   - Yes / No moved onto /rewards, a page any device of the family opens,
  *     a child's own wall panel included. The decide route must refuse a
  *     device that has not entered the settings PIN -- the server's check,
- *     not the page's PIN dialog.
+ *     not the page's PIN dialog. The PIN typed there comes with the
+ *     decision and opens that decision only: Settings stays locked.
  *   - A child may withdraw a waiting request with no PIN: only a pending
  *     one, only in its own family, and the held points come back once.
  *   - Withdraw and approve at the same moment end in exactly one of the two.
@@ -61,7 +62,10 @@ const status = (id: string) => psql(`SELECT coalesce((SELECT status FROM point_r
 const totals = () => JSON.parse(psql(`SELECT point_person_totals(${sqlText(famId)}, ${sqlText(childId)})`)) as { pending: number; spent: number; balance: number };
 const lockAll = () => psql(`UPDATE device_sessions SET settings_unlocked_until = NULL WHERE family_id = ${sqlText(famId)}`);
 const withdraw = (ctx: APIRequestContext, id: string) => ctx.post(`/api/rewards/redemptions/${id}/withdraw`);
-const decide = (ctx: APIRequestContext, id: string, s: "approved" | "denied") => ctx.patch(`/api/rewards/redemptions/${id}`, { data: { status: s } });
+const decide = (ctx: APIRequestContext, id: string, s: "approved" | "denied", pin?: string) =>
+  ctx.patch(`/api/rewards/redemptions/${id}`, { data: pin ? { status: s, pin } : { status: s } });
+const unlockedUntil = () =>
+  psql(`SELECT coalesce(string_agg(settings_unlocked_until::text, ','), 'none') FROM device_sessions WHERE family_id = ${sqlText(famId)} AND settings_unlocked_until IS NOT NULL`);
 
 async function unlockParent() {
   const verify = await parent.post("/api/pin", { data: { family_id: famId, action: "verify", pin: PIN } });
@@ -129,26 +133,37 @@ test("a device that never entered the PIN cannot approve or deny, its own child'
   psql(`DELETE FROM point_redemptions WHERE id = ${sqlText(id2)}`);
 });
 
-test("a PIN typed for a decision opens the server for a minute, not Settings' fifteen", async () => {
+test("a PIN typed for a decision opens that decision and nothing else: Settings stays locked", async () => {
   lockAll();
-  const left = () =>
-    Number(psql(`SELECT coalesce(extract(epoch FROM max(settings_unlocked_until) - now()), 0)::int FROM device_sessions
-      WHERE family_id = ${sqlText(famId)} AND settings_unlocked_until IS NOT NULL`));
-  const verify = await parent.post("/api/pin", { data: { family_id: famId, action: "verify", pin: PIN, scope: "decision" } });
-  expect((await verify.json()).valid).toBe(true);
-  // The decision goes through...
+  // The PIN goes with the decision (the Rewards page's Yes / No) and is stored nowhere.
   const id = pendingRequest();
-  expect((await decide(parent, id, "denied")).status()).toBe(200);
-  // ...and the window it opened is about a minute, so a child at the same
-  // screen cannot use it to change Settings through the API afterwards.
-  expect(left()).toBeGreaterThan(30);
-  expect(left()).toBeLessThanOrEqual(61);
-  // A parent who unlocked Settings keeps the fifteen minutes: a decision never shortens it.
+  const ok = await decide(parent, id, "denied", PIN);
+  expect(ok.status(), await ok.text()).toBe(200);
+  expect(status(id)).toBe("denied");
+  expect(unlockedUntil()).toBe("none");
+  // Right after it, the same device is refused everywhere behind the settings PIN:
+  // changing the PIN itself...
+  const setPin = await parent.post("/api/pin", { data: { family_id: famId, action: "set", pin: "0000" } });
+  expect(setPin.status(), await setPin.text()).toBe(403);
+  expect((await setPin.json()).error).toBe("pin_required");
+  // ...giving points...
+  const give = await parent.post("/api/points/adjustments", { data: { person_id: childId, points: 500, reason: `${P}gift` } });
+  expect(give.status(), await give.text()).toBe(403);
+  expect((await give.json()).error).toBe("pin_required");
+  // ...and the next decision: the PIN again, every time.
+  const id2 = pendingRequest();
+  const next = await decide(parent, id2, "approved");
+  expect(next.status()).toBe(403);
+  expect((await next.json()).error).toBe("pin_required");
+  expect(status(id2)).toBe("pending");
+  psql(`DELETE FROM point_redemptions WHERE id = ${sqlText(id2)}`);
+  // The PIN is unchanged (the set above was refused), and no points were given.
+  // (An adjustment is a todo_point_awards row: only the seeded award is there.)
+  expect(psql(`SELECT count(*) FROM todo_point_awards WHERE family_id = ${sqlText(famId)}`)).toBe("1");
+  // A device unlocked for Settings still decides without retyping it, as before.
   await unlockParent();
-  expect(left()).toBeGreaterThan(14 * 60);
-  const again = await parent.post("/api/pin", { data: { family_id: famId, action: "verify", pin: PIN, scope: "decision" } });
-  expect((await again.json()).valid).toBe(true);
-  expect(left()).toBeGreaterThan(14 * 60);
+  const id3 = pendingRequest();
+  expect((await decide(parent, id3, "denied")).status()).toBe(200);
   lockAll();
 });
 
@@ -219,4 +234,24 @@ test("withdraw and approve at the same moment: exactly one of the two happens", 
   // Every approval spent its points once; every withdrawal spent nothing and holds nothing.
   expect(totals()).toMatchObject({ spent: spentBefore + 30 * approvedCount, pending: 0 });
   test.info().annotations.push({ type: "race", description: `${approvedCount} approved first, ${withdrawnCount} withdrawn first` });
+});
+
+// Last: it locks the family's PIN out for a minute, as /api/pin does.
+test("a wrong PIN with a decision is refused, and counts toward /api/pin's lockout", async () => {
+  lockAll();
+  const id = pendingRequest();
+  const answers: Array<[number, string]> = [];
+  for (let i = 0; i < 6; i++) {
+    const res = await decide(child, id, "approved", "0000");
+    answers.push([res.status(), (await res.json()).error]);
+  }
+  expect(answers.slice(0, 5)).toEqual(Array(5).fill([403, "pin_wrong"]));
+  expect(answers[5]).toEqual([429, "rate_limited"]);
+  // The same counter as /api/pin: its verify is locked out now too, the right PIN included,
+  // and so is a decision with the right PIN.
+  const verify = await parent.post("/api/pin", { data: { family_id: famId, action: "verify", pin: PIN } });
+  expect(verify.status()).toBe(429);
+  expect((await decide(parent, id, "approved", PIN)).status()).toBe(429);
+  expect(status(id)).toBe("pending");
+  expect(unlockedUntil()).toBe("none");
 });

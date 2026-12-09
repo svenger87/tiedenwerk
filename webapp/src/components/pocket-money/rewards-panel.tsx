@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/error-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useSettingsPinPrompt } from "@/components/settings/settings-pin-retry";
+import type { PinCheck } from "@/lib/sign-in-failures";
 import {
   useDecideRedemption,
   usePointRedemptions,
@@ -126,7 +127,7 @@ export function RewardsPanel({
   const request = useRequestRedemption();
   const withdraw = useWithdrawRedemption();
   const decide = useDecideRedemption();
-  const { askPin, pinPrompt } = useSettingsPinPrompt(t("decidePinDescription"));
+  const { withPin, pinSet, pinPrompt } = useSettingsPinPrompt(t("decidePinDescription"));
   const [confirming, setConfirming] = useState<PointReward | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -178,22 +179,37 @@ export function RewardsPanel({
 
   const answer = async (r: PointRedemption, status: "approved" | "denied") => {
     setBusy(r.id);
-    try {
-      // The PIN first, every time, on this screen. The route checks the
-      // server unlock again; a PIN typed here opens only this decision
-      // (useSettingsPinPrompt), not Settings.
-      if (!(await askPin())) return;
+    // The PIN goes with the decision itself: the route checks it (rate
+    // limited as /api/pin) and stores no unlock, so typing it here opens
+    // this one decision, not Settings.
+    const send = (pin?: string) => decide.mutateAsync({ id: r.id, status, pin });
+    const withTypedPin = async (pin: string): Promise<PinCheck> => {
       try {
-        await decide.mutateAsync({ id: r.id, status });
+        await send(pin);
+        return "valid";
       } catch (err) {
-        // A PIN was set since the status was read ("no PIN" cached): ask now, once.
-        if (errorCode(err) !== "pin_required" || !(await askPin({ force: true }))) throw err;
-        await decide.mutateAsync({ id: r.id, status });
+        const code = errorCode(err);
+        if (code === "pin_wrong") return "wrong";
+        if (code === "rate_limited") return "rateLimited";
+        throw err;
+      }
+    };
+    try {
+      if (pinSet === false) {
+        // No PIN in this family: nothing to ask -- unless one was set since.
+        try {
+          await send();
+        } catch (err) {
+          if (errorCode(err) !== "pin_required") throw err;
+          if (!(await withPin(withTypedPin))) return;
+        }
+      } else if (!(await withPin(withTypedPin))) {
+        // Asked every time on this screen, even where a Settings unlock is left over.
+        return;
       }
       toast.success(t(status === "approved" ? "requestApproved" : "requestDenied", { title: r.title }));
     } catch (err) {
-      const key = decideErrorKey(errorCode(err));
-      if (key) toast.error(t(key));
+      toast.error(t(decideErrorKey(errorCode(err))));
     } finally {
       setBusy(null);
     }

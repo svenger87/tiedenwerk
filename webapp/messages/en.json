@@ -6497,6 +6497,7 @@
     "requestWithdrawFailed": "Couldn't withdraw it. Please try again.",
     "decideNotEnoughPoints": "There aren't enough points for it any more. Nothing was taken.",
     "decideFailed": "That didn't work. Please try again.",
+    "decidePinRefused": "That needs the right parents' PIN.",
     "rewardRequestedBadge": "Asked for",
     "rewardGone": "This reward isn't on offer any more.",
     "rewardNoCreature": "The creature is switched off right now. Ask a parent.",

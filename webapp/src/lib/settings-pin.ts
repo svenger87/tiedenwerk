@@ -181,32 +181,6 @@ export async function setSettingsPinIfAbsent(
  */
 export const SETTINGS_UNLOCK_TTL_S = 15 * 60;
 
-/**
- * A PIN typed for one decision outside Settings (Yes / No on the Rewards
- * page): long enough for the request that follows it, short enough that the
- * device is not left able to change Settings through the API afterwards.
- */
-export const DECISION_UNLOCK_TTL_S = 60;
-
-/**
- * The unlock a "decision" verify records: DECISION_UNLOCK_TTL_S from now, or
- * nothing when the device's unlock already runs longer (a parent who was in
- * Settings keeps their window). Returns the new end, or null for "keep".
- */
-export function decisionUnlockUntil(current: string | null, now: Date = new Date()): string | null {
-  const until = now.getTime() + DECISION_UNLOCK_TTL_S * 1000;
-  if (current && new Date(current).getTime() >= until) return null;
-  return new Date(until).toISOString();
-}
-
-export async function unlockSettingsUntil(sessionId: string, until: string): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("device_sessions")
-    .update({ settings_unlocked_until: until })
-    .eq("id", sessionId);
-  if (error) throw new Error(`Failed to record the settings unlock: ${error.message}`);
-}
-
 export async function unlockSettings(sessionId: string, now: Date = new Date()): Promise<void> {
   const until = new Date(now.getTime() + SETTINGS_UNLOCK_TTL_S * 1000).toISOString();
   const { error } = await createAdminClient()
@@ -296,4 +270,37 @@ export async function requireSettingsUnlock(
 ): Promise<NextResponse | null> {
   if (settingsUnlocked(session, await hasPin(session.familyId), now)) return null;
   return NextResponse.json({ error: "pin_required" }, { status: 403 });
+}
+
+/**
+ * For a reward decision made outside Settings (Yes / No on the Rewards
+ * page): null when it may proceed, else the response to return.
+ *
+ * A device already unlocked for Settings (or a family with no PIN) may
+ * decide, as in Settings' inbox. Otherwise the PIN may come with the request
+ * itself: it is checked by verifySettingsPin -- the same check, and the same
+ * per-family attempt counting and lockout, as /api/pin -- and it authorises
+ * this one request only. Nothing is stored: a PIN typed for a decision never
+ * becomes a Settings unlock, so a child at the same screen cannot use it to
+ * change the PIN or anything else behind requireSettingsUnlock afterwards.
+ *
+ * No PIN sent: 403 pin_required (the screen asks). A wrong one: 403
+ * pin_wrong. Too many tries: 429 rate_limited, as /api/pin answers.
+ */
+export async function requireUnlockOrPin(
+  session: SessionContext,
+  pin: unknown,
+  deps: {
+    hasPin?: (familyId: string) => Promise<boolean>;
+    verify?: (familyId: string, pin: string) => Promise<"valid" | "invalid" | "rate_limited">;
+    now?: Date;
+  } = {},
+): Promise<NextResponse | null> {
+  const locked = await requireSettingsUnlock(session, deps.hasPin, deps.now);
+  if (!locked) return null;
+  if (typeof pin !== "string" || !PIN_FORMAT.test(pin)) return locked;
+  const result = await (deps.verify ?? ((f, p) => verifySettingsPin(f, p)))(session.familyId, pin);
+  if (result === "valid") return null;
+  if (result === "rate_limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  return NextResponse.json({ error: "pin_wrong" }, { status: 403 });
 }
