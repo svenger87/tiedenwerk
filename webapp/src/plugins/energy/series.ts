@@ -58,30 +58,6 @@ export function dayStartIso(day: string, zone?: string): string {
 /** What one /statistics request takes (the route's MAX_STATISTIC_IDS; a spec keeps the two equal). */
 export const SERIES_MAX_IDS = 20;
 
-/**
- * The page's one statistics request per period: the figures' counters and the
- * chart's lines together. The same list for both, so they share one query
- * (and one socket call) per period. At most SERIES_MAX_IDS ids, counters
- * first (the figures need them), then the lines in the order they were set
- * up; a line that does not fit is not drawn and is counted in `leftOut`, so
- * the chart can say so, instead of the whole request being refused.
- */
-export function planSeries<L extends { entityId: string }>(
-  counters: readonly string[],
-  lines: readonly L[],
-): { ids: string[]; drawn: L[]; leftOut: number } {
-  const ids = new Set(counters.slice(0, SERIES_MAX_IDS));
-  const drawn: L[] = [];
-  let leftOut = 0;
-  for (const line of lines) {
-    if (ids.has(line.entityId) || ids.size < SERIES_MAX_IDS) {
-      ids.add(line.entityId);
-      drawn.push(line);
-    } else leftOut++;
-  }
-  return { ids: [...ids].sort(), drawn, leftOut };
-}
-
 /** The window start for the range: the first bucket. */
 export function rangeStart(range: SeriesRange, now: Date, zone?: string): Date {
   return new Date(bucketStarts(range, now, zone)[0]);
@@ -172,4 +148,38 @@ export function customPowerLines(config: EnergyConfig | null | undefined): Chart
   const custom = config?.power_chart_entities?.filter((e) => e?.entity_id) ?? [];
   if (custom.length === 0) return null;
   return custom.map((e) => ({ entityId: e.entity_id, label: e.label || e.entity_id, color: e.color || "hsl(var(--energy-solar))" }));
+}
+
+/**
+ * The statistics requests of a period. The figures need the counters and the
+ * bars need the chart's lines; when both fit in one request (at most
+ * SERIES_MAX_IDS ids together, which is every ordinary family) they share it,
+ * the same ids and so the same query key: one socket call, not two. When they
+ * do not, each asks for its own: the counters are no longer counted against
+ * the lines, so a family keeps every line (up to the limit) it always had.
+ * A line beyond the limit is not drawn in the bars and is counted in
+ * `leftOut`; `lines` is every line, for a chart that has no such limit (Today).
+ */
+export function planSeries<L extends { entityId: string }>(
+  counters: readonly string[],
+  lines: readonly L[],
+): { ids: string[]; chartIds: string[]; lines: L[]; drawn: L[]; leftOut: number } {
+  const lineIds = new Set<string>();
+  const drawn: L[] = [];
+  let leftOut = 0;
+  for (const line of lines) {
+    if (lineIds.has(line.entityId) || lineIds.size < SERIES_MAX_IDS) {
+      lineIds.add(line.entityId);
+      drawn.push(line);
+    } else leftOut++;
+  }
+  const union = [...new Set([...counters, ...lines.map((l) => l.entityId)])].sort();
+  const shared = union.length <= SERIES_MAX_IDS;
+  return {
+    ids: shared ? union : [...new Set(counters)].sort().slice(0, SERIES_MAX_IDS),
+    chartIds: shared ? union : [...lineIds].sort(),
+    lines: [...lines],
+    drawn,
+    leftOut,
+  };
 }

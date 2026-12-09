@@ -53,9 +53,14 @@ export function bucketedGrowth(samples: readonly Sample[], edges: readonly numbe
             }
           } else growth[idx] += rise;
         } else if (s.value < 0.9 * prev.value) growth[idx] += s.value;
-        // A small dip counts nothing and keeps the reference, so the
-        // recovery is not counted a second time.
-        else continue;
+        // A small dip counts nothing and keeps the reference value, so the
+        // recovery is not counted a second time; the reference moves to the
+        // dip's time, as the counter had not risen above it before then (a
+        // recovery is not spread back over the time before the dip).
+        else {
+          prev = { t: s.t, value: prev.value };
+          continue;
+        }
       }
     }
     prev = s;

@@ -22,12 +22,12 @@ const NO_CARS: Vehicle[] = [];
  * plugin on, and set up enough to show (`isVehicleConfigured`), in the
  * family's order. Empty while either is unknown or off.
  */
-export function useConfiguredCars(): Vehicle[] {
+export function useConfiguredCars(wanted = true): Vehicle[] {
   const enabled = useIsPluginEnabled("vehicles");
-  const { data: vehicles } = useVehicles();
+  const { data: vehicles } = useVehicles(wanted);
   return useMemo(
-    () => (enabled && vehicles ? vehicles.filter((v) => isVehicleConfigured(normaliseVehicleConfig(v.config))) : NO_CARS),
-    [enabled, vehicles],
+    () => (wanted && enabled && vehicles ? vehicles.filter((v) => isVehicleConfigured(normaliseVehicleConfig(v.config))) : NO_CARS),
+    [wanted, enabled, vehicles],
   );
 }
 

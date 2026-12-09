@@ -5,8 +5,7 @@ import { logApiError } from "@/lib/api-error";
 import { readEnergyStatus } from "@/lib/integration-energy-status";
 import { familyTimeZone } from "@/lib/family-time";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
-import { listVehicleStatuses, chargingCarsW } from "@/lib/vehicles/status";
-import { liveVehicleDeps } from "@/lib/vehicles/live-deps";
+import { liveChargingCarsW } from "@/lib/vehicles/live-deps";
 import { energySensorIds, homeAssistantBase } from "@/lib/integration-energy";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +43,7 @@ export async function GET(request: NextRequest) {
       }
 
       const timeZone = await familyTimeZone(context.familyId);
-      return NextResponse.json(await readEnergyStatus(context.familyId, ids, timeZone, { loadSettings: async () => settings }, undefined, config.invert, async () => chargingCarsW((await listVehicleStatuses(context.familyId, liveVehicleDeps)).vehicles), config.home_includes_wallbox !== false));
+      return NextResponse.json(await readEnergyStatus(context.familyId, ids, timeZone, { loadSettings: async () => settings }, undefined, config.invert, () => liveChargingCarsW(context.familyId), config.home_includes_wallbox !== false));
     } catch (err) {
       await logApiError("integration/energy/current", err);
       return NextResponse.json({ error: "Could not read Home Assistant energy sensors", code: "upstream_unavailable" }, { status: 502 });

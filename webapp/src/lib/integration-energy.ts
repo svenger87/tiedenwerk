@@ -202,12 +202,21 @@ export function homeAssistantBase(raw: string): URL | null {
  * The family's "house consumption includes the wallbox" setting applied to the
  * answer. On (the default): as it stands. Off: the charging cars' power
  * (`carsW`, watts) is added on top of the house sensor, the number the energy
- * page shows. Without a house sensor, or a reading from it, nothing is added.
+ * page shows, converted into the unit the sensor reports (W, kW or MW; a
+ * sensor in any other unit is left as it is). `home_includes_wallbox: false`
+ * is set only when something was added, so a client can tell "added" from
+ * "could not add" (no house reading, an unknown charging rate, no car charging).
  */
 export function applyWallbox(status: EnergyStatus, includes: boolean, carsW: number | null): EnergyStatus {
-  if (includes) return status;
+  if (includes || carsW === null || carsW === 0) return status;
   const home = status.power.home_consumption;
-  const power =
-    home && home.value !== null && carsW !== null ? { ...status.power, home_consumption: { ...home, value: home.value + carsW } } : status.power;
-  return { ...status, power, home_includes_wallbox: false };
+  if (!home || home.value === null) return status;
+  const unit = home.unit?.trim().toLowerCase() ?? "w";
+  const perUnit = unit === "w" || unit === "" ? 1 : unit === "kw" ? 1000 : unit === "mw" ? 1_000_000 : null;
+  if (perUnit === null) return status;
+  return {
+    ...status,
+    power: { ...status.power, home_consumption: { ...home, value: home.value + carsW / perUnit } },
+    home_includes_wallbox: false,
+  };
 }

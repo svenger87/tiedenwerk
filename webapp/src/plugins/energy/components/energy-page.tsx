@@ -74,7 +74,7 @@ export function EnergyPage() {
   const config = useMemo(() => energyConfig ?? {}, [energyConfig]);
 
   // Every live sensor, from the family's shared snapshot (as Home's box and menu line read it).
-  const { live, evW, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled);
+  const { live, evW, isLoading: loadingLive, isFetching, refetch: refetchLive } = useLiveEnergy(config, enabled, { cars: true });
   // The same sensors, for the power chart's default lines.
   const powerEntityIds = useMemo(() => livePowerEntityIds(config), [config]);
 

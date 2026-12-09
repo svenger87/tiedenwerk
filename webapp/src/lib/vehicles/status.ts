@@ -21,7 +21,7 @@
  * a reason, and the call itself still succeeds.
  */
 
-import { readVehicle, vehicleEntityIds, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
+import { chargingPowerW, readVehicle, vehicleEntityIds, type VehicleEntityConfig } from "@/plugins/vehicles/readings";
 import { readState, type HaEntityLike, type Reading } from "@/plugins/vehicles/entity-read";
 import type { HaState } from "@/lib/home/ha-client";
 import { HomeUnavailable } from "@/lib/home/errors";
@@ -119,14 +119,10 @@ function percent(reading: Reading | null): number | null {
   return reading!.unit === null || reading!.unit === "%" ? value : null;
 }
 
-/** Charging power in kW: W is converted, kW or no unit kept, anything else (A, V) refused. */
+/** Charging power in kW, read as the energy page reads it (readings.ts chargingPowerW). */
 function kilowatts(reading: Reading | null): number | null {
-  const value = finite(reading);
-  if (value === null) return null;
-  const unit = reading!.unit?.toLowerCase() ?? null;
-  if (unit === null || unit === "kw") return value;
-  if (unit === "w") return value / 1000;
-  return null;
+  const w = finite(reading) === null ? null : chargingPowerW(reading);
+  return w === null ? null : w / 1000;
 }
 
 function toEntity(state: HaState): HaEntityLike {

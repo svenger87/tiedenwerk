@@ -149,8 +149,7 @@ test.describe("per-day history", () => {
   test("a negative step is 0 for that day only", () => {
     expect(bucketedGrowth([
       { t: 0, value: 50 }, { t: 10, value: 53 },
-      { t: 95, value: 52 }, // a small dip: nothing
-      { t: 100, value: 53 },
+      { t: 100, value: 52 }, // a small dip, on the edge: nothing, and the recovery is not spread back before it
       { t: 200, value: 55 },
     ], [0, 100])).toEqual([3, 2]);
   });
@@ -373,20 +372,33 @@ test.describe("bars in the family's time zone", () => {
 });
 
 test.describe("one request per period", () => {
-  test("more than 20 lines: the counters first, then lines until the request is full, the rest counted", () => {
-    const counters = ["sensor.c1", "sensor.c2", "sensor.c3", "sensor.c4", "sensor.c5", "sensor.c6"];
-    const lines = Array.from({ length: 25 }, (_, i) => ({ entityId: `sensor.line${String(i).padStart(2, "0")}` }));
-    const plan = planSeries(counters, lines);
-    expect(plan.ids).toHaveLength(SERIES_MAX_IDS);
-    expect(plan.drawn).toHaveLength(14);
-    expect(plan.drawn[0].entityId).toBe("sensor.line00");
-    expect(plan.leftOut).toBe(11);
-    expect(plan.ids).toEqual([...plan.ids].sort());
+  test("counters and lines that fit together share one request, sorted", () => {
+    const plan = planSeries(["sensor.a", "sensor.b"], [{ entityId: "sensor.b" }, { entityId: "sensor.c" }]);
+    expect(plan.ids).toEqual(["sensor.a", "sensor.b", "sensor.c"]);
+    expect(plan.chartIds).toEqual(plan.ids);
+    expect(plan.drawn).toEqual([{ entityId: "sensor.b" }, { entityId: "sensor.c" }]);
+    expect(plan.leftOut).toBe(0);
   });
 
-  test("a line that is also a counter costs no id; the same list comes out for the figures and the chart", () => {
-    const plan = planSeries(["sensor.a", "sensor.b"], [{ entityId: "sensor.b" }, { entityId: "sensor.c" }]);
-    expect(plan).toEqual({ ids: ["sensor.a", "sensor.b", "sensor.c"], drawn: [{ entityId: "sensor.b" }, { entityId: "sensor.c" }], leftOut: 0 });
+  test("counters are not counted against the lines: 20 lines plus 6 counters are two requests, all 20 lines drawn", () => {
+    const counters = ["sensor.c1", "sensor.c2", "sensor.c3", "sensor.c4", "sensor.c5", "sensor.c6"];
+    const lines = Array.from({ length: 20 }, (_, i) => ({ entityId: `sensor.line${String(i).padStart(2, "0")}` }));
+    const plan = planSeries(counters, lines);
+    expect(plan.drawn).toHaveLength(20);
+    expect(plan.leftOut).toBe(0);
+    expect(plan.chartIds).toHaveLength(20);
+    expect(plan.ids).toEqual([...counters].sort());
+    expect(plan.lines).toHaveLength(20);
+  });
+
+  test("more than 20 lines: the first 20 in the bars, the rest counted, Today keeps them all", () => {
+    const lines = Array.from({ length: 25 }, (_, i) => ({ entityId: `sensor.line${String(i).padStart(2, "0")}` }));
+    const plan = planSeries(["sensor.c1"], lines);
+    expect(plan.drawn).toHaveLength(20);
+    expect(plan.drawn[0].entityId).toBe("sensor.line00");
+    expect(plan.leftOut).toBe(5);
+    expect(plan.chartIds).toHaveLength(20);
+    expect(plan.lines).toHaveLength(25);
   });
 
   test("the plan's limit is the route's", () => {

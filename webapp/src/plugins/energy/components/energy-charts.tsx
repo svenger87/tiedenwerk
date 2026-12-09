@@ -11,6 +11,7 @@ import { EnergyChart, EnergyBars } from "@/components/home-assistant/energy-char
 import { BatteryChart } from "@/components/home-assistant/battery-chart";
 import { useMultiEntityHistory, useEnergySeries } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useFamilyTimeZone } from "@/hooks/use-family-time";
 import { formatPercent } from "./energy-now-line";
 import { customPowerLines, energyChartLines, invertedIds, planSeries, SECOND_SHADE, SERIES_MAX_IDS } from "@/plugins/energy/series";
 import { counterIds } from "./energy-figures";
@@ -91,8 +92,10 @@ export function EnergyCharts({
     significantChangesOnly: false,
   });
 
-  const { ids: seriesIds, drawn: energyLines, leftOut } = useEnergySeriesPlan(config);
+  const { chartIds: seriesIds, lines: energyLines, drawn: barLines, leftOut } = useEnergySeriesPlan(config);
+  // Today's raw history has no limit on lines; only the bars' request does.
   const energyChartIds = useMemo(() => energyLines.map((l) => l.entityId), [energyLines]);
+  const zone = useFamilyTimeZone();
 
   const series = useEnergySeries(isToday ? "week" : period, seriesIds, { enabled: !isToday && enabled });
 
@@ -105,11 +108,14 @@ export function EnergyCharts({
   const noData = <Placeholder>{t("chartNoData")}</Placeholder>;
   const failed = (retry: () => void) => <ErrorState className="h-[280px] py-0" message={t("historyLoadFailed")} onRetry={retry} />;
 
+  // Only what the bars draw: a counter that is a figure but not a line has nothing to say here.
+  const barIds = new Set(barLines.map((l) => l.entityId));
+  const missingBars = (series.data?.missing ?? []).filter((id) => barIds.has(id));
   const missingHint =
-    series.data && series.data.missing.length > 0 ? (
+    series.data && missingBars.length > 0 ? (
       <p className="mt-2 text-xs text-muted-foreground">
         {t("chartNoLongTermStats", {
-          names: series.data.missing.map((id) => energyLines.find((l) => l.entityId === id)?.label ?? id).join(", "),
+          names: missingBars.map((id) => energyLines.find((l) => l.entityId === id)?.label ?? id).join(", "),
         })}
       </p>
     ) : null;
@@ -154,15 +160,15 @@ export function EnergyCharts({
   } else if (isToday) {
     body = energy.isLoading ? loading
       : energy.isError ? failed(() => void energy.refetch())
-      : (energy.data ?? []).length > 0 ? <><EnergyChart histories={energy.data!} lines={energyLines} period={period} height={CHART_HEIGHT} />{leftOutHint}</>
+      : (energy.data ?? []).length > 0 ? <><EnergyChart histories={energy.data!} lines={energyLines} period={period} height={CHART_HEIGHT} /></>
       : noData;
   } else {
-    const hasBars = series.data?.buckets.some((b) => Object.values(b.byId).some((v) => v !== null));
+    const hasBars = series.data?.buckets.some((b) => barLines.some((l) => b.byId[l.entityId] != null));
     body = series.isLoading ? loading
       : series.isError ? failed(() => void series.refetch())
       : (
         <>
-          {hasBars ? <EnergyBars buckets={series.data!.buckets} lines={energyLines} granularity={period === "year" ? "month" : "day"} height={CHART_HEIGHT} /> : noData}
+          {hasBars ? <EnergyBars buckets={series.data!.buckets} lines={barLines} zone={zone} granularity={period === "year" ? "month" : "day"} height={CHART_HEIGHT} /> : noData}
           {missingHint}
           {leftOutHint}
         </>

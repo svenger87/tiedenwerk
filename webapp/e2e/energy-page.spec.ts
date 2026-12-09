@@ -399,7 +399,7 @@ test.describe("energy page", () => {
       expect(seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 12)).toHaveLength(1);
     });
 
-    test("more than 20 chart lines: the first ones are drawn, the rest are counted, and the request is not refused", async () => {
+    test("more than 20 chart lines: 20 are drawn and the rest counted, the figures keep their own request", async () => {
       const lines = Array.from({ length: 25 }, (_, i) => ({ entity_id: `sensor.line${String(i).padStart(2, "0")}`, label: `Line ${i}`, color: "red" }));
       config = { ...FULL, energy_chart_entities: lines };
       entities = FULL_STATES;
@@ -407,18 +407,37 @@ test.describe("energy page", () => {
       await show();
       await pick(en.energy.tabWeek);
       const week = seriesRequests.filter((p) => p.get("bucket_starts")?.split(",").length === 7);
-      expect(week).toHaveLength(1);
-      const ids = (week[0].get("statistic_ids") ?? "").split(",");
-      expect(ids).toHaveLength(20);
-      // The five counters the figures need, then lines in the order they were set up.
-      expect(ids).toContain("sensor.solar_total");
-      expect(ids).toContain("sensor.line00");
-      expect(ids).toContain("sensor.line14");
-      expect(ids).not.toContain("sensor.line15");
-      expect(text("[data-testid=energy-lines-left-out]")).toBe("10 more lines are not drawn: at most 20 fit in one chart.");
-      // The figures did not suffer for it.
+      const idLists = week.map((p) => (p.get("statistic_ids") ?? "").split(","));
+      expect(idLists.every((ids) => ids.length <= 20)).toBe(true);
+      const chart = idLists.find((ids) => ids.includes("sensor.line00"))!;
+      expect(chart).toHaveLength(20);
+      expect(chart).toContain("sensor.line19");
+      expect(chart).not.toContain("sensor.line20");
+      expect(idLists.some((ids) => ids.includes("sensor.solar_total"))).toBe(true);
+      expect(text("[data-testid=energy-lines-left-out]")).toBe("5 more lines are not drawn: at most 20 fit in one chart.");
+      // The figures did not suffer for it, and no counter is named in a hint about the chart.
       expect(figure("solar")?.textContent).toContain("14.0 kWh");
       expect(q("[data-testid=energy-figures] [role=alert]")).toBeNull();
+    });
+
+    test("a counter without statistics that is not a chart line is not reported under the chart", async () => {
+      config = { ...FULL, energy_chart_entities: [{ entity_id: "sensor.line00", label: "Line", color: "red" }] };
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2, "sensor.line00": () => 1 };
+      missing = ["sensor.g2b_total"];
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(q("[data-testid=energy-charts]")?.textContent).not.toContain("sensor.g2b_total");
+      expect(q("[data-testid=energy-charts]")?.textContent).not.toContain("No long-term statistics");
+    });
+
+    test("custom lines with no data say so, although a counter has some", async () => {
+      config = { ...FULL, energy_chart_entities: [{ entity_id: "sensor.line00", label: "Line", color: "red" }] };
+      entities = FULL_STATES;
+      buckets = { "sensor.solar_total": () => 2 };
+      await show();
+      await pick(en.energy.tabWeek);
+      expect(q("[data-testid=energy-charts]")?.textContent).toContain(en.energy.chartNoData);
     });
 
     test("a counter Home Assistant keeps no statistics for is a dash", async () => {
@@ -524,7 +543,8 @@ test.describe("settings form", () => {
     useFamilyStore.setState({ family: { id: FAMILY } as never });
   });
 
-  test.afterEach(() => {
+  test.afterEach(async () => {
+    await dom.wait(100);
     dom.close();
     globalThis.fetch = realFetch;
     useFamilyStore.setState({ family: null });

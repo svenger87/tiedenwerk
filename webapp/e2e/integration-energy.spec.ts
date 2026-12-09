@@ -452,6 +452,9 @@ test.describe("house consumption and the wallbox", () => {
     // The default leaves the pinned answer exactly as it was.
     expect("home_includes_wallbox" in status).toBe(false);
     expect(applyWallbox(status, true, 7400)).toBe(status);
+    // Nothing charging, or an unknown rate: nothing added, so no flag either.
+    expect(applyWallbox(status, false, 0)).toBe(status);
+    expect(applyWallbox(status, false, null)).toBe(status);
   });
 
   test("off: the charging cars are added to the house sensor", () => {
@@ -462,8 +465,24 @@ test.describe("house consumption and the wallbox", () => {
     expect(status.power.solar_power).toEqual(base().power.solar_power);
   });
 
+  test("off, with a house sensor in kW or MW: the cars are added in its unit, not as watts", () => {
+    const inUnit = (value: string, unit: string) => {
+      const m = new Map(states);
+      m.set("sensor.pv_power", { state: value, attributes: { unit_of_measurement: unit } } as never);
+      return buildEnergyStatus(energySensorIds({ ...CONFIG, home_consumption: "sensor.pv_power" }), m, new Map(), now);
+    };
+    const kw = applyWallbox(inUnit("1.2", "kW"), false, 7400);
+    expect(kw.power.home_consumption).toMatchObject({ value: 8.6, unit: "kW" });
+    expect(kw.home_includes_wallbox).toBe(false);
+    expect(applyWallbox(inUnit("0.0012", "MW"), false, 7400).power.home_consumption?.value).toBeCloseTo(0.0086, 9);
+    // A unit that is not power: left as it is, no flag.
+    const odd = inUnit("1.2", "A");
+    expect(applyWallbox(odd, false, 7400)).toBe(odd);
+  });
+
   test("off, but the cars' power or the house reading is unknown: nothing is added", () => {
     expect(applyWallbox(base(), false, null).power.home_consumption?.value).toBe(3420);
+    expect("home_includes_wallbox" in applyWallbox(base(), false, null)).toBe(false);
     const none = buildEnergyStatus(energySensorIds(CONFIG), states, new Map(), now);
     expect(applyWallbox(none, false, 7400).power.home_consumption?.value ?? null).toBeNull();
   });
@@ -493,7 +512,7 @@ test.describe("house consumption and the wallbox", () => {
   test("the route hands the setting and the cars over", () => {
     const src = readFileSync(join(__dirname, "../src/app/api/integration/v1/energy/current/route.ts"), "utf8");
     expect(src).toContain("config.home_includes_wallbox !== false");
-    expect(src).toContain("chargingCarsW");
+    expect(src).toContain("liveChargingCarsW(context.familyId)");
   });
 });
 
