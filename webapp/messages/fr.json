@@ -927,6 +927,8 @@
     "pastDay": "déjà passé",
     "noRecipesYet": "Pas encore de recettes.",
     "postponeShort": "À demain",
+    "recipeInBin": "La recette est dans la corbeille. Restaurez-la et elle revient ici.",
+    "recipeServingsHint": "recette : {count}",
     "mealType": {
       "breakfast": "Petit-déjeuner",
       "lunch": "Déjeuner",

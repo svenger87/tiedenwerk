@@ -10,8 +10,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
-import { formatDate, useAddMealsToShoppingList, useWeekShoppingEntries } from "@/hooks";
-import { canShopFor, inMealOrder, preselectForShopping } from "@/lib/meal-plan";
+import { formatDate, useAddMealsToShoppingList, useOpenShoppingItems, useWeekShoppingEntries } from "@/hooks";
+import { alreadyOnList, canShopFor, inMealOrder, preselectForShopping } from "@/lib/meal-plan";
 import type { MealType } from "@/types/database";
 
 /**
@@ -46,6 +46,8 @@ export function WeekShoppingSheet({
   const router = useRouter();
   const { data: entries, isLoading } = useWeekShoppingEntries(weekStart, open);
   const add = useAddMealsToShoppingList();
+  // What is on the list already: a second run adds the amounts again.
+  const { data: openItems } = useOpenShoppingItems(open);
 
   // null until the user ticks: then the preselection, from the data, holds.
   const [picked, setPicked] = useState<Set<string> | null>(null);
@@ -119,6 +121,7 @@ export function WeekShoppingSheet({
                           mealTypeLabel(entry.meal_type as MealType),
                           entry.servings ? tRecipes("servingsCount", { count: entry.servings }) : null,
                           empty ? t("noIngredientsShort") : past ? t("pastDay") : null,
+                          !empty && alreadyOnList(entry, openItems ?? []) ? tRecipes("detail.alreadyOnList") : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}

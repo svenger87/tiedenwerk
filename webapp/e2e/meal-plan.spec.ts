@@ -2,6 +2,11 @@ import { test, expect } from "@playwright/test";
 import {
   inMealOrder,
   addDayFor,
+  alreadyOnList,
+  itemsTouched,
+  mealEditPatch,
+  plannedServings,
+  recipeInBin,
   dropSlot,
   mealName,
   mealNote,
@@ -9,7 +14,6 @@ import {
   normaliseAttendees,
   peopleLabel,
   preselectForShopping,
-  servingsFor,
   shiftDay,
   suggestedMealType,
   weekShoppingRows,
@@ -17,6 +21,8 @@ import {
 } from "../src/lib/meal-plan";
 import { ingredientAmount, scaleFactor } from "../src/lib/recipe-amount";
 import { addOrMergeShoppingItems, type ShoppingStore } from "../src/lib/shopping-add";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * The meal plan's rules (lib/meal-plan.ts), each from a finding of the page
@@ -99,6 +105,41 @@ test.describe("a meal's name and note", () => {
   test("nothing to call it: null, for the page to say so", () => {
     expect(mealName({ recipe: null, note: "  " })).toBeNull();
   });
+  test("a meal whose recipe is in the bin says its note once: as its name, not again underneath", () => {
+    // RLS hides a binned recipe, so the embed is null while recipe_id stays.
+    const e = { recipe_id: "r", recipe: null, note: "mit Apfelmus" };
+    expect(recipeInBin(e)).toBe(true);
+    expect(mealName(e)).toBe("mit Apfelmus");
+    expect(mealNote(e)).toBeNull();
+    // Restored: the recipe is back, and the note is a note again.
+    const restored = { ...e, recipe: { title: "Pfannkuchen" } };
+    expect(recipeInBin(restored)).toBe(false);
+    expect([mealName(restored), mealNote(restored)]).toEqual(["Pfannkuchen", "mit Apfelmus"]);
+  });
+});
+
+test.describe("saving a planned meal", () => {
+  const base = { recipeId: null, recipeChanged: false, name: "", note: "", servings: 4, attendees: null, attendeesChanged: false };
+  test("a recipe in the bin keeps its link and its servings, so a restore brings it back", () => {
+    const entry = { recipe_id: "muffins", recipe: null };
+    const patch = mealEditPatch({ ...base, entry, note: "mit Apfelmus" });
+    expect(patch).toEqual({ recipe_id: "muffins", note: "mit Apfelmus" });
+    expect("servings" in patch).toBe(false);
+  });
+  test("…and stays saveable without a note", () => {
+    expect(mealEditPatch({ ...base, entry: { recipe_id: "muffins", recipe: null } })).toEqual({ recipe_id: "muffins", note: null });
+  });
+  test("a recipe picked in its place, or cleared to a name, does replace it", () => {
+    const entry = { recipe_id: "muffins", recipe: null };
+    expect(mealEditPatch({ ...base, entry, recipeChanged: true, recipeId: "kuchen" })).toMatchObject({ recipe_id: "kuchen", servings: 4 });
+    expect(mealEditPatch({ ...base, entry, recipeChanged: true, name: "Reste" })).toEqual({ recipe_id: null, note: "Reste", servings: null });
+  });
+  test("für wen is written only when the chips were touched: a person in the bin never makes it everyone", () => {
+    const entry = { recipe_id: null, recipe: null };
+    // Lena is in the bin, so the sheet's chips showed nobody chosen (null).
+    expect("attendees" in mealEditPatch({ ...base, entry, name: "Schulessen" })).toBe(false);
+    expect(mealEditPatch({ ...base, entry, name: "Schulessen", attendees: ["mama"], attendeesChanged: true }).attendees).toEqual(["mama"]);
+  });
 });
 
 test.describe("für wen", () => {
@@ -118,10 +159,17 @@ test.describe("für wen", () => {
     expect(peopleLabel(mealPeople(["max", "mama"], people))).toBe("Mama + Max");
     expect(peopleLabel(mealPeople(["lena"], people))).toBe("Lena");
   });
-  test("a new meal starts with a portion for each person it is for", () => {
-    expect(servingsFor(null, 4)).toBe(4);
-    expect(servingsFor(["mama", "max"], 4)).toBe(2);
-    expect(servingsFor(null, 0)).toBeNull();
+  test("a 12-muffin recipe for a family of 4 is planned as 12 muffins", () => {
+    // For everyone: the recipe's own servings, as the assistants plan it.
+    const muffins = { recipeServings: 12, servings: null, servingsTouched: false, familySize: 4 };
+    expect(plannedServings({ ...muffins, attendees: null })).toBe(12);
+    // For some of the family: the head count.
+    expect(plannedServings({ ...muffins, attendees: ["mama", "max"] })).toBe(2);
+    // Set by hand: kept, whoever it is for.
+    expect(plannedServings({ ...muffins, attendees: ["mama"], servings: 24, servingsTouched: true })).toBe(24);
+    expect(plannedServings({ ...muffins, attendees: null, servings: 24, servingsTouched: true })).toBe(24);
+    // A recipe that names no servings: the family.
+    expect(plannedServings({ ...muffins, recipeServings: null, attendees: null })).toBe(4);
   });
 });
 
@@ -233,6 +281,41 @@ test.describe("Für die Woche einkaufen", () => {
     expect(inserted.filter((r) => r.name === "Milch")).toHaveLength(1);
     expect(inserted.find((r) => r.name === "Rotwein")).toMatchObject({ notes: "trocken" });
     // What the toast counts: the items on the list now, not the rows sent.
-    expect(new Set(outcomes.map((o) => o.item.id)).size).toBe(inserted.length);
+    expect(rows.length).toBeGreaterThan(inserted.length);
+    expect(itemsTouched(outcomes)).toBe(inserted.length);
+  });
+
+  test("flour already on the list is added to, and counted", async () => {
+    const updates: { id: string; patch: Record<string, unknown> }[] = [];
+    const inserted: Record<string, unknown>[] = [];
+    let n = 0;
+    const store: ShoppingStore = {
+      openItems: async () => [{ id: "mehl-on-list", name: "Mehl", quantity: 200, unit: "g", notes: null, checked: false }],
+      insert: async (_f, rows) => { inserted.push(...rows); return rows.map(() => `new-${++n}`); },
+      update: async (_f, id, patch) => { updates.push({ id, patch: { ...patch } }); },
+    };
+    const rows = weekShoppingRows([meal("a", TODAY, "breakfast", 2, PFANNKUCHEN)]);
+    const { outcomes } = await addOrMergeShoppingItems("family", rows.map((r) => ({ ...r })), store);
+    expect(updates).toEqual([{ id: "mehl-on-list", patch: expect.objectContaining({ quantity: 370, unit: "g" }) }]);
+    expect(inserted.some((r) => r.name === "Mehl")).toBe(false);
+    // Milch, Eier, Zucker new, Mehl merged: four items touched, one of them old.
+    expect(itemsTouched(outcomes)).toBe(inserted.length + 1);
+  });
+
+  test("the page's toast counts with itemsTouched, not the rows it sent", () => {
+    // The hook returned rows.length before; a merge then read as "added".
+    const hook = readFileSync(join(__dirname, "..", "src", "hooks", "use-meal-planner.ts"), "utf8");
+    const body = hook.slice(hook.indexOf("export function useAddMealsToShoppingList"));
+    const fn = body.slice(0, body.indexOf("\n}\n"));
+    expect(fn).toContain("return itemsTouched(outcomes);");
+    expect(fn).not.toMatch(/return\s+(shoppingItems|rows)\.length/);
+  });
+
+  test("a meal whose every ingredient is on the list says so", () => {
+    const entry = meal("a", TODAY, "breakfast", 2, PFANNKUCHEN);
+    const open = PFANNKUCHEN.ingredients.map((ing, i) => ({ id: `i${i}`, name: ing.name, quantity: null, unit: null, checked: false }));
+    expect(alreadyOnList(entry, open)).toBe(true);
+    expect(alreadyOnList(entry, open.slice(1))).toBe(false);
+    expect(alreadyOnList(entry, [])).toBe(false);
   });
 });

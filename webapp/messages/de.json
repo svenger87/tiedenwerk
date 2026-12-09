@@ -927,6 +927,8 @@
     "pastDay": "schon vorbei",
     "noRecipesYet": "Noch keine Rezepte.",
     "postponeShort": "Auf morgen",
+    "recipeInBin": "Das Rezept liegt im Papierkorb. Stellst du es wieder her, ist es wieder hier.",
+    "recipeServingsHint": "Rezept: {count}",
     "mealType": {
       "breakfast": "Frühstück",
       "lunch": "Mittagessen",

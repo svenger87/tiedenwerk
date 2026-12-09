@@ -927,6 +927,8 @@
     "pastDay": "已过去",
     "noRecipesYet": "还没有食谱。",
     "postponeShort": "推到明天",
+    "recipeInBin": "该食谱在回收站中。恢复后会重新出现在这里。",
+    "recipeServingsHint": "食谱：{count}",
     "mealType": {
       "breakfast": "早餐",
       "lunch": "午餐",

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useAddMealPlanEntry, useUpdateMealPlanEntry } from "@/hooks";
-import { normaliseAttendees, servingsFor } from "@/lib/meal-plan";
+import { mealEditPatch, normaliseAttendees, plannedServings, recipeInBin } from "@/lib/meal-plan";
 import type { MealPlanEntryWithRecipe, MealType, Person, Recipe } from "@/types/database";
 import type { MealActions } from "./use-meal-actions";
 
@@ -17,11 +17,16 @@ export interface MealDraft {
   name: string;
   /** A recipe meal's note. */
   note: string;
+  /** null: the recipe's own servings (a new meal for everyone). */
   servings: number | null;
-  /** Set by a tap on − or +: from then on "für wen" no longer sets the servings. */
+  /** Set by a tap on − or + (and for a planned meal): from then on "für wen" no longer sets the servings. */
   servingsTouched: boolean;
   /** null is everyone. */
   attendees: string[] | null;
+  /** The chips were touched: only then does a save write `attendees`. */
+  attendeesChanged: boolean;
+  /** The dish was picked or cleared: a recipe in the bin is no longer kept. */
+  recipeChanged: boolean;
   /** The recipe list is open (always for a new meal without a recipe). */
   picking: boolean;
 }
@@ -46,9 +51,13 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
       recipe,
       name: "",
       note: "",
-      servings: servingsFor(null, people.length),
+      // Shown before planning: the recipe's own servings, or for a new
+      // meal without one yet, "wie im Rezept" (null) until it is picked.
+      servings: recipe ? plannedServings({ recipeServings: recipe.servings, attendees: null, servings: null, servingsTouched: false, familySize: people.length }) : null,
       servingsTouched: false,
       attendees: null,
+      attendeesChanged: false,
+      recipeChanged: false,
       picking: !recipe,
     });
 
@@ -58,11 +67,14 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
       date: entry.date,
       mealType: entry.meal_type as MealType,
       recipe: entry.recipe,
-      name: entry.recipe ? "" : entry.note ?? "",
-      note: entry.recipe ? entry.note ?? "" : "",
+      // A recipe in the bin: no name of its own; its note is still a note.
+      name: entry.recipe || recipeInBin(entry) ? "" : entry.note ?? "",
+      note: entry.recipe || recipeInBin(entry) ? entry.note ?? "" : "",
       servings: entry.servings ?? entry.recipe?.servings ?? null,
       servingsTouched: true,
       attendees: entry.attendees && entry.attendees.length > 0 ? normaliseAttendees(entry.attendees, everyone) : null,
+      attendeesChanged: false,
+      recipeChanged: false,
       picking: false,
     });
 
@@ -73,10 +85,24 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
     setDraft((d) => {
       if (!d) return d;
       const next = attendees ? normaliseAttendees(attendees, everyone) : null;
-      return { ...d, attendees: next, servings: d.servingsTouched ? d.servings : servingsFor(next, people.length) };
+      // The head count follows the chips until − or + was used; back on
+      // everyone, the recipe's own servings again (lib/meal-plan.ts).
+      const servings =
+        d.recipe || next
+          ? plannedServings({ recipeServings: d.recipe?.servings, attendees: next, servings: d.servings, servingsTouched: d.servingsTouched, familySize: people.length })
+          : d.servingsTouched
+            ? d.servings
+            : null;
+      return { ...d, attendees: next, attendeesChanged: true, servings };
     });
 
   const setServings = (servings: number) => update({ servings: Math.max(1, Math.min(99, servings)), servingsTouched: true });
+
+  /** What a new meal would be planned with, with this recipe: shown on each recipe in the list. */
+  const servingsWith = (recipe: Pick<Recipe, "servings">) =>
+    draft
+      ? plannedServings({ recipeServings: recipe.servings, attendees: draft.attendees, servings: draft.servings, servingsTouched: draft.servingsTouched, familySize: people.length })
+      : null;
 
   const pending = addEntry.isPending || updateEntry.isPending;
 
@@ -93,7 +119,7 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
           meal_type: draft.mealType,
           recipe_id: recipe?.id ?? null,
           note: recipe ? draft.note.trim() || null : name,
-          servings: recipe ? draft.servings ?? recipe.servings ?? null : null,
+          servings: recipe ? servingsWith(recipe) : null,
           attendees: draft.attendees,
         },
       });
@@ -107,8 +133,11 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
   const save = async () => {
     if (!draft?.entry || pending) return;
     const entry = draft.entry;
-    const name = draft.name.trim();
-    if (!draft.recipe && !name) return;
+    // "Rezept wählen" on a name-only meal moved its name into the note;
+    // saved without a recipe after all, that is its name again.
+    const name = draft.name.trim() || (draft.recipe ? "" : draft.note.trim());
+    const keepsBinned = !draft.recipeChanged && recipeInBin(entry);
+    if (!draft.recipe && !name && !keepsBinned) return;
     const moved = entry.date !== draft.date || entry.meal_type !== draft.mealType;
     try {
       await updateEntry.mutateAsync({
@@ -116,10 +145,16 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
         update: {
           id: entry.id,
           ...(moved ? { date: draft.date, meal_type: draft.mealType } : {}),
-          recipe_id: draft.recipe?.id ?? null,
-          note: draft.recipe ? draft.note.trim() || null : name,
-          servings: draft.recipe ? draft.servings : null,
-          attendees: draft.attendees,
+          ...mealEditPatch({
+            entry,
+            recipeId: draft.recipe?.id ?? null,
+            recipeChanged: draft.recipeChanged,
+            name,
+            note: draft.note,
+            servings: draft.servings,
+            attendees: draft.attendees,
+            attendeesChanged: draft.attendeesChanged,
+          }),
         },
       });
       close();
@@ -129,7 +164,7 @@ export function useMealSheet({ people, weekOf, actions }: { people: Person[]; we
     }
   };
 
-  return { draft, openNew, openEntry, close, update, setAttendees, setServings, plan, save, pending };
+  return { draft, openNew, openEntry, close, update, setAttendees, setServings, servingsWith, plan, save, pending };
 }
 
 export type MealSheetState = ReturnType<typeof useMealSheet>;

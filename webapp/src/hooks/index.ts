@@ -321,6 +321,7 @@ export {
   useRescheduleMealPlanEntry,
   useDeleteMealPlanEntry,
   useWeekShoppingEntries,
+  useMealEntryDate,
   useAddMealsToShoppingList,
   type CreateMealPlanEntryInput,
   type UpdateMealPlanEntryInput,

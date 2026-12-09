@@ -19,7 +19,7 @@ import {
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useMediaQuery } from "@/hooks/use-fit-to-width";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useMealPlan, useRecipe, useRecipes, usePeople, useKeyboardShortcuts, useSwipeNavigation } from "@/hooks";
+import { useMealEntryDate, useMealPlan, useRecipe, useRecipes, usePeople, useKeyboardShortcuts, useSwipeNavigation } from "@/hooks";
 import { ErrorState } from "@/components/error-state";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { FAB } from "@/components/fab";
@@ -64,7 +64,7 @@ export default function MealPlannerPage() {
   const [picked, setPicked] = useState<{ narrow: boolean; mode: "grid" | "list" } | null>(null);
   const viewMode: "grid" | "list" = picked && picked.narrow === narrow ? picked.mode : narrow ? "list" : "grid";
 
-  const { weekStart, weekDates, goToPrevWeek, goToNextWeek, goToCurrentWeek, weekRangeDisplay, isCurrentWeek, today } =
+  const { weekStart, weekDates, goToPrevWeek, goToNextWeek, goToCurrentWeek, goToDay, weekRangeDisplay, isCurrentWeek, today } =
     useMealWeek(intlLocale);
 
   const { data: mealPlanData, isLoading: isMealPlanLoading, isError: isMealPlanError, refetch: refetchMealPlan } = useMealPlan(weekStart);
@@ -92,7 +92,7 @@ export default function MealPlannerPage() {
   const addDay = addDayFor(weekDates, today);
   const handleAddClick = (date: string, mealType: MealType) => sheet.openNew(date, mealType);
   const addAnywhere = () => sheet.openNew(addDay, suggestedMealType(entries.filter((e) => e.date === addDay)));
-  const onSuggestion = (recipe: Recipe) => sheet.openNew(addDay, "dinner", recipe);
+  const onSuggestion = (recipe: Recipe) => sheet.openNew(addDay, suggestedMealType(entries.filter((e) => e.date === addDay)), recipe);
 
   const handleEntryAction = (action: MealCardAction, entry: MealPlanEntryWithRecipe) => {
     if (action === "open") sheet.openEntry(entry);
@@ -101,16 +101,27 @@ export default function MealPlannerPage() {
     else if (action === "delete") actions.setPendingDelete(entry);
   };
 
-  // ?meal=<id> (a row on Home): that meal's sheet, once the week has loaded.
+  // ?meal=<id> (a row on Home): that meal's sheet, once its week has loaded.
+  // Not in the week /meals opens on (Home counts "today" on the device,
+  // /meals in the family's zone): look up its day and go to that week.
   const searchParams = useSearchParams();
   const [mealParam] = useState(() => searchParams.get("meal"));
   const deepLinked = useRef(false);
+  const inWeek = !!mealPlanData?.entries.some((e) => e.id === mealParam);
+  const { data: linkedDate, isFetched: linkedDateFetched } = useMealEntryDate(mealParam, !!mealPlanData && !inWeek);
   useEffect(() => {
     if (!mealParam || deepLinked.current || !mealPlanData) return;
-    deepLinked.current = true;
     const entry = mealPlanData.entries.find((e) => e.id === mealParam);
-    if (entry) sheet.openEntry(entry);
-  }, [mealParam, mealPlanData, sheet]);
+    if (entry) {
+      deepLinked.current = true;
+      sheet.openEntry(entry);
+    } else if (linkedDate && !weekDates.includes(linkedDate)) {
+      goToDay(linkedDate);
+    } else if (linkedDateFetched) {
+      // Gone (deleted), or another family's: the week as it is.
+      deepLinked.current = true;
+    }
+  }, [mealParam, mealPlanData, sheet, linkedDate, linkedDateFetched, weekDates, goToDay]);
 
   const weekView = {
     sensors,

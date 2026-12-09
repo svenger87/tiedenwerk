@@ -10,6 +10,7 @@
  */
 
 import { shoppingQuantity } from "@/lib/recipe-amount";
+import { findMergeTarget, type OpenShoppingItem } from "@/lib/shopping-merge";
 import type { MealType } from "@/types/database";
 
 export const MEAL_ORDER: readonly MealType[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -79,9 +80,65 @@ export function mealName(entry: { recipe?: { title?: string | null } | null; not
   return entry.recipe?.title || entry.note?.trim() || null;
 }
 
-/** The note shown under a recipe meal. A name-only meal's `note` is its name, not a note. */
-export function mealNote(entry: { recipe?: unknown; recipe_id?: string | null; note?: string | null }): string | null {
-  return entry.recipe_id || entry.recipe ? entry.note?.trim() || null : null;
+/**
+ * The note shown under a recipe meal. A name-only meal's `note` is its name,
+ * not a note; so is a meal whose recipe is in the recycle bin (the recipe is
+ * hidden, the note stands in as its name), and showing it again underneath
+ * would say it twice.
+ */
+export function mealNote(entry: { recipe?: unknown; note?: string | null }): string | null {
+  return entry.recipe ? entry.note?.trim() || null : null;
+}
+
+/**
+ * A planned meal whose recipe is in the recycle bin: the row still has its
+ * `recipe_id`, but the recipe is hidden, so the embed comes back empty.
+ * Restoring the recipe brings it back to the plan, as long as nothing
+ * cleared the link in between.
+ */
+export function recipeInBin(entry: { recipe_id?: string | null; recipe?: unknown } | null | undefined): boolean {
+  return !!entry?.recipe_id && !entry.recipe;
+}
+
+/** What the sheet hands over when a planned meal is saved. */
+export interface MealEdit {
+  entry: { recipe_id?: string | null; recipe?: unknown };
+  /** The recipe in the sheet now; null for none (or one in the bin). */
+  recipeId: string | null;
+  /** The dish was picked or cleared in the sheet. */
+  recipeChanged: boolean;
+  /** A name-only meal's name. */
+  name: string;
+  /** A recipe meal's note. */
+  note: string;
+  servings: number | null;
+  attendees: string[] | null;
+  /** The für-wen chips were touched. */
+  attendeesChanged: boolean;
+}
+
+/**
+ * The columns a save writes. Only what the sheet can speak for: a meal whose
+ * recipe is in the bin keeps its `recipe_id` and its servings (the sheet
+ * cannot see that recipe, so it has nothing to say about either), and
+ * `attendees` is written only when the chips were touched (a person in the
+ * bin is not among the chips, and an unrelated save must not quietly make
+ * a Lena-only meal everyone's).
+ */
+export function mealEditPatch(edit: MealEdit): {
+  recipe_id: string | null;
+  note: string | null;
+  servings?: number | null;
+  attendees?: string[] | null;
+} {
+  const people = edit.attendeesChanged ? { attendees: edit.attendees } : {};
+  if (!edit.recipeChanged && recipeInBin(edit.entry)) {
+    return { recipe_id: edit.entry.recipe_id ?? null, note: edit.note.trim() || null, ...people };
+  }
+  if (edit.recipeId) {
+    return { recipe_id: edit.recipeId, note: edit.note.trim() || null, servings: edit.servings, ...people };
+  }
+  return { recipe_id: null, note: edit.name.trim(), servings: null, ...people };
 }
 
 // ── Für wen ─────────────────────────────────────────────────────────────────
@@ -109,9 +166,28 @@ export function peopleLabel(people: ReadonlyArray<{ name: string }>): string {
   return people.map((p) => p.name).join(" + ");
 }
 
-/** A servings count to start a new meal with: the people it is for, the whole family when that is everyone. */
-export function servingsFor(attendees: readonly string[] | null, familySize: number): number | null {
+/**
+ * The servings a new meal is planned with. Set by hand: that. For some of
+ * the family: the head count. For everyone: the recipe's own servings, as
+ * the assistants and the API plan it, so "Muffins (12)" is 12 muffins and
+ * not one per person; the family's size only when the recipe has none.
+ */
+export function plannedServings({
+  recipeServings,
+  attendees,
+  servings,
+  servingsTouched,
+  familySize,
+}: {
+  recipeServings: number | null | undefined;
+  attendees: readonly string[] | null;
+  servings: number | null;
+  servingsTouched: boolean;
+  familySize: number;
+}): number | null {
+  if (servingsTouched && servings) return servings;
   if (attendees && attendees.length > 0) return attendees.length;
+  if (recipeServings && recipeServings > 0) return recipeServings;
   return familySize > 0 ? familySize : null;
 }
 
@@ -187,4 +263,24 @@ export function weekShoppingRows(entries: readonly WeekShoppingEntry[]): WeekSho
       recipe_id: recipe.id,
     }));
   });
+}
+
+/**
+ * How many items on the list an add touched: what the toast counts. Two
+ * meals' flour is one item, so this is the distinct items written or merged
+ * into, not the rows sent (which said "11" for 9 items, and counted rows
+ * that merged into what was already there as new).
+ */
+export function itemsTouched(outcomes: ReadonlyArray<{ item: { id: string } }>): number {
+  return new Set(outcomes.map((o) => o.item.id)).size;
+}
+
+/**
+ * Every ingredient of this meal is on the list already, unticked: shopping
+ * for it again adds the amounts up (that is the list's merge rule), so the
+ * week's sheet says so, as a recipe's own shopping sheet does.
+ */
+export function alreadyOnList(entry: WeekShoppingEntry, open: readonly OpenShoppingItem[]): boolean {
+  const ingredients = entry.recipe?.ingredients ?? [];
+  return ingredients.length > 0 && ingredients.every((ing) => findMergeTarget(open, ing.name) !== null);
 }

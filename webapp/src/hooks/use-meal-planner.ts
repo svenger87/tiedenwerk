@@ -8,7 +8,7 @@ import { queryKeys, requireFamilyId } from "./use-queries";
 import { addOrMergeShoppingItems, shoppingStore } from "@/lib/shopping-add";
 import { useWeekStart } from "./use-week-start";
 import { matchCatalogForList, recipeQueryKeys } from "./use-recipes";
-import { dayAsDate, weekShoppingRows, type WeekShoppingEntry } from "@/lib/meal-plan";
+import { dayAsDate, itemsTouched, weekShoppingRows, type WeekShoppingEntry } from "@/lib/meal-plan";
 import type { WeekStartsOn } from "./use-week-start";
 import type {
   MealPlanEntry,
@@ -395,6 +395,30 @@ export function useDeleteMealPlanEntry() {
  * einkaufen". Read when the sheet opens, by the week's dates (as
  * `useMealPlan` reads, and for the same reason).
  */
+/**
+ * The day of one planned meal, for a link to it (Home's rows) when it is not
+ * in the week /meals opens on: Home's "today" is the device's, /meals' the
+ * family's, and around midnight at a week's end they differ.
+ */
+export function useMealEntryDate(id: string | null, enabled: boolean) {
+  const db = createClient();
+  const { family } = useFamilyStore();
+  return useQuery({
+    queryKey: [...mealPlanQueryKeys.all(family?.id ?? ""), "entry-date", id],
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await (db as any)
+        .from("meal_plan_entries")
+        .select("date, meal_plan:meal_plans!inner(family_id)")
+        .eq("id", id)
+        .eq("meal_plan.family_id", requireFamilyId(family))
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.date as string | undefined) ?? null;
+    },
+    enabled: enabled && !!id && !!family?.id,
+  });
+}
+
 export function useWeekShoppingEntries(weekStart: string, enabled: boolean) {
   const db = createClient();
   const { family } = useFamilyStore();
@@ -427,7 +451,9 @@ export function useWeekShoppingEntries(weekStart: string, enabled: boolean) {
         .order("date")
         .order("meal_type");
       if (error) throw error;
-      return ((data ?? []) as WeekShoppingEntry[]).map((entry) => ({
+      // A meal whose recipe is in the recycle bin has no recipe to shop
+      // for: the hidden recipe comes back empty, and the row was blank.
+      return ((data ?? []) as WeekShoppingEntry[]).filter((entry) => entry.recipe).map((entry) => ({
         ...entry,
         recipe: entry.recipe
           ? {
@@ -482,7 +508,7 @@ export function useAddMealsToShoppingList() {
       // to it: milk for two recipes, or a recipe added twice, stays one milk
       // with the amounts added up — the rules the assistants' adds follow.
       const { outcomes } = await addOrMergeShoppingItems(requireFamilyId(family), shoppingItems, shoppingStore(db));
-      return new Set(outcomes.map((o) => o.item.id)).size;
+      return itemsTouched(outcomes);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({

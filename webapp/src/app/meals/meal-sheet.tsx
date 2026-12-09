@@ -19,7 +19,7 @@ import { formatDate, useRecipe } from "@/hooks";
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { scaleFactor } from "@/lib/recipe-amount";
 import { emptyCooking, readCooking, writeCooking } from "@/lib/recipe-cooking";
-import { MEAL_ORDER, mealName } from "@/lib/meal-plan";
+import { MEAL_ORDER, mealName, recipeInBin } from "@/lib/meal-plan";
 import type { MealType, Person, Recipe } from "@/types/database";
 import type { MealDraft, MealSheetState } from "./use-meal-sheet";
 import type { MealActions } from "./use-meal-actions";
@@ -77,8 +77,13 @@ export function MealSheet({
 
   if (!draft) return null;
 
-  const title = editing ? mealName({ recipe: draft.recipe, note: draft.recipe ? null : draft.entry?.note }) ?? t("unnamedMeal") : t("sheetNewTitle");
-  const canSave = !!draft.recipe || !!draft.name.trim();
+  // A planned meal whose recipe is in the recycle bin, not changed here:
+  // it keeps its recipe and servings, and restoring the recipe brings it back.
+  const binned = editing && !draft.recipeChanged && recipeInBin(draft.entry);
+  const title = editing
+    ? mealName({ recipe: draft.recipe, note: draft.recipe ? null : binned ? draft.note : draft.entry?.note }) ?? t("unnamedMeal")
+    : t("sheetNewTitle");
+  const canSave = !!draft.recipe || !!draft.name.trim() || binned || (editing && !!draft.note.trim());
   const showServings = !!draft.recipe || !editing;
 
   const cook = (recipeId: string) => {
@@ -93,12 +98,12 @@ export function MealSheet({
       void sheet.plan(recipe);
       return;
     }
-    sheet.update({ recipe, picking: false, name: "", servings: draft.servings ?? recipe.servings ?? null });
+    sheet.update({ recipe, recipeChanged: true, picking: false, name: "", servings: draft.servings ?? recipe.servings ?? null });
   };
 
   const keepName = () => {
     const name = draft.name.trim() || draft.recipe?.title || "";
-    sheet.update({ recipe: null, picking: false, name, note: "" });
+    sheet.update({ recipe: null, recipeChanged: true, picking: false, name, note: "" });
   };
 
   const mealTypeField = (
@@ -180,11 +185,15 @@ export function MealSheet({
       onUseName={keepName}
       onSubmitName={() => (editing ? keepName() : void sheet.plan(null))}
       onChange={() => sheet.update({ picking: true, name: "" })}
-      onLinkRecipe={() => sheet.update({ picking: true })}
+      // A name-only meal that gets a recipe keeps its name as the recipe's
+      // note ("Essen bei Oma"), and the search starts empty.
+      onLinkRecipe={() => sheet.update({ picking: true, note: draft.name.trim(), name: "" })}
+      binned={binned}
+      servingsWith={sheet.servingsWith}
     />
   );
 
-  const noteField = draft.recipe && !draft.picking && (
+  const noteField = (draft.recipe || binned) && !draft.picking && (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={`${id}-note`}>{t("fieldNote")}</Label>
       <Textarea
@@ -374,7 +383,11 @@ function DishField({
   onSubmitName,
   onChange,
   onLinkRecipe,
+  binned,
+  servingsWith,
 }: {
+  binned: boolean;
+  servingsWith: (recipe: Recipe) => number | null;
   draft: MealDraft;
   editing: boolean;
   matches: Recipe[];
@@ -406,6 +419,21 @@ function DishField({
               </p>
             )}
           </div>
+          <Button variant="ghost" className="min-h-11 shrink-0" onClick={onChange}>
+            {t("changeRecipe")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (binned && !draft.picking) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium">{t("fieldDish")}</span>
+        <div className="flex items-center gap-3 rounded-xl border border-dashed border-border p-2" data-testid="meal-recipe-in-bin">
+          <RecipeThumb url={null} />
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("recipeInBin")}</p>
           <Button variant="ghost" className="min-h-11 shrink-0" onClick={onChange}>
             {t("changeRecipe")}
           </Button>
@@ -481,6 +509,13 @@ function DishField({
             ))
           : matches.map((recipe) => {
               const time = formatRecipeTime(tRecipes, recipe.total_time_minutes);
+              // What a tap plans: for a new meal, with the people chosen so far.
+              const planned = editing ? recipe.servings : servingsWith(recipe);
+              const servingsText = planned
+                ? planned !== recipe.servings && recipe.servings
+                  ? `${tRecipes("servingsCount", { count: planned })} (${t("recipeServingsHint", { count: recipe.servings })})`
+                  : tRecipes("servingsCount", { count: planned })
+                : null;
               return (
                 <li key={recipe.id}>
                   <button
@@ -491,10 +526,8 @@ function DishField({
                     <RecipeThumb url={recipe.image_url} />
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium leading-tight line-clamp-2">{recipe.title}</span>
-                      {(time || recipe.servings) && (
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {[time, recipe.servings ? tRecipes("servingsCount", { count: recipe.servings }) : null].filter(Boolean).join(" · ")}
-                        </span>
+                      {(time || servingsText) && (
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{[time, servingsText].filter(Boolean).join(" · ")}</span>
                       )}
                     </span>
                   </button>

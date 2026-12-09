@@ -927,6 +927,8 @@
     "pastDay": "already past",
     "noRecipesYet": "No recipes yet.",
     "postponeShort": "Move to tomorrow",
+    "recipeInBin": "The recipe is in the recycle bin. Restore it and it is back here.",
+    "recipeServingsHint": "recipe: {count}",
     "mealType": {
       "breakfast": "Breakfast",
       "lunch": "Lunch",

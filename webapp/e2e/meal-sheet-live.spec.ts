@@ -29,8 +29,25 @@ test.describe("the meal sheet", () => {
 
   const written: string[] = [];
   test.afterEach(() => {
-    for (const note of written.splice(0)) psql(`DELETE FROM meal_plan_entries WHERE note LIKE '${note}%';`);
+    // Hard deletes: the soft-delete trigger would leave them in the bin.
+    for (const note of written.splice(0)) {
+      psql(`BEGIN; SET LOCAL kinboard.hard_delete = 'on';
+        DELETE FROM meal_plan_entries WHERE note LIKE '${note}%' OR recipe_id IN (SELECT id FROM recipes WHERE title LIKE '${note}%');
+        DELETE FROM recipes WHERE title LIKE '${note}%'; COMMIT;`);
+    }
   });
+
+  const familyId = () => psql(`SELECT id FROM families WHERE join_code = '${FAMILY_CODE}'`);
+  /** A recipe of this family: 12 muffins, two ingredients. */
+  const muffins = (title: string) =>
+    psql(`WITH r AS (INSERT INTO recipes (family_id, title, servings) VALUES ('${familyId()}', '${title}', 12) RETURNING id)
+      INSERT INTO recipe_ingredients (recipe_id, name, quantity, unit, sort_order)
+      SELECT id, 'Mehl', 300, 'g', 0 FROM r UNION ALL SELECT id, 'Eier', 3, NULL, 1 FROM r RETURNING recipe_id`).split("\n")[0];
+  /** A meal on today's lunch, straight into the table. */
+  const planToday = (columns: string, values: string) =>
+    psql(`WITH plan AS (INSERT INTO meal_plans (family_id, week_start) VALUES ('${familyId()}', current_date)
+        ON CONFLICT (family_id, week_start) DO UPDATE SET week_start = EXCLUDED.week_start RETURNING id)
+      INSERT INTO meal_plan_entries (meal_plan_id, date, meal_type, ${columns}) SELECT id, current_date, 'lunch', ${values} FROM plan RETURNING id`).split("\n")[0];
 
   test.beforeEach(async ({ page }) => {
     // The phone: its floating button adds on today, in the week on screen.
@@ -84,5 +101,96 @@ test.describe("the meal sheet", () => {
     await expect(page.getByText(name, { exact: true })).toBeVisible();
 
     expect(psql(`SELECT meal_type FROM meal_plan_entries WHERE note = '${name}';`)).toBe("breakfast");
+  });
+
+  test("a 12-muffin recipe is planned as 12 for everyone, and as the head count for some of the family", async ({ page }) => {
+    const title = `${PREFIX} Muffins ${test.info().project.name} ${Date.now()}`;
+    written.push(title);
+    muffins(title);
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    // Everyone (the default): the recipe's 12, shown on the recipe before the tap.
+    await page.getByRole("button", { name: "Add meal", exact: true }).last().click();
+    let sheet = page.getByRole("dialog", { name: "Plan a meal" });
+    await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
+    const row = sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(title) });
+    await expect(row).toContainText("12 servings");
+    await row.click();
+    await expect(sheet).toHaveCount(0);
+
+    // Mama and Papa: 2, and the recipe's own 12 said beside it.
+    await page.getByRole("button", { name: "Add meal", exact: true }).last().click();
+    sheet = page.getByRole("dialog", { name: "Plan a meal" });
+    await sheet.getByRole("button", { name: "Mama", exact: true }).click();
+    await sheet.getByRole("button", { name: "Papa", exact: true }).click();
+    await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
+    await expect(row).toContainText("2 servings (recipe: 12)");
+    await row.click();
+    await expect(sheet).toHaveCount(0);
+
+    await expect
+      .poll(() => psql(`SELECT string_agg(servings || ':' || coalesce(array_length(attendees, 1), 0), ',' ORDER BY servings DESC)
+        FROM meal_plan_entries WHERE recipe_id IN (SELECT id FROM recipes WHERE title = '${title}')`))
+      .toBe("12:0,2:2");
+  });
+
+  test("a meal whose recipe is in the bin keeps it through a save, and a restore brings it back", async ({ page }) => {
+    const title = `${PREFIX} Binned ${test.info().project.name} ${Date.now()}`;
+    const note = `${title} note`;
+    written.push(title);
+    const recipeId = muffins(title);
+    const withNote = planToday("recipe_id, note, servings", `'${recipeId}', '${note}', 6`);
+    const without = planToday("recipe_id, servings", `'${recipeId}', 3`);
+    psql(`UPDATE recipes SET deleted_at = now() WHERE id = '${recipeId}'`);
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    // The note is its name on the card, once.
+    const card = page.locator(`[data-meal-card="${withNote}"]`);
+    await expect(card).toContainText(note);
+    expect(await card.innerText()).toContain(note);
+    expect((await card.innerText()).split(note).length - 1, "the note once, not as name and again as note").toBe(1);
+
+    await card.locator("[data-meal-open]").click();
+    const sheet = page.getByRole("dialog", { name: note });
+    await expect(sheet.getByTestId("meal-recipe-in-bin")).toBeVisible();
+    await sheet.getByRole("button", { name: "Papa", exact: true }).click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect
+      .poll(() => psql(`SELECT recipe_id || ' ' || servings || ' ' || note FROM meal_plan_entries WHERE id = '${withNote}'`))
+      .toBe(`${recipeId} 6 ${note}`);
+
+    // Without a note it has no name, and is still saveable.
+    await page.locator(`[data-meal-card="${without}"] [data-meal-open]`).click();
+    const unnamed = page.getByRole("dialog", { name: "Meal without a name" });
+    await expect(unnamed.getByRole("button", { name: "Save" })).toBeEnabled();
+    await unnamed.getByRole("button", { name: "Save" }).click();
+    await expect(unnamed).toHaveCount(0);
+    expect(psql(`SELECT recipe_id || ' ' || servings FROM meal_plan_entries WHERE id = '${without}'`)).toBe(`${recipeId} 3`);
+
+    // Restored from the bin: the recipe is back on the plan.
+    psql(`UPDATE recipes SET deleted_at = NULL WHERE id = '${recipeId}'`);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(card).toContainText(title);
+  });
+
+  test("a meal with just a name keeps its name when a recipe is linked", async ({ page }) => {
+    const title = `${PREFIX} Linked ${test.info().project.name} ${Date.now()}`;
+    const name = `${title} bei Oma`;
+    written.push(title);
+    const recipeId = muffins(title);
+    const entry = planToday("note", `'${name}'`);
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    await page.locator(`[data-meal-card="${entry}"] [data-meal-open]`).click();
+    const sheet = page.getByRole("dialog", { name });
+    await sheet.getByRole("button", { name: "Choose a recipe" }).click();
+    await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
+    await sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(title) }).click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect
+      .poll(() => psql(`SELECT recipe_id || ' ' || note FROM meal_plan_entries WHERE id = '${entry}'`))
+      .toBe(`${recipeId} ${name}`);
   });
 });
