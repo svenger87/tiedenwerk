@@ -1,6 +1,7 @@
 "use client";
 
-import { addDays, isSameDay } from "date-fns";
+import { addDays } from "date-fns";
+import { toLocalDateKey } from "@/lib/local-date";
 import { useTranslations } from "next-intl";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
@@ -9,7 +10,7 @@ import type { CalendarEvent } from "@/lib/calendar-event";
 import { DayEventList } from "@/components/calendar/day-list";
 
 interface WallAgendaProps {
-  /** The first day shown: the family's today, or the day picked in the month above. */
+  /** The first day shown: the family's today (useToday), the start of that day. */
   from: Date;
   events: CalendarEvent[];
   people: { id: string; name: string; color: string }[] | undefined;
@@ -35,12 +36,13 @@ export function WallAgenda({ from, events, people, now, onOpenEvent, state }: Wa
     // Today across the width, the six days after it two by two: the week fits
     // under the month on a 1080×1920 screen instead of running far below it.
     <section aria-label={t("wall.heading")} className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5" data-wall-agenda>
-      {days.map((day) => {
-        const isToday = isSameDay(day, now);
-        const isTomorrow = isSameDay(day, addDays(now, 1));
+      {days.map((day, i) => {
+        // `from` is today, so the first two days are today and tomorrow.
+        const isToday = i === 0;
+        const isTomorrow = i === 1;
         const empty = state === "ready" && dayListEntries(events, day).length === 0;
         return (
-          <div key={day.toISOString()} data-wall-day={isToday ? "today" : undefined} className={`min-w-0 ${isToday ? "col-span-2 [&>[data-day-list]]:grid [&>[data-day-list]]:grid-cols-2" : ""}`}>
+          <div key={toLocalDateKey(day)} data-wall-day={isToday ? "today" : undefined} className={`min-w-0 ${isToday ? "col-span-2 [&>[data-day-list]]:grid [&>[data-day-list]]:grid-cols-2" : ""}`}>
             <h2 className="mb-2 flex items-baseline gap-3 text-2xl font-semibold">
               <span className={isToday ? "text-primary" : undefined}>
                 {isToday ? t("todayBadge") : isTomorrow ? t("wall.tomorrow") : day.toLocaleDateString(intlLocale, { weekday: "long" })}

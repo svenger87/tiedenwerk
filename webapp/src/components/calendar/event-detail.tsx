@@ -80,10 +80,11 @@ export function EventDetail({ event, person, calendarName, readOnly, repeatSumma
         </div>
       )}
 
-      {calendarName && (
+      {/* The badge with the calendar's name, or on its own when the calendar has none. */}
+      {(calendarName || readOnly) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground" data-event-calendar>
           <CalendarDays className="size-5 shrink-0" aria-hidden="true" />
-          <p className="min-w-0 break-words">{calendarName}</p>
+          {calendarName && <p className="min-w-0 break-words">{calendarName}</p>}
           {readOnly && (
             <Badge variant="outline" className="gap-1 text-xs" data-read-only>
               <Lock className="size-3" aria-hidden="true" />

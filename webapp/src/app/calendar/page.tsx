@@ -120,6 +120,7 @@ import {
 } from "@/lib/calendar-markers";
 import { toLocalDateKey } from "@/lib/local-date";
 import { useFamilyTime } from "@/hooks/use-family-time";
+import { useToday } from "@/hooks/use-today";
 import { deviceTimeZone } from "@/lib/family-wall-time";
 import { zoneLabel } from "@/lib/time-zones";
 import { eventLocalRange } from "@/lib/all-day";
@@ -234,6 +235,10 @@ export default function CalendarPage() {
   const portraitWall = useMediaQuery("(orientation: portrait) and (min-width: 900px)");
   const { family, device } = useFamilyStore();
   const isWall = !!device?.is_kiosk && portraitWall;
+  // The family's today, and a re-render at its midnight: the wall is a screen
+  // left on for days, and its week from today must move on with the clock —
+  // the list and the range fetched for it alike.
+  const todayMs = useToday();
 
   const searchParams = useSearchParams();
   const [currentDate, setCurrentDate] = useState(() => {
@@ -315,7 +320,7 @@ export default function CalendarPage() {
       const start = startOfWeek(startOfMonth(currentDate), { weekStartsOn });
       const end = endOfWeek(endOfMonth(currentDate), { weekStartsOn });
       if (!isWall) return { start: start.toISOString(), end: end.toISOString() };
-      const today = startOfDay(familyTime.now());
+      const today = new Date(todayMs);
       const agendaEnd = endOfDay(addDays(today, 6));
       return {
         start: (today < start ? today : start).toISOString(),
@@ -327,7 +332,7 @@ export default function CalendarPage() {
         end: endOfWeek(currentDate, { weekStartsOn }).toISOString(),
       };
     }
-  }, [currentDate, view, weekStartsOn, isWall, familyTime]);
+  }, [currentDate, view, weekStartsOn, isWall, todayMs]);
 
   // The range above is in the family's wall time; the events are asked for
   // by the instants it names.
@@ -1021,6 +1026,9 @@ export default function CalendarPage() {
 
   // The event sheet's calendar and whether it is read-only.
   const selectedReadOnly = selectedEvent ? eventIsReadOnly(selectedEvent) : false;
+  // Until the calendars are in, whether it is read-only is unknown: a deep
+  // link to a subscription's event would show Edit and Delete for a moment.
+  const selectedActionsKnown = !loadingCalendars;
 
   return (
     <TooltipProvider>
@@ -1201,7 +1209,7 @@ export default function CalendarPage() {
               {grid}
               {view === "month" && !error && (
                 <WallAgenda
-                  from={familyNow}
+                  from={new Date(todayMs)}
                   events={panelEvents}
                   people={people ?? undefined}
                   now={familyNow}
@@ -1549,7 +1557,7 @@ export default function CalendarPage() {
                   actions={
                     // A subscription's events are not ours to change: its next
                     // sync would overwrite an edit and bring back a delete.
-                    selectedReadOnly ? undefined : (
+                    selectedReadOnly || !selectedActionsKnown ? undefined : (
                       <>
                         <Button
                           variant="outline"

@@ -45,6 +45,8 @@ let joinCode = "";
 let familyId = "";
 let googleEventId = "";
 let caldavEventId = "";
+let icsEventId = "";
+const ICS_CALENDAR = "School holidays (subscribed)";
 const DEVICE = "claude-calendar-edit-save";
 
 test.beforeAll(async ({}, testInfo) => {
@@ -64,6 +66,11 @@ test.beforeAll(async ({}, testInfo) => {
     VALUES ('${google}', 'Klassenfahrt Harz', '${TRIP_START}', '${TRIP_END}', false, 'claude-google-event') RETURNING id`).split("\n")[0];
   caldavEventId = psql(`INSERT INTO events (calendar_id, title, start_at, end_at, all_day, google_event_id)
     VALUES ('${caldav}', 'Skifreizeit Abfahrt', '${TRIP_START}', '${TRIP_END}', false, 'claude-caldav-event.ics') RETURNING id`).split("\n")[0];
+  // A subscription: its next sync overwrites an edit and brings back a delete.
+  const ics = psql(`INSERT INTO calendars (family_id, name, color, ics_url)
+    VALUES ('${familyId}', '${ICS_CALENDAR}', '#a855f7', 'https://ics.invalid/school.ics') RETURNING id`).split("\n")[0];
+  icsEventId = psql(`INSERT INTO events (calendar_id, title, start_at, end_at, all_day)
+    VALUES ('${ics}', 'Elternsprechtag', '2026-12-15T15:00:00.000Z', '2026-12-15T17:00:00.000Z', false) RETURNING id`).split("\n")[0];
 });
 
 test.afterAll(() => {
@@ -132,6 +139,61 @@ test("a CalDAV event keeps its end too: the server re-reads the row it pushes", 
   expect(pushes[0]).toMatchObject({ event_id: caldavEventId });
   // What the CalDAV route reads and sends on.
   expect(row(caldavEventId)).toEqual({ title: "Skifreizeit Abfahrt Busbahnhof", start: TRIP_START, end: TRIP_END });
+});
+
+/*
+  Three of the smaller fixes, each of which a revert would otherwise leave green.
+*/
+test("a subscribed calendar's event is read only, and the calendar is not offered for a new one", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await establishSession(page, joinCode, `${DEVICE}-${testInfo.project.name}`);
+  await page.goto(`/calendar?event=${icsEventId}`, { waitUntil: "domcontentloaded" });
+  const sheet = page.locator("[data-event-sheet]");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  await expect(sheet.locator("[data-read-only]")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+
+  await page.getByRole("button", { name: "New event", exact: true }).first().click();
+  const add = page.locator("[data-add-sheet]");
+  await expect(add).toBeVisible();
+  await add.locator("[data-calendar-select]").click();
+  const options = page.getByRole("option");
+  await expect(options.filter({ hasText: "Google family" })).toBeVisible();
+  await expect(options.filter({ hasText: ICS_CALENDAR })).toHaveCount(0);
+});
+
+test("New event starts on the day that was tapped, not on today", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await establishSession(page, joinCode, `${DEVICE}-${testInfo.project.name}`);
+  await page.goto("/calendar?date=2026-12-01", { waitUntil: "domcontentloaded" });
+  // Thursday 17 December 2026: never today while this spec matters, and its number is unique in the grid.
+  const day = page.getByRole("button", { name: /^Thursday,? (?:17 December|December 17)/ });
+  await expect(day).toBeVisible({ timeout: 60_000 });
+  await day.dispatchEvent("click");
+  await expect(page.locator("[data-day-panel] h2")).toContainText("17");
+  await page.getByRole("button", { name: "New event", exact: true }).first().click();
+  const start = page.locator("[data-add-sheet] #add-start-date");
+  await expect(start).toBeVisible();
+  await expect(start).toHaveAttribute("aria-label", /Thursday,? (?:17 December|December 17)/);
+});
+
+test("a day whose events failed to load says so, not that it has none", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  let hits = 0;
+  await establishSession(page, joinCode, `${DEVICE}-${testInfo.project.name}`);
+  await page.route("**/rest/v1/events?**", async (route) => {
+    hits++;
+    await route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"stubbed failure"}' });
+  });
+  await page.goto("/calendar?date=2026-12-09", { waitUntil: "domcontentloaded" });
+  const panel = page.locator("[data-day-panel]");
+  // The query retries before it gives up.
+  await expect(panel).toContainText("This day's events couldn't be loaded.", { timeout: 60_000 });
+  await expect(panel).not.toContainText("No events on this day");
+  expect(hits, "the events stub was used").toBeGreaterThan(0);
 });
 
 test("a 12-hour household can edit and save a timed event", async ({ page }, testInfo) => {

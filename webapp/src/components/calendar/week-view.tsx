@@ -244,6 +244,10 @@ export function WeekView({
     const observer = new ResizeObserver(read);
     observer.observe(scroller);
     observer.observe(head);
+    // What sits above the scroller moves it without resizing it — the search
+    // results opening, a banner appearing — so the page around it is watched
+    // too, or the grid's foot slid under the navigation until the next resize.
+    observer.observe(scroller.closest("main") ?? document.body);
     window.addEventListener("resize", read);
     return () => {
       observer.disconnect();

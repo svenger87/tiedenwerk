@@ -73,7 +73,10 @@ export function EventFormFields({ idPrefix, value, onChange, today }: EventFormF
           aria-label={t("fieldAllDay")}
           id={`${idPrefix}-allDay`}
           checked={value.allDay}
-          onCheckedChange={(checked) => onChange({ ...value, allDay: checked })}
+          onCheckedChange={(checked) =>
+            // All day → timed: one day's 09:00–10:00, as before, not Fri 09:00 to Sun 10:00.
+            onChange(checked ? { ...value, allDay: true } : { ...value, allDay: false, endDate: value.startDate })
+          }
         />
       </div>
 
