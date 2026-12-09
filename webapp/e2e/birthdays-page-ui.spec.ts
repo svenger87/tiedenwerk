@@ -16,7 +16,14 @@ import { dbContainer } from "./whole-database";
  *   - Add after closing an edit with Esc starts empty (it was filled with the
  *     edited birthday, and saving made a duplicate);
  *   - a two-digit year is refused at the field, not by the database;
- *   - the calendar shows birthdays behind its "Geburtstage" chip.
+ *   - the calendar shows birthdays behind its "Geburtstage" chip;
+ *   - an entry folded into a member stays in reach: its reminder shows and
+ *     can be switched off, and "Eigenen Eintrag entfernen" deletes only it,
+ *     with undo;
+ *   - a member gets gift ideas: the first creates a linked row without a
+ *     year and without a reminder, and the row says "1 Idee";
+ *   - a birth this year keeps its year in the form;
+ *   - the calendar's ?open= goes from the address once the sheet closes.
  */
 
 test.skip(!process.env.FAMILY_CODE, "needs FAMILY_CODE: a running stack");
@@ -28,6 +35,7 @@ const JOIN_CODE = "CLAUDEBDAYS";
 const DEVICE = "claude-bdays";
 const MIRA = ID("a001");
 const KAT = ID("a002");
+const BABY = ID("b001");
 
 function psql(sql: string): string {
   return execFileSync(
@@ -54,7 +62,9 @@ test.beforeAll(() => {
     INSERT INTO birthdays (family_id, name, date, person_id) VALUES
       ('${FAMILY}', 'claude-Mira', (current_date - interval '8 years')::date, '${MIRA}'),
       ('${FAMILY}', 'claude-Karl', (current_date - 4 - interval '40 years')::date, NULL),
-      ('${FAMILY}', 'claude-Opa', (current_date + 1 - interval '76 years')::date, NULL);`);
+      ('${FAMILY}', 'claude-Opa', (current_date + 1 - interval '76 years')::date, NULL);
+    INSERT INTO birthdays (id, family_id, name, date, person_id) VALUES
+      ('${BABY}', '${FAMILY}', 'claude-Baby', current_date, NULL);`);
 });
 test.afterAll(purge);
 
@@ -76,7 +86,8 @@ test.describe("/birthdays", () => {
     const rows = page.locator("[data-birthday-row]");
     await expect(rows.first()).toBeVisible({ timeout: 60_000 });
     const names = await rows.evaluateAll((els) => els.map((e) => e.querySelector("p")?.textContent?.trim()));
-    expect(names).toEqual(["claude-Mira", "claude-Opa", "claude-Kat", "claude-Karl"]);
+    // Baby, born today, has her first birthday in a year: last, after Karl.
+    expect(names).toEqual(["claude-Mira", "claude-Opa", "claude-Kat", "claude-Karl", "claude-Baby"]);
     // Mira's entry and her member date are one birthday, the member's.
     await expect(page.locator(`[data-birthday-row="person:${MIRA}"]`)).toContainText("wird heute 8");
     await expect(page.locator('[data-section="soon"]')).toContainText("Morgen");
@@ -84,7 +95,7 @@ test.describe("/birthdays", () => {
     await expect(page.locator('[data-section="later"]')).toContainText("claude-Karl");
   });
 
-  test("a member's sheet leads to Settings and has no delete; an entered one has both", async ({ page }) => {
+  test("a member's sheet leads to Settings and has no delete of the member; an entered one has both", async ({ page }) => {
     test.setTimeout(120_000);
     await openPage(page, "/birthdays");
     await page.locator(`[data-birthday-row="person:${KAT}"]`).click({ timeout: 60_000 });
@@ -92,6 +103,7 @@ test.describe("/birthdays", () => {
     await expect(sheet).toBeVisible();
     await expect(sheet.getByTestId("birthday-member-note")).toBeVisible();
     await expect(sheet.getByTestId("birthday-sheet-delete")).toHaveCount(0);
+    await expect(sheet.getByTestId("birthday-sheet-remove-own")).toHaveCount(0);
     await expect(sheet.getByRole("link", { name: "In den Einstellungen bearbeiten" })).toHaveAttribute("href", `/settings/people#person-${KAT}`);
     await page.keyboard.press("Escape");
     await page.locator("[data-birthday-row]", { hasText: "claude-Karl" }).click();
@@ -153,4 +165,98 @@ test("the calendar shows birthdays behind its Geburtstage chip", async ({ page }
     .toBe("false");
   await chip.click();
   await expect(page.getByText("claude-Mira wird 8").first()).toBeVisible();
+});
+
+test.describe("a family member's own entry and gift ideas", () => {
+  test.describe.configure({ mode: "serial" });
+
+  test("the entry folded into a member shows its reminder, can switch it off, and can be removed alone, with undo", async ({ page }) => {
+    test.setTimeout(150_000);
+    await openPage(page, "/birthdays");
+    await page.locator(`[data-birthday-row="person:${MIRA}"]`).click({ timeout: 60_000 });
+    const sheet = page.getByTestId("birthday-sheet");
+    // The typed-in entry's reminder (the column's 7 days) is visible, not firing unseen.
+    await expect(sheet.getByTestId("birthday-sheet-remind")).toHaveText("1 Woche vorher");
+    await expect(sheet.getByTestId("birthday-member-settings")).toHaveAttribute("href", `/settings/people#person-${MIRA}`);
+    await expect(sheet.getByTestId("birthday-sheet-delete")).toHaveCount(0);
+
+    await sheet.getByTestId("birthday-sheet-edit-own").click();
+    const form = page.getByTestId("birthday-form");
+    // Only what is the entry's own: no name or date (those are the member's, in Settings).
+    await expect(form.getByLabel("Name")).toHaveCount(0);
+    await expect(form.getByLabel("Tag")).toHaveCount(0);
+    await form.getByTestId("birthday-remind").click();
+    await page.getByRole("option", { name: "Keine Erinnerung" }).click();
+    await page.getByTestId("birthday-save").click();
+    await expect(sheet.getByTestId("birthday-sheet-remind")).toHaveText("Keine Erinnerung", { timeout: 20_000 });
+    await expect
+      .poll(() => psql(`SELECT notify_days_before FROM birthdays WHERE family_id = '${FAMILY}' AND person_id = '${MIRA}' AND deleted_at IS NULL`))
+      .toBe("-1");
+
+    await sheet.getByTestId("birthday-sheet-remove-own").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).click();
+    // The sheet closes (it is modal; Undo is in the toast, which shows once
+    // the entry is deleted). Only the entry went; Mira, the member, stays.
+    await expect(sheet).toHaveCount(0);
+    const undo = page.getByRole("button", { name: "Rückgängig" });
+    await expect(undo).toBeVisible();
+    expect(psql(`SELECT count(*) FROM birthdays WHERE family_id = '${FAMILY}' AND person_id = '${MIRA}' AND deleted_at IS NULL`)).toBe("0");
+    const mira = page.locator(`[data-birthday-row="person:${MIRA}"]`);
+    await expect(mira).toBeVisible();
+    await undo.click();
+    // The restore route may be compiled on first use by a dev server.
+    await expect
+      .poll(() => psql(`SELECT count(*) FROM birthdays WHERE family_id = '${FAMILY}' AND person_id = '${MIRA}' AND deleted_at IS NULL`), { timeout: 30_000 })
+      .toBe("1");
+    await mira.click();
+    await expect(sheet.getByTestId("birthday-sheet-remind")).toHaveText("Keine Erinnerung");
+  });
+
+  test("a member without an entry gets gift ideas: the first makes a linked row without a year or a reminder", async ({ page }) => {
+    test.setTimeout(150_000);
+    await openPage(page, "/birthdays");
+    const row = page.locator(`[data-birthday-row="person:${KAT}"]`);
+    await row.click({ timeout: 60_000 });
+    const sheet = page.getByTestId("birthday-sheet");
+    await expect(sheet.getByText("Noch keine Ideen")).toBeVisible();
+    await sheet.getByLabel("Idee hinzufügen…").fill("claude-Lego");
+    await sheet.getByRole("button", { name: "Idee hinzufügen" }).click();
+    await expect(sheet.getByText("claude-Lego")).toBeVisible();
+    expect(psql(`SELECT to_char(date, 'YYYY') || ' ' || notify_days_before || ' ' || year_known FROM birthdays
+      WHERE family_id = '${FAMILY}' AND person_id = '${KAT}' AND deleted_at IS NULL`)).toBe("2400 -1 false");
+    // Folded: Kat is still one row, the member's, now with her idea.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-birthday-row]", { hasText: "claude-Kat" })).toHaveCount(1);
+    await expect(row).toContainText("1 Idee");
+    // A bought idea is no idea to find any more.
+    await row.click();
+    // The checkbox is a hidden input under its box; the label is what a finger taps.
+    await sheet.locator("label", { hasText: "claude-Lego" }).click();
+    await expect(sheet.getByRole("checkbox", { name: "claude-Lego" })).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(row).not.toContainText("Idee");
+  });
+
+  test("a birth this year keeps its year when edited", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPage(page, "/birthdays");
+    await page.locator(`[data-birthday-row="birthday:${BABY}"]`).click({ timeout: 60_000 });
+    await page.getByTestId("birthday-sheet-edit").click();
+    const form = page.getByTestId("birthday-form");
+    await expect(form.getByLabel("Jahr (optional)")).toHaveValue(String(new Date().getFullYear()));
+    await expect(form.getByTestId("birthday-year-unknown")).not.toBeChecked();
+  });
+
+  test("the calendar's ?open= leaves the address when the sheet closes", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPage(page, `/birthdays?open=person:${KAT}`);
+    const sheet = page.getByTestId("birthday-sheet");
+    await expect(sheet).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).search).toBe("");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("[data-birthday-row]").first()).toBeVisible({ timeout: 60_000 });
+    await expect(sheet).toHaveCount(0);
+  });
 });

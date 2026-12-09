@@ -15,13 +15,16 @@ import { BirthdayPhotoField } from "@/components/birthday-photo-field";
 import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 import { useCreateBirthday, useUpdateBirthday } from "@/hooks";
-import { hasBirthYear, parseBirthdayDate } from "@/lib/birthday";
+import { NO_REMINDER, UNKNOWN_BIRTH_YEAR, parseBirthdayDate } from "@/lib/birthday";
 import { checkBirthdayForm, MIN_FORM_YEAR, type BirthdayFormError } from "@/lib/birthday-list";
 import type { Birthday, Person } from "@/types/database";
 
 const NOBODY = "none";
-const REMIND = ["1", "3", "7", "14"] as const;
-const REMIND_KEY: Record<(typeof REMIND)[number], string> = { "1": "remind1Day", "3": "remind3Days", "7": "remind1Week", "14": "remind2Weeks" };
+const NONE = String(NO_REMINDER);
+const REMIND = ["1", "3", "7", "14", NONE] as const;
+const REMIND_KEY: Record<(typeof REMIND)[number], string> = {
+  "1": "remind1Day", "3": "remind3Days", "7": "remind1Week", "14": "remind2Weeks", [NONE]: "remindNone",
+};
 
 /**
  * Adding and editing a birthday: one form, as a bottom sheet on a phone, a
@@ -34,6 +37,11 @@ const REMIND_KEY: Record<(typeof REMIND)[number], string> = { "1": "remind1Day",
  *
  * Gift ideas are not here: they live in the birthday's sheet and save at
  * once, while this form saves on Speichern.
+ *
+ * With `member`, the row edited is an entry folded into that family member
+ * (lib/birthday-list.ts): its name and date are the member's, kept in
+ * Settings, so the form offers only what is the entry's own -- the reminder
+ * and the photo.
  */
 export function BirthdayFormSheet({
   open,
@@ -41,6 +49,7 @@ export function BirthdayFormSheet({
   editing,
   people,
   familyDay,
+  member = null,
   onSaved,
 }: {
   open: boolean;
@@ -50,6 +59,8 @@ export function BirthdayFormSheet({
   people: Person[] | undefined;
   /** The family's today: the latest year a birth can be in. */
   familyDay: Date;
+  /** The family member `editing` is folded into: only reminder and photo. */
+  member?: Person | null;
   onSaved: (birthday: Birthday) => void;
 }) {
   const t = useTranslations("birthdays");
@@ -68,8 +79,10 @@ export function BirthdayFormSheet({
   const [initial] = useState(() => {
     if (!editing) return { name: "", day: "", month: "", year: "", yearUnknown: false, person: NOBODY, remind: "7", image: null as string | null };
     const born = parseBirthdayDate(editing.date);
-    // A birthday without a year shows an empty year field, not 2400.
-    const yearKnown = hasBirthYear(born, familyDay, editing.year_known);
+    // A birthday without a year shows an empty year field, not 2400. A birth
+    // this year keeps its year: hasBirthYear won't vouch for an age from it,
+    // but saving the form must not turn it into "Jahr unbekannt".
+    const yearKnown = editing.year_known !== false && born.getFullYear() !== UNKNOWN_BIRTH_YEAR;
     return {
       name: editing.name,
       day: String(born.getDate()),
@@ -116,6 +129,14 @@ export function BirthdayFormSheet({
     shown[field] ? { "aria-invalid": true as const, "aria-describedby": `${ids[field]}-error` } : {};
 
   const save = async () => {
+    if (member && editing) {
+      try {
+        onSaved((await update.mutateAsync({ id: editing.id, notify_days_before: Number(remind), image_url: image })) as Birthday);
+      } catch {
+        toast.error(t("saveFailed"));
+      }
+      return;
+    }
     setTried(true);
     if (!check.date) return;
     const fields = {
@@ -151,7 +172,8 @@ export function BirthdayFormSheet({
         }}
       >
         <DialogHeader className="p-6 pb-2 text-left">
-          <DialogTitle>{editing ? t("editDialogTitle") : t("addDialogTitle")}</DialogTitle>
+          <DialogTitle>{member ? t("ownEntryTitle", { name: member.name }) : editing ? t("editDialogTitle") : t("addDialogTitle")}</DialogTitle>
+          {member && <p className="text-sm text-muted-foreground">{t("ownEntryHint", { name: member.name })}</p>}
         </DialogHeader>
 
         <form
@@ -162,6 +184,8 @@ export function BirthdayFormSheet({
             void save();
           }}
         >
+          {!member && (
+          <>
           <div className="flex flex-col gap-2">
             <Label htmlFor={ids.name}>{t("fieldName")}</Label>
             <Input id={ids.name} value={name} placeholder={t("namePlaceholder")} onChange={(e) => setName(e.target.value)} autoFocus={!editing} {...invalid("name")} />
@@ -226,7 +250,11 @@ export function BirthdayFormSheet({
             </Label>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          </>
+          )}
+
+          <div className={member ? "flex flex-col gap-4" : "grid grid-cols-1 gap-4 sm:grid-cols-2"}>
+            {!member && (
             <div className="flex flex-col gap-2">
               <Label htmlFor={ids.person}>{t("fieldPersonOptional")}</Label>
               <Select value={person} onValueChange={setPerson}>
@@ -248,10 +276,11 @@ export function BirthdayFormSheet({
                 </SelectContent>
               </Select>
             </div>
+            )}
             <div className="flex flex-col gap-2">
               <Label htmlFor={ids.remind}>{t("fieldReminder")}</Label>
               <Select value={remind} onValueChange={setRemind}>
-                <SelectTrigger id={ids.remind}>
+                <SelectTrigger id={ids.remind} data-testid="birthday-remind">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

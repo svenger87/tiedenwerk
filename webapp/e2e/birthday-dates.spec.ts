@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import {
   birthdayInYear,
   getDaysUntilBirthday,
   getNextBirthday,
   getUpcomingAge,
+  NO_REMINDER,
   nextBirthdayOn,
   parseBirthdayDate,
 } from "../src/lib/birthday";
@@ -17,11 +18,13 @@ import {
   birthdaySections,
   checkBirthdayForm,
   laterByMonth,
+  memberGiftRow,
   turnsKey,
   whenOf,
 } from "../src/lib/birthday-list";
 import { describeBirthday } from "../src/lib/integration-birthdays";
 import { daysUntilNextBirthday } from "../src/app/api/integration/v1/family/summary/route";
+import { birthdaySignal } from "../src/lib/attention/signals";
 import type { Birthday, Person } from "../src/types/database";
 
 /**
@@ -66,16 +69,55 @@ test.describe("29 February: one rule", () => {
     expect(daysUntilNextBirthday("2008-02-29", new Date(2027, 1, 28))).toBe(1);
   });
 
-  test("the reminder job, the Integration API and the summary have no leap-year rule of their own", () => {
+  test("the attention engine agrees too: from 2 March 2027 the next one is 29 February 2028, not 1 March", () => {
+    // 2028 has a 29 February. The engine's own setFullYear rule overflowed
+    // into March in 2027 and kept the overflow when it moved on a year.
+    expect(nextBirthdayOn(2, 29, { y: 2027, m: 3, d: 2 })).toEqual({ date: { y: 2028, m: 2, d: 29 }, daysUntil: 364 });
+    const signal = birthdaySignal({ id: "x", name: "Leonie", date: "2008-02-29" }, "2027-03-02");
+    expect(signal.daysUntil).toBe(364);
+    expect([signal.date.getFullYear(), signal.date.getMonth() + 1, signal.date.getDate()]).toEqual([2028, 2, 29]);
+    // And on the day before, 1 March 2027 is today.
+    expect(birthdaySignal({ id: "x", name: "Leonie", date: "2008-02-29" }, "2027-03-01").daysUntil).toBe(0);
+    expect(describeBirthday({ id: "x", name: "Leonie", date: "2008-02-29", year_known: true, person_id: null, notify_days_before: 7 }, "2027-03-02"))
+      .toMatchObject({ next_date: "2028-02-29", days_until: 364 });
+  });
+
+  test("no file that reads a birthday decides 29 February or the next year itself", () => {
+    // Every file under src/ that reads a birthday or a birth date. A rule of
+    // its own is a leap-year test, a month-overflow trick or a year bump on a
+    // Date; lib/birthday.ts is the one place for them.
+    const root = join(__dirname, "..", "src");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(name)) files.push(path);
+      }
+    };
+    walk(root);
+    const readers = files.filter((f) => /from\("birthdays"\)|birth_date|parseBirthdayDate|nextBirthdayOn|getNextBirthday/.test(readFileSync(f, "utf8")));
+    const RULE = /% 400|setDate\(0\)|setFullYear\(|function isLeap|const isLeap|=> \(?\w+ % 4 === 0/;
+    // Allowed, and why. Each must still match, so the list cannot rot.
+    const ALLOWED: Record<string, string> = {
+      "lib/birthday.ts": "the one rule",
+      "lib/birthday-import.ts": "checks that a typed date exists (no 30 February), not when it is celebrated",
+    };
+    const offenders = readers
+      .map((f) => relative(root, f))
+      .filter((f) => RULE.test(src(f)) && !(f in ALLOWED));
+    expect(offenders).toEqual([]);
+    for (const f of Object.keys(ALLOWED)) expect(RULE.test(src(f)), `${f} no longer needs its allowance`).toBe(true);
+    // The callers named in the brief and the review are among the readers, and use the rule.
     for (const file of [
       "app/api/cron/birthday-reminders/route.ts",
       "lib/integration-birthdays.ts",
       "app/api/integration/v1/family/summary/route.ts",
+      "lib/attention/signals.ts",
     ]) {
-      const text = src(file);
-      expect(text, file).toMatch(/from "@\/lib\/birthday"/);
-      expect(text, file).toContain("nextBirthdayOn(");
-      expect(text, `${file} decides 29 February itself`).not.toMatch(/isLeap|% 400|setDate\(0\)/);
+      expect(readers.map((f) => relative(root, f)), file).toContain(file);
+      expect(src(file), file).toMatch(/from "@\/lib\/birthday"/);
+      expect(src(file), file).toContain("nextBirthdayOn(");
     }
   });
 });
@@ -160,6 +202,28 @@ test.describe("the list", () => {
   });
 });
 
+test.describe("a member's own entry", () => {
+  test("the row for a member's first gift idea folds into the member, keeps no year and sends no reminder", () => {
+    const lena = person("p-lena", "Lena-Sophie", "2016-12-09");
+    const fields = memberGiftRow(lena)!;
+    expect(fields).toEqual({ name: "Lena-Sophie", date: "2400-12-09", person_id: "p-lena", notify_days_before: NO_REMINDER });
+    const entries = birthdayEntries([row(fields.name, fields.date, fields)], [lena], TODAY);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ source: "member", key: "person:p-lena", yearKnown: true, turns: 10 });
+    expect(entries[0].birthday?.notify_days_before).toBe(NO_REMINDER);
+    expect(memberGiftRow(person("p-x", "Ohne Datum", null))).toBeNull();
+  });
+
+  test("a folded entry's photo is the one shown, and the API reads its \"no reminder\" as null", () => {
+    const lena = { ...person("p-lena", "Lena-Sophie", "2016-12-09"), avatar_url: "/avatar.png" } as Person;
+    const [entry] = birthdayEntries([row("Lena-Sophie", "2016-12-09", { person_id: "p-lena", image_url: "/own.png" })], [lena], TODAY);
+    expect(entry.imageUrl).toBe("/own.png");
+    expect(describeBirthday({ id: "x", name: "Lena-Sophie", date: "2400-12-09", year_known: false, person_id: "p-lena", notify_days_before: NO_REMINDER }, "2026-12-09"))
+      .toMatchObject({ notify_days_before: null, year_known: false, date: "--12-09" });
+    expect(describeBirthday({ id: "x", name: "Opa", date: "1950-12-10", year_known: true, person_id: null, notify_days_before: 3 }, "2026-12-09").notify_days_before).toBe(3);
+  });
+});
+
 test.describe("the calendar", () => {
   test("shows each birthday on its day in every year of the range, 29 February on 1 March, none before the birth", () => {
     const entries = birthdayEntries(
@@ -173,8 +237,8 @@ test.describe("the calendar", () => {
     expect(days).toEqual([
       "Frau Özdemir 2026-3-1 null",
       "Leonie 2026-3-1 18",
-      // Ida was born on 2 April 2026: that day is no birthday, and it is not "wird 0".
-      "Baby Ida 2026-4-2 null",
+      // Ida was born on 2 April 2026: that day is no birthday (nor are the
+      // years before it), though a birth this year has no age to show.
       "Frau Özdemir 2027-3-1 null",
       "Leonie 2027-3-1 19",
       // Born in the family's current year reads as "no year" (lib/birthday.ts
@@ -183,6 +247,16 @@ test.describe("the calendar", () => {
       "Frau Özdemir 2028-2-29 null",
       "Leonie 2028-2-29 20",
     ]);
+  });
+
+  test("a baby born today has its first birthday next year, in the list and the calendar", () => {
+    const [ida] = birthdayEntries([row("Baby Ida", "2026-12-09")], [], TODAY);
+    expect(ida.next).toEqual(new Date(2027, 11, 9));
+    expect(ida.daysUntil).toBe(365);
+    expect(birthdayOccurrences([ida], new Date(2025, 0, 1), new Date(2026, 11, 31))).toEqual([]);
+    // A member born today, too.
+    const [kai] = birthdayEntries([], [person("p-kai", "Kai", "2026-12-09")], TODAY);
+    expect(kai.daysUntil).toBe(365);
   });
 
   test("an event id leads back to the birthday's sheet", () => {

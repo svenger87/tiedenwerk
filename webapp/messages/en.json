@@ -734,7 +734,17 @@
     "choosePhoto": "Choose photo",
     "changePhoto": "Change photo",
     "monthEmpty": "No birthdays in {month}.",
-    "ringHint": "Tap a month to jump to it."
+    "ringHint": "Tap a month to jump to it.",
+    "remindNone": "No reminder",
+    "ownEntryTitle": "Reminder & photo for {name}",
+    "ownEntryHint": "The date of birth is kept in Settings under family members.",
+    "changeInSettings": "Change in Settings",
+    "memberNoteOwnEntry": "{name} is a family member: the date comes from Settings. The reminder, photo and gift ideas belong to your own entry.",
+    "removeOwn": "Remove own entry",
+    "removeOwnTitle": "Remove your own entry?",
+    "removeOwnDescription": "This entry’s reminder, photo and gift ideas are removed. {name} stays on the list as a family member.",
+    "editOwn": "Reminder & photo",
+    "ownEntryRemoved": "Your own entry for {name} removed"
   },
   "todos": {
     "fieldIcon": "Task icon",

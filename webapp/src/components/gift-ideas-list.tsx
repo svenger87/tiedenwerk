@@ -17,10 +17,17 @@ import {
 import { useTranslations } from "next-intl";
 
 interface GiftIdeasListProps {
-  birthdayId: string;
+  /** The birthday row the ideas hang on; null for a family member who has none yet. */
+  birthdayId: string | null;
+  /**
+   * For a member without a row: creates the row their ideas hang on
+   * (lib/birthday-list.ts memberGiftRow) and returns its id. Called once,
+   * with the first idea.
+   */
+  ensureBirthday?: () => Promise<string>;
 }
 
-export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
+export function GiftIdeasList({ birthdayId: givenId, ensureBirthday }: GiftIdeasListProps) {
   const t = useTranslations("birthdays");
   const tCommon = useTranslations("common");
   const tComponents = useTranslations("components");
@@ -28,7 +35,13 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const inputId = useId();
-  const { data: ideas, isLoading, isError, refetch } = useGiftIdeas(birthdayId);
+  // The row created for a member's first idea, until the page's list has it.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const birthdayId = givenId ?? createdId;
+  const { data: fetched, isLoading: loading, isError, refetch } = useGiftIdeas(birthdayId);
+  // Without a row there is nothing to load: no ideas yet.
+  const ideas = birthdayId ? fetched : [];
+  const isLoading = !!birthdayId && loading;
   const createIdea = useCreateGiftIdea();
   const toggleIdea = useToggleGiftIdea();
   const deleteIdea = useDeleteGiftIdea();
@@ -39,7 +52,13 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
     // The text stays in the field until the idea is saved: a failed add
     // used to clear it first and lose it without a word.
     try {
-      await createIdea.mutateAsync({ birthday_id: birthdayId, text });
+      let id = birthdayId;
+      if (!id) {
+        if (!ensureBirthday) return;
+        id = await ensureBirthday();
+        setCreatedId(id);
+      }
+      await createIdea.mutateAsync({ birthday_id: id, text });
       setNewText((current) => (current.trim() === text ? "" : current));
     } catch {
       toast.error(t("giftIdeaAddFailed"));
@@ -62,7 +81,7 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-11 w-2/3" />
         </div>
-      ) : isError || !ideas ? (
+      ) : (birthdayId && isError) || !ideas ? (
         <p className="flex flex-wrap items-center gap-x-2 py-1 text-sm text-destructive">
           {t("giftIdeasLoadFailed")}
           <Button variant="link" className="h-11 px-0" onClick={() => void refetch()}>
@@ -78,14 +97,14 @@ export function GiftIdeasList({ birthdayId }: GiftIdeasListProps) {
               key={idea.id}
               checked={idea.bought}
               onCheckedChange={(checked) =>
-                void toggleIdea.mutate({ id: idea.id, bought: checked === true, birthday_id: birthdayId })
+                void toggleIdea.mutate({ id: idea.id, bought: checked === true, birthday_id: idea.birthday_id })
               }
               label={idea.text}
               meta={
                 <ConfirmDestructive
                   title={tCommon("confirmDeleteGiftTitle")}
                   description={tCommon("confirmDeleteGiftBody")}
-                  onConfirm={() => void deleteIdea.mutate({ id: idea.id, birthday_id: birthdayId })}
+                  onConfirm={() => void deleteIdea.mutate({ id: idea.id, birthday_id: idea.birthday_id })}
                 >
                   {/* Was a 28px button that deleted on one tap, no undo. */}
                   <Button

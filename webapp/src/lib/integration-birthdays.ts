@@ -26,13 +26,15 @@
  *   page, the family summary and the reminder cron all use.
  * - `notify_days_before` is a real column (integer, default 7) that the
  *   reminder cron reads; the form offers 1, 3, 7 and 14, this takes 0..60.
+ *   The form's "Keine Erinnerung" stores -1 (NO_REMINDER) and reads back
+ *   as null.
  * - The family's "today" is the family time zone's (lib/family-time.ts), so
  *   "in 0 days" turns over at the family's midnight, not the server's.
  */
 
 import { createAdminClient } from "@/lib/db/server";
 import type { TableInsert, TableUpdate } from "@/types/database";
-import { calendarDayKey, calendarDayOf, nextBirthdayOn, storedDateHasYear, yearlessBirthdayDate } from "@/lib/birthday";
+import { calendarDayKey, calendarDayOf, nextBirthdayOn, remindsAhead, storedDateHasYear, yearlessBirthdayDate } from "@/lib/birthday";
 import { familyPersonId, invalidRequest, isUuid, type TaskDb } from "@/lib/integration-tasks";
 
 export type BirthdayDb = TaskDb;
@@ -65,7 +67,8 @@ export interface Birthday {
   /** Age on `next_date`; null without a birth year. */
   turns: number | null;
   person_id: string | null;
-  notify_days_before: number;
+  /** Days ahead the family is reminded; null when it asked for no reminder. */
+  notify_days_before: number | null;
 }
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -101,7 +104,8 @@ export function describeBirthday(row: Row, today: string): Birthday {
     age: yearKnown ? age : null,
     turns: yearKnown ? turns : null,
     person_id: row.person_id ?? null,
-    notify_days_before: row.notify_days_before ?? DEFAULT_NOTIFY_DAYS,
+    // NO_REMINDER (-1, "Keine Erinnerung") goes out as null, not as a day count.
+    notify_days_before: remindsAhead(row.notify_days_before) ? row.notify_days_before ?? DEFAULT_NOTIFY_DAYS : null,
   };
 }
 

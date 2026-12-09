@@ -4360,7 +4360,7 @@ components:
         age: { type: [integer, "null"], description: Age today; null without a birth year. }
         turns: { type: [integer, "null"], description: "Age on `next_date`; null without a birth year." }
         person_id: { type: [string, "null"], format: uuid }
-        notify_days_before: { type: integer, minimum: 0 }
+        notify_days_before: { type: [integer, "null"], minimum: 0, description: "Days ahead the family is reminded; null when it chose no reminder." }
 
     Weekday:
       type: string

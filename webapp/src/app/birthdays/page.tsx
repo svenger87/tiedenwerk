@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { useMediaQuery } from "@/hooks/use-fit-to-width";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 import {
   useBirthdays,
+  useCreateBirthday,
   useDeleteBirthday,
   useGiftIdeaCounts,
   usePeople,
@@ -31,17 +32,19 @@ import {
 } from "@/hooks";
 import { useFamilyStore } from "@/stores/family-store";
 import { showUndoToast } from "@/lib/undo-toast";
+import { scrollBehavior } from "@/lib/motion";
 import { restoreFromBin } from "@/lib/recycle-bin";
 import {
   birthdayEntries,
   birthdaySections,
   laterByMonth,
+  memberGiftRow,
   turnsKey,
   whenOf,
   type BirthdayEntry,
   type SectionId,
 } from "@/lib/birthday-list";
-import type { Birthday } from "@/types/database";
+import type { Birthday, Person } from "@/types/database";
 import { BirthdayRow } from "./birthday-row";
 import { BirthdaySheet } from "./birthday-sheet";
 import { BirthdayFormSheet } from "./birthday-form-sheet";
@@ -96,6 +99,7 @@ export default function BirthdaysPage() {
   const { data: people, isLoading: loadingPeople, error: peopleError, refetch: refetchPeople } = usePeople();
   const { data: ideaCounts } = useGiftIdeaCounts();
   const deleteBirthday = useDeleteBirthday();
+  const createBirthday = useCreateBirthday();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
@@ -109,29 +113,47 @@ export default function BirthdaysPage() {
 
   // The open birthday's sheet. The calendar links here with ?open=<key>.
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [openKey, setOpenKey] = useState<string | null>(() => searchParams.get("open"));
-  const [sheetOpen, setSheetOpen] = useState(() => !!searchParams.get("open"));
+  const [sheetOpen, setSheetOpenState] = useState(() => !!searchParams.get("open"));
+  // Closed, the link's ?open= goes: a reload or a way back to /birthdays
+  // reopened the sheet.
+  const setSheetOpen = useCallback((next: boolean) => {
+    setSheetOpenState(next);
+    if (!next && searchParams.get("open")) router.replace("/birthdays", { scroll: false });
+  }, [router, searchParams]);
   const openEntry = entries.find((e) => e.key === openKey) ?? null;
   const openSheet = useCallback((entry: BirthdayEntry) => {
     setOpenKey(entry.key);
-    setSheetOpen(true);
+    setSheetOpenState(true);
   }, []);
 
   // The form: mounted afresh for every opening (formRun), so it never
   // carries the last birthday's values into a new one.
-  const [form, setForm] = useState<{ open: boolean; editing: Birthday | null; run: number; back: boolean }>({
-    open: false, editing: null, run: 0, back: false,
+  const [form, setForm] = useState<{ open: boolean; editing: Birthday | null; member: Person | null; run: number; back: boolean }>({
+    open: false, editing: null, member: null, run: 0, back: false,
   });
-  const openNew = () => setForm((f) => ({ open: true, editing: null, run: f.run + 1, back: false }));
+  const openNew = () => setForm((f) => ({ open: true, editing: null, member: null, run: f.run + 1, back: false }));
+  // An entry folded into a member opens with its reminder and photo only.
   const openEdit = (entry: BirthdayEntry) => {
     if (!entry.birthday) return;
-    setSheetOpen(false);
-    setForm((f) => ({ open: true, editing: entry.birthday, run: f.run + 1, back: true }));
+    setSheetOpenState(false);
+    const member = entry.source === "member" ? entry.person : null;
+    setForm((f) => ({ open: true, editing: entry.birthday, member, run: f.run + 1, back: true }));
   };
   // Closing an edit, saved or not, returns to the birthday's sheet it came from.
   const closeForm = () => {
     setForm((f) => ({ ...f, open: false }));
-    if (form.back) setSheetOpen(true);
+    if (form.back) setSheetOpenState(true);
+  };
+
+  // A member's first gift idea: the row it hangs on (lib/birthday-list.ts memberGiftRow).
+  const createGiftRow = async (entry: BirthdayEntry): Promise<string> => {
+    const fields = entry.person ? memberGiftRow(entry.person) : null;
+    if (!fields) throw new Error("no member birth date");
+    const created = await createBirthday.mutateAsync(fields);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.giftIdeaCounts(family?.id ?? "") });
+    return created.id;
   };
 
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -141,14 +163,18 @@ export default function BirthdaysPage() {
     if (peopleError) void refetchPeople();
   };
 
+  // An entered birthday, or for a member the entry folded into it (the
+  // member stays: their date is in Settings).
   const handleDelete = async (entry: BirthdayEntry) => {
     const birthday = entry.birthday;
-    if (!birthday || entry.source !== "manual") return;
+    if (!birthday) return;
+    const ownOfMember = entry.source === "member";
+    // Closed in both cases: an open sheet is modal, and its Undo is in a toast.
     setSheetOpen(false);
     try {
       await deleteBirthday.mutateAsync(birthday.id);
       showUndoToast({
-        message: t("birthdayDeletedNamed", { name: birthday.name }),
+        message: ownOfMember ? t("ownEntryRemoved", { name: entry.name }) : t("birthdayDeletedNamed", { name: birthday.name }),
         undoLabel: tCommon("undo"),
         errorMessage: tCommon("undoFailed"),
         onUndo: async () => {
@@ -173,7 +199,7 @@ export default function BirthdaysPage() {
       toast(t("monthEmpty", { month: monthNames[month] }));
       return;
     }
-    row.scrollIntoView({ behavior: "smooth", block: "center" });
+    row.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
     row.focus({ preventScroll: true });
   };
 
@@ -338,6 +364,7 @@ export default function BirthdaysPage() {
         onOpenChange={setSheetOpen}
         onEdit={openEdit}
         onDelete={(e) => void handleDelete(e)}
+        onCreateGiftRow={createGiftRow}
       />
 
       {form.run > 0 && (
@@ -348,6 +375,7 @@ export default function BirthdaysPage() {
           editing={form.editing}
           people={people}
           familyDay={familyDay}
+          member={form.member}
           onSaved={() => closeForm()}
         />
       )}

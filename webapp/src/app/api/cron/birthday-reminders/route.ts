@@ -4,7 +4,7 @@ import { requireCronAuth } from "@/lib/cron-auth";
 import { familyDateKey, familyReminderSlot, familyTimeZone } from "@/lib/family-time";
 // 29 February is reminded about before 1 March in a year without one: the
 // day the birthdays page and the Integration API name (lib/birthday.ts).
-import { calendarDayOf, nextBirthdayOn } from "@/lib/birthday";
+import { calendarDayOf, nextBirthdayOn, remindsAhead } from "@/lib/birthday";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +70,8 @@ export async function POST(request: NextRequest) {
   let totalSkipped = 0;
 
   for (const birthday of birthdays) {
+    // "Keine Erinnerung" (NO_REMINDER): nothing to send, ever.
+    if (!remindsAhead(birthday.notify_days_before)) continue;
     const notifyDaysBefore = birthday.notify_days_before ?? 7;
     const [, monthStr, dayStr] = birthday.date.split("-");
     const month = Number(monthStr);

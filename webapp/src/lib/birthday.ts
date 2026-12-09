@@ -92,6 +92,21 @@ export function getUpcomingAge(date: Date, now: Date = new Date()): number {
 }
 
 /**
+ * `birthdays.notify_days_before` for "no reminder". The column is a day
+ * count (default 7, the form offers 1 to 14, the Integration API takes 0 to
+ * 60), and the reminder job sends when the days until the birthday equal it,
+ * which a negative number never does. The form offers it as "Keine
+ * Erinnerung", and the row that holds a family member's gift ideas starts
+ * with it, so a member's birthday starts no push nobody asked for.
+ */
+export const NO_REMINDER = -1;
+
+/** Whether a stored `notify_days_before` asks for a reminder (null is the column's default, 7). */
+export function remindsAhead(notifyDaysBefore: number | null | undefined): boolean {
+  return (notifyDaysBefore ?? 7) >= 0;
+}
+
+/**
  * The year a birthday is stored in when nobody knows the birth year.
  *
  * `birthdays.date` is a DATE and NOT NULL, so a birthday without a year still

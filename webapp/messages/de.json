@@ -734,7 +734,17 @@
     "choosePhoto": "Foto wählen",
     "changePhoto": "Foto ändern",
     "monthEmpty": "Im {month} hat niemand Geburtstag.",
-    "ringHint": "Tippe auf einen Monat, um zu ihm zu springen."
+    "ringHint": "Tippe auf einen Monat, um zu ihm zu springen.",
+    "remindNone": "Keine Erinnerung",
+    "ownEntryTitle": "Erinnerung & Foto für {name}",
+    "ownEntryHint": "Das Geburtsdatum steht in den Einstellungen bei den Familienmitgliedern.",
+    "changeInSettings": "In den Einstellungen ändern",
+    "memberNoteOwnEntry": "{name} ist Familienmitglied: Das Datum kommt aus den Einstellungen. Erinnerung, Foto und Geschenkideen gehören zu eurem eigenen Eintrag.",
+    "removeOwn": "Eigenen Eintrag entfernen",
+    "removeOwnTitle": "Eigenen Eintrag entfernen?",
+    "removeOwnDescription": "Erinnerung, Foto und Geschenkideen dieses Eintrags werden entfernt. {name} bleibt als Familienmitglied in der Liste.",
+    "editOwn": "Erinnerung & Foto",
+    "ownEntryRemoved": "Eigener Eintrag für {name} entfernt"
   },
   "todos": {
     "fieldIcon": "Aufgaben-Icon",

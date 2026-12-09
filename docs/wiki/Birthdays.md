@@ -8,7 +8,9 @@ The `/birthdays` page — family + extended-family birthday tracking with countd
 
 Tap **New birthday** at the top of the page (on a phone, the **+** button). Add and edit are the same form: a sheet from the bottom on a phone, a panel at the side on a landscape screen.
 
-**Family members count on their own.** A family member with a date of birth in **Settings → Family members** is on the list without an entry of their own, marked *Family member*. It is read from Settings every time, not copied: change the date there and the list follows. Their birthday opens like any other, but its **Edit in Settings** leads to the person, and it can't be deleted here. If you had also added them by hand (same name and day, or linked to them), they show once, as the family member; the gift ideas of the hand-made entry stay with them.
+**Family members count on their own.** A family member with a date of birth in **Settings → Family members** is on the list without an entry of their own, marked *Family member*. It is read from Settings every time, not copied: change the date there and the list follows. Their birthday opens like any other, but its date is changed in Settings (**Change in Settings** leads to the person), and the member can't be deleted here. They have gift ideas like everyone else: the first idea you add creates a small entry of your own for them (day and month only, no reminder) that the ideas hang on.
+
+If you had also added them by hand (same name and day, or linked to them), they show once, as the family member, and your own entry stays in reach in their sheet: its reminder and photo show, **Reminder & photo** changes them, and **Remove own entry** deletes just that entry (with Undo), the member stays.
 
 The form asks for:
 
@@ -16,7 +18,7 @@ The form asks for:
 - **Date** — day and month; the **year is optional**, and when given it has four digits and isn't in the future (the form says so at the field). With a year, the page shows the age the person is turning; without one, no age is shown anywhere (the page, the dashboard, the screensaver, the Integration API, AI assistants, Home Assistant), so a missing year never turns into a wrong age. The form has a **Year unknown** choice for that. A birthday added without a year in an earlier version still carries the year it was entered and, from the next New Year on, would show an age: open it and pick *Year unknown* to fix it.
 - **Person** (optional) — if this birthday is for an existing family member, link to their row to inherit color
 - **Photo** (optional) — shown in the list, the birthday's sheet and on the year ring, instead of a letter
-- **Reminder** — how many days before (see [Reminders](#reminders))
+- **Reminder** — how many days before, or **No reminder** (see [Reminders](#reminders))
 
 There is no notes field. **Gift ideas** live in the birthday's sheet (below), not in the form.
 
@@ -87,7 +89,7 @@ The today-strip ribbon also shows birthday names if today's the day.
 
 Push notifications for birthdays you have **added** (or imported or synced): enable the per-device toggle in **Settings → Notifications**, then set how much lead time you want per birthday — each birthday entry has its own **notify N days before** field, so a birthday that needs gift-shopping time can get a week's notice while others get a same-day nudge. Runs on the same cron infra as the [todo daily digest](Notifications#server-side-cron) and respects quiet hours. See [Notifications → Birthday reminders](Notifications#birthday-reminders).
 
-A family member's date of birth from Settings is shown everywhere on screen but sends **no reminder** of its own; add the birthday here as well if you want one (it will still show once). The Integration API and AI assistants see the added birthdays only, too: a date of birth from Settings is not handed to them.
+A family member's date of birth from Settings is shown everywhere on screen but sends **no reminder** of its own. To get one, open their birthday: with an entry of your own (one you added, or the one their first gift idea made) **Reminder & photo** sets it; the entry made for a gift idea starts with none. The Integration API and AI assistants see the added birthdays only, too: a date of birth from Settings is not handed to them.
 
 You can also add a Google Calendar entry the day before any birthday and it'll show up via the regular [Calendar](Calendar) events flow if you want it integrated with the calendar widget too.
 

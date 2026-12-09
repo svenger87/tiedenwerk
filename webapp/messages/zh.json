@@ -734,7 +734,17 @@
     "choosePhoto": "选择照片",
     "changePhoto": "更换照片",
     "monthEmpty": "{month}没有生日。",
-    "ringHint": "点按月份即可跳转。"
+    "ringHint": "点按月份即可跳转。",
+    "remindNone": "不提醒",
+    "ownEntryTitle": "{name} 的提醒和照片",
+    "ownEntryHint": "出生日期保存在设置的家庭成员中。",
+    "changeInSettings": "在设置中修改",
+    "memberNoteOwnEntry": "{name} 是家庭成员：日期来自设置。提醒、照片和礼物点子属于你们自己的条目。",
+    "removeOwn": "移除自己的条目",
+    "removeOwnTitle": "移除自己的条目？",
+    "removeOwnDescription": "此条目的提醒、照片和礼物点子将被移除。{name} 仍作为家庭成员保留在列表中。",
+    "editOwn": "提醒和照片",
+    "ownEntryRemoved": "已移除 {name} 的自有条目"
   },
   "todos": {
     "fieldIcon": "任务图标",

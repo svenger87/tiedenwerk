@@ -18,11 +18,12 @@ import {
   UNKNOWN_BIRTH_YEAR,
   birthdayInYear,
   getNextBirthday,
-  getDaysUntilBirthday,
   getUpcomingAge,
   hasBirthYear,
   isLeapYear,
+  NO_REMINDER,
   parseBirthdayDate,
+  yearlessBirthdayDate,
 } from "@/lib/birthday";
 
 export interface BirthdayEntry {
@@ -47,6 +48,32 @@ export interface BirthdayEntry {
   birthday: Birthday | null;
 }
 
+/**
+ * The `birthdays` row that holds a family member's gift ideas, created when
+ * the first idea is added to a member who has no entry of their own. Gift
+ * ideas hang on a birthday row, and a member's date is read from Settings,
+ * not copied; so the row is linked to the member (which folds it into the
+ * member, as any entry for them is) and carries only what the fold needs:
+ *
+ * - the day and month, without the year: the Integration API and the
+ *   assistant read `birthdays`, and a member's date of birth does not go out
+ *   on a third-party token (api/integration/v1/people says why);
+ * - no reminder (NO_REMINDER): it starts no push. The member's sheet shows
+ *   it and offers to change it, like any entry folded into a member.
+ */
+export function memberGiftRow(member: Pick<Person, "id" | "name" | "birth_date">): {
+  name: string; date: string; person_id: string; notify_days_before: number;
+} | null {
+  if (!member.birth_date) return null;
+  const born = parseBirthdayDate(member.birth_date);
+  return {
+    name: member.name,
+    date: yearlessBirthdayDate(born.getMonth() + 1, born.getDate()),
+    person_id: member.id,
+    notify_days_before: NO_REMINDER,
+  };
+}
+
 /** Prefix of a birthday's id in the calendar's event lists: `bday:<entry key>@<year>`. */
 export const BIRTHDAY_EVENT_PREFIX = "bday:";
 
@@ -66,6 +93,16 @@ export function birthdayKeyOfEvent(id: string): string | null {
 const normName = (s: string) => s.trim().toLocaleLowerCase();
 const monthDay = (d: Date) => `${d.getMonth() + 1}-${d.getDate()}`;
 
+const DAY_MS = 86_400_000;
+const utcDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+
+/**
+ * Whether the stored year is a real birth year, even one `hasBirthYear`
+ * won't vouch for an age from (a birth this year). Only a yearless birthday
+ * (UNKNOWN_BIRTH_YEAR) has none.
+ */
+const hasRealYear = (born: Date) => born.getFullYear() !== UNKNOWN_BIRTH_YEAR;
+
 function entry(
   base: Pick<BirthdayEntry, "key" | "source" | "name" | "color" | "imageUrl" | "person" | "birthday">,
   stored: string,
@@ -74,13 +111,17 @@ function entry(
 ): BirthdayEntry {
   const born = parseBirthdayDate(stored);
   const yearKnown = hasBirthYear(born, today, yearKnownColumn);
+  // A baby born today (or, typed in, later this year) has its first birthday
+  // a year after the birth: the day of birth is no birthday.
+  const from = hasRealYear(born) && utcDay(born) >= utcDay(today) ? new Date(born.getFullYear(), born.getMonth(), born.getDate() + 1) : today;
+  const next = getNextBirthday(born, from);
   return {
     ...base,
     born,
     yearKnown,
-    next: getNextBirthday(born, today),
-    daysUntil: getDaysUntilBirthday(born, today),
-    turns: yearKnown ? getUpcomingAge(born, today) : null,
+    next,
+    daysUntil: Math.round((utcDay(next) - utcDay(today)) / DAY_MS),
+    turns: yearKnown ? getUpcomingAge(born, from) : null,
   };
 }
 
@@ -122,7 +163,8 @@ export function birthdayEntries(
       source: "member",
       name: member.name,
       color: member.color ?? null,
-      imageUrl: member.avatar_url || own?.image_url || null,
+      // The entry's own photo first: it is the one its form changes.
+      imageUrl: own?.image_url || member.avatar_url || null,
       person: member,
       birthday: own,
     }, member.birth_date, undefined, today));
@@ -254,8 +296,8 @@ export function checkBirthdayForm(
  * Every day a birthday falls on between `from` and `to` (local days,
  * inclusive), for the calendar: the year's own day for each year in the
  * range, 29 February on 1 March in years without one, and nothing before
- * the birth itself. `turns` is the age that day, null without a year (and
- * on the day of birth, which is no birthday yet).
+ * the birth itself (the day of birth included). `turns` is the age that
+ * day, null without a year.
  */
 export function birthdayOccurrences(
   entries: readonly BirthdayEntry[],
@@ -271,7 +313,9 @@ export function birthdayOccurrences(
       const date = new Date(day.y, day.m - 1, day.d);
       if (date.getTime() < lo || date.getTime() > hi) continue;
       const age = year - entry.born.getFullYear();
-      if (entry.yearKnown && age < 0) continue;
+      // Nothing on or before the day of birth, a birth this year included
+      // (which has no age to show, but a real year).
+      if (hasRealYear(entry.born) && age <= 0) continue;
       out.push({ entry, date, turns: entry.yearKnown && age > 0 ? age : null });
     }
   }

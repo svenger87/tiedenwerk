@@ -734,7 +734,17 @@
     "choosePhoto": "Choisir une photo",
     "changePhoto": "Changer la photo",
     "monthEmpty": "Aucun anniversaire en {month}.",
-    "ringHint": "Touchez un mois pour y aller."
+    "ringHint": "Touchez un mois pour y aller.",
+    "remindNone": "Pas de rappel",
+    "ownEntryTitle": "Rappel et photo pour {name}",
+    "ownEntryHint": "La date de naissance se trouve dans les paramètres, parmi les membres de la famille.",
+    "changeInSettings": "Modifier dans les paramètres",
+    "memberNoteOwnEntry": "{name} est membre de la famille : la date vient des paramètres. Le rappel, la photo et les idées cadeaux appartiennent à votre propre fiche.",
+    "removeOwn": "Supprimer la fiche ajoutée",
+    "removeOwnTitle": "Supprimer votre fiche ?",
+    "removeOwnDescription": "Le rappel, la photo et les idées cadeaux de cette fiche sont supprimés. {name} reste dans la liste en tant que membre de la famille.",
+    "editOwn": "Rappel et photo",
+    "ownEntryRemoved": "Fiche ajoutée pour {name} supprimée"
   },
   "todos": {
     "fieldIcon": "Icône de la tâche",

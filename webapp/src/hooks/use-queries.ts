@@ -2321,8 +2321,9 @@ export function useGiftIdeas(birthdayId: string | null) {
 }
 
 /**
- * How many gift ideas each birthday has, by birthday id: the "3 Ideen" on a
- * row of the birthdays page. One query for the family, not one per row.
+ * How many gift ideas each birthday still has to buy, by birthday id: the
+ * "3 Ideen" on a row of the birthdays page (one bought is done, not an idea
+ * any more). One query for the family, not one per row.
  */
 export function useGiftIdeaCounts(options?: { enabled?: boolean }) {
   const db = createClient();
@@ -2334,7 +2335,8 @@ export function useGiftIdeaCounts(options?: { enabled?: boolean }) {
       const { data, error } = await db
         .from("birthday_gift_ideas")
         .select("birthday_id")
-        .eq("family_id", requireFamilyId(family));
+        .eq("family_id", requireFamilyId(family))
+        .eq("bought", false);
       if (error) throw error;
       const counts = new Map<string, number>();
       for (const row of data ?? []) counts.set(row.birthday_id, (counts.get(row.birthday_id) ?? 0) + 1);
@@ -2389,6 +2391,8 @@ export function useToggleGiftIdea() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.giftIdeas(variables.birthday_id),
       });
+      // A bought idea no longer counts on the row.
+      queryClient.invalidateQueries({ queryKey: ["giftIdeaCounts"] });
     },
   });
 }
