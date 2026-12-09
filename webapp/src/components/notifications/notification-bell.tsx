@@ -92,7 +92,7 @@ export function NotificationBell({ variant }: { variant: "tab" | "icon" }) {
             // A phone's sheet stays under the live safety banner and the top inset (sheet.tsx), and its
             // last row clears the home indicator. 85vh alone let a two-line alarm cover the title and close button.
             variant === "tab"
-              ? "max-h-[min(85dvh,calc(100dvh-1rem-var(--safety-banner-offset,var(--safe-top,0px))))] rounded-t-2xl pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              ? "max-h-[min(85dvh,var(--bottom-sheet-ceiling))] rounded-t-2xl pb-[max(1.5rem,env(safe-area-inset-bottom))]"
               : "w-full sm:max-w-md"
           }`}
           data-testid="notification-sheet"

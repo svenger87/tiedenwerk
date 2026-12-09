@@ -117,7 +117,7 @@ export function MobileNav() {
       </nav>
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto rounded-t-2xl bg-card border-border">
+        <SheetContent side="bottom" className="max-h-[min(80vh,var(--bottom-sheet-ceiling))] overflow-y-auto rounded-t-2xl bg-card border-border">
           <SheetHeader>
             {/* The theme toggle lives only in DesktopNav, which is `hidden md:block`
                 — so on a phone the control exists in the DOM but is never visible,

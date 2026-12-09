@@ -19,7 +19,8 @@ import { establishSession } from "./session";
     overrode the clamp's display. The body must be at most two lines.
   - On a phone the sheet is pinned to the bottom at 85vh, and the live safety
     banner (z-60, above every sheet) covered its title, "mark all read" and
-    close button once it had two lines. The sheet must start below it.
+    close button once it had two lines. The sheet must start below it, and
+    so must the phone's "More" sheet, which had its own 80vh cap.
   - Toasts stood 16 px (phone) or 24 px (desktop) from the bottom, on the
     navigation bar, and took the taps meant for its tabs and the bell. A
     toast must clear the navigation and the corner where a floating button
@@ -240,3 +241,24 @@ for (const size of SIZES) {
     expect(reached, "a tap on the bell reaches the bell").toBe(true);
   });
 }
+
+test("phone: the More sheet clears the safety banner too", async ({ page }) => {
+  test.setTimeout(180_000);
+  // A phone turned sideways (iPhone SE, 667×375): the list is taller than the
+  // room under the banner, so an 80vh cap of its own would reach up beneath it.
+  await page.setViewportSize({ width: 667, height: 375 });
+  await session(page);
+  const hits = await stubSafety(page);
+  await open(page, "/", INSET);
+  const banner = page.getByTestId("safety-banner");
+  await expect(banner, "two detectors put up the banner").toBeVisible({ timeout: 30_000 });
+  expect(hits.states, "the Home Assistant poll was the stub").toBeGreaterThan(0);
+
+  await page.getByRole("navigation").getByRole("button", { name: /^(Mehr|More)$/ }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  await page.waitForTimeout(700); // the slide-in
+  const bannerBox = (await banner.boundingBox())!;
+  const sheetBox = (await sheet.boundingBox())!;
+  expect(sheetBox.y, "the More sheet starts below the safety banner").toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 0.5);
+});

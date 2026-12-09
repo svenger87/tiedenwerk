@@ -595,7 +595,7 @@ export default function PocketMoneyPage() {
       />
 
       <Sheet open={lookSheetOpen} onOpenChange={setLookSheetOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+        <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto">
           <SheetHeader>
             <SheetTitle>{t("changeLookTitle")}</SheetTitle>
             <SheetDescription>{t("changeLookDescription")}</SheetDescription>

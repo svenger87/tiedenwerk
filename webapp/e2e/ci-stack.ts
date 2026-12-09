@@ -91,6 +91,9 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // Security, not layout: who may decide a reward request, that a decision PIN
   // unlocks nothing, and the withdraw race. Blocking from the start (review of #870).
   "rewards-withdraw-live.spec.ts",
+  // Layout, blocking from the start: notification rows, toasts and bottom
+  // sheets measured against each other, the nav and the alarm banner (#876).
+  "notification-overlaps.spec.ts",
 ];
 
 /**
@@ -155,6 +158,7 @@ export const WEBKIT: readonly string[] = [
   "birthday-theme-ui.spec.ts", "layouts-screensaver-live.spec.ts", "join-header-layout.spec.ts",
   "pwa-no-service-worker.spec.ts", "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts",
   "vehicles-layout.spec.ts", "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
+  "notification-overlaps.spec.ts",
 ];
 
 /**
