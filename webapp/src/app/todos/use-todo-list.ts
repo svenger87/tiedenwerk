@@ -1,19 +1,16 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { comparePriority } from "@/lib/todo-priority";
-import {
-  isRecurringTaskDue,
-  nextMonthlyDueKey,
-  nextWeekdayDueDate,
-  recurrenceWeekdays,
-} from "@/lib/todo-recurrence";
+import { isRecurringTaskDue } from "@/lib/todo-recurrence";
 import { matchesStatus, todoCounts } from "@/lib/todo-counts";
-import { isScheduled, nextTurnDay, todayPerson } from "@/lib/todo-turns";
+import { isDoneToday, placementsOf, todoDueKey, todoSections, type Placement } from "@/lib/todo-due";
+import { todayPerson } from "@/lib/todo-turns";
 import type { Person, Todo } from "@/types/database";
 import type { TodoFilters } from "./use-todo-filters";
 
 /**
- * The list as the page shows it: filtered, sorted, counted, and when each
- * task is next due. todayKey is the family's day (useFamilyTimeZone).
+ * The list as the page shows it: filtered, sorted, in its sections, and when
+ * each task is next due (lib/todo-due.ts). todayKey is the family's day
+ * (useFamilyTimeZone); every day here is counted on its calendar.
  */
 export function useTodoList({
   todos,
@@ -33,50 +30,8 @@ export function useTodoList({
     people?.find((p) => p.id === id);
   // A rotating task is today's person's.
   const personOf = (task: Todo) => todayPerson(task, todayKey);
-
-
-  // Get effective due date considering recurrence
-  const getEffectiveDueDate = (todo: Todo): Date | null => {
-    if (!todo.recurrence || todo.recurrence === "once") {
-      return todo.due_date ? new Date(todo.due_date) : null;
-    }
-
-    // Taking turns or tracked: the open day while it is not done, else the next.
-    if (isScheduled(todo)) {
-      const day = nextTurnDay(todo, todayKey);
-      if (!day) return null;
-      const [y, m, d] = day.split("-").map(Number);
-      return new Date(y, m - 1, d);
-    }
-
-    // Picked weekdays: the first picked day since it was last done or made.
-    const pickedDays = recurrenceWeekdays(todo.recurrence);
-    if (pickedDays) return nextWeekdayDueDate(todo, pickedDays, new Date(), timeZone);
-
-    if (!todo.last_completed) {
-      return todo.due_date ? new Date(todo.due_date) : new Date();
-    }
-
-    // Monthly: the same date each month (lib/todo-recurrence.ts).
-    if (todo.recurrence === "monthly") {
-      const day = nextMonthlyDueKey(todo, timeZone);
-      if (!day) return null;
-      const [y, m, d] = day.split("-").map(Number);
-      return new Date(y, m - 1, d);
-    }
-
-    const lastCompleted = new Date(todo.last_completed);
-    switch (todo.recurrence) {
-      case "daily":
-        return new Date(lastCompleted.getTime() + 1 * 24 * 60 * 60 * 1000);
-      case "weekly":
-        return new Date(lastCompleted.getTime() + 7 * 24 * 60 * 60 * 1000);
-      case "biweekly":
-        return new Date(lastCompleted.getTime() + 14 * 24 * 60 * 60 * 1000);
-      default:
-        return null;
-    }
-  };
+  // The day a task is next due, in the past while it is overdue.
+  const dueKeyOf = (todo: Todo) => todoDueKey(todo, new Date(), todayKey, timeZone);
 
   // Filter tasks (memoized)
   const filteredTasks = useMemo(() => (todos || []).filter((task) => {
@@ -87,9 +42,9 @@ export function useTodoList({
     if (filterRecurrence === "once" && task.recurrence && task.recurrence !== "once") return false;
     return true;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- personOf reads todayKey, which is today
-  }), [todos, filterPerson, filterStatus, filterRecurrence, todayKey]);
+  }), [todos, filterPerson, filterStatus, filterRecurrence, todayKey, timeZone]);
 
-  // Sort: incomplete first, then by priority, then by due date (memoized)
+  // Sort: incomplete first, then by priority, then by due day (memoized)
   const sortedTasks = useMemo(() => [...filteredTasks].sort((a, b) => {
     // Completed one-time tasks go to the bottom
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
@@ -102,39 +57,54 @@ export function useTodoList({
     const byPriority = comparePriority(a, b);
     if (byPriority !== 0) return byPriority;
 
-    const aEffectiveDue = getEffectiveDueDate(a);
-    const bEffectiveDue = getEffectiveDueDate(b);
-    if (aEffectiveDue && bEffectiveDue) {
-      return aEffectiveDue.getTime() - bEffectiveDue.getTime();
-    }
-    return aEffectiveDue ? -1 : 1;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- getEffectiveDueDate reads todayKey, which is today
-  }), [filteredTasks, todayKey]);
+    const aDue = dueKeyOf(a);
+    const bDue = dueKeyOf(b);
+    if (aDue && bDue) return aDue < bDue ? -1 : aDue > bDue ? 1 : 0;
+    return aDue ? -1 : bDue ? 1 : 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- dueKeyOf reads todayKey, which is today
+  }), [filteredTasks, todayKey, timeZone]);
 
-  // Open and done as the Home widget counts them: a recurring task done until
-  // it comes round again is done, not open (lib/todo-counts.ts). Only
-  // "Delete completed" counts ticked-off rows, which is what it removes.
-  const { totalCount, doneCount, completedCount, activeCount, recurringCount } = useMemo(() => {
-    const counts = todoCounts(todos || [], new Date(), timeZone);
-    return {
-      totalCount: counts.total,
-      doneCount: counts.done,
-      completedCount: counts.completed,
-      activeCount: counts.open,
-      recurringCount: counts.recurring,
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- isTodoOpen reads the clock; todayKey moves the counts on with the day
-  }, [todos, todayKey]);
+  // Where each row stood when the list was last drawn, this visit and this
+  // day: a chore ticked today stays there (lib/todo-due.ts, todoSections)
+  // instead of jumping to another place or section under the finger. Rows
+  // already done today keep the place they had before their tick. Kept as
+  // state and updated while rendering, only when it changed (React's
+  // "information from previous renders").
+  const [placed, setPlaced] = useState<{ day: string; at: Map<string, Placement>; key: string }>(
+    () => ({ day: todayKey, at: new Map(), key: "" }),
+  );
+  const memory = placed.day === todayKey ? placed.at : undefined;
+
+  // The sections, and the header line counted from them.
+  const sections = useMemo(
+    () => todoSections(sortedTasks, new Date(), todayKey, timeZone, memory),
+    [sortedTasks, todayKey, timeZone, memory],
+  );
+  const next = placementsOf(sections);
+  if (memory) {
+    const now = new Date();
+    for (const [id, at] of memory) {
+      const todo = sortedTasks.find((t) => t.id === id);
+      if (todo && isDoneToday(todo, now, todayKey, timeZone)) next.set(id, at);
+    }
+  }
+  const nextKey = JSON.stringify([...next].sort(([a], [b]) => (a < b ? -1 : 1)));
+  if (placed.day !== todayKey || nextKey !== placed.key) setPlaced({ day: todayKey, at: next, key: nextKey });
+
+  // Only "Delete completed" counts ticked-off rows, which is what it removes
+  // (lib/todo-counts.ts): across the whole list, not the filtered one.
+  const completedCount = useMemo(
+    () => todoCounts(todos || [], new Date(), timeZone).completed,
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- todayKey moves the counts on with the day
+    [todos, todayKey, timeZone],
+  );
 
   return {
     getPersonById,
     personOf,
-    getEffectiveDueDate,
+    dueKeyOf,
     sortedTasks,
-    totalCount,
-    doneCount,
+    sections,
     completedCount,
-    activeCount,
-    recurringCount,
   };
 }

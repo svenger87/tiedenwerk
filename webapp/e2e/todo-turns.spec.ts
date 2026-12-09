@@ -133,10 +133,11 @@ test.describe("the schedule", () => {
   });
 
   test("Create and Save stay disabled while Take turns has nobody picked", () => {
-    const create = codeOnly(readFileSync(join(process.cwd(), "src/app/todos/create-todo-dialog.tsx"), "utf8"));
-    const edit = codeOnly(readFileSync(join(process.cwd(), "src/app/todos/edit-todo-dialog.tsx"), "utf8"));
-    expect(create).toContain(`(newTaskRecurrence !== "once" && newTaskTurns?.length === 0)}`);
-    expect(edit).toContain(`(editRecurrence !== "once" && editTurns?.length === 0)}`);
+    // One sheet for both (app/todos/todo-sheet.tsx); todo-form.spec.ts runs cannotSave itself.
+    const sheet = codeOnly(readFileSync(join(process.cwd(), "src/app/todos/todo-sheet.tsx"), "utf8"));
+    const options = codeOnly(readFileSync(join(process.cwd(), "src/app/todos/todo-options.ts"), "utf8"));
+    expect(sheet).toContain("disabled={cannotSave(f) || pending}");
+    expect(options).toContain(`(f.recurrence !== "once" && f.turns?.length === 0)`);
   });
 
   test("a written-down day keeps the person it was written with", () => {

@@ -126,7 +126,7 @@ export interface TaskTurns {
 
 /**
  * The people who take turns, and whether done / not done is tracked, from a
- * request body: the task form's `turnFields` (app/todos/page.tsx), with its
+ * request body: the task form's `turnFields` (app/todos/todo-options.ts), with its
  * two rules made refusals rather than silent corrections, because an
  * assistant that asked for turns must hear when it gets none:
  *

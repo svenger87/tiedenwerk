@@ -198,6 +198,7 @@ test.describe("a task's day is the family's, on a tablet in another zone", () =>
     expect(page).toMatch(/const todayKey = dayKeyIn\(new Date\(\), timeZone\);/);
     expect(all).not.toMatch(/last_completed_day: toLocalDateKey\(\)/);
     expect(all).not.toMatch(/isRecurringTaskDue\([a-z]+\)/);
-    expect(readFileSync("src/app/todos/use-todo-list.ts", "utf8")).toMatch(/nextWeekdayDueDate\(todo, pickedDays, new Date\(\), timeZone\)/);
+    expect(readFileSync("src/lib/todo-due.ts", "utf8")).toMatch(/nextWeekdayDueDate\(todo, pickedDays, now, timeZone\)/);
+    expect(readFileSync("src/app/todos/use-todo-list.ts", "utf8")).toMatch(/todoDueKey\(todo, new Date\(\), todayKey, timeZone\)/);
   });
 });

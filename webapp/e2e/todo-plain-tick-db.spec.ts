@@ -31,11 +31,11 @@ function psql(sql: string): string {
 
 /**
  * Applied before every test, inside the lock: 083 too, whose record_todo_points
- * pays these ticks -- todo-turns-db.spec.ts re-applies 066's older one. Both
+ * pays these ticks, and 129, which replaces 117's functions for a take-back -- todo-turns-db.spec.ts re-applies 066's older one. Both
  * idempotent; a stack applies them at boot, in name order.
  */
 function applyMigration(): void {
-  for (const file of ["083_todo_done_by.sql", "117_todo_plain_tick.sql"]) {
+  for (const file of ["083_todo_done_by.sql", "117_todo_plain_tick.sql", "129_todo_plain_take_back.sql"]) {
     execFileSync("bash", ["-c",
       `docker exec -i ${dbContainer()} psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < webapp/docker/migrations/${file}`],
       { cwd: process.cwd().replace(/\/webapp$/, ""), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -208,7 +208,7 @@ test("picked weekdays: after a paid tick, a tick before the next picked day coun
   expect(awardedDaysAgo(today)).toBe("0");
 });
 
-test("moving a plain task's last tick back, or clearing it, takes back no points and opens no window", () => {
+test("moving a plain task's last tick back, or clearing it, opens no window", () => {
   const f = makeFamily();
   const todo = weekly(f);
   tick(todo); // paid
@@ -295,7 +295,7 @@ test("a tick in the same write as a change to how the task repeats is refused", 
   expect(awardedDaysAgo(todo)).toBe("0");
 });
 
-test("switching the repetition away and back, or moving the last tick back, does not open the window again", () => {
+test("switching the repetition away and back, or sending an old time, does not open the window again", () => {
   const f = makeFamily();
   const todo = psql(`INSERT INTO todos (family_id, title, recurrence, person_id, points) VALUES ('${f.id}', 'Hoover', 'weekly', '${f.mira}', 5) RETURNING id;`);
   tick(todo);
@@ -303,9 +303,11 @@ test("switching the repetition away and back, or moving the last tick back, does
   // Each its own write, as the browser's role may send them.
   for (const write of [
     "recurrence = 'daily'",
-    "last_completed = '2000-01-01T00:00:00Z'",
     "last_completed_day = '2000-01-01'",
     "recurrence = 'weekly'",
+    // A time is a tick (129), for today, whatever it says: paid yesterday,
+    // weekly, so it pays nothing.
+    "last_completed = '2000-01-01T00:00:00Z'",
   ]) {
     expect(asScreen(f.id, `UPDATE todos SET ${write} WHERE id = '${todo}';`), write).toMatchObject({ ok: true });
   }
@@ -329,10 +331,12 @@ test("a screen cannot move the day of a task that takes turns, either, without a
   expect(awardedDaysAgo(todo)).toBe("0");
 });
 
-test("a backdated tick sent with a day still to come takes no award and keeps the day", () => {
+test("a write that sends an earlier time with a day still to come is a second tick: today stays done and paid, never that day", () => {
   const f = makeFamily();
   const todo = psql(`INSERT INTO todos (family_id, title, recurrence, person_id, points) VALUES ('${f.id}', 'Bed', 'daily', '${f.mira}', 1) RETURNING id;`);
   tick(todo); // paid today
+  // Only a null takes a tick back (129); a time is a tick, and one not later
+  // than today's is a second one. The day sent is never believed.
   const forged = asScreen(f.id, `UPDATE todos SET last_completed = now() - INTERVAL '30 days',
     last_completed_day = (now() AT TIME ZONE 'UTC')::date + 3 WHERE id = '${todo}';`);
   expect(forged).toMatchObject({ ok: true });
@@ -471,4 +475,280 @@ test("a family that ticks whenever the list says due is paid for each of those t
   });
   expect(disagree).toEqual([]);
   expect(cases.length).toBeGreaterThan(1000);
+});
+
+// migrations/129_todo_plain_take_back.sql: a second tap on the task page takes
+// back a plain repeating chore ticked today -- its points, its day, who did
+// it, and the log line.
+
+/**
+ * An earlier tick, `daysAgo` days back, as the log and the awards hold it
+ * (paid when `paid`). `stampedAhead`: the row holds the screen's time, that
+ * many seconds ahead of the server's, which the log holds.
+ */
+function earlierTick(f: Family, todo: string, daysAgo: number, by: string, paid = true, stampedAhead = 0): void {
+  psql(`BEGIN; SELECT set_config('kinboard.todo_system', 'on', true);
+    UPDATE todos SET last_completed = now() - INTERVAL '${daysAgo} days' + INTERVAL '${stampedAhead} seconds',
+           last_completed_day = (now() AT TIME ZONE 'UTC')::date - ${daysAgo}, last_completed_by = '${by}'
+     WHERE id = '${todo}';
+    DELETE FROM todo_point_awards WHERE todo_id = '${todo}' AND created_at = now();
+    INSERT INTO todo_events (family_id, todo_id, kind, day, at, detail)
+    VALUES ('${f.id}', '${todo}', 'completed', (now() AT TIME ZONE 'UTC')::date - ${daysAgo}, now() - INTERVAL '${daysAgo} days',
+            jsonb_build_object('title', 'x', 'done_by', '${by}'));
+    ${paid ? `INSERT INTO todo_point_awards (family_id, person_id, todo_id, completion_key, points)
+    VALUES ('${f.id}', '${by}', '${todo}', ((now() AT TIME ZONE 'UTC')::date - ${daysAgo})::text, 5);` : ""}
+    COMMIT;`);
+}
+const takeBack = (f: Family, todo: string) =>
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = NULL WHERE id = '${todo}';`).ok).toBe(true);
+const tickBy = (f: Family, todo: string, who: string) =>
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = now(), done_by = '${who}' WHERE id = '${todo}';`).ok).toBe(true);
+const state = (todo: string) =>
+  psql(`SELECT coalesce(((now() AT TIME ZONE 'UTC')::date - last_completed_day)::text, '-') || ' ' ||
+               coalesce((SELECT name FROM people WHERE id = last_completed_by), '-')
+          FROM todos WHERE id = '${todo}';`);
+const paidTo = (todo: string) =>
+  psql(`SELECT coalesce(string_agg(((now() AT TIME ZONE 'UTC')::date - completion_key::date)::text || ':' ||
+               (SELECT name FROM people WHERE id = person_id), ',' ORDER BY completion_key), '')
+          FROM todo_point_awards WHERE todo_id = '${todo}';`);
+const log = (todo: string) =>
+  psql(`SELECT string_agg(kind, ',' ORDER BY at, id) FROM todo_events WHERE todo_id = '${todo}' AND kind IN ('completed', 'uncompleted');`);
+
+/** The stored tick: done today?, who, awards, and the log -- all of it. */
+const whole = (todo: string) =>
+  `${state(todo)} | ${paidTo(todo)} | ${log(todo)} | ${psql(`SELECT last_completed IS NOT NULL FROM todos WHERE id = '${todo}';`)}`;
+
+test("tick, take back, tick: the award goes and comes back once; the log says what happened", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  tick(todo);
+  expect(awards(todo)).toBe(1);
+  takeBack(f, todo);
+  expect(awards(todo)).toBe(0);
+  // Never done before: back to never done, so due again.
+  expect(state(todo)).toBe("- -");
+  expect(psql(`SELECT last_completed IS NULL FROM todos WHERE id = '${todo}';`)).toBe("t");
+  tick(todo);
+  expect(awardedDaysAgo(todo)).toBe("0");
+  expect(log(todo)).toBe("completed,uncompleted,completed");
+});
+
+test("ticked for the wrong child and taken back: the right child is paid, once; the earlier doer comes back meanwhile", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 8, f.jonas);
+  tickBy(f, todo, f.mira); // the wrong one
+  expect(paidTo(todo)).toBe("8:Jonas,0:Mira");
+  takeBack(f, todo);
+  // Back to last week's tick, by Jonas, and Mira's points are gone.
+  expect(state(todo)).toBe("8 Jonas");
+  expect(paidTo(todo)).toBe("8:Jonas");
+  tickBy(f, todo, f.jonas);
+  expect(paidTo(todo)).toBe("8:Jonas,0:Jonas");
+  expect(state(todo)).toBe("0 Jonas");
+  // A second tick the same day pays nothing more.
+  tickBy(f, todo, f.mira);
+  expect(paidTo(todo)).toBe("8:Jonas,0:Jonas");
+});
+
+test("a take-back never goes back to a tick that was itself taken back", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 5, f.jonas, false);
+  earlierTick(f, todo, 2, f.mira, false);
+  // Two days ago's tick was taken back that day.
+  psql(`INSERT INTO todo_events (family_id, todo_id, kind, day, at, detail)
+        VALUES ('${f.id}', '${todo}', 'uncompleted', (now() AT TIME ZONE 'UTC')::date - 2, now() - INTERVAL '2 days' + INTERVAL '1 minute', '{}'::jsonb);`);
+  tick(todo);
+  takeBack(f, todo);
+  expect(state(todo)).toBe("5 Jonas");
+});
+
+test("a take-back of today's tick leaves an earlier day's pay alone, and a move back from an earlier day takes nothing", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 3, f.mira);
+  const before = whole(todo);
+  // Ticked three days ago (paid): moving that back is not a take-back, and
+  // changes nothing -- the tick, its day and who did it stay.
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = NULL WHERE id = '${todo}';`).ok).toBe(true);
+  expect(paidTo(todo)).toBe("3:Mira");
+  expect(whole(todo)).toBe(before);
+  expect(psql(`SELECT last_completed IS NOT NULL FROM todos WHERE id = '${todo}';`)).toBe("t");
+});
+
+test("two screens racing: the tick that lands second carries the earlier time, and changes nothing", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 8, f.jonas);
+  // Both screens showed it due; B stamped its tick a few seconds before A's
+  // arrived, but its write lands after.
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp(), done_by = '${f.mira}' WHERE id = '${todo}';`).ok).toBe(true);
+  const afterA = whole(todo);
+  expect(afterA).toBe("0 Mira | 8:Jonas,0:Mira | completed,completed | t");
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() - INTERVAL '5 seconds', done_by = '${f.jonas}' WHERE id = '${todo}';`).ok).toBe(true);
+  expect(whole(todo)).toBe(afterA);
+});
+
+test("a tick after a panel whose clock runs fast: still done, one award, nothing taken back", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() + INTERVAL '2 minutes', done_by = '${f.mira}' WHERE id = '${todo}';`).ok).toBe(true);
+  const afterPanel = whole(todo);
+  expect(afterPanel).toBe("0 Mira | 0:Mira | completed | t");
+  // The server (HA, CalDAV) or a slower screen ticks with the real time.
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() WHERE id = '${todo}';`).ok).toBe(true);
+  expect(whole(todo)).toBe(afterPanel);
+  expect(awards(todo)).toBe(1);
+});
+
+test("a double tap that sends the same tick twice changes nothing the second time", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  const at = psql(`SELECT clock_timestamp();`);
+  for (let i = 0; i < 2; i++) {
+    expect(asScreen(f.id, `UPDATE todos SET last_completed = '${at}', done_by = '${f.mira}' WHERE id = '${todo}';`).ok).toBe(true);
+  }
+  expect(whole(todo)).toBe("0 Mira | 0:Mira | completed | t");
+  // Ticks a moment apart: the second is a repeat tick, paid nothing more.
+  tick(todo);
+  tick(todo);
+  expect(paidTo(todo)).toBe("0:Mira");
+  expect(lastDoneDaysAgo(todo)).toBe("0");
+});
+
+test("a second, stale screen's take-back after the first one keeps the restored tick", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 8, f.jonas);
+  tickBy(f, todo, f.mira);
+  takeBack(f, todo); // screen A
+  const restored = whole(todo);
+  expect(restored).toBe("8 Jonas | 8:Jonas | completed,completed,uncompleted | t");
+  takeBack(f, todo); // screen B, still showing "done today", sends nothing
+  expect(whole(todo)).toBe(restored);
+});
+
+test("a stale screen's take-back after a fast clock stamped the tick before: nothing changes", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  // Jonas's tick eight days ago came from a panel a minute fast: the row
+  // held its time, the log the server's.
+  earlierTick(f, todo, 8, f.jonas, true, 60);
+  tickBy(f, todo, f.mira); // screen B
+  takeBack(f, todo); // screen A: back to the log's tick
+  const restored = whole(todo);
+  expect(restored).toBe("8 Jonas | 8:Jonas | completed,completed,uncompleted | t");
+  takeBack(f, todo); // screen B, stale: the page sends only null
+  expect(whole(todo)).toBe(restored);
+});
+
+test("a tick just after midnight, behind a fast panel's tick from just before it, is a tick for today", () => {
+  const f = makeFamily();
+  const todo = psql(`INSERT INTO todos (family_id, title, recurrence, person_id, points) VALUES ('${f.id}', 'Bed', 'daily', '${f.mira}', 1) RETURNING id;`);
+  // Yesterday at 23:59 by Mira, stamped 00:03 today by a panel four minutes
+  // fast; Jonas ticks at 00:02, by the real clock.
+  psql(`BEGIN; SELECT set_config('kinboard.todo_system', 'on', true);
+    UPDATE todos SET last_completed = now() + INTERVAL '1 minute', last_completed_day = (now() AT TIME ZONE 'UTC')::date - 1 WHERE id = '${todo}';
+    DELETE FROM todo_point_awards WHERE todo_id = '${todo}' AND created_at = now();
+    INSERT INTO todo_point_awards (family_id, person_id, todo_id, completion_key, points)
+    VALUES ('${f.id}', '${f.mira}', '${todo}', ((now() AT TIME ZONE 'UTC')::date - 1)::text, 1);
+    COMMIT;`);
+  tickBy(f, todo, f.jonas);
+  expect(state(todo)).toBe("0 Jonas");
+  expect(paidTo(todo)).toBe("1:Mira,0:Jonas");
+  expect(log(todo)).toBe("completed");
+});
+
+// Any time a screen sends is a tick for the family's today, whatever its
+// clock says (066's rule). These were dropped while a time before today
+// could read as a stale take-back.
+
+/** A family whose local time is now 00:02: today began two minutes ago. */
+function justAfterMidnight(): Family {
+  const f = makeFamily();
+  psql(`WITH o AS (SELECT ((2 - (extract(hour FROM now() AT TIME ZONE 'UTC') * 60 + extract(minute FROM now() AT TIME ZONE 'UTC'))::int) % 1440 + 1440) % 1440 AS m),
+         z AS (SELECT CASE WHEN m > 720 THEN m - 1440 ELSE m END AS off FROM o)
+    UPDATE settings SET value = to_jsonb('ABC' || CASE WHEN off >= 0 THEN '-' ELSE '+' END
+           || lpad((abs(off) / 60)::text, 2, '0') || ':' || lpad((abs(off) % 60)::text, 2, '0'))
+      FROM z WHERE family_id = '${f.id}' AND key = 'timezone';`);
+  expect(psql(`SELECT to_char(now() AT TIME ZONE family_time_zone('${f.id}'), 'HH24:MI') BETWEEN '00:02' AND '00:04';`)).toBe("t");
+  return f;
+}
+/** Done day (days before the family's today), awards and log, by the family's own today. */
+const local = (f: Family, todo: string) =>
+  psql(`SELECT coalesce((family_today('${f.id}') - last_completed_day)::text, '-') || ' | ' ||
+               coalesce((SELECT string_agg((family_today('${f.id}') - completion_key::date)::text, ',' ORDER BY completion_key)
+                           FROM todo_point_awards WHERE todo_id = t.id), '') || ' | ' ||
+               coalesce((SELECT string_agg(kind || '@' || (family_today('${f.id}') - day), ',' ORDER BY at, id)
+                           FROM todo_events WHERE todo_id = t.id AND kind IN ('completed', 'uncompleted')), '')
+          FROM todos t WHERE id = '${todo}';`);
+const slowTick = (f: Family, todo: string, behind: string) =>
+  expect(asScreen(f.id, `UPDATE todos SET last_completed = clock_timestamp() - INTERVAL '${behind}' WHERE id = '${todo}';`).ok).toBe(true);
+
+test("a screen five minutes slow, just after midnight, ticks today: yesterday's 23:58 tick stays yesterday's", () => {
+  const f = justAfterMidnight();
+  const todo = psql(`INSERT INTO todos (family_id, title, recurrence, person_id, points) VALUES ('${f.id}', 'Bed', 'daily', '${f.mira}', 1) RETURNING id;`);
+  psql(`BEGIN; SELECT set_config('kinboard.todo_system', 'on', true);
+    UPDATE todos SET last_completed = now() - INTERVAL '4 minutes', last_completed_day = family_today('${f.id}') - 1 WHERE id = '${todo}';
+    DELETE FROM todo_point_awards WHERE todo_id = '${todo}' AND created_at = now();
+    INSERT INTO todo_events (family_id, todo_id, kind, day, at, detail)
+    VALUES ('${f.id}', '${todo}', 'completed', family_today('${f.id}') - 1, now() - INTERVAL '4 minutes', '{}'::jsonb);
+    INSERT INTO todo_point_awards (family_id, person_id, todo_id, completion_key, points)
+    VALUES ('${f.id}', '${f.mira}', '${todo}', (family_today('${f.id}') - 1)::text, 1);
+    COMMIT;`);
+  slowTick(f, todo, "5 minutes"); // 23:57 by its clock
+  expect(local(f, todo)).toBe("0 | 1,0 | completed@1,completed@0");
+});
+
+test("a chore last done eight days ago, ticked by a screen five minutes slow just after midnight, is done today and paid", () => {
+  const f = justAfterMidnight();
+  const todo = weekly(f);
+  psql(`BEGIN; SELECT set_config('kinboard.todo_system', 'on', true);
+    UPDATE todos SET last_completed = now() - INTERVAL '8 days', last_completed_day = family_today('${f.id}') - 8 WHERE id = '${todo}';
+    DELETE FROM todo_point_awards WHERE todo_id = '${todo}' AND created_at = now();
+    INSERT INTO todo_events (family_id, todo_id, kind, day, at, detail)
+    VALUES ('${f.id}', '${todo}', 'completed', family_today('${f.id}') - 8, now() - INTERVAL '8 days', '{}'::jsonb);
+    INSERT INTO todo_point_awards (family_id, person_id, todo_id, completion_key, points)
+    VALUES ('${f.id}', '${f.mira}', '${todo}', (family_today('${f.id}') - 8)::text, 5);
+    COMMIT;`);
+  slowTick(f, todo, "5 minutes");
+  expect(local(f, todo)).toBe("0 | 8,0 | completed@8,completed@0");
+});
+
+test("a chore never done, ticked by a screen five minutes slow just after midnight, is done today and paid", () => {
+  const f = justAfterMidnight();
+  const todo = weekly(f);
+  slowTick(f, todo, "5 minutes");
+  expect(local(f, todo)).toBe("0 | 0 | completed@0");
+});
+
+test("a screen a day behind ticks today, at any hour: done, paid and logged for today", () => {
+  const f = makeFamily();
+  const todo = weekly(f);
+  earlierTick(f, todo, 8, f.jonas);
+  slowTick(f, todo, "1 day");
+  expect(local(f, todo)).toBe("0 | 8,0 | completed@8,completed@0");
+  const never = weekly(f, "Windows");
+  slowTick(f, never, "1 day");
+  expect(local(f, never)).toBe("0 | 0 | completed@0");
+});
+
+test("a slow screen's tick is stored within the family's today, so the page reads the chore done", () => {
+  for (const behind of ["5 minutes", "1 day"]) {
+    const f = justAfterMidnight();
+    const todo = weekly(f);
+    slowTick(f, todo, behind);
+    expect(psql(`SELECT (last_completed AT TIME ZONE family_time_zone('${f.id}'))::date = family_today('${f.id}') FROM todos WHERE id = '${todo}';`), behind).toBe("t");
+  }
+});
+
+test("a slow screen's second tap is a repeat: one log line, one award", () => {
+  for (const behind of ["5 minutes", "1 day"]) {
+    const f = justAfterMidnight();
+    const todo = weekly(f);
+    slowTick(f, todo, behind);
+    slowTick(f, todo, behind);
+    expect(local(f, todo), behind).toBe("0 | 0 | completed@0");
+  }
 });

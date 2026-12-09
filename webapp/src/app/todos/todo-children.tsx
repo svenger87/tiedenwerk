@@ -52,7 +52,7 @@ function ChildChip({
     : null;
   return (
     <div
-      className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 pr-4 text-sm"
+      className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 pr-4 text-sm wall-portrait:gap-3 wall-portrait:py-2.5 wall-portrait:pr-5 wall-portrait:text-xl"
       data-testid="todo-child"
       data-person={person.id}
     >
@@ -111,7 +111,7 @@ export function TodoChildren({
   );
   if (chips.length === 0) return null;
   return (
-    <div className="mb-6 flex flex-wrap gap-2" aria-label={t("pointsHeading")} data-testid="todo-children">
+    <div className="mb-4 flex flex-wrap gap-2 wall-portrait:mb-6 wall-portrait:gap-3" aria-label={t("pointsHeading")} data-testid="todo-children">
       {chips.map((person) => (
         <ChildChip
           key={person.id}

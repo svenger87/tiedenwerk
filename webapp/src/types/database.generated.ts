@@ -4179,6 +4179,17 @@ export type Database = {
         }
         Returns: number
       }
+      todo_plain_last_tick: {
+        Args: {
+          p_todo: string
+          p_before: string
+        }
+        Returns: {
+          tick_at: string
+          tick_day: string
+          tick_by: string
+        }[]
+      }
       todo_plain_pays: {
         Args: {
           p_recurrence: string

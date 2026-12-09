@@ -26,12 +26,13 @@ function psql(sql: string): string {
 
 const NEW_TASK = /^(New task|Neue Aufgabe|Nouvelle tâche)$/;
 const TITLE = /^(What needs to be done\?|Was muss erledigt werden\?|Que faut-il faire \?)$/;
-const ONCE = /^(One-time|Einmalig|Unique)$/;
+const REPEAT = /^(Recurrence|Wiederholung|Récurrence)$/;
 const DAILY = /^(Daily|Täglich|Quotidienne)$/;
 const TAKE_TURNS = /^(Take turns|Abwechseln|Chacun son tour)$/;
 const CREATE = /^(Create task|Aufgabe erstellen|Créer la tâche)$/;
 const SAVE = /^(Save|Speichern|Enregistrer)$/;
 const ADD = /^(Add a person to the turns|Person zum Wechsel hinzufügen|Ajouter une personne aux tours)$/;
+const MORE = /^(More|Mehr|Plus)$/;
 const REMOVE = /^(Take .+ out of the turns|.+ aus dem Wechsel nehmen|Retirer .+ des tours)$/;
 
 let familyId = "";
@@ -81,8 +82,10 @@ test("Create task stays disabled while Take turns has nobody picked", async ({ p
   await page.goto("/todos", { waitUntil: "domcontentloaded" });
   const dialog = await openDialog(page, page.getByRole("button", { name: NEW_TASK }).first());
   await dialog.getByPlaceholder(TITLE).fill("Turns check");
-  await dialog.getByRole("combobox").filter({ hasText: ONCE }).click();
+  await dialog.getByRole("combobox", { name: REPEAT }).click();
   await page.getByRole("option", { name: DAILY }).click();
+  // Take turns sits under "More" in the task sheet.
+  await dialog.getByRole("button", { name: MORE }).click();
   const create = dialog.getByRole("button", { name: CREATE });
   await expect(create).toBeEnabled();
 

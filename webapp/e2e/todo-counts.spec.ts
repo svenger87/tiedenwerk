@@ -50,13 +50,14 @@ test("the Open and Done filters list what the counts count", () => {
   expect(all.filter((t) => matchesStatus(t, "active", NOW))).toHaveLength(todoCounts(all, NOW).open);
 });
 
-test("the page counts, shows progress and filters with these, and deletes only ticked-off rows", () => {
+test("the page filters with these, counts its header from its sections, and deletes only ticked-off rows", () => {
   const read = (file: string) => codeOnly(readFileSync(join(process.cwd(), "src/app/todos", file), "utf8"));
   const list = read("use-todo-list.ts");
-  expect(list).toContain("const counts = todoCounts(todos || [], new Date(), timeZone);");
+  expect(list).toContain("todoCounts(todos || [], new Date(), timeZone).completed");
   expect(list).toContain("if (!matchesStatus(task, filterStatus, new Date(), timeZone)) return false;");
-  expect(read("todo-stats.tsx")).toContain('t("progressDoneCount", { completed: doneCount, total: totalCount })');
-  expect(read("page.tsx")).toContain('subtitle={t("subtitle", { active: activeCount, recurring: recurringCount, completed: doneCount })}');
-  expect(read("todo-toolbar.tsx")).toContain('t("deleteCompletedButton", { count: completedCount })');
+  // The header line is the sections' own numbers (lib/todo-due.ts, todo-due.spec.ts).
+  expect(list).toContain("todoSections(sortedTasks, new Date(), todayKey, timeZone, memory)");
+  expect(read("page.tsx")).toContain('t("summary", { today: counts.today, overdue: counts.overdue, done: counts.done })');
+  expect(read("todo-list.tsx")).toContain('t("deleteCompletedButton", { count: completedCount })');
   expect(codeOnly(sourcesIn("src/app/todos"))).not.toMatch(/filter\(\(t\) => !t\.completed\)\.length/);
 });

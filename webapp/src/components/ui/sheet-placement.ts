@@ -1,6 +1,6 @@
 /*
   Where a sheet is drawn: the Home Assistant detail sheet, the calendar's
-  day, event and form sheets and the Rewards page's shop share these. Positioning only: it stays a Radix Dialog
+  day, event and form sheets, the Rewards page's shop and the task sheet share these. Positioning only: it stays a Radix Dialog
   everywhere, so the focus trap, Escape and the close button are the same.
 
   - A phone (below `sm`): a bottom sheet, the full width, rising from the
@@ -18,7 +18,8 @@
 export const BOTTOM_SHEET = [
   "max-sm:left-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none",
   "max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-2xl",
-  "max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)]",
+  // The home indicator's inset as the app's other dialogs read it (--modal-safe-bottom, globals.css), else the browser's.
+  "max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[var(--modal-safe-bottom,env(safe-area-inset-bottom,0px))]",
   "max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=open]:slide-in-from-bottom-full",
   "max-sm:data-[state=closed]:slide-out-to-left-0 max-sm:data-[state=closed]:slide-out-to-bottom-full",
 ].join(" ");
