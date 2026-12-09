@@ -502,7 +502,8 @@
     "family_id",
     "id",
     "is_child",
-    "name"
+    "name",
+    "schedule_periods"
   ],
   "pocket_money_accounts": [
     "allowance_day_of_week",

@@ -40,3 +40,14 @@
 # guarded entities). The browser roles lose INSERT, UPDATE and DELETE on
 # vehicles and keep SELECT (vehicles-write-lockdown-db.spec.ts).
 < ^relacl\|r\|public\.vehicles\|(anon|authenticated)\|(INSERT|UPDATE|DELETE)\|f$
+
+# 126_schedule_bell_times.sql: bell times per child, and lessons that follow
+# their bell times and their subject's name. The two helpers and the two
+# bell-time triggers are SECURITY INVOKER with the default grants: the
+# helpers are pure or read under the caller's row-level security (another
+# family's list reads as the default), and a trigger function cannot be
+# called through /rpc. The rename trigger is SECURITY DEFINER, because the
+# browser renames a subject and may not write the pack list in `settings`;
+# it touches only the renamed subject's family (schedule-bell-times-db.spec.ts).
+> ^procacl\|public\.(schedule_family_periods\(p_family_id uuid\)|schedule_slots_retimed\(p_slots jsonb, p_old jsonb, p_new jsonb\)|schedule_periods_usable\(p_periods jsonb\)|schedule_retime_child\(\)|schedule_retime_family\(\))\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+> ^procacl\|public\.subject_rename_lessons\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|t$

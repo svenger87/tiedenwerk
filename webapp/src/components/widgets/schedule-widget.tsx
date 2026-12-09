@@ -7,21 +7,9 @@ import { motion } from "framer-motion";
 import {
   GraduationCap,
   Clock,
-  Calculator,
   BookOpen,
-  Languages,
-  Dumbbell,
-  Music,
-  Palette,
-  Atom,
-  FlaskConical,
-  Leaf,
-  Landmark,
-  Globe,
-  Church,
   PartyPopper,
   ChevronRight,
-  type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,6 +36,7 @@ import { useTimeFormat } from "@/hooks/use-time-format";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
 import { useEntrance } from "@/hooks/use-entrance";
+import { useSubjectStyle } from "@/hooks/use-subject-style";
 
 export interface TimeSlot {
   period: number;
@@ -60,35 +49,6 @@ export interface TimeSlot {
 interface ScheduleWidgetProps {
   personId?: string;
   className?: string;
-}
-
-// Subject colors and icons
-const SUBJECT_CONFIG: Record<string, { color: string; icon: LucideIcon }> = {
-  Mathe: { color: "#3b82f6", icon: Calculator },
-  Mathematik: { color: "#3b82f6", icon: Calculator },
-  Deutsch: { color: "#ef4444", icon: BookOpen },
-  Englisch: { color: "#f97316", icon: Languages },
-  Sport: { color: "#22c55e", icon: Dumbbell },
-  Musik: { color: "#a855f7", icon: Music },
-  Kunst: { color: "#ec4899", icon: Palette },
-  Physik: { color: "#06b6d4", icon: Atom },
-  Chemie: { color: "#84cc16", icon: FlaskConical },
-  Bio: { color: "#10b981", icon: Leaf },
-  Biologie: { color: "#10b981", icon: Leaf },
-  Geschichte: { color: "#8b5cf6", icon: Landmark },
-  Erdkunde: { color: "#14b8a6", icon: Globe },
-  Geographie: { color: "#14b8a6", icon: Globe },
-  Religion: { color: "#f59e0b", icon: Church },
-  Ethik: { color: "#f59e0b", icon: Church },
-  default: { color: "#6b7280", icon: GraduationCap },
-};
-
-export function getSubjectColor(subject: string): string {
-  return SUBJECT_CONFIG[subject]?.color || SUBJECT_CONFIG.default.color;
-}
-
-export function getSubjectIcon(subject: string): LucideIcon {
-  return SUBJECT_CONFIG[subject]?.icon || SUBJECT_CONFIG.default.icon;
 }
 
 // `now` in each of these is the family's wall time (lib/family-wall-time.ts,
@@ -195,6 +155,9 @@ export function useScheduleDay(propPersonId: string | undefined, shared?: Schedu
 
   const { data: schedules, isLoading: loadingSchedules, isError: schedulesFailed } = useSchedules(personId);
   const { data: widgetSettings } = useSetting<ScheduleWidgetSettings>(SETTINGS_KEYS.scheduleWidget, DEFAULT_SCHEDULE_WIDGET_SETTINGS);
+  // The family's subjects, as the timetable page colours them: one colour
+  // and icon per subject on every screen (lib/subject-style.ts).
+  const subjectStyle = useSubjectStyle();
 
   // Which days have no school: the server's rule (lib/school-day-rule.ts),
   // fed the family's holidays, from today to as far as the next-school-day
@@ -290,6 +253,10 @@ export function useScheduleDay(propPersonId: string | undefined, shared?: Schedu
     dayOff,
     isWeekend,
     noScheduleToday,
+    /** A lesson's colour, from the family's subjects; grey when it has none. */
+    getSubjectColor: subjectStyle.color,
+    /** A lesson's icon, from the family's subjects; the cap when it has none. */
+    getSubjectIcon: subjectStyle.icon,
   };
 }
 
@@ -323,6 +290,8 @@ export function ScheduleWidget({
     dayOff,
     isWeekend,
     noScheduleToday,
+    getSubjectColor,
+    getSubjectIcon,
   } = useScheduleDay(propPersonId);
 
   if (loading) {
