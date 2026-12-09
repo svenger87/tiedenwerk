@@ -3,13 +3,14 @@
 import { type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { differenceInMinutes, isBefore, isWithinInterval } from "date-fns";
-import { CalendarDays, Loader2, MapPin, Trash2 } from "lucide-react";
+import { Cake, CalendarDays, Loader2, MapPin, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
 import { personText } from "@/lib/person-color";
+import { birthdayKeyOfEvent } from "@/lib/birthday-list";
 import { dayListEntries, type DayListWhen } from "@/lib/calendar-day-list";
 import type { CalendarEvent } from "@/lib/calendar-event";
 
@@ -133,6 +134,7 @@ export function DayEventList({ day, events, people, now, onOpenEvent, size = "de
               <span className="min-w-0 flex-1">
                 <span className={`flex items-start gap-1.5 break-words leading-snug ${look.title}`}>
                   {event.is_waste_collection && <Trash2 className={`${look.icon} mt-1 shrink-0`} aria-hidden="true" />}
+                  {birthdayKeyOfEvent(event.id) && <Cake className={`${look.icon} mt-1 shrink-0`} aria-hidden="true" />}
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">{event.title}</span>
                 </span>
                 {(ongoing || soon || person || event.location) && (

@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { VISIBLE_CALENDARS } from "@/lib/google-calendar-reconcile";
 import { toLocalDateKey, addDays } from "@/lib/local-date";
 import { allDayColumns, allDayDays, coversDay, overlapFilter } from "@/lib/all-day";
-import { storedDateHasYear } from "@/lib/birthday";
+import { nextBirthdayOn, storedDateHasYear } from "@/lib/birthday";
 import { resolveDayContext } from "@/lib/attention/engine";
 import { RULES_BY_ID } from "@/lib/attention/rules";
 import { familyLanguage, presentAttention } from "@/lib/integration-attention";
@@ -144,8 +144,9 @@ export interface FamilySummary {
  * change makes a "day" 23 or 25 hours long, and dividing elapsed milliseconds
  * by 86,400,000 then rounds a birthday to the wrong day twice a year.
  *
- * 29 February falls back to 1 March in non-leap years — the same day the rest
- * of the app shows it on, which matters more than being clever about it.
+ * 29 February falls on 1 March in non-leap years, by lib/birthday.ts's one
+ * rule: the day the page, the reminders and GET /birthdays name. (This once
+ * counted to 28 February, a day before all of them.)
  */
 export function daysUntilNextBirthday(birthDate: string, today: Date): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(birthDate);
@@ -154,19 +155,7 @@ export function daysUntilNextBirthday(birthDate: string, today: Date): number | 
   const day = Number(m[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
 
-  const atMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-
-  const occurrence = (year: number) => {
-    const d = new Date(year, month - 1, day);
-    // A 29 Feb in a non-leap year rolls to 1 March, which is what we want.
-    if (d.getMonth() !== month - 1) d.setDate(0);
-    return d;
-  };
-
-  let next = occurrence(atMidnight.getFullYear());
-  if (next.getTime() < atMidnight.getTime()) next = occurrence(atMidnight.getFullYear() + 1);
-
-  return Math.round((next.getTime() - atMidnight.getTime()) / 86_400_000);
+  return nextBirthdayOn(month, day, { y: today.getFullYear(), m: today.getMonth() + 1, d: today.getDate() }).daysUntil;
 }
 
 /**

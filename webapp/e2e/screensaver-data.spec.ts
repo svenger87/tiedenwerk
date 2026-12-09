@@ -25,14 +25,12 @@ test("the component no longer defines the birthday helpers", () => {
 test("the hook file exports the helpers and the hook", () => {
   expect(existsSync(hookPath)).toBe(true);
   const hook = readFileSync(hookPath, "utf8");
-  for (const name of [
-    "parseBirthdayDate",
-    "getNextBirthday",
-    "getDaysUntilBirthday",
-    "calculateUpcomingAge",
-    "formatEventTime",
-    "useScreensaverData",
-  ]) {
+  for (const name of ["formatEventTime", "useScreensaverData"]) {
     expect(hook).toMatch(new RegExp(`export function ${name}\\b`));
   }
+  // The birthday helpers are lib/birthday.ts's, re-exported: one copy of the
+  // 29 February rule (e2e/birthday-dates.spec.ts).
+  expect(hook).toContain("export { parseBirthdayDate, getNextBirthday, getDaysUntilBirthday };");
+  expect(hook).toContain("export const calculateUpcomingAge = getUpcomingAge;");
+  expect(hook).toMatch(/import \{[^}]*getUpcomingAge[^}]*\} from "@\/lib\/birthday"/);
 });

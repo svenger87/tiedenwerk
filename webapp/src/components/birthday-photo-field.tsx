@@ -3,17 +3,19 @@
 import { useRef } from "react";
 import { ImagePlus, X, Cake } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 
 export function BirthdayPhotoField({
   value,
   onChange,
   label,
+  chooseLabel,
   removeLabel,
 }: {
   value: string | null;
   onChange: (v: string | null) => void;
   label: string;
+  /** The button's own words ("Foto wählen"): it repeated the field's label. */
+  chooseLabel: string;
   removeLabel: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -30,7 +32,7 @@ export function BirthdayPhotoField({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label>{label}</Label>
+      <span className="text-sm font-medium leading-none">{label}</span>
       <div className="flex items-center gap-3">
         <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
           {value ? (
@@ -43,17 +45,17 @@ export function BirthdayPhotoField({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            className="min-h-11"
             onClick={() => inputRef.current?.click()}
           >
             <ImagePlus className="size-4" strokeWidth={1.75} />
-            {label}
+            {chooseLabel}
           </Button>
           {value && (
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              className="min-h-11"
               onClick={() => onChange(null)}
             >
               <X className="size-4" strokeWidth={1.75} />

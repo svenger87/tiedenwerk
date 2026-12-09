@@ -15,6 +15,8 @@ export const DAY_STYLES = {
   dayMonthLong: { day: "numeric", month: "long" },
   /** 25. Dez. 2026 · Dec 25, 2026 · 25 déc. 2026 · 2026年12月25日 */
   dayMonthYear: { day: "numeric", month: "short", year: "numeric" },
+  /** 25. Dezember 2016 · December 25, 2016 · 25 décembre 2016 · 2016年12月25日 */
+  dayMonthLongYear: { day: "numeric", month: "long", year: "numeric" },
   /** Fr., 25. Dez. · Fri, Dec 25 · ven. 25 déc. · 12月25日周五 */
   weekdayDayMonth: { weekday: "short", day: "numeric", month: "short" },
   /** Freitag, 25. Dez. · Friday, Dec 25 */

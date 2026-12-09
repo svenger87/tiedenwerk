@@ -13,7 +13,8 @@ import { useVehicles } from "@/hooks/use-vehicles";
 import { readScreensaverVehicles, screensaverVehicleEntityIds, screensaverVehicleRows } from "@/plugins/vehicles/screensaver";
 import { screensaverEnergyFigures } from "@/lib/screensaver-energy";
 import { useLiveEnergy } from "@/plugins/energy/use-live-energy";
-import { format, differenceInDays, setYear, addYears, isSameDay, addDays, startOfDay, endOfDay, parseISO } from "date-fns";
+import { format, isSameDay, addDays, endOfDay } from "date-fns";
+import { parseBirthdayDate, getNextBirthday, getDaysUntilBirthday, getUpcomingAge } from "@/lib/birthday";
 import { type Locale } from "date-fns/locale";
 import { entryListDay, HOLIDAY_COLOR, keyToDate } from "@/lib/holiday-entries";
 import { toLocalDateKey } from "@/lib/local-date";
@@ -35,32 +36,9 @@ const BLOB_CLEANUP_DELAY = 2500;
 const DEFAULT_PHOTOS: string[] = [];
 
 // Parse date string safely without timezone shift
-// "1990-01-28" should be January 28th local, not UTC midnight
-export function parseBirthdayDate(dateStr: string): Date {
-  return parseISO(dateStr + "T12:00:00");
-}
-
-// `now` defaults to the current date; pass a tick value (see `useToday`) so
-// callers recompute when the calendar day rolls over.
-export function getNextBirthday(date: Date, now: Date = new Date()): Date {
-  const today = startOfDay(now);
-  const thisYearBirthday = startOfDay(setYear(date, today.getFullYear()));
-
-  if (differenceInDays(today, thisYearBirthday) > 0) {
-    return addYears(thisYearBirthday, 1);
-  }
-  return thisYearBirthday;
-}
-
-export function getDaysUntilBirthday(date: Date, now: Date = new Date()): number {
-  const nextBirthday = getNextBirthday(date, now);
-  return differenceInDays(startOfDay(nextBirthday), startOfDay(now));
-}
-
-export function calculateUpcomingAge(birthDate: Date, now: Date = new Date()): number {
-  const nextBirthday = getNextBirthday(birthDate, now);
-  return nextBirthday.getFullYear() - birthDate.getFullYear();
-}
+// The birthday rules, 29 February included, are lib/birthday.ts's: one copy.
+export { parseBirthdayDate, getNextBirthday, getDaysUntilBirthday };
+export const calculateUpcomingAge = getUpcomingAge;
 
 export function formatEventTime(
   start: Date,

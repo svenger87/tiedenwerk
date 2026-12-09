@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { requireCronAuth } from "@/lib/cron-auth";
 import { familyDateKey, familyReminderSlot, familyTimeZone } from "@/lib/family-time";
+// 29 February is reminded about before 1 March in a year without one: the
+// day the birthdays page and the Integration API name (lib/birthday.ts).
+import { calendarDayOf, nextBirthdayOn, remindsAhead } from "@/lib/birthday";
 
 export const dynamic = "force-dynamic";
 
@@ -13,51 +16,8 @@ interface BirthdayRow {
   notify_days_before: number | null;
 }
 
-interface HouseholdDate {
-  year: number;
-  month: number; // 1-12
-  day: number;
-}
-
 /** The family's clock hour a birthday reminder is meant for. */
 const SEND_HOUR = 7;
-
-function householdDate(day: string): HouseholdDate {
-  const [year, month, date] = day.split("-").map(Number);
-  return { year, month, day: date };
-}
-
-function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-}
-
-/**
- * Resolve a birthday's (month, day) to the actual (month, day) to look for
- * in a given year — Feb-29 birthdays roll to Mar-1 on non-leap years so the
- * reminder still fires annually instead of silently skipping 3 years out of
- * 4 (matches how most calendar apps handle leap-day anniversaries).
- */
-function resolveOccurrence(month: number, day: number, year: number): { month: number; day: number } {
-  if (month === 2 && day === 29 && !isLeapYear(year)) {
-    return { month: 3, day: 1 };
-  }
-  return { month, day };
-}
-
-/** Days from `today` to the next occurrence of (month, day), 0 = today. */
-function daysUntilNextOccurrence(month: number, day: number, today: HouseholdDate): number {
-  const todayUtc = Date.UTC(today.year, today.month - 1, today.day);
-
-  const thisYear = resolveOccurrence(month, day, today.year);
-  let occurrenceUtc = Date.UTC(today.year, thisYear.month - 1, thisYear.day);
-
-  if (occurrenceUtc < todayUtc) {
-    const nextYear = resolveOccurrence(month, day, today.year + 1);
-    occurrenceUtc = Date.UTC(today.year + 1, nextYear.month - 1, nextYear.day);
-  }
-
-  return Math.round((occurrenceUtc - todayUtc) / (1000 * 60 * 60 * 24));
-}
 
 /**
  * POST /api/cron/birthday-reminders
@@ -110,6 +70,8 @@ export async function POST(request: NextRequest) {
   let totalSkipped = 0;
 
   for (const birthday of birthdays) {
+    // "Keine Erinnerung" (NO_REMINDER): nothing to send, ever.
+    if (!remindsAhead(birthday.notify_days_before)) continue;
     const notifyDaysBefore = birthday.notify_days_before ?? 7;
     const [, monthStr, dayStr] = birthday.date.split("-");
     const month = Number(monthStr);
@@ -122,7 +84,7 @@ export async function POST(request: NextRequest) {
 
     const timeZone = await zoneOf(birthday.family_id);
     const slot = familyReminderSlot(now, timeZone, SEND_HOUR);
-    const daysUntil = daysUntilNextOccurrence(month, day, householdDate(slot.day));
+    const { daysUntil } = nextBirthdayOn(month, day, calendarDayOf(slot.day));
     if (daysUntil !== notifyDaysBefore) {
       continue;
     }

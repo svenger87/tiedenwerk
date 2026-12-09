@@ -8,6 +8,7 @@ import {
 } from "@/lib/schedule-pack-items";
 import { fetchHome, fetchVehicles, fetchWeather } from "./external-signals";
 import { familyHolidayRegion } from "@/lib/family-time";
+import { calendarDayKey, calendarDayOf, nextBirthdayOn } from "@/lib/birthday";
 import { fetchSchoolBreaks as fetchSchoolBreaksBetween, loadTimetables, localDayString } from "@/lib/school-days";
 import type {
   SignalBirthday,
@@ -289,34 +290,31 @@ async function fetchBirthdays(
     .eq("family_id", familyId)
     .is("deleted_at", null);
 
-  const today = localDate(now, timeZone);
+  const todayKey = localDayString(now, timeZone);
 
-  return (data ?? []).map((row: Record<string, unknown>): SignalBirthday => {
-    const stored = new Date(`${String(row.date)}T12:00:00`);
-    // The stored year is the year of birth, so the next occurrence has to be
-    // computed. Midday avoids the date shifting under a timezone conversion.
-    const next = new Date(stored);
-    next.setFullYear(today.getFullYear());
-    if (next < today) next.setFullYear(today.getFullYear() + 1);
-
-    return {
-      id: String(row.id),
-      name: String(row.name ?? ""),
-      date: next,
-      daysUntil: Math.round((next.getTime() - today.getTime()) / DAY_MS),
-    };
-  });
+  return (data ?? []).map((row: Record<string, unknown>): SignalBirthday =>
+    birthdaySignal({ id: String(row.id), name: String(row.name ?? ""), date: String(row.date) }, todayKey),
+  );
 }
 
-/** Local midday today, as an instant — the anchor day comparisons hang off. */
-function localDate(instant: Date, timeZone: string): Date {
-  const day = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
-  return new Date(`${day}T12:00:00`);
+/**
+ * A stored birthday as the attention rules see it, on the family's day
+ * (`YYYY-MM-DD`): when it next falls, and in how many days. The day comes
+ * from lib/birthday.ts's one rule (29 February on 1 March in other years),
+ * the same as the page, the reminders and the Integration API. This had a
+ * rule of its own (`setFullYear`), which from 2 March 2027 put a 29 February
+ * birthday on 1 March 2028 although 2028 has a 29 February.
+ */
+export function birthdaySignal(row: { id: string; name: string; date: string }, todayKey: string): SignalBirthday {
+  const born = calendarDayOf(row.date);
+  const { date, daysUntil } = nextBirthdayOn(born.m, born.d, calendarDayOf(todayKey));
+  return {
+    id: row.id,
+    name: row.name,
+    // Midday, so a conversion to another zone cannot move it to another day.
+    date: new Date(`${calendarDayKey(date)}T12:00:00`),
+    daysUntil,
+  };
 }
 
 async function fetchShoppingCount(familyId: string): Promise<number> {

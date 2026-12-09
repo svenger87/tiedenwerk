@@ -155,7 +155,11 @@ const SCREENS = [
   "app/meals/use-week-shopping.ts",
   "app/meals/week-shopping-dialog.tsx",
   "app/birthdays/page.tsx",
+  "app/birthdays/birthday-row.tsx",
+  "app/birthdays/birthday-sheet.tsx",
+  "app/birthdays/birthday-form-sheet.tsx",
   "lib/birthday.ts",
+  "lib/birthday-list.ts",
 ];
 
 /**
@@ -188,7 +192,6 @@ const ALLOWED: Record<string, { pattern: RegExp; why: string }[]> = {
     { pattern: /- \(Date\.now\(\) % (1000|60000)\)/, why: "when to tick next: a duration, the same in every zone" },
   ],
   "hooks/use-screensaver-data.ts": [
-    { pattern: /now: Date = new Date\(\)\): (Date|number) \{/, why: "a default only; the screensaver passes the family's today" },
     { pattern: /start: new Date\(e\.start_at\),/, why: "minutes until the next start, measured against the clock's instant: the same in every zone" },
   ],
   "components/widgets/today-strip.tsx": [
