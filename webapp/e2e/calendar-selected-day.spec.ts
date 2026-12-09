@@ -34,12 +34,16 @@ test.describe("calendar selected day", () => {
       return `${weekday},? (?:${day} ${monthName}|${monthName} ${day})`;
     };
     const label = (year: number, month: number, day: number) => new RegExp(`^${spelled(new Date(year, month - 1, day))}$`);
+    // The panel names its day at once and the grid follows when the month's
+    // events are in (since the 2026-12 redesign the panel no longer waits for
+    // them), so the grid's buttons get a load's worth of time, not 5 s.
+    const LOADED = { timeout: 30_000 };
     const next = page.getByRole("button", { name: "Next", exact: true });
     const previous = page.getByRole("button", { name: "Previous", exact: true });
     await expect(panel).toHaveText(label(2026, 10, 15));
     await next.click();
     await expect(panel).toHaveText(label(2026, 11, 15));
-    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 10, 15), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 10, 15), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true", LOADED);
     await previous.click();
     await expect(panel).toHaveText(label(2026, 10, 15));
 
@@ -54,7 +58,7 @@ test.describe("calendar selected day", () => {
     }
     await page.getByRole("radio", { name: "Week", exact: true }).click();
     await expect(panel).toHaveText(label(2026, 10, 20));
-    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 9, 20), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: new RegExp("^" + format(new Date(2026, 9, 20), "PPPP", { locale: enUS })) })).toHaveAttribute("aria-pressed", "true", LOADED);
     await next.click();
     await expect(panel).toHaveText(label(2026, 10, 27));
     await page.getByRole("radio", { name: "Month", exact: true }).click();
