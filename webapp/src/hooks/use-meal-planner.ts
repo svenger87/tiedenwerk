@@ -14,6 +14,7 @@ import type {
   MealPlanEntry,
   MealPlanEntryWithRecipe,
   MealType,
+  TableUpdate,
 } from "@/types/database";
 
 // Query keys
@@ -248,14 +249,14 @@ export function useUpdateMealPlanEntry() {
       update: UpdateMealPlanEntryInput;
     }): Promise<MealPlanEntry> => {
       const { id, ...updates } = update;
-      const row: Record<string, unknown> = { ...updates };
+      const row: TableUpdate<"meal_plan_entries"> = { ...updates };
       if (updates.date) {
         row.meal_plan_id = await getOrCreateMealPlanId(
           db, requireFamilyId(family), getWeekStart(dayAsDate(updates.date), weekStartsOn),
         );
       }
 
-      const { data, error } = await (db as any)
+      const { data, error } = await db
         .from("meal_plan_entries")
         .update(row)
         .eq("id", id)
@@ -263,7 +264,7 @@ export function useUpdateMealPlanEntry() {
         .single();
 
       if (error) throw error;
-      return data as MealPlanEntry;
+      return data as unknown as MealPlanEntry;
     },
     onSuccess: (_, variables) => {
       const familyId = requireFamilyId(family);
@@ -406,14 +407,14 @@ export function useMealEntryDate(id: string | null, enabled: boolean) {
   return useQuery({
     queryKey: [...mealPlanQueryKeys.all(family?.id ?? ""), "entry-date", id],
     queryFn: async (): Promise<string | null> => {
-      const { data, error } = await (db as any)
+      const { data, error } = await db
         .from("meal_plan_entries")
         .select("date, meal_plan:meal_plans!inner(family_id)")
-        .eq("id", id)
+        .eq("id", id ?? "")
         .eq("meal_plan.family_id", requireFamilyId(family))
         .maybeSingle();
       if (error) throw error;
-      return (data?.date as string | undefined) ?? null;
+      return data?.date ?? null;
     },
     enabled: enabled && !!id && !!family?.id,
   });
@@ -427,7 +428,7 @@ export function useWeekShoppingEntries(weekStart: string, enabled: boolean) {
     queryKey: [...mealPlanQueryKeys.week(family?.id ?? "", weekStart), "shopping"],
     queryFn: async (): Promise<WeekShoppingEntry[]> => {
       const weekDates = getWeekDates(weekStart);
-      const { data, error } = await (db as any)
+      const { data, error } = await db
         .from("meal_plan_entries")
         .select(
           `
@@ -453,7 +454,7 @@ export function useWeekShoppingEntries(weekStart: string, enabled: boolean) {
       if (error) throw error;
       // A meal whose recipe is in the recycle bin has no recipe to shop
       // for: the hidden recipe comes back empty, and the row was blank.
-      return ((data ?? []) as WeekShoppingEntry[]).filter((entry) => entry.recipe).map((entry) => ({
+      return ((data ?? []) as unknown as WeekShoppingEntry[]).filter((entry) => entry.recipe).map((entry) => ({
         ...entry,
         recipe: entry.recipe
           ? {

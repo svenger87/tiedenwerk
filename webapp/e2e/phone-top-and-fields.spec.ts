@@ -150,6 +150,10 @@ async function setInset(page: Page, px: number) {
 }
 
 async function measure(page: Page): Promise<Measure> {
+  // The top of the page, not where it opened: /meals on a phone opens
+  // scrolled to today, and a scrolled page's first content is wherever the
+  // scroll left it. (Its scroll margin includes --safe-top.)
+  await page.evaluate(() => window.scrollTo(0, 0));
   return (await page.evaluate(MEASURE)) as Measure;
 }
 

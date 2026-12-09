@@ -81,7 +81,7 @@ export function MealWeekList({
             <Card
               key={date}
               ref={isToday ? todayRef : undefined}
-              className={`scroll-mt-4 ${isToday ? "ring-2 ring-primary/50" : ""}`}
+              className={`scroll-mt-[calc(var(--safe-top,0px)+1rem)] ${isToday ? "ring-2 ring-primary/50" : ""}`}
             >
               <CardContent className="p-3">
                 <div className="mb-2 flex items-center justify-between">
