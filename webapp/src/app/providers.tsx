@@ -323,7 +323,14 @@ export function Providers({ children }: { children: ReactNode }) {
         disableTransitionOnChange
       >
         <MotionProvider>
-          <Toaster position="bottom-right" richColors />
+          {/* Above the bottom navigation and a floating button, not on them (--toast-bottom, globals.css).
+              Sonner's own 16/24px put the stack over the nav, so a toast took the tap meant for a tab or the bell. */}
+          <Toaster
+            position="bottom-right"
+            richColors
+            offset={{ bottom: "var(--toast-bottom)" }}
+            mobileOffset={{ bottom: "var(--toast-bottom)" }}
+          />
           <WhatsNewNotice />
           <SettingsUnlockReaper />
           <StorageMigration>

@@ -44,7 +44,11 @@ export function NotificationRow({
       onClick={() => onOpen(item)}
       data-testid="notification-row"
       data-unread={unread ? "true" : "false"}
-      className={`group flex min-h-[48px] w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+      // shrink-0: in the bell's sheet the rows sit in a fixed-height flex
+      // column, and an explicit min-height replaces a flex item's automatic
+      // "no smaller than my content" minimum. Without it every row shrank
+      // to 48px and its text ran over the rows below.
+      className={`group flex min-h-[48px] w-full shrink-0 items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         unread ? "bg-primary/[0.06]" : ""
       } ${className}`}
     >
@@ -58,7 +62,9 @@ export function NotificationRow({
           {item.title}
         </span>
         {item.body && (
-          <span className={`mt-0.5 block break-words text-sm text-muted-foreground ${bodyLines === 1 ? "line-clamp-1" : "line-clamp-2"}`}>
+          // No `block` here: it is emitted after `line-clamp-*` and its
+          // display wins over the clamp's -webkit-box, so the clamp did nothing.
+          <span className={`mt-0.5 break-words text-sm text-muted-foreground ${bodyLines === 1 ? "line-clamp-1" : "line-clamp-2"}`}>
             {item.body}
           </span>
         )}
