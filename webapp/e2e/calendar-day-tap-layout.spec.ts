@@ -146,8 +146,9 @@ test.describe("month view day button label", () => {
       `SELECT value::text FROM settings WHERE family_id = '${familyId}' AND key = 'calendar_display'`,
     );
     hadCalendarDisplay = savedCalendarDisplay.length > 0;
+    // Birthdays off: a family birthday on 3 Oct would add "1 event" to the label.
     psql(
-      `INSERT INTO settings (family_id, key, value) VALUES ('${familyId}', 'calendar_display', '{"showHolidays":true,"showTasks":true,"tasksAsEvents":false}'::jsonb)
+      `INSERT INTO settings (family_id, key, value) VALUES ('${familyId}', 'calendar_display', '{"showHolidays":true,"showTasks":true,"tasksAsEvents":false,"showBirthdays":false}'::jsonb)
        ON CONFLICT (family_id, key) DO UPDATE SET value = EXCLUDED.value`,
     );
 
