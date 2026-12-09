@@ -12,7 +12,7 @@
  * a line that reads as it was loaded keeps its row exactly as it was.
  */
 
-import { parseIngredient } from "@/lib/recipe-import";
+import { canonicalUnit, parseIngredient } from "@/lib/recipe-import";
 import { formatEditableAmount } from "@/lib/recipe-amount";
 
 export interface IngredientRow {
@@ -49,14 +49,28 @@ export function ingredientToLine(
 }
 
 /**
- * A line as an ingredient. `unitHint` is the unit the row had before: a unit
- * the parser does not know ("2 Zehen Knoblauch") stays a unit instead of
- * becoming part of the name when the line is edited.
+ * A line as an ingredient. The hints are the row's values before the edit:
+ * - `unitHint`: a unit the parser does not know ("3 Kugeln Eis") stays a
+ *   unit instead of becoming part of the name, and a known one keeps its
+ *   stored spelling ("Zehen" is not rewritten to "Zehe").
+ * - `notesHint`: a note of 50 characters or more, which the parser would
+ *   read as part of the name, stays the note.
  */
-export function lineToIngredient(line: string, unitHint?: string | null): ParsedLine {
-  const parsed = parseIngredient(line);
-  if (!parsed.unit && unitHint && parsed.name.toLowerCase().startsWith(`${unitHint.toLowerCase()} `)) {
+export function lineToIngredient(line: string, unitHint?: string | null, notesHint?: string | null): ParsedLine {
+  let text = line;
+  let longNote: string | null = null;
+  if (notesHint && notesHint.length >= 50 && text.trimEnd().endsWith(`, ${notesHint}`)) {
+    longNote = notesHint;
+    text = text.trimEnd().slice(0, -(notesHint.length + 2));
+  }
+  let parsed = parseIngredient(text);
+  if (longNote) parsed = { ...parsed, notes: parsed.notes ? `${parsed.notes}, ${longNote}` : longNote };
+  if (!unitHint) return parsed;
+  if (!parsed.unit && parsed.name.toLowerCase().startsWith(`${unitHint.toLowerCase()} `)) {
     return { ...parsed, unit: unitHint, name: parsed.name.slice(unitHint.length).trim() };
+  }
+  if (parsed.unit && parsed.unit !== unitHint && canonicalUnit(unitHint) === parsed.unit) {
+    return { ...parsed, unit: unitHint };
   }
   return parsed;
 }
@@ -118,7 +132,7 @@ export function planIngredientSave(
     if (text === ingredientToLine(before, locale).trim()) {
       next = { ...before, group_name: entry.group, sort_order: sortOrder };
     } else {
-      const parsed = lineToIngredient(text, before.unit);
+      const parsed = lineToIngredient(text, before.unit, before.notes);
       next = {
         ...parsed,
         group_name: entry.group,

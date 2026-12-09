@@ -144,13 +144,17 @@ const VULGAR_FRACTIONS: Record<string, number> = {
 const VULGAR = `[${Object.keys(VULGAR_FRACTIONS).join("")}]`;
 
 /**
- * One amount: "1 1/2", "1½", "1 ½", "½", "1/2", "0,5", "1.5", "200".
+ * One amount: "1.000", "1 1/2", "1½", "1 ½", "½", "1/2", "0,5", "1.5", "200".
  * Order matters — the mixed forms before the bare number.
  */
-const AMOUNT = `(?:\\d+\\s+\\d+\\s*[/⁄]\\s*\\d+|\\d*\\s*${VULGAR}|\\d+\\s*[/⁄]\\s*\\d+|\\d+(?:[.,]\\d+)?)`;
+const AMOUNT = `(?:[1-9]\\d{0,2}(?:\\.\\d{3})+(?!\\d)|\\d+\\s+\\d+\\s*[/⁄]\\s*\\d+|\\d*\\s*${VULGAR}|\\d+\\s*[/⁄]\\s*\\d+|\\d+(?:[.,]\\d+)?)`;
 
-function amountValue(text: string): number {
+/** "1.000": a German thousands dot — or, before kilos and litres, a decimal point. */
+const GROUPED = /^[1-9]\d{0,2}(?:\.\d{3})+$/;
+
+function amountValue(text: string, unit: string | null = null): number {
   const t = text.trim();
+  if (GROUPED.test(t) && unit !== "kg" && unit !== "L") return Number(t.replace(/\./g, ""));
   const mixed = t.match(/^(\d+)\s+(\d+)\s*[/⁄]\s*(\d+)$/);
   if (mixed) return Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
   const vulgar = t.match(new RegExp(`^(\\d*)\\s*(${VULGAR})$`));
@@ -178,7 +182,30 @@ const INGREDIENT_UNITS: Record<string, string> = {
   prise: "Prise", prisen: "Prise", pinch: "Prise",
   becher: "Becher",
   tasse: "Tasse", tassen: "Tasse", cup: "Tasse", cups: "Tasse",
+  // Common German ones that used to end up in the name ("Zehe Knoblauch").
+  zehe: "Zehe", zehen: "Zehe",
+  msp: "Msp.", "msp.": "Msp.", messerspitze: "Msp.", messerspitzen: "Msp.",
+  pck: "Packung", "pck.": "Packung", pkt: "Packung", "pkt.": "Packung",
+  stange: "Stange", stangen: "Stange",
+  zweig: "Zweig", zweige: "Zweig",
+  blatt: "Blatt", "blätter": "Blatt",
+  "würfel": "Würfel",
+  kopf: "Kopf", "köpfe": "Kopf",
+  knolle: "Knolle", knollen: "Knolle",
+  handvoll: "Handvoll",
+  tropfen: "Tropfen",
+  spritzer: "Spritzer",
+  schuss: "Schuss",
+  stiel: "Stiel", stiele: "Stiel",
+  beutel: "Beutel",
+  "tüte": "Tüte", "tüten": "Tüte",
 };
+
+/** A written unit ("Zehen", "Pck.") as the app's label, or null when it is not one the parser knows. */
+export function canonicalUnit(unit: string | null | undefined): string | null {
+  if (!unit) return null;
+  return INGREDIENT_UNITS[unit.trim().toLowerCase()] ?? null;
+}
 
 // Longest spellings first so "ml" is not read as "m" + "l", nor "kg" as "k".
 const UNIT_WORDS = Object.keys(INGREDIENT_UNITS)
@@ -226,12 +253,13 @@ export function parseIngredient(text: string): ParsedIngredient {
   let rest = cleaned;
   const match = afterApprox.match(LEADING_QUANTITY);
   if (match) {
-    const low = amountValue(match[1]);
-    const high = match[2] ? amountValue(match[2]) : null;
+    const matchedUnit = match[3] ? INGREDIENT_UNITS[match[3].toLowerCase()] ?? null : null;
+    const low = amountValue(match[1], matchedUnit);
+    const high = match[2] ? amountValue(match[2], matchedUnit) : null;
     const value = high === null ? low : (low + high) / 2;
     if (Number.isFinite(value)) {
       quantity = value;
-      unit = match[3] ? INGREDIENT_UNITS[match[3].toLowerCase()] ?? null : null;
+      unit = matchedUnit;
       rest = afterApprox.slice(match[0].length).trim();
       if (approx) notes.unshift(approx[1]);
     }

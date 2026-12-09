@@ -28,6 +28,33 @@ test.describe("a typed line reads like an imported one", () => {
     ["1/2 Bund Petersilie", 0.5, "Bund", "Petersilie", null],
     ["1 ¼ Tassen Mehl", 1.25, "Tasse", "Mehl", null],
     ["Salz und Pfeffer", null, null, "Salz und Pfeffer", null],
+    // A German thousands dot on grams and millilitres; on kilos and litres a
+    // dot is a decimal point (nobody buys 1250 kg).
+    ["1.000 g Mehl", 1000, "g", "Mehl", null],
+    ["1.500 ml Wasser", 1500, "ml", "Wasser", null],
+    ["1.250 kg Kartoffeln", 1.25, "kg", "Kartoffeln", null],
+    ["0.250 l Milch", 0.25, "L", "Milch", null],
+    // Common German units the parser did not know: they ended up in the name,
+    // and "Zehe Knoblauch" never merged with "Knoblauch" on the list.
+    ["2 Zehen Knoblauch", 2, "Zehe", "Knoblauch", null],
+    ["1 Zehe Knoblauch", 1, "Zehe", "Knoblauch", null],
+    ["1 Msp. Muskat", 1, "Msp.", "Muskat", null],
+    ["1 Messerspitze Zimt", 1, "Msp.", "Zimt", null],
+    ["1 Pck. Vanillezucker", 1, "Packung", "Vanillezucker", null],
+    ["2 Pkt. Backpulver", 2, "Packung", "Backpulver", null],
+    ["2 Stangen Lauch", 2, "Stange", "Lauch", null],
+    ["3 Zweige Thymian", 3, "Zweig", "Thymian", null],
+    ["4 Blatt Gelatine", 4, "Blatt", "Gelatine", null],
+    ["1 Würfel Hefe", 1, "Würfel", "Hefe", null],
+    ["1 Kopf Salat", 1, "Kopf", "Salat", null],
+    ["1 Knolle Fenchel", 1, "Knolle", "Fenchel", null],
+    ["1 Handvoll Rucola", 1, "Handvoll", "Rucola", null],
+    ["5 Tropfen Zitronensaft", 5, "Tropfen", "Zitronensaft", null],
+    ["1 Schuss Sahne", 1, "Schuss", "Sahne", null],
+    ["2 Stiele Basilikum", 2, "Stiel", "Basilikum", null],
+    ["1 Beutel Tee", 1, "Beutel", "Tee", null],
+    // …and a word that only starts like one is still a name.
+    ["2 Zweiggurken", 2, null, "Zweiggurken", null],
   ];
   for (const [line, quantity, unit, name, notes] of cases) {
     test(line, () => {
@@ -36,8 +63,25 @@ test.describe("a typed line reads like an imported one", () => {
   }
 
   test("a unit the parser does not know survives an edit through the row's old unit", () => {
-    expect(lineToIngredient("3 Zehen Knoblauch", "Zehen")).toEqual({ name: "Knoblauch", quantity: 3, unit: "Zehen", notes: null });
-    expect(lineToIngredient("3 Zehen Knoblauch")).toMatchObject({ name: "Zehen Knoblauch", unit: null });
+    expect(lineToIngredient("3 Kugeln Eis", "Kugeln")).toEqual({ name: "Eis", quantity: 3, unit: "Kugeln", notes: null });
+    expect(lineToIngredient("3 Kugeln Eis")).toMatchObject({ name: "Kugeln Eis", unit: null });
+  });
+
+  test("a stored spelling of a known unit is kept when its line is edited", () => {
+    expect(lineToIngredient("4 Zehen Knoblauch", "Zehen")).toMatchObject({ unit: "Zehen", name: "Knoblauch" });
+    expect(lineToIngredient("2 Pck. Vanillezucker", "Pck.")).toMatchObject({ unit: "Pck." });
+    // A different unit typed over it is the new unit.
+    expect(lineToIngredient("20 g Knoblauch", "Zehen")).toMatchObject({ unit: "g" });
+  });
+
+  test("a note of 50 characters or more stays the note when its line is edited", () => {
+    const note = "am besten vom Markt, sonst aus dem Glas, gut abgetropft";
+    expect(note.length).toBeGreaterThanOrEqual(50);
+    expect(lineToIngredient(`300 g Artischocken, ${note}`, "g", note)).toEqual({
+      name: "Artischocken", quantity: 300, unit: "g", notes: note,
+    });
+    // Without the old note to go by, a long tail is still read as part of the name (as an import reads it).
+    expect(lineToIngredient(`300 g Artischocken, ${note}`).notes).toBeNull();
   });
 });
 
