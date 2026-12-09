@@ -47,7 +47,10 @@ test("Delete completed goes in batches, to the recycle bin, with an undo for wha
 test("a chore ticked today can be taken back; the database decides what to (129_todo_plain_take_back.sql)", () => {
   const completion = read("use-todo-completion.ts");
   expect(completion).toContain("if (recurring) return isDoneToday(task, new Date(), todayKey, timeZone);");
-  expect(completion).toContain("await updateTodo.mutateAsync({ id, last_completed: before.current.get(id) ?? null });");
+  // Only "take it back": a remembered time could read as a tick on a screen
+  // that had not seen another screen's take-back yet.
+  expect(completion).toContain("await updateTodo.mutateAsync({ id, last_completed: null });");
+  expect(completion).not.toContain("before.current");
   // The browser no longer picks the tick to go back to from the log.
   expect(completion).not.toContain('.from("todo_events")');
 });

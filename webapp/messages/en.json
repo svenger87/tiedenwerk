@@ -5312,7 +5312,6 @@
       "chargingOff": "Not charging"
     },
     "editor": {
-      "editTitle": "Edit dashboard",
       "fieldName": "Name",
       "fieldIcon": "Icon",
       "saving": "Saving…",

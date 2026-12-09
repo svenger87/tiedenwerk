@@ -29,16 +29,21 @@
 --                    whoever did it then
 --   task log         "uncompleted" for the day taken back, not "completed"
 --
--- A time within today that is not later than the stored tick is a second
+-- A time within today that is not later than today's stored tick is a second
 -- tick, not a take-back -- two screens racing, or a screen whose clock runs
 -- behind a fast panel's -- and changes nothing: no undo, no award taken or
 -- paid, no log line. A take-back when the stored tick is not from today (a
 -- second screen that had not seen the first one's take-back) has nothing to
--- take back and changes nothing either, as for a task that takes turns
+-- take back and changes nothing either, even when the time it sent is later
+-- than the tick restored, as for a task that takes turns
 -- (before, 117 kept the day but let the time and who did it be cleared).
 --
--- Unchanged: ticks that move forward; tasks that take turns or track, and
--- one-offs.
+-- A tick stamped before today while the stored tick is not from today is
+-- one of those stale take-backs too, and changes nothing (before, 117 took
+-- any later time for a tick on today).
+--
+-- Unchanged: ticks that move forward within today; tasks that take turns or
+-- track, and one-offs.
 --
 -- Additive: functions and triggers only. Idempotent: safe to re-run.
 
@@ -80,6 +85,8 @@ DECLARE
   today DATE;
   zone TEXT;
   prev RECORD;
+  plain BOOLEAN;
+  sent_day DATE;
 BEGIN
   IF coalesce(current_setting('kinboard.todo_system', true), 'off') = 'on' THEN
     RETURN NEW;
@@ -99,38 +106,54 @@ BEGIN
   END IF;
 
   today := public.family_today(NEW.family_id);
-  IF NEW.last_completed IS NOT NULL
+  plain := coalesce(NEW.recurrence, 'once') <> 'once'
+    AND NOT public.todo_keeps_schedule(NEW.recurrence, NEW.rotation_person_ids, NEW.track_completion);
+  IF plain AND NEW.last_completed IS NOT NULL THEN
+    zone := public.family_time_zone(NEW.family_id);
+    sent_day := (NEW.last_completed AT TIME ZONE zone)::DATE;
+  END IF;
+
+  IF plain AND NEW.last_completed IS DISTINCT FROM OLD.last_completed
+     AND OLD.last_completed_day IS DISTINCT FROM today
+     AND (NEW.last_completed IS NULL OR sent_day < today) THEN
+    -- A take-back (nothing, or a time before today) with no tick of today to
+    -- take back -- a second screen that had not seen the first one's
+    -- take-back yet -- whatever time it sent, even one later than the tick
+    -- the first take-back restored: it keeps what it has, as a task that
+    -- takes turns does.
+    NEW.last_completed := OLD.last_completed;
+    NEW.last_completed_day := OLD.last_completed_day;
+  ELSIF NEW.last_completed IS NOT NULL
      AND (OLD.last_completed IS NULL OR NEW.last_completed > OLD.last_completed) THEN
     -- A tick: for the family's today.
     NEW.last_completed_day := today;
-  ELSIF NEW.last_completed IS DISTINCT FROM OLD.last_completed
-     AND coalesce(NEW.recurrence, 'once') <> 'once'
-     AND NOT public.todo_keeps_schedule(NEW.recurrence, NEW.rotation_person_ids, NEW.track_completion) THEN
-    zone := public.family_time_zone(NEW.family_id);
-    IF NEW.last_completed IS NOT NULL AND (NEW.last_completed AT TIME ZONE zone)::DATE >= today THEN
-      -- A time within today that is not later than the stored one: a second
+  ELSIF plain AND NEW.last_completed IS DISTINCT FROM OLD.last_completed
+     AND NEW.last_completed IS NOT NULL AND sent_day >= today THEN
+    IF OLD.last_completed_day = today THEN
+      -- A time within today that is not later than today's tick: a second
       -- tick -- two screens racing, or one whose clock runs behind a fast
       -- panel's. It is done already; nothing changes.
       NEW.last_completed := OLD.last_completed;
       NEW.last_completed_day := OLD.last_completed_day;
-    ELSIF OLD.last_completed_day IS DISTINCT FROM today THEN
-      -- A take-back (null, or a time before today) with no tick of today to
-      -- take back -- a second screen that had not seen the first one's
-      -- take-back yet: it keeps what it has, as a task that takes turns does.
-      NEW.last_completed := OLD.last_completed;
-      NEW.last_completed_day := OLD.last_completed_day;
     ELSE
-      -- A take-back of today's tick: back to the tick before it.
-      SELECT * INTO prev FROM public.todo_plain_last_tick(NEW.id, today);
-      IF FOUND THEN
-        NEW.last_completed := prev.tick_at;
-        NEW.last_completed_day := prev.tick_day;
-      ELSIF NEW.last_completed IS NOT NULL THEN
-        -- No tick before it in the log: the time the screen sent, before today.
-        NEW.last_completed_day := (NEW.last_completed AT TIME ZONE zone)::DATE;
-      ELSE
-        NEW.last_completed_day := NULL;
-      END IF;
+      -- A tick today, stamped before an earlier day's tick that a panel
+      -- with a fast clock stamped with today's time (yesterday at 23:59,
+      -- stamped 00:03; this one at 00:02). It is a tick: just after that
+      -- stamp, so it reads as one everywhere.
+      NEW.last_completed := OLD.last_completed + INTERVAL '1 millisecond';
+      NEW.last_completed_day := today;
+    END IF;
+  ELSIF plain AND NEW.last_completed IS DISTINCT FROM OLD.last_completed THEN
+    -- A take-back of today's tick: back to the tick before it.
+    SELECT * INTO prev FROM public.todo_plain_last_tick(NEW.id, today);
+    IF FOUND THEN
+      NEW.last_completed := prev.tick_at;
+      NEW.last_completed_day := prev.tick_day;
+    ELSIF NEW.last_completed IS NOT NULL THEN
+      -- No tick before it in the log: the time the screen sent, before today.
+      NEW.last_completed_day := sent_day;
+    ELSE
+      NEW.last_completed_day := NULL;
     END IF;
   ELSE
     -- Anything else keeps the day it had (a scheduled task's un-tick is

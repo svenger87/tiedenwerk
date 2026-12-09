@@ -5312,7 +5312,6 @@
       "chargingOff": "Pas en charge"
     },
     "editor": {
-      "editTitle": "Modifier le tableau de bord",
       "fieldName": "Nom",
       "fieldIcon": "Icône",
       "saving": "Enregistrement…",

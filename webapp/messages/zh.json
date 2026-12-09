@@ -5312,7 +5312,6 @@
       "chargingOff": "未充电"
     },
     "editor": {
-      "editTitle": "编辑仪表盘",
       "fieldName": "名称",
       "fieldIcon": "图标",
       "saving": "保存中…",
