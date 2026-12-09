@@ -108,6 +108,8 @@ test.describe("an online edit whose request fails", () => {
     // The pages tell the user when an edit fails, as they do for a tick.
     const actions = codeOnly(readFileSync(join(__dirname, "..", "src", "components", "shopping", "use-shopping-actions.ts"), "utf8"));
     const save = actions.slice(actions.indexOf("const save = async"), actions.indexOf("const restore = async"));
-    expect(save).toMatch(/catch \{\s*toast\.error\(messages\.updateFailed\);/);
+    // One toast per failed save: the generic one, or the caller's (a picture).
+    expect(save).toMatch(/failMessage = messages\.updateFailed/);
+    expect(save).toMatch(/catch \{\s*toast\.error\(failMessage\);/);
   });
 });

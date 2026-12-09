@@ -260,7 +260,8 @@ export function useBringRemoveItem() {
  * reached or failed.
  */
 export class BringRequestError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `reason`: the route's `error` field ("Token expired" is Bring!'s sign-in running out). */
+  constructor(readonly status: number, message: string, readonly reason?: string) {
     super(message);
     this.name = "BringRequestError";
   }
@@ -289,7 +290,10 @@ export function useBringSync() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ family_id: family.id }),
       });
-      if (!response.ok) throw new BringRequestError(response.status, "Bring! sync failed");
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new BringRequestError(response.status, "Bring! sync failed", typeof body?.error === "string" ? body.error : undefined);
+      }
       return response.json();
     },
     onSuccess: () => {

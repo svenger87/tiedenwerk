@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   ShoppingCart,
   Plus,
@@ -65,7 +66,13 @@ export default function EinkaufenPage() {
   // it opens and after each change, like /shopping: what a partner adds in
   // the Bring! app is here now, not two minutes later, and what is ticked off
   // here reaches Bring! without anyone opening /shopping.
-  const bring = useBringLink({ isOnline });
+  // In the shop as on /shopping: a Bring! failure after a change is told once,
+  // quietly — the shop app has no status line of its own.
+  const bring = useBringLink({
+    isOnline,
+    queueSyncing: isSyncing,
+    onFailure: (state) => toast.warning(state.kind === "signin" ? tShopping("bring.toastSignIn") : tShopping("bring.toastFailed")),
+  });
 
   // Input state
   const [inputValue, setInputValue] = useState("");
@@ -176,7 +183,8 @@ export default function EinkaufenPage() {
       setPullDistance(PULL_THRESHOLD);
 
       try {
-        bring.changed();
+        // Bring! first, so what was added or bought there shows in this refresh.
+        await bring.syncNow();
         await refetch();
       } finally {
         setIsRefreshing(false);

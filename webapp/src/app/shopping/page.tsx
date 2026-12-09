@@ -124,6 +124,7 @@ export default function ShoppingPage() {
   // Bring!: synced as the page opens and shortly after every change here.
   const bring = useBringLink({
     isOnline,
+    queueSyncing: isSyncing,
     onFailure: (state) => toast.warning(state.kind === "signin" ? t("bring.toastSignIn") : t("bring.toastFailed")),
   });
 
@@ -224,10 +225,8 @@ export default function ShoppingPage() {
   const handlePickImage = async (url: string) => {
     const item = imageItem;
     if (!item) return;
-    if (!(await actions.save(item, { image_url: url }))) {
-      toast.error(t("toastImageUpdateFailed"));
-      return;
-    }
+    // One toast on failure, the picture-specific one.
+    if (!(await actions.save(item, { image_url: url }, t("toastImageUpdateFailed")))) return;
     setImageItem(null);
     // Best effort: the picture is offered for the same item next time.
     const baseName = parseShoppingInput(item.name).name || item.name;

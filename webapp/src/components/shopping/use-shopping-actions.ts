@@ -11,7 +11,7 @@ import type { useOfflineShopping, OfflineShoppingItem } from "@/hooks/use-offlin
 import type { CatalogSearchResult } from "@/hooks/use-item-catalog";
 import type { ScannedItem } from "@/components/shopping/barcode-scanner-dialog";
 import { detectCategory } from "@/lib/shopping-categories";
-import { itemFromInput, restoredRowForUndo } from "@/lib/shopping-list";
+import { itemFromInput, renameUnlinks, restoredRowForUndo, UNLINKED } from "@/lib/shopping-list";
 import { bringSpecification } from "@/lib/bring-spec";
 
 type Shopping = ReturnType<typeof useOfflineShopping>;
@@ -148,13 +148,24 @@ export function useShoppingActions({
    * sync since that column exists) records what it had until now as agreed,
    * so the sync sees the change as made here and sends it.
    */
-  const save = async (item: OfflineShoppingItem, patch: ItemPatch): Promise<boolean> => {
-    const update: ItemPatch & { bring_spec?: string } = { ...patch };
+  /** `failMessage`: the one toast a failed save shows (default: the generic one). */
+  const save = async (item: OfflineShoppingItem, patch: ItemPatch, failMessage = messages.updateFailed): Promise<boolean> => {
+    const update: ItemPatch & {
+      bring_item_id?: string | null;
+      bring_checked?: boolean | null;
+      bring_list_id?: string | null;
+      bring_spec?: string | null;
+    } = { ...patch };
     const amountOrNoteChanged =
       ("quantity" in patch && patch.quantity !== item.quantity) ||
       ("unit" in patch && patch.unit !== item.unit) ||
       ("notes" in patch && patch.notes !== item.notes);
-    if (amountOrNoteChanged && item.bring_item_id && item.bring_spec == null) {
+    if (renameUnlinks(item, patch.name)) {
+      // A new name is a new item for Bring!: see renameUnlinks.
+      Object.assign(update, UNLINKED);
+    } else if (amountOrNoteChanged && item.bring_item_id && item.bring_spec == null) {
+      // Linked before anything was agreed: record what Bring! had, so the
+      // sync sees this edit as made here and sends it.
       update.bring_spec = bringSpecification(item);
     }
     try {
@@ -162,7 +173,7 @@ export function useShoppingActions({
       after();
       return true;
     } catch {
-      toast.error(messages.updateFailed);
+      toast.error(failMessage);
       return false;
     }
   };

@@ -19,7 +19,10 @@ export type BringState =
 /** The state a sync's answer (or failure) leaves behind. Pure, for the tests. */
 export function bringStateFrom(result: { data?: BringSyncResult; error?: unknown }, at: Date): BringState {
   if (result.error) {
-    return result.error instanceof BringRequestError && result.error.status === 401
+    // Only Bring!'s own sign-in running out asks for a new sign-in. The route
+    // also answers 401 when the device's Tiedenwerk session does not match the
+    // family; sending the user to Settings → Bring! would not help with that.
+    return result.error instanceof BringRequestError && result.error.status === 401 && result.error.reason === "Token expired"
       ? { kind: "signin" }
       : { kind: "unreachable" };
   }
@@ -45,12 +48,26 @@ const SETTLE_MS = 1500;
  *
  * `onFailure` is called once per page visit, for the first sync after a change
  * that fails — the badge shows the state from then on.
+ *
+ * `queueSyncing` is the offline queue's "sending" flag: changes made offline
+ * reach the database only when the queue drains after reconnecting, which is
+ * usually after the reconnect sync has already run, so a sync is asked for
+ * again once it has drained.
  */
-export function useBringLink({ isOnline, onFailure }: { isOnline: boolean; onFailure?: (state: BringState) => void }) {
+export function useBringLink({
+  isOnline,
+  onFailure,
+  queueSyncing = false,
+}: {
+  isOnline: boolean;
+  onFailure?: (state: BringState) => void;
+  queueSyncing?: boolean;
+}) {
   const { data: settings } = useBringSettings();
   const connected = !!settings?.credentials && !!settings?.selectedListId;
   const sync = useBringSync();
   const syncMutate = sync.mutate;
+  const syncAsync = sync.mutateAsync;
   const [state, setState] = useState<BringState>({ kind: "syncing" });
   const told = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -60,28 +77,21 @@ export function useBringLink({ isOnline, onFailure }: { isOnline: boolean; onFai
   }, [onFailure]);
 
   const run = useCallback(
-    (afterChange: boolean) => {
+    async (afterChange: boolean) => {
       setState((s) => (s.kind === "ok" ? s : { kind: "syncing" }));
-      syncMutate(undefined, {
-        onSuccess: (data) => {
-          const next = bringStateFrom({ data }, new Date());
-          setState(next);
-          if (afterChange && next.kind !== "ok" && !told.current) {
-            told.current = true;
-            failure.current?.(next);
-          }
-        },
-        onError: (error) => {
-          const next = bringStateFrom({ error }, new Date());
-          setState(next);
-          if (afterChange && !told.current) {
-            told.current = true;
-            failure.current?.(next);
-          }
-        },
-      });
+      let next: BringState;
+      try {
+        next = bringStateFrom({ data: await syncAsync() }, new Date());
+      } catch (error) {
+        next = bringStateFrom({ error }, new Date());
+      }
+      setState(next);
+      if (afterChange && next.kind !== "ok" && !told.current) {
+        told.current = true;
+        failure.current?.(next);
+      }
     },
-    [syncMutate],
+    [syncAsync],
   );
 
   // As the page opens (and when the list or the connection changes): what was
@@ -89,7 +99,7 @@ export function useBringLink({ isOnline, onFailure }: { isOnline: boolean; onFai
   // two-minute background run.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- asks the server for a Bring! sync as the page opens; the state follows its answer
-    if (connected && isOnline) run(false);
+    if (connected && isOnline) void run(false);
   }, [connected, isOnline, settings?.selectedListId, run]);
 
   /** Call after any change to the list; changes in quick succession share one sync. */
@@ -98,9 +108,26 @@ export function useBringLink({ isOnline, onFailure }: { isOnline: boolean; onFai
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      run(true);
+      void run(true);
     }, SETTLE_MS);
   }, [connected, isOnline, run]);
+
+  /** Sync at once and wait for it (pull to refresh): a pending change goes with it. */
+  const syncNow = useCallback(async () => {
+    if (!connected || !isOnline) return;
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    await run(false);
+  }, [connected, isOnline, run]);
+
+  // The offline queue has just drained: what it sent has not reached Bring! yet.
+  const wasQueueSyncing = useRef(queueSyncing);
+  useEffect(() => {
+    if (wasQueueSyncing.current && !queueSyncing) changed();
+    wasQueueSyncing.current = queueSyncing;
+  }, [queueSyncing, changed]);
 
   // Leaving the page with a change still waiting: send it now rather than
   // leave it for the background run (which "Auto sync" may have switched off).
@@ -115,5 +142,5 @@ export function useBringLink({ isOnline, onFailure }: { isOnline: boolean; onFai
   // offline banner already says changes are kept here until the connection
   // is back. A result from before going offline still shows.
   const shown: BringState = !connected || (!isOnline && state.kind === "syncing") ? { kind: "off" } : state;
-  return { connected, state: shown, changed };
+  return { connected, state: shown, changed, syncNow };
 }

@@ -105,8 +105,26 @@ export interface BringSyncPlan {
   /** Ticked or deleted in Tiedenwerk, still open on Bring!: tick off there (two-way sync only). */
   bringRemove: string[];
   /** Row changes, applied once the Bring! side is done. */
-  updates: { id: string; patch: BringSyncPatch }[];
+  updates: BringSyncUpdate[];
 }
+
+/** Amount, note and agreed specification of a row, as the sync read it. */
+export type RowContent = Required<Pick<SyncShoppingRow, "quantity" | "unit" | "notes" | "bring_spec">>;
+
+export interface BringSyncUpdate {
+  id: string;
+  patch: BringSyncPatch;
+  /**
+   * Set when the patch writes amount, note or specification: apply it only
+   * if the row still holds these values. The rows are read before Bring! is
+   * asked (up to 10 s per call), and the item sheet asks for a sync 1.5 s
+   * after each save — an edit saved in between must win over the sync's
+   * older picture of the row. A skipped patch is worked out again next time.
+   */
+  ifUnchanged?: RowContent;
+}
+
+const CONTENT_KEYS = ["quantity", "unit", "notes", "bring_spec"] as const;
 
 const norm = (s: string) => s.trim().toLocaleLowerCase("de-DE");
 
@@ -164,13 +182,31 @@ export function planBringSync({
   const update = (row: SyncShoppingRow, patch: BringSyncPatch) => {
     const changed = (Object.keys(patch) as (keyof BringSyncPatch)[]).filter((k) => patch[k] !== row[k]);
     if (changed.length === 0) return;
-    plan.updates.push({ id: row.id, patch: Object.fromEntries(changed.map((k) => [k, patch[k]])) });
+    const entry: BringSyncUpdate = { id: row.id, patch: Object.fromEntries(changed.map((k) => [k, patch[k]])) };
+    if (changed.some((k) => (CONTENT_KEYS as readonly string[]).includes(k))) {
+      entry.ifUnchanged = {
+        quantity: row.quantity ?? null,
+        unit: row.unit ?? null,
+        notes: row.notes ?? null,
+        bring_spec: row.bring_spec ?? null,
+      };
+    }
+    plan.updates.push(entry);
   };
 
   /*
     Amount and note of an item on both lists. Whichever side differs from
-    what was last agreed changed it; nothing agreed yet, Tiedenwerk's is sent
-    (two-way) or Bring!'s is taken (one-way, where Bring! always wins).
+    what was last agreed changed it (both changed: Tiedenwerk's is sent with
+    two-way sync; one-way, Bring! always wins).
+
+    Nothing agreed yet (`bring_spec` NULL) is the state of every item linked
+    before migration 127, so the first sync after the upgrade must not treat
+    Tiedenwerk's value as news: amounts and notes written in the Bring! app
+    were never pulled before, and sending Tiedenwerk's would overwrite them,
+    or blank them where Tiedenwerk has none. Such a row takes Bring!'s value.
+    Only where Bring! has nothing is Tiedenwerk's sent — that erases nothing.
+    A row being linked by this very sync (a Tiedenwerk add meeting an item
+    already on Bring!) sends what was just typed, if anything was.
   */
   const reconcileSpec = (row: SyncShoppingRow, bringSpec: string, name: string): BringSyncPatch => {
     if (row.bring_spec === undefined) return {};
@@ -180,8 +216,12 @@ export function planBringSync({
     if (canonicalSpec(here) === there) {
       return agreed === there || (agreed === null && there === "") ? {} : { bring_spec: there };
     }
-    const changedHere = agreed === null || canonicalSpec(here) !== agreed;
-    if (push && changedHere) {
+    const linkedBefore = !!row.bring_item_id;
+    const sendHere =
+      agreed === null
+        ? here !== "" && (!linkedBefore || there === "")
+        : canonicalSpec(here) !== agreed;
+    if (push && sendHere) {
       plan.bringAdd.push({ name, specification: here });
       return { bring_spec: here };
     }
@@ -203,6 +243,9 @@ export function planBringSync({
         // Wanted on both sides.
         const [first, ...rest] = open;
         update(first, { bring_item_id: linkedKey, bring_checked: false, ...reconcileSpec(first, bring.specification, linkedKey) });
+        // Bring! keeps one specification per item; it is reconciled with the
+        // first open row only, so duplicates keep their own amount and never
+        // get a baseline (they stay "nothing agreed" — harmless, see above).
         for (const row of rest) update(row, { bring_item_id: linkedKey, bring_checked: false });
         for (const row of ticked) if (row.bring_item_id) update(row, { bring_checked: true });
       } else if (push && (tickedHere.length > 0 || removedKeys.has(k))) {
@@ -269,7 +312,8 @@ export interface BringSyncDeps {
   removals: (familyId: string) => Promise<{ id: number; bring_item_id: string; bring_list_id?: string | null }[]>;
   clearRemovals: (familyId: string, ids: number[]) => Promise<void>;
   insert: (familyId: string, rows: Array<BringSyncInsert & { category: string; bring_list_id: string }>) => Promise<void>;
-  update: (familyId: string, id: string, patch: BringSyncPatch) => Promise<void>;
+  /** With `ifUnchanged`, a row that no longer holds those values is left alone. */
+  update: (familyId: string, id: string, patch: BringSyncPatch, ifUnchanged?: RowContent) => Promise<void>;
 }
 
 /**
@@ -348,8 +392,8 @@ async function syncOnce(familyId: string, deps: BringSyncDeps): Promise<BringSyn
       );
       await deps.insert(familyId, withCategories);
     }
-    for (const { id, patch } of plan.updates) {
-      await deps.update(familyId, id, patch.bring_item_id ? { ...patch, bring_list_id: listId } : patch);
+    for (const { id, patch, ifUnchanged } of plan.updates) {
+      await deps.update(familyId, id, patch.bring_item_id ? { ...patch, bring_list_id: listId } : patch, ifUnchanged);
     }
     if (removals.length > 0) await deps.clearRemovals(familyId, removals.map((r) => r.id));
 
@@ -483,8 +527,12 @@ export function liveBringSyncDeps(db: ReturnType<typeof createAdminClient> = cre
         .insert(rows.map((row) => ({ ...row, family_id: familyId, checked: false, bring_checked: false })));
       if (error) throw error;
     },
-    async update(familyId, id, patch) {
-      const { error } = await client.from("shopping_items").update(patch).eq("id", id).eq("family_id", familyId);
+    async update(familyId, id, patch, ifUnchanged) {
+      let query = client.from("shopping_items").update(patch).eq("id", id).eq("family_id", familyId);
+      for (const [column, value] of Object.entries(ifUnchanged ?? {})) {
+        query = value === null ? query.is(column, null) : query.eq(column, value);
+      }
+      const { error } = await query;
       if (error) throw error;
     },
   };

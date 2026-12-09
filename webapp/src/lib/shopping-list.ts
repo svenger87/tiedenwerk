@@ -231,12 +231,34 @@ export function itemFromInput(text: string): NewShoppingItem | null {
  */
 type Unlinked = { bring_item_id: null; bring_checked: null; bring_list_id: null; bring_spec: null };
 
+/** The Bring! link columns of a row, cleared. */
+export const UNLINKED: Unlinked = { bring_item_id: null, bring_checked: null, bring_list_id: null, bring_spec: null };
+
+/**
+ * Whether saving `newName` on this item has to unlink it from Bring!.
+ *
+ * The sync ties a linked row to its Bring! item by `bring_item_id`, not by
+ * name, so a renamed open item ("Milch" → "Hafermilch") would stay Bring!'s
+ * "Milch". Unlinked, the database records the old key as removed
+ * (migration 128), and the next sync takes "Milch" off Bring! as it does for
+ * a deleted item and puts "Hafermilch" on. A ticked item is in Bring!'s
+ * "recently" already and keeps its link; a change of case or spaces only is
+ * not a rename.
+ */
+export function renameUnlinks(
+  item: { name: string; checked?: boolean | null; bring_item_id?: string | null },
+  newName: string | undefined,
+): boolean {
+  if (newName === undefined || !item.bring_item_id || item.checked) return false;
+  const key = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleLowerCase("de-DE");
+  return key(newName) !== key(item.name);
+}
+
 export function restoredRowForUndo<T extends object>(
   item: T,
 ): Omit<T, "_syncStatus" | "_localId" | keyof Unlinked> & Unlinked {
   const { _syncStatus, _localId, ...row } = item as T & { _syncStatus?: unknown; _localId?: unknown };
   void _syncStatus;
   void _localId;
-  const unlinked: Unlinked = { bring_item_id: null, bring_checked: null, bring_list_id: null, bring_spec: null };
-  return { ...row, ...unlinked } as Omit<T, "_syncStatus" | "_localId" | keyof Unlinked> & Unlinked;
+  return { ...row, ...UNLINKED } as Omit<T, "_syncStatus" | "_localId" | keyof Unlinked> & Unlinked;
 }

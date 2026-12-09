@@ -38,6 +38,7 @@ function purge() {
   psql(`SELECT set_config('kinboard.hard_delete', 'on', false);
     DELETE FROM devices WHERE family_id = '${FAMILY}' OR hardware_id LIKE '%${DEVICE}%';
     DELETE FROM shopping_items WHERE family_id = '${FAMILY}';
+    DELETE FROM bring_removals WHERE family_id = '${FAMILY}';
     DELETE FROM settings WHERE family_id = '${FAMILY}';
     DELETE FROM families WHERE id = '${FAMILY}';`);
 }
@@ -151,6 +152,21 @@ test("a failed picture search says so instead of 'no pictures found'", async ({ 
   await expect(page.getByTestId("image-search-failed")).toBeVisible();
   await expect(page.getByText("Keine Bilder gefunden")).toHaveCount(0);
   expect(hits).toBeGreaterThan(0);
+});
+
+test("renaming an open linked item records the old Bring! key as removed (migration 128)", () => {
+  const removals = () => psql(`SELECT bring_item_id FROM bring_removals WHERE family_id = '${FAMILY}' ORDER BY id`).split("\n").filter(Boolean);
+  psql(`DELETE FROM bring_removals WHERE family_id = '${FAMILY}';
+    UPDATE shopping_items SET bring_item_id = name, bring_list_id = '${LIST}', bring_checked = checked WHERE family_id = '${FAMILY}' AND name IN ('Milch', 'Spülmittel');`);
+  // What the sheet's save sends for a rename (renameUnlinks + UNLINKED).
+  psql(`UPDATE shopping_items SET name = 'Hafermilch', bring_item_id = NULL, bring_checked = NULL, bring_list_id = NULL, bring_spec = NULL WHERE family_id = '${FAMILY}' AND name = 'Milch';`);
+  // A ticked item unlinked (not a rename the sheet sends, but the trigger's other edge) records nothing.
+  psql(`UPDATE shopping_items SET bring_item_id = NULL WHERE family_id = '${FAMILY}' AND name = 'Spülmittel';`);
+  // A plain edit of a linked item records nothing either.
+  psql(`UPDATE shopping_items SET bring_item_id = 'Gouda' WHERE family_id = '${FAMILY}' AND name = 'Gouda';
+    UPDATE shopping_items SET quantity = 0.5 WHERE family_id = '${FAMILY}' AND name = 'Gouda';`);
+  expect(removals()).toEqual(["Milch"]);
+  psql(`DELETE FROM bring_removals WHERE family_id = '${FAMILY}';`);
 });
 
 test.describe("the Bring! line shows the last real sync", () => {
