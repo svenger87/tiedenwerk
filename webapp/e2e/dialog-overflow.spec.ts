@@ -74,9 +74,16 @@ test.describe("the base components", () => {
     for (const side of ["top", "bottom"]) {
       const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
       expect(m, `could not find the ${side} sheet variant`).toBeTruthy();
-      expect(m![1], `a ${side} sheet needs a ceiling`).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-offset,0px\))?\)\]/);
+      // A top sheet writes its ceiling inline; a bottom sheet uses the shared
+      // --bottom-sheet-ceiling (globals.css), which must itself stay under the screen.
+      expect(m![1], `a ${side} sheet needs a ceiling`).toMatch(
+        /max-h-\[(?:calc\(100dvh-2rem(?:-var\(--safety-banner-offset,0px\))?\)|var\(--bottom-sheet-ceiling\))\]/,
+      );
       expect(m![1], `a ${side} sheet needs to scroll`).toContain("overflow-y-auto");
     }
+    expect(globalStyles, "the bottom-sheet ceiling stays under the screen and the alarm banner").toMatch(
+      /--bottom-sheet-ceiling:\s*calc\(100dvh - \d+(?:\.\d+)?rem - var\(--safety-banner-offset/,
+    );
     for (const side of ["left", "right"]) {
       const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
       expect(m, `could not find the ${side} sheet variant`).toBeTruthy();
