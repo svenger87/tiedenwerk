@@ -72,6 +72,21 @@ test.afterAll(() => {
   expect(psql(`SELECT count(*) FROM devices WHERE hardware_id LIKE '%${DEVICE}%'`)).toBe("0");
 });
 
+/**
+ * The whole shop is a sheet behind the Shop card since the Rewards page
+ * redesign: open it, and answer the shop inside it.
+ */
+async function openShop(page: Page) {
+  const open = page.getByTestId("shop-open");
+  await expect(open).toBeVisible({ timeout: 60_000 });
+  const shop = page.getByTestId("creature-shop");
+  await expect(async () => {
+    if (!(await shop.isVisible())) await open.click();
+    await expect(shop).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
+  return shop;
+}
+
 test.describe("the shop on /rewards", () => {
   test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
 
@@ -82,9 +97,8 @@ test.describe("the shop on /rewards", () => {
     reset(100);
     await establishSession(page, JOIN_CODE, DEVICE);
     await page.goto(`/rewards?child=${KID}`, { waitUntil: "domcontentloaded" });
-    const shop = page.getByTestId("creature-shop");
-    await expect(shop).toBeVisible({ timeout: 60_000 });
-    await expect(shop.getByRole("heading", { name: /Shop|Boutique/ })).toBeVisible();
+    const shop = await openShop(page);
+    await expect(page.getByTestId("shop-sheet").getByRole("heading", { name: /Shop|Boutique/ })).toBeVisible();
     // every item, each with the child's dragon wearing it
     await expect(shop.locator('[data-testid^="shop-item-"]')).toHaveCount(19);
     await expect(card(page, "pirate_hat").locator('svg [data-item="pirate_hat"]')).toHaveCount(1);
@@ -106,10 +120,13 @@ test.describe("the shop on /rewards", () => {
     await expect(creature.locator('svg [data-item="pirate_hat"]')).toHaveCount(1);
     expect(psql(`SELECT look->>'head' FROM creatures WHERE person_id = '${KID}'`)).toBe("pirate_hat");
 
-    // Change look offers it in its slot
+    // Change look offers it in its slot (the shop sheet closed first: it is modal)
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shop-sheet")).toHaveCount(0);
     await page.getByTestId("change-look").click();
     await expect(page.getByTestId("look-head").locator('[data-value="pirate_hat"]')).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
+    await openShop(page);
 
     await card(page, "pirate_hat").getByTestId("shop-wear").click();
     await expect(card(page, "pirate_hat")).toHaveAttribute("data-worn", "false", { timeout: 30_000 });
@@ -123,6 +140,7 @@ test.describe("the shop on /rewards", () => {
     await expect(page.getByTestId("rewards-creature")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("rewards-panel")).toBeVisible();
     await expect(page.getByTestId("creature-shop")).toHaveCount(0);
+    await expect(page.getByTestId("shop-card")).toHaveCount(0);
     await expect(page.getByTestId("rewards-creature").locator('svg [data-item="pirate_hat"]')).toHaveCount(1);
     psql(`UPDATE creatures SET shop_enabled = true WHERE person_id = '${KID}'`);
   });
@@ -132,8 +150,10 @@ test.describe("the shop on /rewards", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await establishSession(page, JOIN_CODE, DEVICE);
     await page.goto(`/rewards?child=${KID2}`, { waitUntil: "domcontentloaded" });
-    const shop = page.getByTestId("creature-shop");
-    await expect(shop).toBeVisible({ timeout: 60_000 });
+    const shop = await openShop(page);
+    // The sheet slides in: measure once it has come to rest, not mid-animation
+    // (on CI the cards were read ~1 px left of a sheet still moving).
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity), null, { timeout: 15_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     const box = (await shop.boundingBox())!;
     const cards = shop.locator('[data-testid^="shop-item-"]');
@@ -194,6 +214,7 @@ test.describe("the shop on /rewards", () => {
       UPDATE creatures SET look = '{"background":"forest"}' WHERE person_id = '${KID}';`);
     await establishSession(page, JOIN_CODE, DEVICE);
     await page.goto(`/rewards?child=${KID}`, { waitUntil: "domcontentloaded" });
+    await openShop(page);
     await expect(card(page, "forest")).toHaveAttribute("data-worn", "true", { timeout: 60_000 });
     // Buy the cap; its toast offers "Wear it".
     await card(page, "cap").getByTestId("shop-buy").click();
@@ -220,8 +241,7 @@ test.describe("the shop for a screen reader and a finger", () => {
       UPDATE creatures SET look = '{"face":"monocle"}' WHERE person_id = '${KID}';`);
     await establishSession(page, JOIN_CODE, DEVICE);
     await page.goto(`/rewards?child=${KID}`, { waitUntil: "domcontentloaded" });
-    const shop = page.getByTestId("creature-shop");
-    await expect(shop).toBeVisible({ timeout: 60_000 });
+    const shop = await openShop(page);
     const buy = page.getByTestId("shop-item-wizard_hat").getByTestId("shop-buy");
     await expect(buy).toHaveAccessibleName(/^(Buy Wizard hat for 40 points|Zauberhut für 40 Punkte kaufen|Acheter : Chapeau de magicien pour 40 points)$/);
     // 5 points left: the reason is what describes it

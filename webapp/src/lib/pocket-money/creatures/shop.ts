@@ -107,3 +107,39 @@ export function priceOf(item: ShopItem, prices?: ShopPrices | null): number {
   const own = prices?.[item.id];
   return isPrice(own) ? own : item.cost;
 }
+
+/**
+ * Up to `n` items for the Rewards page's Shop card: ones the child does not
+ * own yet, what they can afford now before what they cannot, cheaper before
+ * dearer, and one per slot before a second from the same slot -- three
+ * twenty-point items for the neck would not show what the shop has.
+ */
+export function shopSuggestions(
+  owned: ReadonlySet<string>,
+  prices: ShopPrices | null | undefined,
+  available: number,
+  n = 3,
+): ShopItem[] {
+  const ranked = SHOP_ITEMS.filter((i) => !i.retired && !owned.has(i.id)).sort((a, b) => {
+    const pa = priceOf(a, prices);
+    const pb = priceOf(b, prices);
+    const fa = pa <= available;
+    const fb = pb <= available;
+    if (fa !== fb) return fa ? -1 : 1;
+    return pa - pb;
+  });
+  const picked: ShopItem[] = [];
+  const slots = new Set<ShopSlot>();
+  for (const item of ranked) {
+    if (picked.length === n) break;
+    if (!slots.has(item.slot)) {
+      picked.push(item);
+      slots.add(item.slot);
+    }
+  }
+  for (const item of ranked) {
+    if (picked.length === n) break;
+    if (!picked.includes(item)) picked.push(item);
+  }
+  return picked;
+}

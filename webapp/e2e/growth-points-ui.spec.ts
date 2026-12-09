@@ -49,7 +49,8 @@ async function setUp(page: Page, familyId: string): Promise<string> {
  */
 async function expectStage(page: Page, kid: string, tier: string) {
   await page.goto(`/rewards?child=${kid}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("creature-shop")).toBeVisible({ timeout: 30_000 });
+  // The Shop card waits for the purchases and the points, as the shop did.
+  await expect(page.getByTestId("shop-card")).toBeVisible({ timeout: 30_000 });
   const owl = page.getByTestId("rewards-creature").locator('svg.creature-svg[data-species="owl"]');
   await expect(owl).toHaveAttribute("data-tier", tier, { timeout: 20_000 });
 }

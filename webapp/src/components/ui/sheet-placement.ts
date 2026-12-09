@@ -1,6 +1,6 @@
 /*
-  Where a sheet is drawn: the Home Assistant detail sheet and the calendar's
-  day, event and form sheets share these. Positioning only: it stays a Radix Dialog
+  Where a sheet is drawn: the Home Assistant detail sheet, the calendar's
+  day, event and form sheets and the Rewards page's shop share these. Positioning only: it stays a Radix Dialog
   everywhere, so the focus trap, Escape and the close button are the same.
 
   - A phone (below `sm`): a bottom sheet, the full width, rising from the
@@ -44,3 +44,5 @@ export const DOCKED_PANEL = [
   "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=closed]:slide-out-to-top-0",
   "[@media(min-width:1280px)_and_(orientation:landscape)]:data-[state=closed]:slide-out-to-right-full",
 ].join(" ");
+/** The docked panel's backdrop: dimmed, so the page beside it stays readable. */
+export const DOCKED_OVERLAY = "[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30";

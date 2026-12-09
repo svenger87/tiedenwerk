@@ -166,3 +166,47 @@ export async function decideRedemption(
     default: return { status: 500, body: { error: "unexpected answer from decide_point_redemption" } };
   }
 }
+
+/**
+ * What a withdrawal needs from the database, as two calls so a spec can hand
+ * it fakes. `deletePending` is ONE statement -- a DELETE of the row while it
+ * is still pending, in this family -- and answers whether it removed it.
+ */
+export interface WithdrawStore {
+  /** DELETE ... WHERE id AND family_id AND status = 'pending': true when a row went. */
+  deletePending: (familyId: string, redemptionId: string) => Promise<boolean>;
+  /** The request's status in this family, or null when there is none. Only read after a refusal, to say why. */
+  statusOf: (familyId: string, redemptionId: string) => Promise<string | null>;
+  /** Drops the parents' push about this request if it has not gone out yet. Must not throw. */
+  cancelRequestPush: (familyId: string, redemptionId: string) => Promise<void>;
+}
+
+/**
+ * A child takes back a request still waiting for a parent (owner's decision,
+ * 2026-12-09): no PIN, because it only ever gives the child's own held points
+ * back, and spares a parent a "No" for a mis-tap.
+ *
+ * Nothing was booked while it waited -- a pending request only holds points
+ * (point_person_totals' `pending`) -- so removing the row is the whole refund,
+ * and it can happen once: the DELETE matches only a pending row, and a second
+ * tap finds none. Against a parent's approval at the same moment, the row lock
+ * decides: decide_point_redemption takes the row FOR UPDATE, so a DELETE that
+ * comes second waits, re-reads the row as approved and removes nothing (409);
+ * a DELETE that comes first leaves the decision `not_found` (404). Exactly one
+ * of the two takes effect (e2e/rewards-withdraw-live.spec.ts races them).
+ */
+export async function withdrawRedemption(
+  store: WithdrawStore,
+  input: { familyId: string; redemptionId: string },
+): Promise<Answer> {
+  if (!UUID.test(input.redemptionId)) return { status: 404, body: { error: "not found" } };
+  if (await store.deletePending(input.familyId, input.redemptionId)) {
+    await store.cancelRequestPush(input.familyId, input.redemptionId).catch((err) => {
+      console.error("[rewards] could not drop the withdrawn request's push:", err);
+    });
+    return { status: 200, body: { ok: true } };
+  }
+  const status = await store.statusOf(input.familyId, input.redemptionId);
+  if (status === null) return { status: 404, body: { error: "not found" } };
+  return { status: 409, body: { error: "already_decided", status } };
+}

@@ -40,8 +40,6 @@ import {
   useCreateWithdrawalRequest,
   useWithdrawalRequests,
   usePeople,
-  usePointRewards,
-  usePointRedemptions,
   usePointTotals,
   useOwnedItems,
   useCreatures,
@@ -129,8 +127,6 @@ export default function PocketMoneyPage() {
   const { ready: ownedReady, ownedFor } = useOwnedItems();
   // During a festival, its outfit instead of the child's own item (RFC-020 §2.3).
   const festive = useFestivalLook();
-  const { data: rewards = [] } = usePointRewards();
-  const { data: redemptions = [] } = usePointRedemptions();
   // Sleepy at night, happy once today's tasks are done: one answer for the
   // creature and the stages sheet's current stage.
   const mood = useCreatureMood(active?.person_id);
@@ -461,12 +457,7 @@ export default function PocketMoneyPage() {
       </div>
 
       {pointsMode && points && (
-        <RewardsPanel
-          personId={active.person_id}
-          totals={points}
-          rewards={rewards}
-          redemptions={redemptions.filter((r) => r.person_id === active.person_id)}
-        />
+        <RewardsPanel personId={active.person_id} personName={activePerson?.name ?? ""} />
       )}
 
       {usesMoney && (

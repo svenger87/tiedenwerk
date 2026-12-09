@@ -104,8 +104,11 @@ test("a child redeems with points, the decision needs the PIN, and what is left 
   await expect(page.getByTestId("points-balance")).toContainText("120");
   const movie = panel.getByTestId("reward-card").filter({ hasText: `${TAG} movie night` });
   const zoo = panel.getByTestId("reward-card").filter({ hasText: `${TAG} zoo` });
-  await expect(zoo.getByRole("button", { name: REDEEM })).toBeDisabled();
-  await expect(movie.getByRole("button", { name: REDEEM })).toBeEnabled();
+  // The catalogue is its own request and can land after the points: wait for the cards.
+  await expect(zoo).toBeVisible({ timeout: 30_000 });
+  // Not affordable: reachable (aria-disabled, not disabled) and explained by the line beside it.
+  await expect(zoo.getByRole("button", { name: REDEEM })).toHaveAttribute("aria-disabled", "true");
+  await expect(movie.getByRole("button", { name: REDEEM })).not.toHaveAttribute("aria-disabled");
 
   // Asking: a confirmation, then a pending request and nothing spent.
   const confirm = page.getByRole("alertdialog");
@@ -117,9 +120,13 @@ test("a child redeems with points, the decision needs the PIN, and what is left 
     WHERE person_id = '${childId}' AND title LIKE '${TAG}%'`);
   const [redemptionId, status, cost] = redemption.split("|");
   expect([status, cost]).toEqual(["pending", "100"]);
-  await expect(page.getByTestId("points-balance")).toContainText("120");
-  // The movie night is now held back: 20 available, so it can't be asked twice.
-  await expect(movie.getByRole("button", { name: REDEEM })).toBeDisabled();
+  // The big number is what can be spent now: 20, with the 100 held for a parent's yes beside it.
+  await expect(page.getByTestId("points-balance")).toContainText("20");
+  await expect(page.getByTestId("points-balance")).not.toContainText("120");
+  await expect(page.getByTestId("points-pending")).toContainText("100");
+  // The movie night is asked for: it says so instead of offering Redeem twice.
+  await expect(movie.getByTestId("reward-requested")).toBeVisible();
+  await expect(movie.getByRole("button", { name: REDEEM })).toHaveCount(0);
 
   // The child's own screen cannot approve it: no settings unlock, no decision.
   const refused = await page.request.patch(`/api/rewards/redemptions/${redemptionId}`, { data: { status: "approved" } });

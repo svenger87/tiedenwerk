@@ -1532,3 +1532,11 @@ html[data-screensaver] body {
     break-inside: avoid;
   }
 }
+
+/* A modal dialog turns pointer events off on <body>, so a toast's action
+   button under it cannot be tapped. Sheets whose actions raise toasts with a
+   button (the Rewards shop: "Anziehen") opt in with data-toasts-reachable and
+   ignore taps on the toaster as "outside". */
+body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
+  pointer-events: auto;
+}

@@ -202,8 +202,15 @@ test.describe("who may write", () => {
       const src = codeOnly(read(path));
       const handlers = src.match(/export async function (POST|PATCH|DELETE)/g) ?? [];
       expect(handlers.length, path).toBeGreaterThan(0);
-      // One PIN check per handler, before anything is written.
-      expect((src.match(/await requireSettingsUnlock\(auth\.session\)/g) ?? []).length, path).toBe(handlers.length);
+      // One PIN check per handler, before anything is written. Only the decision may take
+      // the PIN with the request (the Rewards page's Yes / No, checked and stored nowhere);
+      // the catalogue takes a Settings unlock.
+      const check = path === "src/app/api/rewards/redemptions/[id]/route.ts"
+        ? /await requireUnlockOrPin\(auth\.session, body\?\.pin\)/g
+        : /await requireSettingsUnlock\(auth\.session\)/g;
+      expect((src.match(check) ?? []).length, path).toBe(handlers.length);
+      if (check.source.includes("requireUnlockOrPin")) expect(src, path).not.toContain("requireSettingsUnlock(");
+      else expect(src, path).not.toContain("requireUnlockOrPin");
       expect(src, path).toContain("auth.session.familyId");
       expect(src, path).not.toMatch(/familyIdFrom|body\.family_id/);
     }

@@ -53,6 +53,11 @@ const PIN_FREE_BY_DESIGN: Record<string, string> = {
   // parent decides it, and that decision (rewards/redemptions/[id]) checks
   // the PIN.
   "rewards/redemptions/route.ts": "a child's own request to redeem points, not the decision on it",
+  // Taking back a request still waiting (owner's decision, 2026-12-09): it
+  // only gives the child's own held points back and decides nothing; the DELETE
+  // matches a pending row of the session's family only, so it cannot undo a
+  // parent's approval or touch another family.
+  "rewards/redemptions/[id]/withdraw/route.ts": "a child taking back their own waiting request, which books nothing",
   // The same request on its old path, kept one release (RFC-017): it looks
   // the account's child up in the session's family and asks for them.
   "pocket-money/accounts/[id]/redemptions/route.ts": "a child's own request to redeem points, on its old path for one release",
@@ -90,6 +95,26 @@ function routeFiles(root: string): string[] {
   return found;
 }
 
+// requireUnlockOrPin (lib/settings-pin.ts) is requireSettingsUnlock, or the
+// PIN sent with that one request: the reward decision on the Rewards page.
+const checksPin = (source: string) => /requireSettingsUnlock\(|requireUnlockOrPin\(/.test(source);
+
+// The PIN-in-body path is for the reward decision only. Any other route that
+// starts accepting it must be added here on purpose.
+test("only the reward decision accepts a PIN sent with the request", () => {
+  const SRC = join(API, "..", "..");
+  const users: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(e.name) && /requireUnlockOrPin\(/.test(readFileSync(p, "utf8"))) users.push(p.slice(SRC.length + 1));
+    }
+  };
+  walk(SRC);
+  expect(users.sort()).toEqual(["app/api/rewards/redemptions/[id]/route.ts", "lib/settings-pin.ts"]);
+});
+
 const allRoutes = () => ROOTS.flatMap((r) => routeFiles(join(API, r))).map((f) => f.slice(API.length + 1));
 
 test("every mutating pocket-money, creature and reward route checks the settings PIN unless named as the child's own", () => {
@@ -105,7 +130,7 @@ test("every mutating pocket-money, creature and reward route checks the settings
     if (!MUTATING_VERB.test(source)) continue; // read-only: nothing to gate
     if (rel in PIN_FREE_BY_DESIGN) continue;
     if (rel in FORWARDS) continue; // checked below: the target is what holds the PIN
-    if (!source.includes("requireSettingsUnlock")) missing.push(rel);
+    if (!checksPin(source)) missing.push(rel);
   }
 
   expect(missing).toEqual([]);
@@ -117,7 +142,7 @@ test("the kid-side allowlist is the only thing keeping those routes PIN-free", (
   // first test would pass empty and hide that the allowlist protects nothing.
   const flagged = allRoutes().filter((rel) => {
     const source = readFileSync(join(API, rel), "utf8");
-    return MUTATING_VERB.test(source) && !source.includes("requireSettingsUnlock") && !(rel in FORWARDS);
+    return MUTATING_VERB.test(source) && !checksPin(source) && !(rel in FORWARDS);
   });
 
   expect(flagged.sort()).toEqual(Object.keys(PIN_FREE_BY_DESIGN).sort());
@@ -135,7 +160,7 @@ test("each forward only hands over to a route that checks the PIN, and is marked
     expect(source, from).not.toMatch(/createAdminClient|\.from\(/);
     for (const verb of source.match(/export function (POST|PATCH|PUT|DELETE)/g) ?? []) {
       const name = verb.split(" ").pop()!;
-      expect(target, `${to} ${name}`).toMatch(new RegExp(`export async function ${name}[\\s\\S]*?requireSettingsUnlock`));
+      expect(target, `${to} ${name}`).toMatch(new RegExp(`export async function ${name}[\\s\\S]*?(requireSettingsUnlock|requireUnlockOrPin)\\(`));
     }
   }
 });

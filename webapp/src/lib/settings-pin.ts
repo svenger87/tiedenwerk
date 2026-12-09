@@ -271,3 +271,36 @@ export async function requireSettingsUnlock(
   if (settingsUnlocked(session, await hasPin(session.familyId), now)) return null;
   return NextResponse.json({ error: "pin_required" }, { status: 403 });
 }
+
+/**
+ * For a reward decision made outside Settings (Yes / No on the Rewards
+ * page): null when it may proceed, else the response to return.
+ *
+ * A device already unlocked for Settings (or a family with no PIN) may
+ * decide, as in Settings' inbox. Otherwise the PIN may come with the request
+ * itself: it is checked by verifySettingsPin -- the same check, and the same
+ * per-family attempt counting and lockout, as /api/pin -- and it authorises
+ * this one request only. Nothing is stored: a PIN typed for a decision never
+ * becomes a Settings unlock, so a child at the same screen cannot use it to
+ * change the PIN or anything else behind requireSettingsUnlock afterwards.
+ *
+ * No PIN sent: 403 pin_required (the screen asks). A wrong one: 403
+ * pin_wrong. Too many tries: 429 rate_limited, as /api/pin answers.
+ */
+export async function requireUnlockOrPin(
+  session: SessionContext,
+  pin: unknown,
+  deps: {
+    hasPin?: (familyId: string) => Promise<boolean>;
+    verify?: (familyId: string, pin: string) => Promise<"valid" | "invalid" | "rate_limited">;
+    now?: Date;
+  } = {},
+): Promise<NextResponse | null> {
+  const locked = await requireSettingsUnlock(session, deps.hasPin, deps.now);
+  if (!locked) return null;
+  if (typeof pin !== "string" || !PIN_FORMAT.test(pin)) return locked;
+  const result = await (deps.verify ?? ((f, p) => verifySettingsPin(f, p)))(session.familyId, pin);
+  if (result === "valid") return null;
+  if (result === "rate_limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  return NextResponse.json({ error: "pin_wrong" }, { status: 403 });
+}

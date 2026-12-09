@@ -474,10 +474,17 @@ test.describe("scopes: reading is family:read, asking is pocket_money:write, app
       const src = readFileSync(f, "utf8");
       expect(src, f).not.toMatch(/decide_point_redemption|decideRedemption/);
     }
-    // The one place that decides is the session route, behind the settings PIN.
+    // The one place that decides is the session route, behind the settings PIN: a Settings
+    // unlock, or the PIN sent with that request (requireUnlockOrPin, which begins with
+    // requireSettingsUnlock). A token never reaches it: it takes a device session only.
     const decide = read("src", "app", "api", "rewards", "redemptions", "[id]", "route.ts");
     expect(decide).toContain("await requireSession(request)");
-    expect(decide).toContain("await requireSettingsUnlock(auth.session)");
+    expect(decide).not.toMatch(/requireIntegrationAuth|requireAnyAuth/);
+    expect(decide).toContain("await requireUnlockOrPin(auth.session, body?.pin)");
+    const lib = read("src", "lib", "settings-pin.ts");
+    expect(lib.slice(lib.indexOf("export async function requireUnlockOrPin"))).toMatch(
+      /const locked = await requireSettingsUnlock\(session, [^)]*\);\s*if \(!locked\) return null;/,
+    );
   });
 
   test("an assistant's asks spend its edit budget, after a replay is answered and before anything is asked", () => {
