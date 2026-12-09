@@ -2132,28 +2132,32 @@ export function useUpsertSchedule() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    /*
+      `change` edits the day as it is stored now, not as this screen last
+      read it. A bell-time save elsewhere moves the lessons' times in the
+      database (migrations/126_schedule_bell_times.sql); writing back a whole
+      day from an older read would put the old times back for that day.
+    */
     mutationFn: async (schedule: {
       person_id: string;
       day_of_week: number;
-      time_slots: unknown[];
+      change: (current: unknown[]) => unknown[];
     }) => {
-      // Check if schedule exists for this person and day
-       
       const { data: existingData } = await db
         .from("schedules")
-        .select("id")
+        .select("id, time_slots")
         .eq("family_id", requireFamilyId(family))
         .eq("person_id", schedule.person_id)
         .eq("day_of_week", schedule.day_of_week)
         .single();
-      const existing = existingData as { id: string } | null;
+      const existing = existingData as { id: string; time_slots: unknown } | null;
+      const current = Array.isArray(existing?.time_slots) ? (existing.time_slots as unknown[]) : [];
+      const time_slots = schedule.change(current);
 
       if (existing) {
-        // Update
-         
         const { data, error } = await db
           .from("schedules")
-          .update({ time_slots: asJson(schedule.time_slots) })
+          .update({ time_slots: asJson(time_slots) })
           .eq("id", existing.id)
           .select()
           .single();
@@ -2166,8 +2170,9 @@ export function useUpsertSchedule() {
         const { data, error } = await db
           .from("schedules")
           .insert({
-            ...schedule,
-            time_slots: asJson(schedule.time_slots),
+            person_id: schedule.person_id,
+            day_of_week: schedule.day_of_week,
+            time_slots: asJson(time_slots),
             family_id: requireFamilyId(family),
           })
           .select()

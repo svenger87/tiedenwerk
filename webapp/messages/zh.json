@@ -2875,7 +2875,10 @@
       "periodsSummaryOwn": "单独的上下课时间",
       "periodsSummaryFamily": "全家统一的上下课时间",
       "gridHeading": "{name}的一周",
-      "gridSectionLabel": "每周课表与上下课时间"
+      "gridSectionLabel": "每周课表与上下课时间",
+      "toastPeriodsIncomplete": "每节课都需要开始和结束时间。",
+      "toastSubjectNameTaken": "已有名为“{name}”的科目。",
+      "periodWithoutBell": "无上课时间"
     },
     "holidays": {
       "title": "节假日",

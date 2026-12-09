@@ -67,7 +67,7 @@ import {
 } from "@/hooks";
 import type { Subject, Json } from "@/types/database";
 import { DEFAULT_PACK_ITEMS, type PackItemConfig } from "@/lib/schedule-pack-items";
-import { DEFAULT_PERIODS, PERIODS_SETTING_KEY, childPeriods, type PeriodConfig } from "@/lib/timetable";
+import { DEFAULT_PERIODS, PERIODS_SETTING_KEY, childPeriods, type PeriodConfig, type PeriodRow } from "@/lib/timetable";
 import { SUBJECT_ICONS, subjectIconByName } from "@/lib/subject-style";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { pressable } from "@/lib/pressable";
@@ -261,6 +261,23 @@ export default function ScheduleSettingsPage() {
     return map;
   }, [schedules]);
 
+  /*
+    The grid's rows: the bell times, and any period a lesson still uses that
+    has none in this list (a child back on the family's list after their own
+    had a 9. Stunde, or a deleted period). Without its row such a lesson shows
+    on the timetable page and cannot be seen or removed here.
+  */
+  const gridRows = useMemo<PeriodRow[]>(() => {
+    const rows: PeriodRow[] = periods.map((p) => ({ num: p.num, start: p.start, end: p.end }));
+    for (const slots of Object.values(schedulesMap)) {
+      for (const slot of slots) {
+        if (rows.some((r) => r.num === slot.period)) continue;
+        rows.push({ num: slot.period, start: slot.start, end: slot.end, orphan: true });
+      }
+    }
+    return rows.sort((a, b) => a.start.localeCompare(b.start) || a.num - b.num);
+  }, [periods, schedulesMap]);
+
   // Helper functions
   const getSlotForPeriod = (dayIndex: number, periodNum: number): TimeSlot | undefined => {
     return schedulesMap[dayIndex]?.find((s) => s.period === periodNum);
@@ -290,7 +307,14 @@ export default function ScheduleSettingsPage() {
   };
 
   const handleSaveSubject = async () => {
-    if (!newSubject.name.trim()) return;
+    const name = newSubject.name.trim();
+    if (!name) return;
+    // Two subjects of one name would share their lessons and pack list; a
+    // rename onto a taken name is no rename (migration 126 leaves it alone).
+    if (subjects.some((s) => s.id !== editingSubject?.id && s.name.toLowerCase() === name.toLowerCase())) {
+      toast.error(t("toastSubjectNameTaken", { name }));
+      return;
+    }
 
     try {
       if (editingSubject) {
@@ -443,6 +467,11 @@ export default function ScheduleSettingsPage() {
       reordered it. The list settles when they press save.
     */
     const sorted = [...editingPeriods].sort((a, b) => a.start.localeCompare(b.start));
+    // A row with a cleared time would be a bell time no screen can use.
+    if (sorted.some((p) => !/^\d{2}:\d{2}$/.test(p.start) || !/^\d{2}:\d{2}$/.test(p.end)) || sorted.length === 0) {
+      toast.error(t("toastPeriodsIncomplete"));
+      return;
+    }
     try {
       if (editingOwn) {
         await updatePerson.mutateAsync({ id: selectedChild.id, schedule_periods: sorted as unknown as Json });
@@ -456,7 +485,9 @@ export default function ScheduleSettingsPage() {
           await updatePerson.mutateAsync({ id: selectedChild.id, schedule_periods: null });
         }
       }
-      void queryClient.invalidateQueries({ queryKey: ["schedules"] });
+      // Read the moved lessons before the dialog closes, so the grid and
+      // the next slot edit start from them.
+      await queryClient.invalidateQueries({ queryKey: ["schedules"] });
       setPeriodsDialogOpen(false);
     } catch {
       toast.error(t("toastPeriodSaveFailed"));
@@ -465,13 +496,13 @@ export default function ScheduleSettingsPage() {
 
   // Slot handlers
   const openSlotDialog = (day: number, period: number, slot?: TimeSlot) => {
-    const periodInfo = periods.find((p) => p.num === period)!;
+    const periodInfo = gridRows.find((p) => p.num === period) ?? { start: "08:00", end: "08:45" };
     setEditingSlot({ day, period, slot });
     setSlotForm({
       subject: slot?.subject || "",
       room: slot?.room || "",
       start: slot?.start || periodInfo.start,
-      end: slot?.end || periodInfo.end,
+      end: slot?.end || periodInfo.end || periodInfo.start,
     });
     setSlotDialogOpen(true);
   };
@@ -483,9 +514,6 @@ export default function ScheduleSettingsPage() {
     }
 
     const { day, period } = editingSlot;
-    const existingSlots = schedulesMap[day] || [];
-    const filteredSlots = existingSlots.filter((s) => s.period !== period);
-
     const newSlot: TimeSlot = {
       period,
       start: slotForm.start,
@@ -493,17 +521,12 @@ export default function ScheduleSettingsPage() {
       subject: slotForm.subject,
       room: slotForm.room.trim() || undefined,
     };
-
-    const updatedSlots = [...filteredSlots, newSlot].sort(
-      (a, b) => a.period - b.period
-    );
+    // The other lessons of the day as stored, not as last read (useUpsertSchedule).
+    const change = (current: unknown[]) =>
+      [...(current as TimeSlot[]).filter((s) => s.period !== period), newSlot].sort((a, b) => a.period - b.period);
 
     try {
-      await upsertSchedule.mutateAsync({
-        person_id: selectedPerson,
-        day_of_week: day,
-        time_slots: updatedSlots as unknown as Json[],
-      });
+      await upsertSchedule.mutateAsync({ person_id: selectedPerson, day_of_week: day, change });
       setSlotDialogOpen(false);
     } catch {
       toast.error(t("toastSlotSaveFailed"));
@@ -513,14 +536,11 @@ export default function ScheduleSettingsPage() {
   const handleDeleteSlot = async (dayIndex: number, periodNum: number) => {
     if (!selectedPerson) return;
 
-    const existingSlots = schedulesMap[dayIndex] || [];
-    const updatedSlots = existingSlots.filter((s) => s.period !== periodNum);
-
     try {
       await upsertSchedule.mutateAsync({
         person_id: selectedPerson,
         day_of_week: dayIndex,
-        time_slots: updatedSlots as unknown as Json[],
+        change: (current) => (current as TimeSlot[]).filter((s) => s.period !== periodNum),
       });
     } catch {
       toast.error(t("toastSlotDeleteFailed"));
@@ -707,12 +727,18 @@ export default function ScheduleSettingsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {periods.map((period) => (
-                    <tr key={period.num} className="border-t border-border/30">
+                  {gridRows.map((period) => (
+                    <tr key={period.num} className="border-t border-border/30" data-period-row={period.num}>
                       <td className="p-2 text-xs text-muted-foreground">
                         <div className="font-medium">{period.num}.</div>
-                        <div>{formatWallClock(period.start)}</div>
-                        <div>{formatWallClock(period.end)}</div>
+                        {period.orphan ? (
+                          <div className="italic">{t("periodWithoutBell")}</div>
+                        ) : (
+                          <>
+                            <div>{formatWallClock(period.start)}</div>
+                            {period.end && <div>{formatWallClock(period.end)}</div>}
+                          </>
+                        )}
                       </td>
                       {Array.from({ length: 5 }, (_, dayIndex) => {
                         const slot = getSlotForPeriod(dayIndex + 1, period.num);
@@ -1254,15 +1280,16 @@ export default function ScheduleSettingsPage() {
               {t("periodsIntro")}
             </p>
 
-            <ScrollArea className="h-[300px] pr-4">
+            <ScrollArea className="h-[min(300px,30dvh)] pr-4">
               <div className="flex flex-col gap-3">
                 {editingPeriods.map((period, index) => (
-                  <div key={index} className="flex items-center gap-2">
+                  <div key={index} className="flex items-center gap-2" data-period-edit={period.num}>
                     <span className="w-8 text-sm font-medium text-muted-foreground">
                       {period.num}.
                     </span>
                     <Input
                       type="time"
+                      step={60}
                       value={period.start}
                       onChange={(e) => handleUpdatePeriod(index, "start", e.target.value)}
                       className="flex-1"
@@ -1270,6 +1297,7 @@ export default function ScheduleSettingsPage() {
                     <span className="text-muted-foreground">-</span>
                     <Input
                       type="time"
+                      step={60}
                       value={period.end}
                       onChange={(e) => handleUpdatePeriod(index, "end", e.target.value)}
                       className="flex-1"

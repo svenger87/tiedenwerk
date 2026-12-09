@@ -2875,7 +2875,10 @@
       "periodsSummaryOwn": "Horaires propres",
       "periodsSummaryFamily": "Horaires de la famille",
       "gridHeading": "Semaine de {name}",
-      "gridSectionLabel": "Semaine et horaires des cours"
+      "gridSectionLabel": "Semaine et horaires des cours",
+      "toastPeriodsIncomplete": "Chaque heure de cours doit avoir une heure de début et de fin.",
+      "toastSubjectNameTaken": "Une matière « {name} » existe déjà.",
+      "periodWithoutBell": "sans horaire"
     },
     "holidays": {
       "title": "Jours fériés",

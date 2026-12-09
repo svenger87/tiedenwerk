@@ -99,6 +99,8 @@ export interface PeriodRow {
   num: number;
   start: string;
   end?: string;
+  /** A period lessons use that has no bell time in the list (the settings grid marks it). */
+  orphan?: boolean;
 }
 
 /**

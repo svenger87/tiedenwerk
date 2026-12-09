@@ -2875,7 +2875,10 @@
       "periodsSummaryOwn": "Own bell times",
       "periodsSummaryFamily": "The family’s bell times",
       "gridHeading": "{name}’s week",
-      "gridSectionLabel": "Weekly timetable and bell times"
+      "gridSectionLabel": "Weekly timetable and bell times",
+      "toastPeriodsIncomplete": "Every period needs a start and an end time.",
+      "toastSubjectNameTaken": "There is already a subject called “{name}”.",
+      "periodWithoutBell": "no bell time"
     },
     "holidays": {
       "title": "Holidays",

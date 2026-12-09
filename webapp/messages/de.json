@@ -2875,7 +2875,10 @@
       "periodsSummaryOwn": "Eigene Klingelzeiten",
       "periodsSummaryFamily": "Klingelzeiten der Familie",
       "gridHeading": "Woche von {name}",
-      "gridSectionLabel": "Wochenplan und Klingelzeiten"
+      "gridSectionLabel": "Wochenplan und Klingelzeiten",
+      "toastPeriodsIncomplete": "Jede Stunde braucht eine Anfangs- und eine Endzeit.",
+      "toastSubjectNameTaken": "Ein Fach „{name}“ gibt es schon.",
+      "periodWithoutBell": "ohne Klingelzeit"
     },
     "holidays": {
       "title": "Feiertage",

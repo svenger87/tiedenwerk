@@ -144,7 +144,7 @@ export default function SchedulePage() {
   const currentDayIndex = today.school_day ? jsDay - 1 : -1;
 
   // The child's bell times, and the week's lessons on them, in clock order.
-  const bells = childPeriods(selectedChild, familyPeriods).periods;
+  const bells = useMemo(() => childPeriods(selectedChild, familyPeriods).periods, [selectedChild, familyPeriods]);
   const week: Lesson[][] = useMemo(
     () => [1, 2, 3, 4, 5].map((dow) => parseLessons(schedules.data?.find((s) => s.day_of_week === dow)?.time_slots)),
     [schedules.data],
