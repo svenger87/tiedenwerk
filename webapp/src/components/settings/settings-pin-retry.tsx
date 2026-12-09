@@ -98,9 +98,18 @@ export function useSettingsPinRetry(): {
  * A family with no PIN at all has nothing to ask (the routes are open to it,
  * as Settings is): `askPin()` resolves true at once. While that is not known
  * yet, or could not be read, it asks -- the verify then says what is wrong.
+ * `askPin({ force: true })` asks even then: the route answered pin_required,
+ * so a PIN was set since the status was read.
+ *
+ * A PIN typed here opens one decision, not Settings: the verify is sent with
+ * scope "decision", so the browser's settings unlock (grantUnlock) is not
+ * written and the server records a one-minute unlock instead of Settings'
+ * fifteen (an unlock the device already had is never shortened). Otherwise a
+ * parent's Yes on the wall's Rewards page would leave Settings open to the
+ * next tap on "Verwalten".
  */
 export function useSettingsPinPrompt(description?: string): {
-  askPin: () => Promise<boolean>;
+  askPin: (options?: { force?: boolean }) => Promise<boolean>;
   pinPrompt: ReactNode;
 } {
   const familyId = useFamilyStore((s) => s.family?.id);
@@ -125,8 +134,8 @@ export function useSettingsPinPrompt(description?: string): {
     resolve?.(entered);
   }, []);
 
-  const askPin = useCallback(async (): Promise<boolean> => {
-    if (noPin) return true;
+  const askPin = useCallback(async (options?: { force?: boolean }): Promise<boolean> => {
+    if (noPin && !options?.force) return true;
     answer.current?.(false);
     return new Promise<boolean>((resolve) => {
       answer.current = resolve;
@@ -136,18 +145,25 @@ export function useSettingsPinPrompt(description?: string): {
   }, [noPin]);
 
   const pinPrompt = (
-    <SettingsPinDialog key={prompt} open={open} description={description} onUnlocked={() => settle(true)} onCancel={() => settle(false)} />
+    <SettingsPinDialog key={prompt} open={open} scope="decision" description={description} onUnlocked={() => settle(true)} onCancel={() => settle(false)} />
   );
   return { askPin, pinPrompt };
 }
 
 function SettingsPinDialog({
   open,
+  scope = "settings",
   description,
   onUnlocked,
   onCancel,
 }: {
   open: boolean;
+  /**
+   * "settings" (the default) unlocks Settings, in the browser and on the
+   * server, as PinGuard does. "decision" opens only the action it was asked
+   * for: no browser unlock, a short server one (useSettingsPinPrompt).
+   */
+  scope?: "settings" | "decision";
   /** What the PIN is for; the settings change's own wording when left out. */
   description?: string;
   onUnlocked: () => void;
@@ -189,7 +205,7 @@ function SettingsPinDialog({
       const res = await fetch("/api/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ family_id: familyId, action: "verify", pin }),
+        body: JSON.stringify({ family_id: familyId, action: "verify", pin, ...(scope === "decision" ? { scope } : {}) }),
       });
       outcome = await readPinCheck(res);
     } catch {
@@ -198,7 +214,7 @@ function SettingsPinDialog({
     if (!asking.current) return;
     setChecking(false);
     if (outcome === "valid") {
-      grantUnlock(familyId);
+      if (scope === "settings") grantUnlock(familyId);
       onUnlocked();
       return;
     }

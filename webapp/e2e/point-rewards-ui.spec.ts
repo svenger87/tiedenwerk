@@ -104,6 +104,8 @@ test("a child redeems with points, the decision needs the PIN, and what is left 
   await expect(page.getByTestId("points-balance")).toContainText("120");
   const movie = panel.getByTestId("reward-card").filter({ hasText: `${TAG} movie night` });
   const zoo = panel.getByTestId("reward-card").filter({ hasText: `${TAG} zoo` });
+  // The catalogue is its own request and can land after the points: wait for the cards.
+  await expect(zoo).toBeVisible({ timeout: 30_000 });
   // Not affordable: reachable (aria-disabled, not disabled) and explained by the line beside it.
   await expect(zoo.getByRole("button", { name: REDEEM })).toHaveAttribute("aria-disabled", "true");
   await expect(movie.getByRole("button", { name: REDEEM })).not.toHaveAttribute("aria-disabled");

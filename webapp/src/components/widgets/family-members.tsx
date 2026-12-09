@@ -301,7 +301,9 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
           const creature = selectedPerson.is_child ? activeCreatureOf(creatures, selectedPerson.id) : undefined;
           if (creature) {
             return {
-              value: totalsFor(selectedPerson.id).balance,
+              // What can be spent now, as the Rewards page says: points
+              // waiting for a parent's yes are not free.
+              value: totalsFor(selectedPerson.id).available,
               spendable: true,
               rewardsHref: rewardsHref(selectedPerson.id),
             };

@@ -12,6 +12,7 @@ import {
 } from "../src/lib/pocket-money/reward-requests";
 import { withdrawRedemption, type WithdrawStore } from "../src/lib/pocket-money/rewards";
 import { shopSuggestions } from "../src/lib/pocket-money/creatures/shop";
+import { DECISION_UNLOCK_TTL_S, decisionUnlockUntil } from "../src/lib/settings-pin";
 
 /**
  * The Rewards page redesign (page audit 2026-12-09): the points a child can
@@ -113,6 +114,7 @@ test.describe("the request list", () => {
     expect(withdrawErrorKey("not found")).toBe("requestAnsweredMeanwhile");
     expect(withdrawErrorKey("withdraw: 500")).toBe("requestWithdrawFailed");
     expect(decideErrorKey("pin_not_entered")).toBeNull();
+    expect(decideErrorKey("pin_required")).toBeNull();
     expect(decideErrorKey("already_decided")).toBe("requestAnsweredMeanwhile");
     expect(decideErrorKey("insufficient_points")).toBe("decideNotEnoughPoints");
     expect(decideErrorKey("decide: 500")).toBe("decideFailed");
@@ -195,6 +197,47 @@ test.describe("deciding on the Rewards page", () => {
     // same wall screen must not let a child's tap through without the PIN being typed.
     expect(panel).toMatch(/await askPin\(\)[\s\S]{0,400}decide\.mutateAsync/);
     expect(read("src/app/api/rewards/redemptions/[id]/route.ts")).toContain("requireSettingsUnlock");
+  });
+});
+
+test.describe("a PIN typed for a decision opens that decision, not Settings (review B1)", () => {
+  const retry = () => codeOnly(read("src/components/settings/settings-pin-retry.tsx"));
+
+  test("the screen: the Rewards prompt asks with scope 'decision' and leaves no browser unlock behind", () => {
+    const src = retry();
+    const prompt = src.slice(src.indexOf("export function useSettingsPinPrompt"), src.indexOf("function SettingsPinDialog"));
+    expect(prompt).toContain('scope="decision"');
+    // Settings' own retry (useSettingsPinRetry) keeps the default: it unlocks Settings, as before.
+    const settingsRetry = src.slice(src.indexOf("export function useSettingsPinRetry"), src.indexOf("export function useSettingsPinPrompt"));
+    expect(settingsRetry).not.toContain("scope=");
+    const dialog = src.slice(src.indexOf("function SettingsPinDialog"));
+    // grantUnlock (the browser's settings unlock) only for scope "settings".
+    expect(dialog).toMatch(/if \(scope === "settings"\) grantUnlock\(familyId\)/);
+    expect(dialog.match(/grantUnlock\(/g)).toHaveLength(1);
+    expect(dialog).toMatch(/action: "verify", pin, \.\.\.\(scope === "decision" \? \{ scope \} : \{\}\)/);
+  });
+
+  test("the server: a 'decision' verify unlocks for a minute and never shortens a longer unlock", () => {
+    const now = new Date("2026-12-09T10:00:00Z");
+    expect(DECISION_UNLOCK_TTL_S).toBe(60);
+    expect(decisionUnlockUntil(null, now)).toBe("2026-12-09T10:01:00.000Z");
+    expect(decisionUnlockUntil("2026-12-09T09:59:00Z", now)).toBe("2026-12-09T10:01:00.000Z");
+    // A parent's Settings window (15 minutes) is kept as it is.
+    expect(decisionUnlockUntil("2026-12-09T10:12:00Z", now)).toBeNull();
+    const route = codeOnly(read("src/app/api/pin/route.ts"));
+    expect(route).toMatch(/body\?\.scope === "decision"[\s\S]*?decisionUnlockUntil\(auth\.session\.settingsUnlockedUntil\)[\s\S]*?unlockSettingsUntil\(auth\.session\.sessionId, until\)[\s\S]*?else \{\s*await unlockSettings\(auth\.session\.sessionId\)/);
+  });
+
+  test("a pin_required from the route asks for the PIN again instead of a generic error", () => {
+    const panel = codeOnly(read("src/components/pocket-money/rewards-panel.tsx"));
+    expect(panel).toMatch(/errorCode\(err\) !== "pin_required" \|\| !\(await askPin\(\{ force: true \}\)\)/);
+  });
+});
+
+test.describe("the same number on Home (review S2)", () => {
+  test("a child's profile tile shows the points free to spend, not the balance with waiting points in it", () => {
+    const tile = codeOnly(read("src/components/widgets/family-members.tsx"));
+    expect(tile).toMatch(/value: totalsFor\(selectedPerson\.id\)\.available,\s*spendable: true/);
   });
 });
 

@@ -77,7 +77,8 @@ export function withdrawErrorKey(code: string): "requestAnsweredMeanwhile" | "re
  */
 export function decideErrorKey(code: string): "requestAnsweredMeanwhile" | "decideNotEnoughPoints" | "decideFailed" | null {
   switch (code) {
-    case "pin_not_entered": return null;
+    case "pin_not_entered":
+    case "pin_required": return null; // the PIN prompt was the answer (asked again, or cancelled)
     case "already_decided":
     case "not found": return "requestAnsweredMeanwhile";
     case "insufficient_points": return "decideNotEnoughPoints";

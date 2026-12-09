@@ -129,6 +129,29 @@ test("a device that never entered the PIN cannot approve or deny, its own child'
   psql(`DELETE FROM point_redemptions WHERE id = ${sqlText(id2)}`);
 });
 
+test("a PIN typed for a decision opens the server for a minute, not Settings' fifteen", async () => {
+  lockAll();
+  const left = () =>
+    Number(psql(`SELECT coalesce(extract(epoch FROM max(settings_unlocked_until) - now()), 0)::int FROM device_sessions
+      WHERE family_id = ${sqlText(famId)} AND settings_unlocked_until IS NOT NULL`));
+  const verify = await parent.post("/api/pin", { data: { family_id: famId, action: "verify", pin: PIN, scope: "decision" } });
+  expect((await verify.json()).valid).toBe(true);
+  // The decision goes through...
+  const id = pendingRequest();
+  expect((await decide(parent, id, "denied")).status()).toBe(200);
+  // ...and the window it opened is about a minute, so a child at the same
+  // screen cannot use it to change Settings through the API afterwards.
+  expect(left()).toBeGreaterThan(30);
+  expect(left()).toBeLessThanOrEqual(61);
+  // A parent who unlocked Settings keeps the fifteen minutes: a decision never shortens it.
+  await unlockParent();
+  expect(left()).toBeGreaterThan(14 * 60);
+  const again = await parent.post("/api/pin", { data: { family_id: famId, action: "verify", pin: PIN, scope: "decision" } });
+  expect((await again.json()).valid).toBe(true);
+  expect(left()).toBeGreaterThan(14 * 60);
+  lockAll();
+});
+
 test("a child withdraws a waiting request with no PIN; the held points come back exactly once", async () => {
   lockAll();
   const before = totals();

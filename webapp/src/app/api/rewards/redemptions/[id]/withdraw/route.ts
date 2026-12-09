@@ -6,6 +6,12 @@ import { REWARD_REQUESTED } from "@/lib/notifications/rewards";
 
 export const dynamic = "force-dynamic";
 
+// Family-level by design: any session of the family may take back any of its
+// waiting requests (a sibling's too). A shared wall screen has no child
+// identity to check, and a withdraw only frees points that were never spent.
+// The row is deleted, so no history line remains; a parent push already
+// delivered still opens the Rewards page, which no longer shows the request.
+
 // The admin client is untyped for these tables, as in the other reward routes.
 type Db = any;
 

@@ -229,7 +229,7 @@ function ChildChips({
           arrow keys; only the look changed, to the people's colour chips. */}
       <SegmentedControl
         value={value}
-        onValueChange={onChange}
+        onValueChange={(v) => v && onChange(v)} // a second tap on the chosen chip sends "": keep it
         aria-label={label}
         className="h-auto justify-start gap-2 bg-transparent p-0"
       >

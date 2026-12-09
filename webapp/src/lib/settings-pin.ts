@@ -181,6 +181,32 @@ export async function setSettingsPinIfAbsent(
  */
 export const SETTINGS_UNLOCK_TTL_S = 15 * 60;
 
+/**
+ * A PIN typed for one decision outside Settings (Yes / No on the Rewards
+ * page): long enough for the request that follows it, short enough that the
+ * device is not left able to change Settings through the API afterwards.
+ */
+export const DECISION_UNLOCK_TTL_S = 60;
+
+/**
+ * The unlock a "decision" verify records: DECISION_UNLOCK_TTL_S from now, or
+ * nothing when the device's unlock already runs longer (a parent who was in
+ * Settings keeps their window). Returns the new end, or null for "keep".
+ */
+export function decisionUnlockUntil(current: string | null, now: Date = new Date()): string | null {
+  const until = now.getTime() + DECISION_UNLOCK_TTL_S * 1000;
+  if (current && new Date(current).getTime() >= until) return null;
+  return new Date(until).toISOString();
+}
+
+export async function unlockSettingsUntil(sessionId: string, until: string): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("device_sessions")
+    .update({ settings_unlocked_until: until })
+    .eq("id", sessionId);
+  if (error) throw new Error(`Failed to record the settings unlock: ${error.message}`);
+}
+
 export async function unlockSettings(sessionId: string, now: Date = new Date()): Promise<void> {
   const until = new Date(now.getTime() + SETTINGS_UNLOCK_TTL_S * 1000).toISOString();
   const { error } = await createAdminClient()

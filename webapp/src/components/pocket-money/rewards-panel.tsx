@@ -122,7 +122,7 @@ export function RewardsPanel({
   const timeZone = useFamilyTimeZone();
   const catalogue = usePointRewards();
   const requests = usePointRedemptions();
-  const { ready: pointsReady, totalsFor } = usePointTotals();
+  const { ready: pointsReady, failed: pointsFailed, retry: retryPoints, totalsFor } = usePointTotals();
   const request = useRequestRedemption();
   const withdraw = useWithdrawRedemption();
   const decide = useDecideRedemption();
@@ -134,7 +134,11 @@ export function RewardsPanel({
   const active = (catalogue.data ?? []).filter((r) => r.active);
   const mine = (requests.data ?? []).filter((r) => r.person_id === personId);
   const pending = mine.filter((r) => r.status === "pending");
-  const decided = mine.filter((r) => r.status !== "pending").slice(0, 5);
+  // The five answered last: the lines say when each was answered, so order by that.
+  const decided = mine
+    .filter((r) => r.status !== "pending")
+    .sort((a, b) => (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at))
+    .slice(0, 5);
   const pendingRewardIds = new Set(pending.map((r) => r.reward_id).filter((id): id is string => Boolean(id)));
 
   const day = (at: string) => {
@@ -175,9 +179,17 @@ export function RewardsPanel({
   const answer = async (r: PointRedemption, status: "approved" | "denied") => {
     setBusy(r.id);
     try {
-      // The PIN first, every time; the route checks the server unlock again.
+      // The PIN first, every time, on this screen. The route checks the
+      // server unlock again; a PIN typed here opens only this decision
+      // (useSettingsPinPrompt), not Settings.
       if (!(await askPin())) return;
-      await decide.mutateAsync({ id: r.id, status });
+      try {
+        await decide.mutateAsync({ id: r.id, status });
+      } catch (err) {
+        // A PIN was set since the status was read ("no PIN" cached): ask now, once.
+        if (errorCode(err) !== "pin_required" || !(await askPin({ force: true }))) throw err;
+        await decide.mutateAsync({ id: r.id, status });
+      }
       toast.success(t(status === "approved" ? "requestApproved" : "requestDenied", { title: r.title }));
     } catch (err) {
       const key = decideErrorKey(errorCode(err));
@@ -288,6 +300,9 @@ export function RewardsPanel({
         <h2 id={`${uid}-rewards`} className="text-lg font-semibold">{t("rewardsHeading")}</h2>
         {catalogue.isError && !catalogue.data ? (
           <ErrorState message={t("rewardsLoadFailed")} onRetry={() => void catalogue.refetch()} className="py-6" />
+        ) : pointsFailed ? (
+          // The cards need the points to say what is affordable: without them, the reason and a retry.
+          <ErrorState message={t("loadFailed")} onRetry={retryPoints} className="py-6" />
         ) : catalogue.isPending || !pointsReady ? (
           <div className="grid gap-3 sm:grid-cols-2" data-testid="rewards-loading" aria-busy="true">
             <Skeleton className="h-32" />
