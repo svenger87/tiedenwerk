@@ -167,7 +167,8 @@ test.describe("every dialog that sets its own height limit leaves room for the s
   const FILES = [
     "components/camera-viewer.tsx",
     "components/widgets/weather-modal.tsx",
-    "app/shopping/page.tsx",
+    "components/shopping/shopping-item-sheet.tsx",
+    "components/shopping/image-search-dialog.tsx",
     "app/settings/catalogue/page.tsx",
     "app/settings/devices/page.tsx",
     "app/settings/homeassistant/page.tsx",

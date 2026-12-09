@@ -715,6 +715,7 @@
     "bring_checked",
     "bring_item_id",
     "bring_list_id",
+    "bring_spec",
     "catalog_item_id",
     "category",
     "checked",

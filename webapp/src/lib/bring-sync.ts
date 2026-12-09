@@ -24,6 +24,11 @@
  *     Tiedenwerk's change is pushed; otherwise a difference is Bring!'s and
  *     Tiedenwerk takes it.
  *
+ *   - `bring_spec`, the specification ("2 L, fettarm") last agreed with
+ *     Bring!, the same idea for amounts and notes: the side that differs from
+ *     it changed. Before it existed, an amount or a note changed after the
+ *     item was on both lists never reached the other side.
+ *
  * And `bring_removals` (a trigger fills it) lists open, linked items deleted
  * in Tiedenwerk, so they are taken off Bring! instead of being read back in.
  *
@@ -42,7 +47,10 @@ import { LOCALES } from "@/i18n/locales";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { detectCategory } from "@/lib/shopping-categories";
 import { getBringCatalog, mapBringSectionToCategory } from "@/lib/catalog-search";
-import { formatQuantity, parseQuantityText, type Quantity } from "@/lib/shopping-merge";
+import { type Quantity } from "@/lib/shopping-merge";
+import { bringSpecification, canonicalSpec, parseBringSpecification } from "@/lib/bring-spec";
+
+export { bringSpecification, parseBringSpecification };
 import {
   addBringListItem,
   getBringList,
@@ -61,12 +69,19 @@ export interface SyncShoppingRow extends Quantity {
   bring_checked: boolean | null;
   /** The list `bring_item_id` belongs to; the sync drops a link to another list. */
   bring_list_id?: string | null;
+  notes?: string | null;
+  /**
+   * The specification last agreed with Bring! (`null`: nothing agreed yet).
+   * Left out (`undefined`), amounts and notes are not compared at all.
+   */
+  bring_spec?: string | null;
 }
 
 export interface BringSyncInsert extends Quantity {
   /** What Tiedenwerk shows: the family-language catalogue name, else the Bring! key. */
   name: string;
   bring_item_id: string;
+  bring_spec: string;
   notes: string | null;
 }
 
@@ -75,7 +90,12 @@ export interface BringSyncPatch {
   bring_item_id?: string;
   bring_checked?: boolean;
   bring_list_id?: string;
+  bring_spec?: string;
+  quantity?: number | null;
+  unit?: string | null;
+  notes?: string | null;
 }
+
 
 export interface BringSyncPlan {
   /** On Bring!, not in Tiedenwerk: new rows. */
@@ -147,6 +167,28 @@ export function planBringSync({
     plan.updates.push({ id: row.id, patch: Object.fromEntries(changed.map((k) => [k, patch[k]])) });
   };
 
+  /*
+    Amount and note of an item on both lists. Whichever side differs from
+    what was last agreed changed it; nothing agreed yet, Tiedenwerk's is sent
+    (two-way) or Bring!'s is taken (one-way, where Bring! always wins).
+  */
+  const reconcileSpec = (row: SyncShoppingRow, bringSpec: string, name: string): BringSyncPatch => {
+    if (row.bring_spec === undefined) return {};
+    const here = bringSpecification(row);
+    const there = canonicalSpec(bringSpec);
+    const agreed = row.bring_spec === null ? null : canonicalSpec(row.bring_spec);
+    if (canonicalSpec(here) === there) {
+      return agreed === there || (agreed === null && there === "") ? {} : { bring_spec: there };
+    }
+    const changedHere = agreed === null || canonicalSpec(here) !== agreed;
+    if (push && changedHere) {
+      plan.bringAdd.push({ name, specification: here });
+      return { bring_spec: here };
+    }
+    const parsed = parseBringSpecification(bringSpec);
+    return { quantity: parsed.quantity, unit: parsed.unit, notes: parsed.notes, bring_spec: there };
+  };
+
   for (const [k, { key, rows: group, bring }] of groups) {
     const open = group.filter((row) => !row.checked);
     const ticked = group.filter((row) => row.checked);
@@ -159,7 +201,9 @@ export function planBringSync({
       const linkedKey = bring.name;
       if (open.length > 0) {
         // Wanted on both sides.
-        for (const row of open) update(row, { bring_item_id: linkedKey, bring_checked: false });
+        const [first, ...rest] = open;
+        update(first, { bring_item_id: linkedKey, bring_checked: false, ...reconcileSpec(first, bring.specification, linkedKey) });
+        for (const row of rest) update(row, { bring_item_id: linkedKey, bring_checked: false });
         for (const row of ticked) if (row.bring_item_id) update(row, { bring_checked: true });
       } else if (push && (tickedHere.length > 0 || removedKeys.has(k))) {
         // Bought or deleted in Tiedenwerk, Bring! not told yet.
@@ -172,14 +216,12 @@ export function planBringSync({
         for (const row of ticked) if (row !== latest && row.bring_item_id) update(row, { bring_checked: true });
       } else {
         // Added in the Bring! app.
-        const spec = bring.specification.trim();
-        const parsed = spec ? parseQuantityText(spec) : null;
+        const spec = bring.specification.replace(/\s+/g, " ").trim();
         plan.inserts.push({
           name: translations.get(linkedKey) || linkedKey,
           bring_item_id: linkedKey,
-          quantity: parsed?.ok ? parsed.value.quantity : null,
-          unit: parsed?.ok ? parsed.value.unit : null,
-          notes: spec && !parsed?.ok ? spec : null,
+          bring_spec: spec,
+          ...parseBringSpecification(spec),
         });
       }
       continue;
@@ -189,8 +231,12 @@ export function planBringSync({
     if (push && (neverOnBring.length > 0 || untickedHere.length > 0)) {
       // Added or unticked in Tiedenwerk: put it on the list.
       const source = neverOnBring[0] ?? untickedHere[0];
-      plan.bringAdd.push({ name: key, specification: formatQuantity(source) ?? undefined });
-      for (const row of open) update(row, { bring_item_id: key, bring_checked: false });
+      const specification = bringSpecification(source);
+      plan.bringAdd.push({ name: key, specification: specification || undefined });
+      for (const row of open) {
+        const agreed = row === source && row.bring_spec !== undefined ? { bring_spec: specification } : {};
+        update(row, { bring_item_id: key, bring_checked: false, ...agreed });
+      }
     } else {
       // Bought (or removed) in the Bring! app. A never-linked row is a
       // Tiedenwerk-only item in one-way mode and stays as it is.
@@ -375,7 +421,7 @@ export function liveBringSyncDeps(db: ReturnType<typeof createAdminClient> = cre
     async rows(familyId) {
       // Every open item, and the newest ticked ones: a household that never
       // clears its bought items still has all its open ones read.
-      const columns = "id, name, checked, bring_item_id, bring_checked, bring_list_id, quantity, unit, created_at";
+      const columns = "id, name, checked, bring_item_id, bring_checked, bring_list_id, bring_spec, quantity, unit, notes, created_at";
       const [open, ticked] = await Promise.all([
         client
           .from("shopping_items")
@@ -409,6 +455,8 @@ export function liveBringSyncDeps(db: ReturnType<typeof createAdminClient> = cre
         bring_list_id: (row.bring_list_id as string | null) ?? null,
         quantity: row.quantity === null || row.quantity === undefined ? null : Number(row.quantity),
         unit: (row.unit as string | null) ?? null,
+        notes: (row.notes as string | null) ?? null,
+        bring_spec: (row.bring_spec as string | null) ?? null,
       }));
     },
     async removals(familyId) {

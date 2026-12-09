@@ -36,8 +36,8 @@ test.describe("Bring! → Tiedenwerk", () => {
   test("an item added in the Bring! app appears on the shopping list", () => {
     const plan = planBringSync({ purchase: [item("Milch"), item("Äpfel", "1 kg")], rows: [], push: true });
     expect(plan.inserts).toEqual([
-      { name: "Milch", bring_item_id: "Milch", quantity: null, unit: null, notes: null },
-      { name: "Äpfel", bring_item_id: "Äpfel", quantity: 1, unit: "kg", notes: null },
+      { name: "Milch", bring_item_id: "Milch", bring_spec: "", quantity: null, unit: null, notes: null },
+      { name: "Äpfel", bring_item_id: "Äpfel", bring_spec: "1 kg", quantity: 1, unit: "kg", notes: null },
     ]);
     expect(plan.bringAdd).toEqual([]);
     expect(plan.bringRemove).toEqual([]);
@@ -175,6 +175,79 @@ test.describe("two-way sync off: Tiedenwerk mirrors Bring!", () => {
   });
 });
 
+test.describe("amounts and notes, both ways", () => {
+  // An amount or a note changed after an item was on both lists never reached
+  // Bring!: the plan only ever compared ticks. `bring_spec` is the
+  // specification last agreed with Bring!, so the side that differs from it is
+  // the side that changed. A row read without it (undefined) is not compared.
+  const linked = (over: Partial<SyncShoppingRow>) =>
+    row({ name: "Milch", bring_item_id: "Milch", bring_checked: false, bring_spec: "1 L", quantity: 1, unit: "L", notes: null, ...over });
+
+  test("an amount changed in Tiedenwerk is sent to Bring!", () => {
+    const milk = linked({ quantity: 3 });
+    const plan = planBringSync({ purchase: [item("Milch", "1 L")], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([{ name: "Milch", specification: "3 L" }]);
+    expect(patchOf(plan, milk.id)).toEqual({ bring_spec: "3 L" });
+  });
+
+  test("a note changed in Tiedenwerk is sent to Bring! with the amount", () => {
+    const milk = linked({ notes: "fettarm" });
+    const plan = planBringSync({ purchase: [item("Milch", "1 L")], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([{ name: "Milch", specification: "1 L, fettarm" }]);
+  });
+
+  test("an amount changed in the Bring! app comes into Tiedenwerk", () => {
+    const milk = linked({});
+    const plan = planBringSync({ purchase: [item("Milch", "2 L, laktosefrei")], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([]);
+    expect(patchOf(plan, milk.id)).toEqual({ quantity: 2, notes: "laktosefrei", bring_spec: "2 L, laktosefrei" });
+  });
+
+  test("the same amount written differently is not a change", () => {
+    const milk = linked({ quantity: 1, unit: "kg", bring_spec: "1kg" });
+    const plan = planBringSync({ purchase: [item("Milch", "1 kg")], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([]);
+    expect(patchOf(plan, milk.id)).toBeUndefined();
+  });
+
+  test("before anything was agreed, Tiedenwerk's amount is sent (two-way)", () => {
+    const milk = linked({ quantity: 3, bring_spec: null });
+    const plan = planBringSync({ purchase: [item("Milch", "1 L")], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([{ name: "Milch", specification: "3 L" }]);
+  });
+
+  test("with two-way sync off, Bring!'s amount wins", () => {
+    const milk = linked({ quantity: 3 });
+    const plan = planBringSync({ purchase: [item("Milch", "1 L")], rows: [milk], push: false });
+    expect(plan.bringAdd).toEqual([]);
+    expect(patchOf(plan, milk.id)).toEqual({ quantity: 1 });
+  });
+
+  test("agreeing sides record what they agreed on", () => {
+    const milk = linked({ bring_spec: null });
+    const plan = planBringSync({ purchase: [item("Milch", "1 L")], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([]);
+    expect(patchOf(plan, milk.id)).toEqual({ bring_spec: "1 L" });
+  });
+
+  test("an item pushed for the first time records the specification it was sent with", () => {
+    const milk = row({ name: "Milch", quantity: 2, unit: "L", notes: "fettarm", bring_spec: null });
+    const plan = planBringSync({ purchase: [], rows: [milk], push: true });
+    expect(plan.bringAdd).toEqual([{ name: "Milch", specification: "2 L, fettarm" }]);
+    expect(patchOf(plan, milk.id)).toEqual({ bring_item_id: "Milch", bring_checked: false, bring_spec: "2 L, fettarm" });
+  });
+
+  test("a new Bring! item reads an amount and a note from one specification", () => {
+    const plan = planBringSync({ purchase: [item("Käse", "400 g, am Stück")], rows: [], push: true });
+    expect(plan.inserts[0]).toMatchObject({ quantity: 400, unit: "g", notes: "am Stück", bring_spec: "400 g, am Stück" });
+  });
+
+  test("a decimal comma is part of the amount, not a note", () => {
+    const plan = planBringSync({ purchase: [item("Käse", "1,5 kg")], rows: [], push: true });
+    expect(plan.inserts[0]).toMatchObject({ quantity: 1.5, unit: "kg", notes: null });
+  });
+});
+
 test.describe("applying a plan", () => {
   function fakeDeps(over: {
     settings?: ServerBringSettings | null;
@@ -242,7 +315,7 @@ test.describe("applying a plan", () => {
     const outcome = await syncBringFamily("fam-c", deps);
     expect(outcome).toEqual({ status: "synced", added: 1, updated: 0, pushed: 0, removed: 0 });
     expect(calls.inserts).toEqual([
-      { name: "Milch", bring_item_id: "Milch", quantity: null, unit: null, notes: null, category: "milchprodukte", bring_list_id: "list-1" },
+      { name: "Milch", bring_item_id: "Milch", bring_spec: "", quantity: null, unit: null, notes: null, category: "milchprodukte", bring_list_id: "list-1" },
     ]);
     expect(calls.cleared).toEqual([7]);
   });
@@ -328,10 +401,17 @@ test.describe("wiring", () => {
     expect(read("image", "Dockerfile")).toContain("exec /app/cron-call.sh sync-bring' >> /usr/local/bin/sync-bring");
   });
 
-  test("the shopping page ticks and deletes on Bring! under the Bring! key", () => {
-    const page = read("src", "app", "shopping", "page.tsx");
-    expect(page).not.toContain("itemName: item.name,");
-    expect(page).toContain("itemName: bringItemName(item),");
+  test("both shopping pages reach Bring! through the sync, and only through it", () => {
+    // The pages used to call Bring! themselves on every add, tick and
+    // delete, beside the sync: no amount or note after the first add, every
+    // failure into the console, and an undo that fought them. Now a change
+    // asks for a sync, which works out from the rows what Bring! lacks.
+    for (const file of [["app", "shopping", "page.tsx"], ["app", "einkaufen", "page.tsx"]]) {
+      const page = read("src", ...file);
+      expect(page, file.join("/")).not.toMatch(/useBringAddItem|useBringRemoveItem|\/api\/bring\/items/);
+      expect(page, file.join("/")).toContain("useBringLink(");
+      expect(page, file.join("/")).toContain("changed: bring.changed");
+    }
   });
 
   test("deletions are recorded by a trigger, for every path that deletes", () => {

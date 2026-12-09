@@ -3050,6 +3050,7 @@ export type Database = {
           bring_checked: boolean | null
           bring_item_id: string | null
           bring_list_id: string | null
+          bring_spec: string | null
           catalog_item_id: string | null
           category: string | null
           checked: boolean | null
@@ -3069,6 +3070,7 @@ export type Database = {
           bring_checked?: boolean | null
           bring_item_id?: string | null
           bring_list_id?: string | null
+          bring_spec?: string | null
           catalog_item_id?: string | null
           category?: string | null
           checked?: boolean | null
@@ -3088,6 +3090,7 @@ export type Database = {
           bring_checked?: boolean | null
           bring_item_id?: string | null
           bring_list_id?: string | null
+          bring_spec?: string | null
           catalog_item_id?: string | null
           category?: string | null
           checked?: boolean | null

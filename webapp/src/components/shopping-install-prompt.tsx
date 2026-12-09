@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { markEinkaufenEntry } from "@/lib/einkaufen-entry";
 import { useBrowserValue } from "@/hooks/use-browser-value";
+import { useFamilyStore } from "@/stores/family-store";
 
 const DISMISSED_COOKIE_NAME = "shopping-pwa-prompt-dismissed";
 // Separate dismiss state for the "open in Safari" hint shown when the
@@ -30,7 +31,32 @@ function setCookie(name: string, value: string, days: number = 365): void {
   document.cookie = `${name}=${encodeURIComponent(value)};expires=${expires.toUTCString()};path=/;SameSite=Lax`;
 }
 
+/**
+ * A phone: a touch screen whose shorter side is under 600 CSS pixels. A
+ * tablet, a wall panel and a desktop are not — installing the shop app on
+ * them makes no sense, and the card used to sit on all of them (on the
+ * kitchen wall too) until somebody dismissed it for a year.
+ */
+export function isPhoneScreen(): boolean {
+  if (typeof window === "undefined") return false;
+  const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  const shortSide = Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0) || Math.min(window.innerWidth, window.innerHeight);
+  return coarse && shortSide > 0 && shortSide < 600;
+}
+
+/**
+ * The card that offers the shop app (/einkaufen) for installing. Phones only,
+ * never on a kiosk device: the "Einkaufs-App" button in the /shopping header
+ * stays everywhere.
+ */
 export function ShoppingInstallPrompt() {
+  const isPhone = useBrowserValue(isPhoneScreen, false);
+  const isKioskDevice = useFamilyStore((s) => !!s.device?.is_kiosk);
+  if (!isPhone || isKioskDevice) return null;
+  return <PhoneInstallPrompt />;
+}
+
+function PhoneInstallPrompt() {
   const t = useTranslations("components.shoppingPrompt");
   const [showPrompt, setShowPrompt] = useState(false);
   const isIOS = useBrowserValue(() => /iPad|iPhone|iPod/.test(navigator.userAgent), false);
