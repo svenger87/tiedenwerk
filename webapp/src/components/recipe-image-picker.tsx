@@ -326,7 +326,7 @@ export function RecipeImagePicker({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
                 />
-                <Button onClick={handleSearch} disabled={isSearching}>
+                <Button aria-label={t("tabSearch")} onClick={handleSearch} disabled={isSearching}>
                   {isSearching ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
