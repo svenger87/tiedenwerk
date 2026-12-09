@@ -14,8 +14,13 @@ import { DEFAULT_PERIODS } from "../src/lib/timetable";
  *   - Changing the family's list moves the lessons of every child without
  *     times of their own, and not those of a child with their own.
  *   - Clearing a child's own times puts their lessons back on the family's.
+ *   - Only a period whose bell time changed moves, and only a lesson still
+ *     on that period's old time: a lesson whose stored time already differs
+ *     from its bell (entered before an earlier bell edit, which moved
+ *     nothing, or renumbered by the pre-#246 settings page) stays put.
+ *   - An own list with no usable bell time counts as none, as the app reads it.
  *   - Renaming a subject renames its lessons and its pack-list entry, and
- *     leaves another family's alone.
+ *     leaves another family's alone; not onto a name another subject has.
  *
  * Each test runs as the browser's role (`authenticated` with a family claim),
  * because that is who saves bell times and renames subjects, inside
@@ -150,6 +155,79 @@ test("renaming a subject renames its lessons and its pack-list entry, in this fa
   expect(out).toContain(`pack:[{"items": ["Atlas"], "subject": "Geographie"}, {"items": ["Turnschuhe"], "subject": "Sport"}]`);
   expect(out).toContain("theirs:Erdkunde,Sport");
   expect(out).toContain(`theirs-pack:[{"items": ["Atlas"], "subject": "Erdkunde"}]`);
+});
+
+test("only a changed period moves, and only a lesson still on its old time", () => {
+  // Jonas's Tuesday as a household that has used the app for a while: the
+  // 2nd lesson was entered before the school moved it to 08:55 (the bell edit
+  // then moved nothing), and the bus, stored as period 3 by the pre-#246
+  // renumbering, is at 17:00 while period 3 rings at 09:50.
+  const legacy = JSON.stringify([
+    { period: 1, start: "08:00", end: "08:45", subject: "Erdkunde" },
+    { period: 2, start: "08:50", end: "09:35", subject: "Musik" },
+    { period: 3, start: "17:00", end: "17:45", subject: "Bus" },
+  ]);
+  const before = JSON.stringify([
+    { num: 1, start: "08:00", end: "08:45" },
+    { num: 2, start: "08:55", end: "09:40" },
+    { num: 3, start: "09:50", end: "10:35" },
+  ]);
+  const firstMoves = JSON.stringify([
+    { num: 1, start: "07:55", end: "08:40" },
+    { num: 2, start: "08:55", end: "09:40" },
+    { num: 3, start: "09:50", end: "10:35" },
+  ]);
+  const thirdMoves = JSON.stringify([
+    { num: 1, start: "07:55", end: "08:40" },
+    { num: 2, start: "08:55", end: "09:40" },
+    { num: 3, start: "09:55", end: "10:40" },
+  ]);
+  const out = psql(`${seed}
+    UPDATE schedules SET time_slots = '${legacy}'::jsonb WHERE person_id = '${JONAS}';
+    ${server}
+    INSERT INTO settings (family_id, key, value) VALUES ('${OWN}', 'schedule_periods', '${before}'::jsonb);
+    ${times(JONAS, "saved")}
+    UPDATE settings SET value = '${firstMoves}'::jsonb WHERE family_id = '${OWN}' AND key = 'schedule_periods';
+    ${times(JONAS, "first")}
+    UPDATE settings SET value = '${thirdMoves}'::jsonb WHERE family_id = '${OWN}' AND key = 'schedule_periods';
+    ${times(JONAS, "third")}
+    ${as(OWN)}
+    UPDATE people SET schedule_periods = '${OWN_BELLS}'::jsonb WHERE id = '${JONAS}';
+    ${times(JONAS, "own")}`);
+  // The first saved list, from the default: period 2 moved from 08:50 to
+  // 08:55 and its lesson was still on 08:50, so it goes; period 1 and 3 did
+  // not change, and the bus is not on a bell time anyway.
+  expect(out).toContain("saved:08:00-08:45,08:55-09:40,17:00-17:45");
+  // Period 1 moves: its lesson goes; nothing else is touched.
+  expect(out).toContain("first:07:55-08:40,08:55-09:40,17:00-17:45");
+  // Period 3 moves: the bus is not on 09:50, so it stays at 17:00.
+  expect(out).toContain("third:07:55-08:40,08:55-09:40,17:00-17:45");
+  // Own times of 07:45 and 08:35, nothing for 3: the bus still stays.
+  expect(out).toContain("own:07:45-08:30,08:35-09:20,17:00-17:45");
+});
+
+test("an own list with no usable bell time counts as none", () => {
+  const out = psql(`${seed}
+    ${as(OWN)}
+    UPDATE people SET schedule_periods = '[{"num":1,"start":"","end":""}]'::jsonb WHERE id = '${MIRA}';
+    ${times(MIRA, "unusable")}
+    ${server}
+    INSERT INTO settings (family_id, key, value) VALUES ('${OWN}', 'schedule_periods', '${FAMILY_BELLS}'::jsonb);
+    ${times(MIRA, "family")}`);
+  expect(out).toContain("unusable:08:00-08:45,08:50-09:35");
+  // She follows the family's list, as the app shows her.
+  expect(out).toContain("family:08:10-08:55,09:00-09:45");
+});
+
+test("a rename onto a name another subject has merges nothing", () => {
+  const out = psql(`${seed}
+    INSERT INTO subjects (family_id, name, color) VALUES ('${OWN}', 'Sport', '#22c55e');
+    ${as(OWN)}
+    UPDATE subjects SET name = 'sport' WHERE family_id = '${OWN}' AND name = 'Erdkunde';
+    ${subjects(MIRA, "mira")}
+    SELECT 'pack:' || value::text FROM settings WHERE family_id = '${OWN}' AND key = 'schedule_pack_items';`);
+  expect(out).toContain("mira:Erdkunde,Sport");
+  expect(out).toContain(`pack:[{"items": ["Atlas"], "subject": "erdkunde"}`);
 });
 
 test("a rename leaves the lessons alone while another subject still has the old name", () => {

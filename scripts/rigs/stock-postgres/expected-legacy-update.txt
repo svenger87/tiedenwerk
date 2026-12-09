@@ -49,5 +49,5 @@
 # called through /rpc. The rename trigger is SECURITY DEFINER, because the
 # browser renames a subject and may not write the pack list in `settings`;
 # it touches only the renamed subject's family (schedule-bell-times-db.spec.ts).
-> ^procacl\|public\.(schedule_family_periods\(p_family_id uuid\)|schedule_slots_retimed\(p_slots jsonb, p_periods jsonb\)|schedule_retime_child\(\)|schedule_retime_family\(\))\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+> ^procacl\|public\.(schedule_family_periods\(p_family_id uuid\)|schedule_slots_retimed\(p_slots jsonb, p_old jsonb, p_new jsonb\)|schedule_periods_usable\(p_periods jsonb\)|schedule_retime_child\(\)|schedule_retime_family\(\))\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
 > ^procacl\|public\.subject_rename_lessons\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|t$

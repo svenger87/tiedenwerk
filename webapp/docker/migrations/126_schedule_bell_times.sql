@@ -31,10 +31,16 @@
 --                             deletion, backup and restore all carry people
 --                             whole), and is covered by people's row-level
 --                             security and grants as they are.
---   schedule_slots_retimed    the lessons of one day with each lesson's start
---                             and end set from the bell time of its period.
---                             A lesson whose period has no bell time keeps
---                             its times. Pure; nothing else.
+--   schedule_slots_retimed    the lessons of one day moved from one list of
+--                             bell times to another: only the periods whose
+--                             time changed, and only lessons still on the
+--                             old time. A lesson whose stored time already
+--                             differs from its bell (entered before an
+--                             earlier bell edit, or renumbered by the
+--                             pre-#246 settings page) is left as it is.
+--                             Pure; nothing else.
+--   schedule_periods_usable   whether a list has one usable bell time; an
+--                             own list without one counts as none.
 --   three triggers            which keep the copies in step, in the same
 --                             transaction as the write that changed them:
 --     people                  a child's own times set, changed or cleared
@@ -46,8 +52,10 @@
 --     subjects                a subject renamed -> the family's lessons that
 --                             name it, and the pack-list entry with exactly
 --                             its old name (case aside). Not when another
---                             subject of the family still has the old name:
---                             those lessons are that subject's.
+--                             subject of the family still has the old name
+--                             (those lessons are that subject's), and not
+--                             onto a name another subject already has (that
+--                             would merge two subjects).
 --
 -- Rights. The bell-time triggers run with the writer's (SECURITY INVOKER): a
 -- child's times are written by the browser, whose token rewrites its own
@@ -92,41 +100,70 @@ COMMENT ON COLUMN public.people.schedule_periods IS
   'setting; NULL means the family''s list. Writing it moves the child''s lessons '
   '(trigger schedule_retime_child).';
 
--- One day's lessons on the given bell times. A lesson is matched to its bell
--- time by period number (`period` = `num`); `num` is an identity that
--- survives deletions (settings/schedule/page.tsx, #246), never a position.
-CREATE OR REPLACE FUNCTION public.schedule_slots_retimed(p_slots JSONB, p_periods JSONB)
+-- One day's lessons moved from one list of bell times to another. A lesson is
+-- matched to its bell time by period number (`period` = `num`; `num` is an
+-- identity that survives deletions, settings/schedule/page.tsx, #246). Only a
+-- lesson whose period rings at a different time in the new list moves, and
+-- only when it still sits on the old time: a lesson whose stored time already
+-- differs from its bell (entered before an earlier bell edit, which never
+-- moved lessons, or renumbered by the pre-#246 settings page while its time
+-- stayed right) is the family's truth and is left alone.
+CREATE OR REPLACE FUNCTION public.schedule_slots_retimed(p_slots JSONB, p_old JSONB, p_new JSONB)
 RETURNS JSONB
 LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
   SELECT CASE
     WHEN p_slots IS NULL OR jsonb_typeof(p_slots) <> 'array'
-      OR p_periods IS NULL OR jsonb_typeof(p_periods) <> 'array'
+      OR p_old IS NULL OR jsonb_typeof(p_old) <> 'array'
+      OR p_new IS NULL OR jsonb_typeof(p_new) <> 'array'
       THEN p_slots
     ELSE COALESCE((
       SELECT jsonb_agg(
-               CASE WHEN bell.period IS NULL THEN lesson.slot
-                    ELSE lesson.slot || jsonb_build_object('start', bell.period ->> 'start',
-                                                           'end', bell.period ->> 'end')
+               CASE WHEN was.bell IS NOT NULL AND now.bell IS NOT NULL
+                         AND (was.bell ->> 'start', was.bell ->> 'end')
+                             IS DISTINCT FROM (now.bell ->> 'start', now.bell ->> 'end')
+                         AND lesson.slot ->> 'start' = was.bell ->> 'start'
+                         AND lesson.slot ->> 'end' = was.bell ->> 'end'
+                    THEN lesson.slot || jsonb_build_object('start', now.bell ->> 'start',
+                                                           'end', now.bell ->> 'end')
+                    ELSE lesson.slot
                END
                ORDER BY lesson.ord)
         FROM jsonb_array_elements(p_slots) WITH ORDINALITY AS lesson(slot, ord)
         LEFT JOIN LATERAL (
-          SELECT p AS period
-            FROM jsonb_array_elements(p_periods) AS p
-           WHERE jsonb_typeof(lesson.slot) = 'object'
-             AND jsonb_typeof(p) = 'object'
+          SELECT p AS bell FROM jsonb_array_elements(p_old) AS p
+           WHERE jsonb_typeof(lesson.slot) = 'object' AND jsonb_typeof(p) = 'object'
              AND (p ->> 'num') = (lesson.slot ->> 'period')
-             AND (p ->> 'start') ~ '^\d{2}:\d{2}$'
-             AND (p ->> 'end') ~ '^\d{2}:\d{2}$'
+             AND (p ->> 'start') ~ '^\d{2}:\d{2}$' AND (p ->> 'end') ~ '^\d{2}:\d{2}$'
            LIMIT 1
-        ) AS bell ON true
+        ) AS was ON true
+        LEFT JOIN LATERAL (
+          SELECT p AS bell FROM jsonb_array_elements(p_new) AS p
+           WHERE jsonb_typeof(lesson.slot) = 'object' AND jsonb_typeof(p) = 'object'
+             AND (p ->> 'num') = (lesson.slot ->> 'period')
+             AND (p ->> 'start') ~ '^\d{2}:\d{2}$' AND (p ->> 'end') ~ '^\d{2}:\d{2}$'
+           LIMIT 1
+        ) AS now ON true
     ), '[]'::jsonb)
   END
 $$;
 
+-- Whether a list of bell times has at least one usable entry. A child's own
+-- list without one counts as no own list, as childPeriods in
+-- src/lib/timetable.ts reads it.
+CREATE OR REPLACE FUNCTION public.schedule_periods_usable(p_periods JSONB)
+RETURNS BOOLEAN
+LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+  SELECT p_periods IS NOT NULL AND jsonb_typeof(p_periods) = 'array' AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_periods) AS p
+     WHERE jsonb_typeof(p) = 'object'
+       AND jsonb_typeof(p -> 'num') = 'number'
+       AND (p ->> 'start') ~ '^\d{2}:\d{2}$' AND (p ->> 'end') ~ '^\d{2}:\d{2}$')
+$$;
+
 -- The family's list, or the app's default when the family never saved one.
--- The default is DEFAULT_PERIODS in src/lib/schedule-periods.ts, and
--- e2e/schedule-bell-times.spec.ts holds the two to each other.
+-- The default is DEFAULT_PERIODS in src/lib/timetable.ts, and
+-- e2e/schedule-bell-times-db.spec.ts holds the two to each other. A NULL
+-- family has no list, so schedule_family_periods(NULL) is the default.
 CREATE OR REPLACE FUNCTION public.schedule_family_periods(p_family_id UUID)
 RETURNS JSONB
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
@@ -137,17 +174,22 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
     '[{"num":1,"start":"08:00","end":"08:45"},{"num":2,"start":"08:50","end":"09:35"},{"num":3,"start":"09:50","end":"10:35"},{"num":4,"start":"10:40","end":"11:25"},{"num":5,"start":"11:40","end":"12:25"},{"num":6,"start":"12:30","end":"13:15"},{"num":7,"start":"14:00","end":"14:45"},{"num":8,"start":"14:50","end":"15:35"}]'::jsonb)
 $$;
 
--- A child's own times set, changed or cleared.
+-- A child's own times set, changed or cleared: from the list they followed
+-- to the one they follow now.
 CREATE OR REPLACE FUNCTION public.schedule_retime_child()
 RETURNS TRIGGER
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
 DECLARE
-  bells JSONB := COALESCE(NEW.schedule_periods, public.schedule_family_periods(NEW.family_id));
+  family JSONB := public.schedule_family_periods(NEW.family_id);
+  was JSONB := CASE WHEN public.schedule_periods_usable(OLD.schedule_periods)
+                    THEN OLD.schedule_periods ELSE family END;
+  now JSONB := CASE WHEN public.schedule_periods_usable(NEW.schedule_periods)
+                    THEN NEW.schedule_periods ELSE family END;
 BEGIN
   UPDATE public.schedules sc
-     SET time_slots = public.schedule_slots_retimed(sc.time_slots, bells)
+     SET time_slots = public.schedule_slots_retimed(sc.time_slots, was, now)
    WHERE sc.person_id = NEW.id
-     AND sc.time_slots IS DISTINCT FROM public.schedule_slots_retimed(sc.time_slots, bells);
+     AND sc.time_slots IS DISTINCT FROM public.schedule_slots_retimed(sc.time_slots, was, now);
   RETURN NULL;
 END $$;
 
@@ -158,10 +200,13 @@ CREATE TRIGGER schedule_retime_child
   WHEN (OLD.schedule_periods IS DISTINCT FROM NEW.schedule_periods)
   EXECUTE FUNCTION public.schedule_retime_child();
 
--- The family's list written: every child who follows it.
+-- The family's list written: every child who follows it, from the old list
+-- (the default when there was none) to the new one.
 CREATE OR REPLACE FUNCTION public.schedule_retime_family()
 RETURNS TRIGGER
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
+DECLARE
+  was JSONB;
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.value IS NOT DISTINCT FROM NEW.value THEN
     RETURN NULL;
@@ -169,14 +214,16 @@ BEGIN
   IF jsonb_typeof(NEW.value) <> 'array' THEN
     RETURN NULL;
   END IF;
+  was := CASE WHEN TG_OP = 'UPDATE' AND jsonb_typeof(OLD.value) = 'array'
+              THEN OLD.value ELSE public.schedule_family_periods(NULL) END;
   UPDATE public.schedules sc
-     SET time_slots = public.schedule_slots_retimed(sc.time_slots, NEW.value)
+     SET time_slots = public.schedule_slots_retimed(sc.time_slots, was, NEW.value)
     FROM public.people p
    WHERE p.id = sc.person_id
      AND p.family_id = NEW.family_id
-     AND p.schedule_periods IS NULL
+     AND NOT public.schedule_periods_usable(p.schedule_periods)
      AND sc.family_id = NEW.family_id
-     AND sc.time_slots IS DISTINCT FROM public.schedule_slots_retimed(sc.time_slots, NEW.value);
+     AND sc.time_slots IS DISTINCT FROM public.schedule_slots_retimed(sc.time_slots, was, NEW.value);
   RETURN NULL;
 END $$;
 
@@ -197,6 +244,16 @@ BEGIN
     SELECT 1 FROM public.subjects o
      WHERE o.family_id = NEW.family_id AND o.id <> NEW.id
        AND o.name = OLD.name AND o.deleted_at IS NULL
+  ) THEN
+    RETURN NULL;
+  END IF;
+  -- Renamed onto a name another live subject already has: merging two
+  -- subjects' lessons is not a rename. The settings page refuses this name;
+  -- the database does not guess.
+  IF EXISTS (
+    SELECT 1 FROM public.subjects o
+     WHERE o.family_id = NEW.family_id AND o.id <> NEW.id
+       AND lower(o.name) = lower(NEW.name) AND o.deleted_at IS NULL
   ) THEN
     RETURN NULL;
   END IF;

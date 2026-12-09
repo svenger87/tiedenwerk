@@ -4030,10 +4030,17 @@ export type Database = {
         }
         Returns: Json
       }
+      schedule_periods_usable: {
+        Args: {
+          p_periods: Json
+        }
+        Returns: boolean
+      }
       schedule_slots_retimed: {
         Args: {
           p_slots: Json
-          p_periods: Json
+          p_old: Json
+          p_new: Json
         }
         Returns: Json
       }
