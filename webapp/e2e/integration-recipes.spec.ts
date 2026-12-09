@@ -7,11 +7,11 @@ import {
   parseRecipeSearch,
   parseRecipeShoppingBody,
   parseRecipeShoppingInput,
-  scaleQuantity,
   searchRecipes,
   MAX_RECIPE_RESULTS,
   type RecipeDb,
 } from "../src/lib/integration-recipes";
+import { shoppingQuantity } from "../src/lib/recipe-amount";
 import { fuzzyMatch, matchCatalogItems, mapBringSectionToCategory } from "../src/lib/catalog-match";
 import type { BringPushDeps } from "../src/lib/shopping-enrich";
 import type { ServerBringSettings } from "../src/lib/bring-server";
@@ -280,23 +280,6 @@ test.describe("adding a recipe to the shopping list: input", () => {
   });
 });
 
-test.describe("scaleQuantity", () => {
-  test("scales and rounds to the two places the column stores", () => {
-    expect(scaleQuantity(400, 2)).toBe(800);
-    expect(scaleQuantity(1, 1 / 3)).toBe(0.33);
-    expect(scaleQuantity(500, 6 / 4)).toBe(750);
-  });
-
-  test("no quantity stays no quantity — as does zero, as the page does", () => {
-    expect(scaleQuantity(null, 2)).toBeNull();
-    expect(scaleQuantity(0, 2)).toBeNull();
-  });
-
-  test("a numeric that arrives as a string is still a number", () => {
-    expect(scaleQuantity("1.5" as unknown as number, 2)).toBe(3);
-  });
-});
-
 test.describe("addRecipeToShoppingList", () => {
   test("adds every ingredient at the recipe's servings, tagged with the recipe and family", async () => {
     const f = fakeDb({ recipes: recipeRows() });
@@ -322,10 +305,30 @@ test.describe("addRecipeToShoppingList", () => {
     expect(f.inserted.shopping_items.map((r) => r.quantity)).toEqual([600, 750, null]);
   });
 
-  test("a recipe with no servings is scaled from the default 4", async () => {
+  test("a recipe with no servings is not scaled, as on the recipe page (was: assumed 4)", async () => {
     const f = fakeDb({ recipes: recipeRows() });
     await addRecipeToShoppingList(OURS, CURRY, { servings: 2 }, { db: f.db, match: noCatalog, bring: bringOff });
-    expect(f.inserted.shopping_items[0]).toMatchObject({ name: "Kokosmilch", quantity: 0.5, unit: "Dose" });
+    expect(f.inserted.shopping_items[0]).toMatchObject({ name: "Kokosmilch", quantity: 1, unit: "Dose" });
+  });
+
+  test("puts the same amounts on the list as the recipe page: rounded for buying", async () => {
+    const SOUP = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    const ingredients = [
+      { id: ING(40), name: "Rotwein", quantity: 125, unit: "ml", group_name: null, notes: null, category: null, sort_order: 0 },
+      { id: ING(41), name: "Passierte Tomaten", quantity: 1, unit: "Packung", group_name: null, notes: null, category: null, sort_order: 1 },
+      { id: ING(42), name: "Mehl", quantity: 333.3, unit: "g", group_name: null, notes: null, category: null, sort_order: 2 },
+      { id: ING(43), name: "Milch", quantity: 0.333, unit: "L", group_name: null, notes: null, category: null, sort_order: 3 },
+    ];
+    const soup: Row = {
+      id: SOUP, family_id: OURS, deleted_at: null, title: "Suppe", servings: 4, tags: [], ingredients,
+    };
+    const f = fakeDb({ recipes: [...recipeRows(), soup] });
+    await addRecipeToShoppingList(OURS, SOUP, { servings: 5 }, { db: f.db, match: noCatalog, bring: bringOff });
+    const stored = f.inserted.shopping_items.map((r) => [r.name, r.quantity]);
+    // 156,25 ml → 160 ml; 1,25 Packung → 2; 416,6 g → 420 g; 0,416 L → 0,45 L.
+    expect(stored).toEqual([["Rotwein", 160], ["Passierte Tomaten", 2], ["Mehl", 420], ["Milch", 0.45]]);
+    // …and exactly what the page's hook computes with the same function.
+    expect(stored).toEqual(ingredients.map((i) => [i.name, shoppingQuantity(i.quantity, i.unit, 4, 5)]));
   });
 
   test("an empty body adds every ingredient", async () => {

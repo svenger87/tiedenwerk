@@ -8,11 +8,12 @@
  * purposes, so two roundings:
  *
  * - "cook": what you measure. Weights and volumes to two significant digits
- *   (a whole amount stays as written), litres and kilos to 0.05, spoons and
- *   pieces to the nearest quarter or third.
- * - "shop": what you buy. The same, except that packs, tins and pieces are
- *   bought whole (1,25 Packung → 2) and spoons go to quarters (the list
- *   stores a number, and ⅓ as a decimal is 0,333…).
+ *   (a whole amount stays as written), litres and kilos to 0.05 below 1 and
+ *   0.1 above, spoons and pieces to the nearest quarter or third.
+ * - "shop": what you buy, never less than the recipe needs. The same steps,
+ *   always rounded up (333 g → 340 g, 0,41 L → 0,45 L); packs, tins and
+ *   pieces are bought whole (1,25 Packung → 2) and spoons go up to quarters
+ *   (the list stores a number, and ⅓ as a decimal is 0,333…).
  */
 
 export type AmountPurpose = "cook" | "shop";
@@ -30,11 +31,16 @@ function roundTo(value: number, step: number): number {
   return Math.round(Math.round(value / step) * step * 1e6) / 1e6;
 }
 
-function twoSignificant(value: number): number {
+/** Up to the next step; the epsilon keeps 0.4 / 0.05 = 8.000000000000002 at 8. */
+function ceilTo(value: number, step: number): number {
+  return Math.round(Math.ceil(value / step - 1e-9) * step * 1e6) / 1e6;
+}
+
+function twoSignificant(value: number, up: boolean): number {
   if (Number.isInteger(value)) return value;
   const magnitude = Math.floor(Math.log10(Math.abs(value)));
   const step = 10 ** (magnitude - 1);
-  return roundTo(value, step);
+  return up ? ceilTo(value, step) : roundTo(value, step);
 }
 
 /** The nearest quarter or third, whichever is closer. */
@@ -50,11 +56,15 @@ export function roundAmount(value: number, unit: string | null | undefined, purp
   if (!Number.isFinite(value) || value <= 0) return value;
   const key = unitKey(unit);
 
-  if (FINE_UNITS.has(key)) return twoSignificant(value);
-  if (COARSE_UNITS.has(key)) return value < 1 ? roundTo(value, 0.05) || 0.05 : roundTo(value, 0.1);
+  const shop = purpose === "shop";
+  if (FINE_UNITS.has(key)) return twoSignificant(value, shop);
+  if (COARSE_UNITS.has(key)) {
+    const step = value < 1 ? 0.05 : 0.1;
+    return shop ? ceilTo(value, step) : roundTo(value, step) || 0.05;
+  }
 
   if (SPOON_UNITS.has(key)) {
-    if (purpose === "shop") return roundTo(value, 0.25) || 0.25;
+    if (shop) return ceilTo(value, 0.25);
     return value >= 5 ? roundTo(value, 0.5) : kitchenFraction(value);
   }
 
@@ -122,6 +132,23 @@ export function formatEditableAmount(value: number, locale: string | undefined):
  * How much to multiply by to cook `target` servings. A recipe that says
  * nothing about servings has nothing to scale from: 1, not "assume 4".
  */
+/**
+ * What goes on the shopping list for one ingredient: scaled from the
+ * recipe's servings to the target and rounded for buying. The recipe page
+ * (hooks/use-recipes.ts) and the assistants (lib/integration-recipes.ts) both
+ * use this, so the same recipe puts the same amounts on the list either way.
+ */
+export function shoppingQuantity(
+  quantity: number | null | undefined,
+  unit: string | null | undefined,
+  recipeServings: number | null | undefined,
+  target: number | null | undefined,
+): number | null {
+  const n = Number(quantity);
+  if (quantity === null || quantity === undefined || !Number.isFinite(n) || n <= 0) return null;
+  return roundAmount(n * scaleFactor(recipeServings, target ?? recipeServings), unit, "shop");
+}
+
 export function scaleFactor(recipeServings: number | null | undefined, target: number | null | undefined): number {
   if (!recipeServings || recipeServings <= 0 || !target || target <= 0) return 1;
   return target / recipeServings;

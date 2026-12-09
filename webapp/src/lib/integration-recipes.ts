@@ -4,7 +4,9 @@
  *
  * The add is the recipe page's `useAddRecipeToShoppingList`
  * (hooks/use-recipes.ts) on the server: quantities scaled by target over
- * recipe servings, the catalogue match for category, picture (thumbnail
+ * recipe servings and rounded for buying by the same function
+ * (lib/recipe-amount.ts shoppingQuantity: 160 ml and two packs, not 156,25 ml
+ * and 1,25 Packung; a recipe without servings is not scaled), the catalogue match for category, picture (thumbnail
  * first) and catalogue id, the ingredient's own category and then
  * "sonstiges" as fallbacks, `recipe_id` on every row, one bulk insert —
  * except that an ingredient already on the list, unticked, is merged into
@@ -28,6 +30,7 @@ import { createAdminClient } from "@/lib/db/server";
 import type { TableUpdate } from "@/types/database";
 import { asJson } from "@/lib/db/json";
 import { parseInstructions } from "@/lib/recipe-instructions";
+import { shoppingQuantity } from "@/lib/recipe-amount";
 import { matchCatalogItems, type CatalogMatch } from "@/lib/catalog-match";
 import {
   addOrMergeShoppingItems,
@@ -291,18 +294,6 @@ export function parseRecipeShoppingInput(body: Record<string, unknown>): Result<
   return { ok: true, value };
 }
 
-/**
- * The page's `ing.quantity ? ing.quantity * multiplier : null` — so a zero
- * quantity, like a missing one, is no quantity — rounded to the two places
- * `shopping_items.quantity` (DECIMAL(10,2)) keeps, so the answer says what
- * was stored.
- */
-export function scaleQuantity(quantity: number | null, multiplier: number): number | null {
-  const n = toNumber(quantity);
-  if (!n) return null;
-  return Math.round(n * multiplier * 100) / 100;
-}
-
 export type CatalogMatchFn = (familyId: string, names: string[]) => Promise<Record<string, CatalogMatch | null>>;
 
 export interface AddedShoppingItem {
@@ -347,9 +338,6 @@ export async function addRecipeToShoppingList(
   const recipe = await loadRecipe(familyId, recipeId, db);
   if (!recipe) return null;
 
-  const recipeServings = servingsOf(recipe);
-  const multiplier = (input.servings || recipeServings) / recipeServings;
-
   let ingredients = sortedIngredients(recipe);
   if (input.ingredientIds) {
     const wanted = new Set(input.ingredientIds);
@@ -371,7 +359,9 @@ export async function addRecipeToShoppingList(
     const found = matches[ing.name.toLowerCase().trim()];
     return {
       name: ing.name,
-      quantity: scaleQuantity(toNumber(ing.quantity), multiplier),
+      // The page's rule, shared: scaled by target over the recipe's own
+      // servings (none given: not scaled) and rounded for buying.
+      quantity: shoppingQuantity(toNumber(ing.quantity), ing.unit, toNumber(recipe.servings), input.servings),
       unit: ing.unit ?? null,
       notes: ing.notes ?? null,
       category: found?.category || ing.category || "sonstiges",

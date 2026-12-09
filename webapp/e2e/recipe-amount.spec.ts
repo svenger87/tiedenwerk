@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { formatAmount, formatEditableAmount, roundAmount, scaleFactor } from "../src/lib/recipe-amount";
+import { formatAmount, formatEditableAmount, roundAmount, scaleFactor, shoppingQuantity } from "../src/lib/recipe-amount";
 
 /**
  * Amounts on the recipe pages. Scaling a recipe printed "156,25 ml Rotwein",
@@ -37,9 +37,19 @@ test.describe("roundAmount: shopping", () => {
     [1.25, "Stück", 2],
     [1.25, null, 2],
     [2, "Dose", 2],
-    [0.333, "TL", 0.25],
+    // Never less than the recipe needs: weights, volumes and spoons round up
+    // to the next sensible step.
+    [0.333, "TL", 0.5],
+    [0.25, "TL", 0.25],
     [156.25, "ml", 160],
-    [0.41, "L", 0.4],
+    [333.3, "g", 340],
+    [1234.5, "g", 1300],
+    [500, "g", 500],
+    [0.41, "L", 0.45],
+    [0.4, "L", 0.4],
+    [0.35, "L", 0.35],
+    [1.21, "kg", 1.3],
+    [1.2, "kg", 1.2],
   ];
   for (const [value, unit, expected] of cases) {
     test(`${value} ${unit ?? ""} → ${expected}`, () => {
@@ -89,4 +99,17 @@ test("formatEditableAmount reads a third stored with two decimals as a third", (
   expect(formatEditableAmount(1.33, "de-DE")).toBe("1 ⅓");
   expect(formatEditableAmount(0.3, "de-DE")).toBe("0,3");
   expect(formatEditableAmount(0.35, "de-DE")).toBe("0,35");
+});
+
+test("shoppingQuantity: the one rule the page and the assistants share", () => {
+  // 125 ml for 4, bought for 5: 156,25 → 160 ml; a pack for 4, for 5 → 2.
+  expect(shoppingQuantity(125, "ml", 4, 5)).toBe(160);
+  expect(shoppingQuantity(1, "Packung", 4, 5)).toBe(2);
+  // A recipe that says nothing about servings is not scaled (was: "assume 4").
+  expect(shoppingQuantity(300, "g", null, 2)).toBe(300);
+  // No target: the recipe's own amount, rounded for buying.
+  expect(shoppingQuantity(0.333, "L", 4, undefined)).toBe(0.35);
+  // No quantity, or 0, is no quantity.
+  expect(shoppingQuantity(null, "g", 4, 8)).toBeNull();
+  expect(shoppingQuantity(0, "g", 4, 8)).toBeNull();
 });

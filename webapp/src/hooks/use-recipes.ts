@@ -8,7 +8,7 @@ import { queryKeys, requireFamilyId } from "./use-queries";
 import { addOrMergeShoppingItems, shoppingStore } from "@/lib/shopping-add";
 import { syncRecipeTags } from "@/lib/recipe-tags";
 import { saveImportedRecipe } from "@/lib/recipe-import";
-import { roundAmount, scaleFactor } from "@/lib/recipe-amount";
+import { shoppingQuantity } from "@/lib/recipe-amount";
 import type { IngredientSavePlan } from "@/lib/recipe-ingredient-line";
 import { importErrorCode, RecipeImportError } from "@/lib/recipe-import-errors";
 import type {
@@ -432,9 +432,6 @@ export function useAddRecipeToShoppingList() {
 
       if (recipeError) throw recipeError;
 
-      // A recipe without servings has nothing to scale from (was: "assume 4").
-      const multiplier = scaleFactor(recipe.servings, servings);
-
       // Filter ingredients if specific ones are requested
       let ingredients = recipe.ingredients as RecipeIngredient[];
       if (ingredientIds && ingredientIds.length > 0) {
@@ -479,7 +476,8 @@ export function useAddRecipeToShoppingList() {
           family_id: requireFamilyId(family),
           name: ing.name,
           // What you buy: 160 ml, two packs — not 156,25 ml and 1,25 Packung.
-          quantity: ing.quantity ? roundAmount(ing.quantity * multiplier, ing.unit, "shop") : null,
+          // The same rule as the assistants' add (lib/integration-recipes.ts).
+          quantity: shoppingQuantity(ing.quantity, ing.unit, recipe.servings, servings),
           unit: ing.unit,
           notes: ing.notes,
           // Use catalog data if available, else fall back to recipe/default
