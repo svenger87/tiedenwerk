@@ -517,7 +517,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
       />
 
       <Sheet open={lookOpen} onOpenChange={setLookOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+        <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto">
           <SheetHeader>
             <SheetTitle>{tPM("changeLookTitle")}</SheetTitle>
             <SheetDescription>{tPM("changeLookDescription")}</SheetDescription>

@@ -48,7 +48,8 @@ export function NotificationsHomeWidget({ editing }: HomeWidgetProps) {
             {isUnread && <span className="sr-only">{t("unread")}: </span>}
             {n.title}
           </span>
-          {n.body && <span className="block line-clamp-2 break-words home-meta text-muted-foreground">{n.body}</span>}
+          {/* No `block`: it would override the clamp's display (notification-list.tsx). */}
+          {n.body && <span className="line-clamp-2 break-words home-meta text-muted-foreground">{n.body}</span>}
           <NotificationTime at={n.created_at} className="block home-meta text-muted-foreground/80" />
         </span>
       </Link>

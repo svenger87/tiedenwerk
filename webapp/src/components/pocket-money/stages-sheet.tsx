@@ -67,7 +67,7 @@ export function StagesSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+      <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{t("stagesSheetTitle")}</SheetTitle>
           <SheetDescription>

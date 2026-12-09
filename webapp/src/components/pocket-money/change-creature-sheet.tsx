@@ -54,7 +54,7 @@ export function ChangeCreatureSheet({ open, onOpenChange, childName, current, av
 
   return (
     <Sheet open={open} onOpenChange={close}>
-      <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto" data-testid="change-creature-sheet">
+      <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto" data-testid="change-creature-sheet">
         <SheetHeader>
           <SheetTitle className="text-xl sm:text-2xl">{t("changeCreatureTitle", { name: childName })}</SheetTitle>
           <SheetDescription className="text-sm sm:text-base">{t("changeCreatureHint")}</SheetDescription>

@@ -249,7 +249,7 @@ export function FloatingLightsFab() {
           menu docked to the same edge would sit under it, hidden whole, the
           moment a tile is tapped; across the bottom it keeps its tiles in view.
         */}
-        <SheetContent side="bottom" className="h-[80vh] rounded-t-xl p-0 overflow-hidden" id="lights-control-panel">
+        <SheetContent side="bottom" className="h-[min(80vh,var(--bottom-sheet-ceiling))] rounded-t-xl p-0 overflow-hidden" id="lights-control-panel">
           <div className="flex h-full flex-col">
             <SheetHeader className="flex shrink-0 flex-row flex-wrap items-center gap-x-3 gap-y-2 space-y-0 border-b p-4 pr-14">
               <SheetTitle className="flex items-center gap-2">

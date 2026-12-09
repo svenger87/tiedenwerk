@@ -107,6 +107,19 @@ body[data-font-style-cjk="zcool-kuaile"] {
        for in-flow content. A variable so layout tests can stand in for a
        notch that headless browsers report as 0 (as --modal-safe-* do). */
     --safe-top: env(safe-area-inset-top, 0px);
+    /* Where the toast stack's bottom edge sits: above the bottom navigation
+       (--nav-spacing) and above the floating button that stands 1rem over it
+       (.fab-above-nav, 3.5rem tall), with 0.75rem to spare. Sonner's default
+       of 16px (phone) or 24px put toasts on the navigation, over the tabs and
+       the notification bell, which a toast then took the taps of. */
+    --toast-bottom: calc(var(--nav-spacing) + 1rem + 3.5rem + 0.75rem);
+    /* The tallest a bottom sheet may be: up to 1rem under the live safety
+       banner's lower edge (--safety-banner-offset, set by safety-banner.tsx
+       while an alarm is going; it already includes the top inset), or under
+       the top inset when none is. The banner stands above every sheet, so a
+       sheet taller than this slid its title and close button under it.
+       Sheets with a smaller cap of their own take min(their cap, this). */
+    --bottom-sheet-ceiling: calc(100dvh - 1rem - var(--safety-banner-offset, var(--safe-top, 0px)));
     /* Width of DesktopNav's pinned Home block. The scroller reserves exactly
        this much padding, so scrolled-away items can never surface in a gutter
        between the two. Both sides must read the same value — when they were

@@ -88,7 +88,13 @@ export function NotificationBell({ variant }: { variant: "tab" | "icon" }) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side={variant === "tab" ? "bottom" : "right"}
-          className={`flex flex-col gap-3 border-border bg-card ${variant === "tab" ? "max-h-[85vh] rounded-t-2xl" : "w-full sm:max-w-md"}`}
+          className={`flex flex-col gap-3 border-border bg-card ${
+            // A phone's sheet stays under the live safety banner and the top inset (sheet.tsx), and its
+            // last row clears the home indicator. 85vh alone let a two-line alarm cover the title and close button.
+            variant === "tab"
+              ? "max-h-[min(85dvh,var(--bottom-sheet-ceiling))] rounded-t-2xl pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              : "w-full sm:max-w-md"
+          }`}
           data-testid="notification-sheet"
         >
           <SheetHeader>

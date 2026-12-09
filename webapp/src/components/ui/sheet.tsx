@@ -60,8 +60,14 @@ const sheetVariants = cva(
         // the variable is unset, so 0, when no alarm is going. Left and right
         // take their height from top and bottom rather than `h-full`.
         top: "inset-x-0 top-[var(--safety-banner-offset,0px)] max-h-[calc(100dvh-2rem-var(--safety-banner-offset,0px))] overflow-y-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+        //
+        // A bottom sheet grows up towards that banner, so its ceiling stops
+        // 1rem under the banner's lower edge (or under the top inset when no
+        // alarm is going); a taller sheet scrolls instead of sliding beneath it.
+        // A sheet with a lower cap of its own writes `min(<cap>, var(--bottom-sheet-ceiling))`
+        // (globals.css): a bare `max-h-[80vh]` would replace this one, banner and all.
         bottom:
-          "inset-x-0 bottom-0 max-h-[calc(100dvh-2rem)] overflow-y-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+          "inset-x-0 bottom-0 max-h-[var(--bottom-sheet-ceiling)] overflow-y-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
         left: "inset-y-0 top-[var(--safety-banner-offset,0px)] left-0 w-3/4 overflow-y-auto border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
         right:
           "inset-y-0 top-[var(--safety-banner-offset,0px)] right-0 w-3/4 overflow-y-auto border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
