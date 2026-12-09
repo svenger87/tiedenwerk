@@ -23,6 +23,8 @@ import { dbContainer } from "./whole-database";
 const FAMILY_CODE = process.env.FAMILY_CODE ?? "";
 test.skip(!FAMILY_CODE, "Set FAMILY_CODE for the local stack");
 test.describe.configure({ mode: "serial" });
+// A cold dev server (a test slot on another host) takes most of a minute for the first page.
+test.setTimeout(120_000);
 // On a fresh dev server, with the PWA service worker installing, the move's
 // PATCH was once sent and never answered. The worker does not handle
 // /rest/v1 requests (sw.js returns before respondWith), so this keeps the

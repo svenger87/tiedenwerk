@@ -26,6 +26,8 @@ function psql(sql: string): string {
 
 test.describe("the meal sheet", () => {
   test.skip(!FAMILY_CODE, "FAMILY_CODE is needed for the authenticated meal planner");
+  // A cold dev server (a test slot on another host) takes most of a minute for the first page.
+  test.setTimeout(120_000);
 
   const written: string[] = [];
   test.afterEach(() => {
@@ -113,7 +115,7 @@ test.describe("the meal sheet", () => {
     await page.getByRole("button", { name: "Add meal", exact: true }).last().click();
     let sheet = page.getByRole("dialog", { name: "Plan a meal" });
     await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
-    const row = sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(title) });
+    const row = sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(`^${title}`) });
     await expect(row).toContainText("12 servings");
     await row.click();
     await expect(sheet).toHaveCount(0);
@@ -146,7 +148,7 @@ test.describe("the meal sheet", () => {
 
     // The note is its name on the card, once.
     const card = page.locator(`[data-meal-card="${withNote}"]`);
-    await expect(card).toContainText(note);
+    await expect(card).toContainText(note, { timeout: 30_000 });
     expect(await card.innerText()).toContain(note);
     expect((await card.innerText()).split(note).length - 1, "the note once, not as name and again as note").toBe(1);
 
@@ -171,7 +173,7 @@ test.describe("the meal sheet", () => {
     // Restored from the bin: the recipe is back on the plan.
     psql(`UPDATE recipes SET deleted_at = NULL WHERE id = '${recipeId}'`);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(card).toContainText(title);
+    await expect(card).toContainText(title, { timeout: 30_000 });
   });
 
   test("a meal with just a name keeps its name when a recipe is linked", async ({ page }) => {
@@ -183,10 +185,13 @@ test.describe("the meal sheet", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
 
     await page.locator(`[data-meal-card="${entry}"] [data-meal-open]`).click();
-    const sheet = page.getByRole("dialog", { name });
+    // The sheet is titled by its dish: the name, then the recipe once linked.
+    const sheet = page.getByTestId("meal-sheet");
+    await expect(sheet).toHaveAccessibleName(name);
     await sheet.getByRole("button", { name: "Choose a recipe" }).click();
     await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
-    await sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(title) }).click();
+    await sheet.getByTestId("meal-recipe-list").getByRole("button", { name: new RegExp(`^${title}`) }).click();
+    await expect(sheet.getByRole("textbox", { name: "Note" })).toHaveValue(name);
     await sheet.getByRole("button", { name: "Save" }).click();
     await expect(sheet).toHaveCount(0);
     await expect
