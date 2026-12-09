@@ -10,7 +10,7 @@ import { useReturnToDashboard } from "@/hooks/use-return-to-dashboard";
 import { useIsHandheld } from "@/hooks/use-is-handheld";
 import { useScreensaverSettings } from "@/hooks/use-screensaver-settings";
 import { usePresence } from "@/hooks/use-presence";
-import { useRingingTimer } from "@/hooks/use-timers";
+import { useTimerAlarms } from "@/hooks/use-timers";
 import { useTakeoverMessage } from "@/hooks/use-messages";
 import { useCameraTakeover } from "@/hooks/use-camera-takeover";
 import { CameraTakeover } from "@/components/camera-takeover";
@@ -43,6 +43,7 @@ import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
 import { SafetyBanner } from "@/components/home-assistant/safety-banner";
 import { useSafetyAlerts, useSafetyAllClear } from "@/hooks/use-safety-alerts";
 import { useDesktopAlert } from "@/hooks/use-desktop-alert";
+import { desktopAlertHeld } from "@/lib/desktop-alert";
 import { FAMILY_STORE_COOKIE, LEGACY_FAMILY_STORE_COOKIES, getCookie, setCookie } from "@/lib/family-store-cookie";
 
 // Migrate localStorage to cookies for cross-PWA sharing. That old copy is
@@ -199,9 +200,20 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // And the calm "all clear" that follows the last one stopping, for two
   // minutes: the screensaver does not come back over it.
   const { allClear } = useSafetyAllClear();
-  // In the desktop app, a wall screen's display stays on for both, at night
-  // too: an alarm on a dark panel is no alarm (lib/desktop-alert.ts).
-  useDesktopAlert(safety.alerts.length > 0 || !!allClear);
+  // The idle timer is right about idleness and wrong about what idleness
+  // means while an alarm is going: every preset (3-15 min) outlasts the
+  // default 120s screensaver timeout, so the ordinary case was tap a preset,
+  // walk away, and have the alarm ring behind a photo slideshow nobody sees.
+  // A ringing timer holds the screensaver off until it's dismissed.
+  // `ringing` is the narrower one, the window the tone repeats in: it, not
+  // `finished`, holds a desktop display on (below).
+  const { finished: timerFinished, ringing: timerRinging } = useTimerAlarms();
+
+  // In the desktop app, a wall screen's display stays on for all three — an
+  // alarm, its all clear, a ringing timer — at night too: an alarm on a dark
+  // panel is no alarm (lib/desktop-alert.ts). The one sender: the reasons are
+  // combined here, never held by a hook each.
+  useDesktopAlert(desktopAlertHeld({ safetyAlerts: safety.alerts.length, allClear: !!allClear, timerRinging }));
 
   // The screensaver is a wall-display feature: a full-bleed photo canvas
   // with an overlaid clock and widgets, laid out for a landscape panel.
@@ -215,12 +227,6 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   const isHandheld = useIsHandheld();
   const suppressForViewport = isHandheld && !(device?.is_kiosk ?? false);
 
-  // The idle timer is right about idleness and wrong about what idleness
-  // means while an alarm is going: every preset (3-15 min) outlasts the
-  // default 120s screensaver timeout, so the ordinary case was tap a preset,
-  // walk away, and have the alarm ring behind a photo slideshow nobody sees.
-  // A ringing timer holds the screensaver off until it's dismissed.
-  const ringingTimer = useRingingTimer();
   // The screensaver is right about idleness and wrong about what idleness
   // means while somebody is being told something. A message arrives precisely
   // when nobody is standing at the board, so without this it is delivered
@@ -249,7 +255,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     isIdle,
     skipPath: skipScreensaver,
     handheld: suppressForViewport,
-    ringingTimer: !!ringingTimer,
+    ringingTimer: timerFinished,
     takeoverMessage: !!takeoverMessage,
     pendingAssistantActions,
     assistantActionNotices,

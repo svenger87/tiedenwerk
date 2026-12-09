@@ -1,12 +1,15 @@
 /**
- * A live smoke, leak, gas or CO alarm switches a wall screen's display on, at
- * night too (the desktop app's display.rs). Without it a 3 am alarm would
+ * A live smoke, leak, gas or CO alarm, or a ringing kitchen timer, switches a
+ * wall screen's display on, at night too (the desktop app's display.rs, which
+ * acts on a wall screen only, not in a window). Without it a 3 am alarm would
  * render on a dark panel: the night rules and presence switch the display off,
  * and only a touch would wake it.
  *
  * The page holds the display with the bridge's `alert(true)` while the safety
- * banner or its all clear is up, and says `alert(false)` when it is over. The
- * app keeps the display on for a lease (ALERT_LEASE in display.rs, 90 s) from
+ * banner or its all clear is up, or a timer rings (as long as its tone
+ * repeats, RING_FOR_MS in lib/timer-alarm.ts; not for a timer left
+ * undismissed), and says `alert(false)` when all of that is over. The app
+ * keeps the display on for a lease (ALERT_LEASE in display.rs, 90 s) from
  * each `alert(true)`, so the page renews it every DESKTOP_ALERT_RENEW_MS. A
  * page that dies mid-alarm cannot keep the display on all night: the lease
  * runs out and the night rules return. The app's watchdog reloads a dead page,
@@ -30,6 +33,17 @@ export const DESKTOP_ALERT_RENEW_MS = 30_000;
  */
 export function helloRetryDelay(attempt: number): number {
   return Math.min(30_000, 1000 * 2 ** attempt);
+}
+
+/**
+ * Whether the page should hold the display on: a live safety alarm, the all
+ * clear after it, or a timer ringing. The one place the reasons are combined,
+ * so that one sender (useDesktopAlert, called once in providers.tsx) speaks for
+ * all of them: two senders would each say `alert(false)` when their own reason
+ * ended and drop the lease while the other was still going.
+ */
+export function desktopAlertHeld(reasons: { safetyAlerts: number; allClear: boolean; timerRinging: boolean }): boolean {
+  return reasons.safetyAlerts > 0 || reasons.allClear || reasons.timerRinging;
 }
 
 export function supportsDesktopAlert(hello: { capabilities?: unknown } | null | undefined): boolean {

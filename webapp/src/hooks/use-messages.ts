@@ -129,7 +129,7 @@ export function useTakeoverMessage(): Message | null {
   // an event and not a tick, so scoping the interval to `!== "done"` would keep
   // a wall display ticking once a second for as long as any message sits
   // unacknowledged — which is exactly the state this feature is designed to
-  // leave it in. `useRingingTimer` scopes its tick the same way, to "running".
+  // leave it in. `useTimerAlarms` scopes its tick the same way, to "running".
   const hasPending = candidates.some((m) => messageState(m, serverNow) === "takeover");
 
   /*
