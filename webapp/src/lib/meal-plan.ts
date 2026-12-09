@@ -1,0 +1,190 @@
+/**
+ * The meal plan's rules that are not drawing: which day an "add" lands on,
+ * where a drop lands, which meals the week's shopping starts with, what goes
+ * on the list for them, and who a meal is for. Pure, so the specs check them
+ * without a page (meal-plan.spec.ts).
+ *
+ * Dates are the plan's own `YYYY-MM-DD` keys, plain calendar days with no
+ * time zone: the arithmetic is on the string, in UTC, so no device clock or
+ * zone can move a meal by a day.
+ */
+
+import { shoppingQuantity } from "@/lib/recipe-amount";
+import type { MealType } from "@/types/database";
+
+export const MEAL_ORDER: readonly MealType[] = ["breakfast", "lunch", "dinner", "snack"];
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function dayNumber(dateKey: string): number {
+  const m = DATE_ONLY.exec(dateKey);
+  if (!m) throw new Error(`not a YYYY-MM-DD date: ${dateKey}`);
+  return Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86_400_000;
+}
+
+/** `dateKey` moved by `days` calendar days: "auf morgen" on a Sunday is Monday. */
+export function shiftDay(dateKey: string, days: number): string {
+  return new Date((dayNumber(dateKey) + days) * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * A day as a Date at this device's local noon, for the helpers that read a
+ * Date's local fields (getWeekStart, toLocaleDateString): noon names the
+ * same day in every zone. `new Date("2026-12-14")` is UTC midnight, which is
+ * still Sunday the 13th west of Greenwich.
+ */
+export function dayAsDate(dateKey: string): Date {
+  dayNumber(dateKey);
+  return new Date(`${dateKey}T12:00:00`);
+}
+
+/**
+ * The day an "add" without a slot plans into: today when the week on screen
+ * holds it, else that week's first day. It used to be today in every week,
+ * so planning from next week's empty state wrote into this week, where
+ * nobody was looking.
+ */
+export function addDayFor(weekDates: readonly string[], today: string): string {
+  return weekDates.includes(today) ? today : weekDates[0];
+}
+
+/** The meal a day's "+" suggests: the first of breakfast, lunch and dinner not yet planned that day. */
+export function suggestedMealType(dayEntries: ReadonlyArray<{ meal_type: string }>): MealType {
+  const planned = new Set(dayEntries.map((e) => e.meal_type));
+  return (["breakfast", "lunch", "dinner"] as const).find((type) => !planned.has(type)) ?? "dinner";
+}
+
+/**
+ * Where a drop lands. A slot's id is `date_mealType`; a meal card can be
+ * under the pointer too (dropped onto a slot that already has a meal), and
+ * then the meal lands in that card's slot. The card's id is a bare UUID,
+ * and splitting it on "_" used to give no meal type, so the drop did
+ * nothing at all.
+ */
+export function dropSlot(
+  overId: string,
+  entries: ReadonlyArray<{ id: string; date: string; meal_type: string }>,
+): { date: string; mealType: MealType } | null {
+  const card = entries.find((e) => e.id === overId);
+  if (card) return MEAL_ORDER.includes(card.meal_type as MealType) ? { date: card.date, mealType: card.meal_type as MealType } : null;
+  const [date, mealType] = overId.split("_");
+  if (!date || !DATE_ONLY.test(date) || !MEAL_ORDER.includes(mealType as MealType)) return null;
+  return { date, mealType: mealType as MealType };
+}
+
+/** What a meal is called on the plan: its recipe, or its own name. Null for a meal whose recipe was deleted. */
+export function mealName(entry: { recipe?: { title?: string | null } | null; note?: string | null }): string | null {
+  // A meal without a recipe is a meal with just a name, kept in `note`
+  // (where the Integration API and the assistants have always written it).
+  return entry.recipe?.title || entry.note?.trim() || null;
+}
+
+/** The note shown under a recipe meal. A name-only meal's `note` is its name, not a note. */
+export function mealNote(entry: { recipe?: unknown; recipe_id?: string | null; note?: string | null }): string | null {
+  return entry.recipe_id || entry.recipe ? entry.note?.trim() || null : null;
+}
+
+// ── Für wen ─────────────────────────────────────────────────────────────────
+
+/**
+ * `attendees` as written: null for everyone. Ticking every person, or
+ * none, is everyone too, so "for the whole family" has one spelling and a
+ * person added later is part of it.
+ */
+export function normaliseAttendees(selected: readonly string[], everyone: readonly string[]): string[] | null {
+  const known = selected.filter((id, i) => everyone.includes(id) && selected.indexOf(id) === i);
+  if (known.length === 0 || everyone.every((id) => known.includes(id))) return null;
+  return everyone.filter((id) => known.includes(id));
+}
+
+/** The people a meal is for, in the family's order; an empty list for everyone. */
+export function mealPeople<P extends { id: string }>(attendees: readonly string[] | null | undefined, people: readonly P[]): P[] {
+  if (!attendees || attendees.length === 0) return [];
+  const own = people.filter((p) => attendees.includes(p.id));
+  return own.length === people.length ? [] : own;
+}
+
+/** "Mama + Max": who a meal is for, as the wall writes it. Empty for everyone. */
+export function peopleLabel(people: ReadonlyArray<{ name: string }>): string {
+  return people.map((p) => p.name).join(" + ");
+}
+
+/** A servings count to start a new meal with: the people it is for, the whole family when that is everyone. */
+export function servingsFor(attendees: readonly string[] | null, familySize: number): number | null {
+  if (attendees && attendees.length > 0) return attendees.length;
+  return familySize > 0 ? familySize : null;
+}
+
+// ── Für die Woche einkaufen ─────────────────────────────────────────────────
+
+export interface WeekShoppingIngredient {
+  id: string;
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  notes: string | null;
+  category: string | null;
+}
+
+export interface WeekShoppingEntry {
+  id: string;
+  date: string;
+  meal_type: string;
+  servings: number | null;
+  recipe: { id: string; title: string; servings: number | null; ingredients: WeekShoppingIngredient[] } | null;
+}
+
+/** A meal the week's shopping can buy for: it has a recipe, and the recipe has ingredients. */
+export const canShopFor = (entry: WeekShoppingEntry) => (entry.recipe?.ingredients?.length ?? 0) > 0;
+
+/**
+ * The meals ticked when "Für die Woche einkaufen" opens: from today on, and
+ * only those with something to buy. Monday's dinner on a Wednesday was
+ * almost never meant. The rest stay listed, unticked, and can be ticked.
+ */
+export function preselectForShopping(entries: readonly WeekShoppingEntry[], today: string): Set<string> {
+  return new Set(entries.filter((e) => e.date >= today && canShopFor(e)).map((e) => e.id));
+}
+
+/** One ingredient row for the list, before the catalogue fills in pictures. */
+export interface WeekShoppingRow {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  notes: string | null;
+  category: string | null;
+  recipe_id: string;
+}
+
+/**
+ * What the chosen meals put on the list: each meal's ingredients scaled to
+ * its planned servings and rounded for buying, exactly as a single recipe's
+ * "Auf die Einkaufsliste" does (lib/recipe-amount.ts shoppingQuantity), with
+ * the ingredient's note and its recipe. The list's merge
+ * (lib/shopping-add.ts) then adds two meals' flour up into one item.
+ *
+ * It used to multiply without rounding ("666,67 g Mehl", "2,33 Glas
+ * Rotkohl"), replace every note with "Für 1 Rezept", and leave recipe_id
+ * empty.
+ */
+/** A week's meals in the order they are eaten: by day, then breakfast to snack. */
+export function inMealOrder<E extends { date: string; meal_type: string }>(entries: readonly E[]): E[] {
+  return [...entries].sort((a, b) =>
+    a.date === b.date ? MEAL_ORDER.indexOf(a.meal_type as MealType) - MEAL_ORDER.indexOf(b.meal_type as MealType) : a.date < b.date ? -1 : 1,
+  );
+}
+
+export function weekShoppingRows(entries: readonly WeekShoppingEntry[]): WeekShoppingRow[] {
+  return inMealOrder(entries).flatMap((entry) => {
+    const recipe = entry.recipe;
+    if (!recipe) return [];
+    return recipe.ingredients.map((ing) => ({
+      name: ing.name,
+      quantity: shoppingQuantity(ing.quantity, ing.unit, recipe.servings, entry.servings ?? recipe.servings),
+      unit: ing.unit,
+      notes: ing.notes?.trim() || null,
+      category: ing.category,
+      recipe_id: recipe.id,
+    }));
+  });
+}

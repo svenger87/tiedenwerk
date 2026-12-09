@@ -35,20 +35,17 @@ export function useMealWeek(intlLocale: string) {
     setCurrentDate(null);
   };
 
-  // Format week range for display
+  // "7.–13. Dez.", "29. Dez. – 4. Jan.": one range, as the locale writes it.
+  // It was "7. Dez. - 13. Dez. 2026", which broke into five lines on a phone.
   const weekRangeDisplay = useMemo(() => {
-    const start = new Date(weekDates[0]);
-    const end = new Date(weekDates[6]);
-    const startStr = start.toLocaleDateString(intlLocale, {
-      day: "numeric",
-      month: "short",
-    });
-    const endStr = end.toLocaleDateString(intlLocale, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-    return `${startStr} - ${endStr}`;
+    const start = new Date(weekDates[0] + "T12:00:00");
+    const end = new Date(weekDates[6] + "T12:00:00");
+    const format = new Intl.DateTimeFormat(intlLocale, { day: "numeric", month: "short" });
+    try {
+      return format.formatRange(start, end);
+    } catch {
+      return `${format.format(start)} – ${format.format(end)}`;
+    }
   }, [weekDates, intlLocale]);
 
   // Check if showing current week

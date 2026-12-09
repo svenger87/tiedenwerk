@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { Clock, Utensils, UtensilsCrossed } from "lucide-react";
 import { MEAL_TYPE_COLORS, MEAL_TYPE_ICONS, usePrepTimeLabel, useTodayMeals } from "@/components/widgets/meal-plan-widget";
 import type { MealType } from "@/types/database";
@@ -12,7 +13,7 @@ type Meal = ReturnType<typeof useTodayMeals>["todayMeals"][number];
 
 const keyOf = (m: Meal) => m.id;
 
-/** Today's meals in the order of the day, as many as fit. "+n" and the title open /meals. */
+/** Today's meals in the order of the day, as many as fit. A row opens that meal; "+n" and the title open /meals. */
 export function MealPlanHomeWidget({ editing }: HomeWidgetProps) {
   const t = useTranslations("mealPlanWidget");
   const { todayMeals, mealTypeLabels } = useTodayMeals();
@@ -24,26 +25,32 @@ export function MealPlanHomeWidget({ editing }: HomeWidgetProps) {
     const color = MEAL_TYPE_COLORS[mealType] || "#6b7280";
     const title = entry.recipe?.title || entry.note || mealTypeLabels[mealType];
     const prepTime = entry.recipe?.total_time_minutes;
-    return (
+    const body = (
       <>
-        <div className={HOME_ROW}>
-          <span className="shrink-0 rounded-[0.4em] p-[0.3em]" style={{ backgroundColor: `${color}22`, color }}>
-            <Icon className="size-[0.9em]" strokeWidth={1.75} aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="break-words home-body font-medium leading-snug">{title}</p>
-            <p className="flex flex-wrap items-center gap-x-[0.5em] home-meta text-muted-foreground">
-              <span>{mealTypeLabels[mealType]}</span>
-              {prepTime ? (
-                <span className="flex items-center gap-[0.2em] tabular-nums">
-                  <Clock className="size-[0.9em]" aria-hidden="true" />
-                  {prepTimeLabel(prepTime)}
-                </span>
-              ) : null}
-            </p>
-          </div>
+        <span className="shrink-0 rounded-[0.4em] p-[0.3em]" style={{ backgroundColor: `${color}22`, color }}>
+          <Icon className="size-[0.9em]" strokeWidth={1.75} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words home-body font-medium leading-snug">{title}</p>
+          <p className="flex flex-wrap items-center gap-x-[0.5em] home-meta text-muted-foreground">
+            <span>{mealTypeLabels[mealType]}</span>
+            {prepTime ? (
+              <span className="flex items-center gap-[0.2em] tabular-nums">
+                <Clock className="size-[0.9em]" aria-hidden="true" />
+                {prepTimeLabel(prepTime)}
+              </span>
+            ) : null}
+          </p>
         </div>
       </>
+    );
+    // A tap opens that meal on the meal plan; not while the layout is being arranged.
+    return editing ? (
+      <div className={HOME_ROW}>{body}</div>
+    ) : (
+      <Link href={`/meals?meal=${entry.id}`} className={`${HOME_ROW} transition-colors hover:bg-accent/50`} data-home-meal-row>
+        {body}
+      </Link>
     );
   };
 

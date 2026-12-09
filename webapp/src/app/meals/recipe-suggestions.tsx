@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { Clock, Users, ArrowRight, UtensilsCrossed } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatRecipeTime } from "@/lib/recipe-time";
 import type { Recipe } from "@/types/database";
 import { pressable } from "@/lib/pressable";
 
@@ -48,9 +49,11 @@ export function RecipeSuggestions({
   recipes: Recipe[];
   /** Changing this reshuffles; the visible week is the natural choice. */
   seed: string;
-  onSelect: () => void;
+  /** Plan this recipe: the sheet opens with it chosen. */
+  onSelect: (recipe: Recipe) => void;
 }) {
   const t = useTranslations("meals");
+  const tRecipes = useTranslations("recipes");
 
   const suggestions = useMemo(
     () =>
@@ -77,14 +80,14 @@ export function RecipeSuggestions({
           <Card
             key={recipe.id}
             className="group cursor-pointer hover:bg-accent/40 transition-all"
-            {...pressable(onSelect)}
+            {...pressable(() => onSelect(recipe))}
           >
             <CardContent className="p-4 flex items-center gap-3">
               {recipe.image_url ? (
                 <div className="size-12 rounded-lg overflow-hidden shrink-0 bg-muted/30">
                   <img
                     src={recipe.image_url}
-                    alt={recipe.title}
+                    alt=""
                     className="size-full object-cover"
                   />
                 </div>
@@ -96,18 +99,18 @@ export function RecipeSuggestions({
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm truncate">{recipe.title}</p>
                 <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
-                  {recipe.prep_time_minutes && (
+                  {recipe.total_time_minutes ? (
                     <span className="flex items-center gap-0.5">
-                      <Clock className="size-3" />
-                      {recipe.prep_time_minutes} min
+                      <Clock className="size-3" aria-hidden="true" />
+                      {formatRecipeTime(tRecipes, recipe.total_time_minutes)}
                     </span>
-                  )}
-                  {recipe.servings && (
-                    <span className="flex items-center gap-0.5">
-                      <Users className="size-3" />
+                  ) : null}
+                  {recipe.servings ? (
+                    <span className="flex items-center gap-0.5" aria-label={tRecipes("servingsCount", { count: recipe.servings })}>
+                      <Users className="size-3" aria-hidden="true" />
                       {recipe.servings}
                     </span>
-                  )}
+                  ) : null}
                 </div>
               </div>
               <ArrowRight className="size-4 text-muted-foreground can-hover:opacity-0 can-hover:group-hover:opacity-100 transition-opacity shrink-0" />

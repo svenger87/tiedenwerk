@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -10,13 +11,20 @@ import {
 } from "@dnd-kit/core";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDate, type useMealPlan } from "@/hooks";
-import type { MealPlanEntryWithRecipe, MealType, Recipe } from "@/types/database";
+import { MEAL_ORDER } from "@/lib/meal-plan";
+import type { MealPlanEntryWithRecipe, MealType, Person, Recipe } from "@/types/database";
 import { MEAL_TYPE_ICONS } from "./meal-options";
 import { MealSlot } from "./meal-slot";
-import { MealEntryCard } from "./meal-entry-card";
+import { MealEntryCard, type MealCardAction } from "./meal-entry-card";
 import { RecipeSuggestions } from "./recipe-suggestions";
 
-/** The week as a grid, meals by type down the side; drag a meal to move it. */
+/**
+ * The week as a grid, meals by type down the side; drag a meal to move it.
+ * One grid for the whole week, so on the kitchen's portrait wall the rows
+ * stretch to the screen's height (it ended at y≈1000 of 1920), and today's
+ * column is tinted the whole way down, not only in its header. A week with
+ * no snack draws the snack row as a thin strip.
+ */
 export function MealWeekGrid({
   sensors,
   handleDragStart,
@@ -26,11 +34,12 @@ export function MealWeekGrid({
   intlLocale,
   mealTypeLabel,
   mealPlanData,
+  people,
   handleAddClick,
   handleEntryAction,
   activeEntry,
   recipes,
-  weekStart,
+  onSuggestion,
 }: {
   sensors: ReturnType<typeof useSensors>;
   handleDragStart: (event: DragStartEvent) => void;
@@ -40,92 +49,76 @@ export function MealWeekGrid({
   intlLocale: string;
   mealTypeLabel: (type: MealType) => string;
   mealPlanData: ReturnType<typeof useMealPlan>["data"];
+  people: Person[];
   handleAddClick: (date: string, mealType: MealType) => void;
-  handleEntryAction: (action: string, entry: MealPlanEntryWithRecipe) => Promise<void>;
+  handleEntryAction: (action: MealCardAction, entry: MealPlanEntryWithRecipe) => void;
   activeEntry: MealPlanEntryWithRecipe | null | undefined;
   recipes: Recipe[];
-  weekStart: string;
+  onSuggestion: (recipe: Recipe) => void;
 }) {
+  const entries = mealPlanData?.entries ?? [];
+  const noSnacks = !entries.some((e) => e.meal_type === "snack");
+
   return (
     <>
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-    >
-      <Card><CardContent className="p-4 overflow-x-auto">
-        {/* Grid Header */}
-        <div className="grid grid-cols-[80px_repeat(7,1fr)] gap-2 min-w-[800px]">
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <Card><CardContent className="p-4 overflow-x-auto wall-portrait:p-3" data-swipe-scroll>
+        <div
+          className={`grid min-w-[800px] grid-cols-[80px_repeat(7,minmax(0,1fr))] gap-2 wall-portrait:min-h-[calc(100dvh-19rem)] ${
+            noSnacks ? "wall-portrait:grid-rows-[auto_repeat(3,minmax(0,1fr))_auto]" : "wall-portrait:grid-rows-[auto_repeat(4,minmax(0,1fr))]"
+          }`}
+          data-meal-view="grid"
+        >
           <div />
           {weekDates.map((date) => {
             const isToday = date === today;
             return (
               <div
                 key={date}
-                className={`text-center p-2 rounded-lg ${
-                  isToday
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : ""
-                }`}
+                className={`text-center p-2 rounded-lg ${isToday ? "bg-primary text-primary-foreground font-semibold" : ""}`}
+                aria-current={isToday ? "date" : undefined}
               >
-                <div className="text-sm">{formatDate(date, intlLocale)}</div>
+                <div className="text-sm wall-portrait:text-lg">{formatDate(date, intlLocale)}</div>
               </div>
             );
           })}
-        </div>
 
-        {/* Grid Body */}
-        {(["breakfast", "lunch", "dinner", "snack"] as MealType[]).map(
-          (mealType) => {
+          {MEAL_ORDER.map((mealType) => {
             const RowIcon = MEAL_TYPE_ICONS[mealType];
+            const thin = mealType === "snack" && noSnacks;
             return (
-            <div
-              key={mealType}
-              className="grid grid-cols-[80px_repeat(7,1fr)] gap-2 mt-2 min-w-[800px]"
-            >
-              <div className="flex flex-col items-center justify-center p-2 gap-1.5 rounded-lg bg-muted/30">
-                <RowIcon className="size-4 text-muted-foreground/60" />
-                <span className="text-xs font-medium text-muted-foreground/80">
-                  {mealTypeLabel(mealType)}
-                </span>
-              </div>
-              {weekDates.map((date) => (
-                <MealSlot
-                  key={`${date}_${mealType}`}
-                  date={date}
-                  mealType={mealType}
-                  entries={mealPlanData?.entries || []}
-                  onAddClick={() => handleAddClick(date, mealType)}
-                  onEntryAction={handleEntryAction}
-                />
-              ))}
-            </div>
+              <Fragment key={mealType}>
+                <div className={`flex items-center justify-center gap-1.5 rounded-lg bg-muted/30 p-2 ${thin ? "flex-row" : "flex-col"}`}>
+                  <RowIcon className="size-4 text-muted-foreground/60 wall-portrait:size-6" />
+                  <span className="text-xs font-medium text-muted-foreground/80 wall-portrait:text-base">{mealTypeLabel(mealType)}</span>
+                </div>
+                {weekDates.map((date) => (
+                  <MealSlot
+                    key={`${date}_${mealType}`}
+                    date={date}
+                    mealType={mealType}
+                    entries={entries}
+                    people={people}
+                    isToday={date === today}
+                    thin={thin}
+                    onAddClick={() => handleAddClick(date, mealType)}
+                    onEntryAction={handleEntryAction}
+                  />
+                ))}
+              </Fragment>
             );
-          })
-        }
+          })}
+        </div>
       </CardContent></Card>
 
-      {/* Drag Overlay */}
       <DragOverlay>
-        {activeEntry && (
-          <MealEntryCard
-            entry={activeEntry}
-            onAction={() => {}}
-            isDragging
-          />
-        )}
+        {activeEntry && <MealEntryCard entry={activeEntry} people={people} onAction={() => {}} isDragging overlay />}
       </DragOverlay>
     </DndContext>
 
-    {/* Recipe suggestions below grid when empty */}
-    {mealPlanData && mealPlanData.entries.length === 0 && (
+    {mealPlanData && entries.length === 0 && (
       <div className="mt-4">
-        <RecipeSuggestions
-          recipes={recipes}
-          seed={weekStart}
-          onSelect={() => handleAddClick(today, "dinner")}
-        />
+        <RecipeSuggestions recipes={recipes} seed={weekDates[0]} onSelect={onSuggestion} />
       </div>
     )}
     </>

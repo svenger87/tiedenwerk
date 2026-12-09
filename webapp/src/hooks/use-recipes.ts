@@ -49,6 +49,37 @@ export function useOpenShoppingItems(enabled: boolean) {
   });
 }
 
+/** A catalogue match for an item about to go on the list: its picture and shop category. */
+export interface ListCatalogMatch {
+  id: string | null;
+  name: string;
+  category: string | null;
+  image_url: string | null;
+  thumbnail_url: string | null;
+}
+
+/**
+ * The catalogue's matches for names about to go on the list, keyed by the
+ * lower-cased name. A recipe's "Auf die Einkaufsliste" and the meal plan's
+ * "Für die Woche einkaufen" both ask through this. Never throws: without the
+ * catalogue the items go on the list without pictures.
+ */
+export async function matchCatalogForList(familyId: string, names: string[]): Promise<Record<string, ListCatalogMatch | null>> {
+  try {
+    const response = await fetch("/api/catalog/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ family_id: familyId, items: names }),
+    });
+    if (!response.ok) return {};
+    const data = await response.json();
+    return data.matches || {};
+  } catch (err) {
+    console.log("Could not match catalog items:", err);
+    return {};
+  }
+}
+
 // External recipe search result type
 export interface ExternalRecipeResult {
   id: string;
@@ -440,34 +471,7 @@ export function useAddRecipeToShoppingList() {
         );
       }
 
-      // Batch match ingredients against catalog for images and categories
-      let catalogMatches: Record<string, {
-        id: string | null;
-        name: string;
-        category: string | null;
-        image_url: string | null;
-        thumbnail_url: string | null;
-      } | null> = {};
-
-      try {
-        const ingredientNames = ingredients.map((ing) => ing.name);
-        const matchResponse = await fetch("/api/catalog/match", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            family_id: requireFamilyId(family),
-            items: ingredientNames,
-          }),
-        });
-
-        if (matchResponse.ok) {
-          const data = await matchResponse.json();
-          catalogMatches = data.matches || {};
-        }
-      } catch (err) {
-        console.log("Could not match catalog items:", err);
-        // Continue without catalog matching
-      }
+      const catalogMatches = await matchCatalogForList(requireFamilyId(family), ingredients.map((ing) => ing.name));
 
       // Create shopping items from ingredients with catalog data
       const shoppingItems = ingredients.map((ing) => {

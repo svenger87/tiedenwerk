@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useMealPlan, getWeekStart, useWeekStart, useToday } from "@/hooks";
 import type { MealType } from "@/types/database";
 import { useEntrance } from "@/hooks/use-entrance";
+import { formatRecipeTime } from "@/lib/recipe-time";
 
 interface MealPlanWidgetProps {
   className?: string;
@@ -101,14 +102,10 @@ export function useTodayMeals() {
   return { todayMeals, mealTypeLabels, isLoading, isError };
 }
 
-/** "25 min", "1 h 30 min", "2 h": a recipe's total time. */
+/** "25 Min.", "1 Std. 30 Min.": a recipe's total time, written as the recipes and the meal plan write it. */
 export function usePrepTimeLabel() {
-  const t = useTranslations("mealPlanWidget");
-  return (minutes: number): string => {
-    if (minutes < 60) return t("timeMinutes", { count: minutes });
-    if (minutes % 60 > 0) return t("timeHoursMinutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
-    return t("timeHoursOnly", { hours: Math.floor(minutes / 60) });
-  };
+  const tRecipes = useTranslations("recipes");
+  return (minutes: number): string => formatRecipeTime(tRecipes, minutes) ?? "";
 }
 
 export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
@@ -183,9 +180,10 @@ export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
               const title = entry.recipe?.title || entry.note || mealTypeLabels[mealType];
               const prepTime = entry.recipe?.total_time_minutes;
               return (
-                <div
+                <Link
                   key={entry.id}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 elev-sm"
+                  href={`/meals?meal=${entry.id}`}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 elev-sm transition-colors hover:bg-accent/50"
                 >
                   <span
                     className="shrink-0 rounded-lg p-1.5"
@@ -205,7 +203,7 @@ export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
                       )}
                     </div>
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>

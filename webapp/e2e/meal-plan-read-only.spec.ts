@@ -43,7 +43,7 @@ test.describe("meal-plan reads (#287)", () => {
     the new meal lands on screen. On the last day of the week it is the last
     card in the list, at the bottom of the scroll, which is where the fixed
     "Add meal" button sits. Before the page reserved room for that button the
-    meal's option menu was underneath it and the click below timed out: on
+    meal was underneath it and the click below timed out: on
     Sundays for a Monday-start family, on Saturdays for a Sunday-start one.
 
     So the day is pinned rather than taken from the wall clock. Sunday and
@@ -77,6 +77,17 @@ test.describe("meal-plan reads (#287)", () => {
   for (const { day, at } of pinnedDays) {
     test(`adding a meal still works without updating an existing week, on ${day}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
+      // The dev server's overlay button sits bottom-left, over the sheet's
+      // Delete on a phone; next dev only, as other specs do.
+      await page.addInitScript(() => {
+        const hide = () => {
+          const el = document.createElement("style");
+          el.textContent = "nextjs-portal{display:none!important}";
+          document.head.appendChild(el);
+        };
+        if (document.head) hide();
+        else document.addEventListener("DOMContentLoaded", hide);
+      });
       await establishSession(page, FAMILY_CODE, "Meal Plan Edit Test");
       await page.clock.setFixedTime(new Date(at));
       await page.goto("/meals");
@@ -97,9 +108,11 @@ test.describe("meal-plan reads (#287)", () => {
       // shows an "Add meal" button in its empty state, and a pinned day's week
       // is usually empty.
       await page.getByRole("button", { name: "Add meal", exact: true }).last().click();
-      const dialog = page.getByRole("dialog", { name: "Add meal" });
-      await dialog.getByPlaceholder("e.g. Eating out, leftovers, etc.").fill(note);
-      await dialog.getByRole("button", { name: "Save note" }).click();
+      const sheet = page.getByRole("dialog", { name: "Plan a meal" });
+      // A meal with just a name: the same sheet, the recipe left out.
+      await sheet.getByPlaceholder("Search recipes or type a dish").fill(note);
+      await expect(sheet.getByRole("button", { name: `“${note}” without a recipe` })).toBeVisible();
+      await sheet.getByRole("button", { name: "Plan", exact: true }).click();
       await expect(page.getByText(note)).toBeVisible();
 
       // A new week may require one INSERT. It must never UPDATE the existing
@@ -107,9 +120,9 @@ test.describe("meal-plan reads (#287)", () => {
       expect(planWrites.every((method) => method === "POST"), planWrites.join(", ")).toBe(true);
       expect(planWrites.length).toBeLessThanOrEqual(1);
 
-      const card = page.getByText(note).locator("xpath=ancestor::div[contains(@class,'group')][1]");
-      await card.getByRole("button", { name: "Meal options" }).click();
-      await page.getByRole("menuitem", { name: "Delete" }).click();
+      // The card opens the meal; deleting is in its sheet.
+      await page.locator("[data-meal-open]").filter({ hasText: note }).click();
+      await page.getByRole("dialog", { name: note }).getByRole("button", { name: "Delete" }).click();
       await page.getByRole("alertdialog", { name: "Remove meal?" }).getByRole("button", { name: "Delete" }).click();
       await expect(page.getByText(note)).toHaveCount(0);
     });

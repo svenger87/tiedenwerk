@@ -1,6 +1,4 @@
-import { useState } from "react";
-import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 import {
   KeyboardSensor,
   PointerSensor,
@@ -9,64 +7,50 @@ import {
   type DragStartEvent,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import type { useMealPlan, useRescheduleMealPlanEntry } from "@/hooks";
-import type { MealType } from "@/types/database";
+import type { useMealPlan } from "@/hooks";
+import { dropSlot } from "@/lib/meal-plan";
+import type { MealActions } from "./use-meal-actions";
 
-/** Dragging a meal to another slot, in either view. */
+/** Dragging a meal to another slot, in either view; the move gets an undo. */
 export function useMealDrag({
-  weekStart,
   mealPlanData,
-  rescheduleEntry,
+  actions,
 }: {
-  weekStart: string;
   mealPlanData: ReturnType<typeof useMealPlan>["data"];
-  rescheduleEntry: ReturnType<typeof useRescheduleMealPlanEntry>;
+  actions: MealActions;
 }) {
-  const t = useTranslations("meals");
   const [activeId, setActiveId] = useState<string | null>(null);
+  // Read by the week swipe: a finger dragging a meal sideways is not a swipe.
+  const draggingRef = useRef(false);
 
-  // DnD sensors
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(KeyboardSensor)
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor),
   );
 
-  // DnD handlers
   const handleDragStart = (event: DragStartEvent) => {
+    draggingRef.current = true;
     setActiveId(event.active.id as string);
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
     setActiveId(null);
+    // After the touchend that ended the drag has been seen by the swipe.
+    setTimeout(() => {
+      draggingRef.current = false;
+    }, 0);
     const { active, over } = event;
-
-    if (!over || active.id === over.id) return;
-
-    // Parse drop target to get date and meal type
-    const [targetDate, targetMealType] = (over.id as string).split("_");
-    if (!targetDate || !targetMealType) return;
-
-    try {
-      await rescheduleEntry.mutateAsync({
-        entryId: active.id as string,
-        newDate: targetDate,
-        newMealType: targetMealType as MealType,
-        currentWeekStart: weekStart,
-      });
-    } catch {
-      toast.error(t("moveFailed"));
-    }
+    if (!over) return;
+    const entries = mealPlanData?.entries ?? [];
+    const entry = entries.find((e) => e.id === active.id);
+    // A slot, or a meal card under the pointer: then that meal's slot.
+    const target = dropSlot(String(over.id), entries.filter((e) => e.id !== active.id));
+    if (!entry || !target) return;
+    await actions.move(entry, target.date, target.mealType);
   };
 
-  // Get active entry for drag overlay
   const isDragActive = activeId !== null;
-  const activeEntry = activeId
-    ? mealPlanData?.entries.find((e) => e.id === activeId)
-    : null;
+  const activeEntry = activeId ? mealPlanData?.entries.find((e) => e.id === activeId) : null;
 
-  return { sensors, handleDragStart, handleDragEnd, isDragActive, activeEntry };
+  return { sensors, handleDragStart, handleDragEnd, isDragActive, activeEntry, draggingRef };
 }

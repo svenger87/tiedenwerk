@@ -5,11 +5,11 @@ Two related surfaces:
 - **`/recipes`** — the family's cookbook
 - **`/meals`** — a weekly meal-plan board
 
-Tightly integrated: you plan a meal by dragging a recipe onto a day/slot; you generate a shopping list by selecting what's planned this week.
+Tightly integrated: you plan a recipe (or just a name) for a day and meal, and put the week's ingredients on the shopping list in one go.
 
 | Recipe library | Meal-plan board |
 |---|---|
-| ![/recipes — tile grid of saved recipes](images/recipes-library.png) | ![/meals — 14-day meal-plan board](images/meals-week-board.png) |
+| ![/recipes — tile grid of saved recipes](images/recipes-library.png) | ![/meals — the week's meal-plan board](images/meals-week-board.png) |
 
 ## Recipes
 
@@ -63,44 +63,30 @@ Each recipe can have multiple tags. Tiedenwerk's catalog suggests common ones (`
 
 ## Meal planning
 
-`/meals` shows a 14-day calendar grid. Rows: meal types (breakfast, lunch, dinner, snack). Columns: days. Cells: planned meals.
+`/meals` shows one week. On a tablet, a computer or the wall screen it is a grid: rows are the meals (breakfast, lunch, dinner, snack), columns the days, today highlighted. On a phone it is a list of days that opens on today. ‹ and › turn the week (a swipe does too), and "This week" brings you back. A wall screen in portrait shows the grid large enough to read across the kitchen, names of the people a meal is for included.
 
-### Filling cells
+### Planning a meal
 
-Three ways to fill a cell:
+Tap **+** in a slot, the **+** of a day, or the round button on a phone. One sheet opens: pick the meal (breakfast is one tap), the day, the servings and who it is for, then search your recipes or just type a name ("Pizza bestellen", "Reste", "Lena: Schulessen") and press **Plan**. A meal with just a name works the same way as a recipe meal, only without ingredients.
 
-1. **Drag a recipe tile** from the right-hand sidebar onto the cell
-2. **Tap an empty cell** → quick-add menu lets you choose a recipe or type a free-form name
-3. **Right-click / long-press** an existing cell → quick options (move / clear / mark eaten)
+**For whom** defaults to everyone. Pick single people for meals that differ, such as a lunch at school or the office: the card shows their colour dots, and the list and the wall show their names. The servings follow the number of people unless you change them.
 
-Empty cells show a subtle "Try Pizza" or similar randomized hint based on the meal type to spark ideas — see [mealHints translation namespace](Themes) for the list.
+### A planned meal
 
-### Sidebar: recipe quick-pick
+Tap a meal to open it in the same sheet. You can change the dish, the day, the meal, the servings, the people and a note, start **Cook** (the recipe opens in cooking mode at the planned servings), put its ingredients on the shopping list, move it to tomorrow, or delete it (with Undo). The ingredients are shown scaled to the planned servings. On a computer each card also has a small menu with the same actions, and meals can be dragged to another slot or day.
 
-The right sidebar lists your recipes. Filters mirror the cookbook view (favorites, tags, search). Drag any recipe onto any cell.
+### Shopping for the week
 
-### Generate shopping list from the plan
+**Shop** in the header lists the week's planned recipes with tick boxes. Meals from today on are ticked; past days and recipes without ingredients start unticked, and you can still tick them. The ingredients are added at each meal's planned servings, rounded the way a single recipe rounds them, and merged with what is already on the list. The message afterwards says how many items were added, or that nothing was.
 
-The "Generate shopping list" button in the meal-plan toolbar collects all planned meals' ingredients (across the visible 14-day window), deduplicates by name, and adds them to the shopping list. Quantities scale based on each recipe's planned serving size.
-
-A confirmation dialog lets you review what's about to be added before it lands on the shopping page.
-
-### Weekly view vs. month view
-
-The default is **2-week** because that matches typical "planning Sunday for the next two weeks" patterns. The view toggle in the toolbar switches to:
-
-- **This week only** (compact, fewer cells)
-- **2 weeks** (default)
-- **Month** (4 weeks; tighter cells, harder to read on small screens)
+Empty slots show a subtle hint ("Pizza?") to spark ideas, and an empty week suggests a few of your recipes.
 
 ## Free-form vs. recipe-linked entries
 
-A meal plan cell can contain:
+A meal can be:
 
-- A **recipe link** (cell shows recipe name + thumbnail + serving size; clicking opens the recipe)
-- A **free-form name** ("Pizza takeaway", "Leftovers") — useful when the meal isn't in your cookbook
-
-Free-form entries don't contribute to the shopping list (no ingredients to extract).
+- A **recipe** (shows the recipe name, time and servings; opening it shows the scaled ingredients)
+- **Just a name** ("Pizza takeaway", "Leftovers"), shown in italics. It has no ingredients, so it adds nothing to the shopping list. "Choose a recipe" in its sheet links it to one later.
 
 ## Persistence
 
@@ -110,7 +96,7 @@ Free-form entries don't contribute to the shopping list (no ingredients to extra
 
 ## Patterns that work well
 
-- **Sunday planning ritual**: open `/meals`, drag-and-drop the week, click "Generate shopping list" → done
+- **Sunday planning ritual**: open `/meals`, plan the week, press **Shop** → done
 - **Kid-friendly menu picker**: filter recipes by tag `kinderfreundlich`, let the kids pick which meal to plan
 - **"What can I make with what's in the fridge"**: search recipes by ingredient (in the cookbook search), pick one
 - **Photographing handwritten recipes**: in `/recipes/new`, use the Camera tab to snap the recipe card — it's stored as the recipe's image; there's no text extraction from it, so ingredients still need typing in

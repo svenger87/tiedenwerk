@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { ChefHat, Plus } from "lucide-react";
+import { ChefHat } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { MealType, Recipe } from "@/types/database";
+import type { Recipe } from "@/types/database";
 import { RecipeSuggestions } from "./recipe-suggestions";
 
 /** The plan while it loads, shaped like the view it will become. */
@@ -46,63 +45,32 @@ export function MealPlanLoading({ viewMode }: { viewMode: "grid" | "list" }) {
   );
 }
 
-/** An empty week in list view: a way to start, and a few recipes. */
+/**
+ * An empty week in list view: a way to start, and a few recipes. The add
+ * plans into this week (its first day, or today when it is this week), and
+ * a suggestion plans that recipe.
+ */
 export function MealPlanEmpty({
-  today,
   recipes,
-  weekStart,
-  handleAddClick,
+  seed,
+  onAdd,
+  onSuggestion,
 }: {
-  today: string;
   recipes: Recipe[];
-  weekStart: string;
-  handleAddClick: (date: string, mealType: MealType) => void;
+  seed: string;
+  onAdd: () => void;
+  onSuggestion: (recipe: Recipe) => void;
 }) {
   const t = useTranslations("meals");
   return (
     <div className="space-y-4">
-      <Card><CardContent className="p-8">
-        <div className="flex flex-col items-center justify-center py-8 text-center">
-          <div className="p-3 rounded-xl bg-primary/10 mb-4">
-            <ChefHat className="size-10 text-primary" strokeWidth={1.75} />
-          </div>
-          <h3 className="text-lg font-semibold mb-1">{t("emptyTitle")}</h3>
-          <p className="text-sm text-muted-foreground max-w-sm mb-6">
-            {t("emptyDescription")}
-          </p>
-          {/* Wraps rather than overflowing: "Mahlzeit
-              hinzufügen" and "Rezepte durchsuchen" are far
-              wider than their English equivalents and pushed
-              past both edges of the card on a phone. The
-              buttons keep their own labels on one line and
-              stack instead, and `max-w-full` stops a long
-              translation from widening the row past the
-              card. */}
-          <div className="flex flex-wrap justify-center gap-3 w-full max-w-full">
-            <Button
-              variant="outline"
-              className="max-w-full"
-              onClick={() => handleAddClick(today, "dinner")}
-            >
-              <Plus className="size-4 mr-2 shrink-0" />
-              <span className="truncate">{t("emptyAction")}</span>
-            </Button>
-            <Link href="/recipes" className="max-w-full">
-              <Button variant="outline" className="w-full max-w-full">
-                <ChefHat className="size-4 mr-2 shrink-0" />
-                <span className="truncate">{t("browseRecipes")}</span>
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </CardContent></Card>
-
-      {/* Quick recipe suggestions */}
-      <RecipeSuggestions
-        recipes={recipes}
-        seed={weekStart}
-        onSelect={() => handleAddClick(today, "dinner")}
+      <EmptyState
+        icon={ChefHat}
+        title={t("emptyTitle")}
+        description={t("emptyDescription")}
+        action={{ label: t("emptyAction"), onClick: onAdd, variant: "default" }}
       />
+      <RecipeSuggestions recipes={recipes} seed={seed} onSelect={onSuggestion} />
     </div>
   );
 }

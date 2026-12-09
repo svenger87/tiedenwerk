@@ -38,13 +38,14 @@ const PAGES: [file: string, table: string][] = [
   ["src/app/birthdays/page.tsx", "birthdays"],
   ["src/app/recipes/page.tsx", "recipes"],
   ["src/app/recipes/[id]/page.tsx", "recipes"],
-  ["src/app/meals/use-meal-entry-dialogs.ts", "meal_plan_entries"],
+  ["src/app/meals/use-meal-actions.ts", "meal_plan_entries"],
 ];
 
 for (const [file, table] of PAGES) {
   test(`${file}: the undo restores the ${table} row and re-inserts nothing`, () => {
     const src = readFileSync(resolve(__dirname, "..", file), "utf8");
-    const at = src.indexOf("onUndo:");
+    // The undo that follows the delete: the meals page also offers a move's.
+    const at = src.indexOf("onUndo:", Math.max(0, src.indexOf("deleteEntry.mutateAsync(")));
     expect(at, "the page offers an undo").toBeGreaterThan(0);
     // The handler, up to the catch that follows it.
     const handler = src.slice(at, src.indexOf("} catch", at));
