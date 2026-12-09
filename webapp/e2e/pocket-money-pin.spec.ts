@@ -99,6 +99,22 @@ function routeFiles(root: string): string[] {
 // PIN sent with that one request: the reward decision on the Rewards page.
 const checksPin = (source: string) => /requireSettingsUnlock\(|requireUnlockOrPin\(/.test(source);
 
+// The PIN-in-body path is for the reward decision only. Any other route that
+// starts accepting it must be added here on purpose.
+test("only the reward decision accepts a PIN sent with the request", () => {
+  const SRC = join(API, "..", "..");
+  const users: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(e.name) && /requireUnlockOrPin\(/.test(readFileSync(p, "utf8"))) users.push(p.slice(SRC.length + 1));
+    }
+  };
+  walk(SRC);
+  expect(users.sort()).toEqual(["app/api/rewards/redemptions/[id]/route.ts", "lib/settings-pin.ts"]);
+});
+
 const allRoutes = () => ROOTS.flatMap((r) => routeFiles(join(API, r))).map((f) => f.slice(API.length + 1));
 
 test("every mutating pocket-money, creature and reward route checks the settings PIN unless named as the child's own", () => {

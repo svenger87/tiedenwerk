@@ -88,8 +88,8 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "todo-plain-tick-db.spec.ts",
   "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts", "vehicles-layout.spec.ts",
   "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
-  // Security, not layout: who may decide a reward request, the decision PIN's
-  // short window and the withdraw race. Blocking from the start (review of #870).
+  // Security, not layout: who may decide a reward request, that a decision PIN
+  // unlocks nothing, and the withdraw race. Blocking from the start (review of #870).
   "rewards-withdraw-live.spec.ts",
 ];
 
