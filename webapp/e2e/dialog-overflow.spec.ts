@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cn } from "../src/lib/utils";
 
 /**
@@ -39,14 +40,14 @@ test.describe("the base components", () => {
       dialog,
       "DialogContent has no height ceiling, so a long dialog grows past both " +
         "edges of a scroll-locked page",
-    ).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-h,0px\))?\)\]/);
+    ).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-offset,0px\))?\)\]/);
     expect(dialog).toMatch(/overflow-y-auto/);
   });
 
   test("it uses dvh, not vh", () => {
     // On a phone the browser chrome makes `vh` taller than the visible area,
     // which would put the bottom of a full-height dialog back under the URL bar.
-    const rule = dialog.match(/max-h-\[calc\(100(d?)vh-2rem(?:-var\(--safety-banner-h,0px\))?\)\]/);
+    const rule = dialog.match(/max-h-\[calc\(100(d?)vh-2rem(?:-var\(--safety-banner-offset,0px\))?\)\]/);
     expect(rule?.[1], "the dialog ceiling should be in dvh").toBe("d");
   });
 
@@ -73,7 +74,7 @@ test.describe("the base components", () => {
     for (const side of ["top", "bottom"]) {
       const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
       expect(m, `could not find the ${side} sheet variant`).toBeTruthy();
-      expect(m![1], `a ${side} sheet needs a ceiling`).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-h,0px\))?\)\]/);
+      expect(m![1], `a ${side} sheet needs a ceiling`).toMatch(/max-h-\[calc\(100dvh-2rem(?:-var\(--safety-banner-offset,0px\))?\)\]/);
       expect(m![1], `a ${side} sheet needs to scroll`).toContain("overflow-y-auto");
     }
     for (const side of ["left", "right"]) {
@@ -86,19 +87,19 @@ test.describe("the base components", () => {
 });
 
 test.describe("the live safety banner sits above every modal", () => {
-  // safety-banner.tsx is z-60 over the z-50 modals and sets --safety-banner-h
+  // safety-banner.tsx is z-60 over the z-50 modals and sets --safety-banner-offset
   // while it has a line; unset, every term below is 0.
   test("a centred dialog or confirmation is centred in what is left under it", () => {
     for (const [name, src] of [["dialog", dialog], ["alert dialog", alertDialog]] as const) {
-      expect(src, name).toContain("max-h-[calc(100dvh-2rem-var(--safety-banner-h,0px))]");
-      expect(src, name).toContain("mt-[calc(var(--safety-banner-h,0px)/2)]");
+      expect(src, name).toContain("max-h-[calc(100dvh-2rem-var(--safety-banner-offset,0px))]");
+      expect(src, name).toContain("mt-[calc(var(--safety-banner-offset,0px)/2)]");
     }
   });
 
   test("a sheet pinned to the top, left or right starts under it", () => {
     for (const side of ["top", "left", "right"]) {
       const m = sheet.match(new RegExp(`${side}:\\s*\\n?\\s*"([^"]*)"`));
-      expect(m![1], side).toContain("top-[var(--safety-banner-h,0px)]");
+      expect(m![1], side).toContain("top-[var(--safety-banner-offset,0px)]");
       expect(m![1], `${side}: no h-full past the bottom`).not.toContain("h-full");
     }
   });
@@ -150,7 +151,8 @@ test.describe("the add-meal dialog", () => {
       meals,
       "the add-meal dialog clamps its height without saying what happens to the " +
         "overflow",
-    ).toContain('className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"');
+      // The clamp is min(80vh, the screen less the safety banner), so a banner can't push it under.
+    ).toContain('className="max-w-2xl max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-hidden flex flex-col"');
   });
 
   test("the recipe list shrinks instead of overflowing", () => {
@@ -159,4 +161,30 @@ test.describe("the add-meal dialog", () => {
     // silently recreates the overflow the clamp was meant to prevent.
     expect(meals).toMatch(/ScrollArea className="min-h-0 flex-1 pr-4 sm:max-h-\[300px\]"/);
   });
+});
+
+test.describe("every dialog that sets its own height limit leaves room for the safety banner", () => {
+  const FILES = [
+    "components/camera-viewer.tsx",
+    "components/widgets/weather-modal.tsx",
+    "app/shopping/page.tsx",
+    "app/settings/catalogue/page.tsx",
+    "app/settings/devices/page.tsx",
+    "app/settings/homeassistant/page.tsx",
+    "app/meals/add-meal-dialog.tsx",
+    "app/meals/meal-recipe-dialogs.tsx",
+    "components/settings/import-rooms-dialog.tsx",
+  ];
+  const ROOT = join(__dirname, "..", "src");
+  for (const file of FILES) {
+    test(`${file}: no bare max-h-[Nvh] on a DialogContent`, () => {
+      const src = readFileSync(join(ROOT, file), "utf8");
+      const tags = src.match(/<DialogContent[^>]*className=(?:"[^"]*"|\{`[^`]*`\})/g) ?? [];
+      expect(tags.length, "found its DialogContent").toBeGreaterThan(0);
+      for (const tag of tags) {
+        expect(tag, "a bare vh limit would reach under the banner").not.toMatch(/max-h-\[\d+vh\]/);
+        if (/max-h-\[/.test(tag)) expect(tag).toContain("var(--safety-banner-offset,0px)");
+      }
+    });
+  }
 });

@@ -15,7 +15,7 @@ import WebSocket from "ws";
  * the client would have to carry the token to be useful, which is the one
  * thing that machinery is built to prevent.
  *
- * **One connection per command, not a pool.** Browsing is a handful of
+ * **One connection per call, not a pool.** Browsing is a handful of
  * user-initiated taps, not a stream. A pool would need reconnection, liveness
  * and per-family isolation, and would hold an authenticated socket open to
  * somebody's house between requests. Opening and closing costs a round trip
@@ -66,12 +66,29 @@ export async function haWebSocketCommand<T>(
   command: Record<string, unknown>,
   timeoutMs = 10_000,
 ): Promise<T> {
+  return (await haWebSocketCommands(baseUrl, accessToken, [command], timeoutMs))[0] as T;
+}
+
+/**
+ * Authenticate once, send every command on that one socket, resolve their
+ * results in the order given, close. For a caller that needs several answers
+ * at once (the room import reads three registries): one handshake and one
+ * socket instead of one each. Any command Home Assistant refuses rejects the
+ * whole call, as does the timeout, which covers all of them together.
+ */
+export async function haWebSocketCommands(
+  baseUrl: string,
+  accessToken: string,
+  commands: Array<Record<string, unknown>>,
+  timeoutMs = 10_000,
+): Promise<unknown[]> {
   const url = websocketUrl(baseUrl);
   const socket = new WebSocket(url);
 
-  return await new Promise<T>((resolve, reject) => {
-    // One id is enough — this socket carries exactly one command.
-    const commandId = 1;
+  return await new Promise<unknown[]>((resolve, reject) => {
+    // Command i goes out with id i + 1 (ids start at 1) and its result lands at index i.
+    const results: unknown[] = new Array(commands.length);
+    const pending = new Set(commands.map((_, i) => i + 1));
     let settled = false;
 
     const finish = (fn: () => void) => {
@@ -127,19 +144,22 @@ export async function haWebSocketCommand<T>(
           return;
 
         case "auth_ok":
-          socket.send(JSON.stringify({ id: commandId, ...command }));
+          commands.forEach((command, i) => socket.send(JSON.stringify({ id: i + 1, ...command })));
+          if (commands.length === 0) finish(() => resolve(results));
           return;
 
         case "result": {
           const r = frame as Extract<HAFrame, { type: "result" }>;
-          if (r.id !== commandId) return;
+          if (!pending.has(r.id)) return;
           if (!r.success) {
             finish(() =>
               reject(new HAWebSocketError(r.error?.message ?? "Home Assistant refused the command")),
             );
             return;
           }
-          finish(() => resolve(r.result as T));
+          results[r.id - 1] = r.result;
+          pending.delete(r.id);
+          if (pending.size === 0) finish(() => resolve(results));
           return;
         }
       }

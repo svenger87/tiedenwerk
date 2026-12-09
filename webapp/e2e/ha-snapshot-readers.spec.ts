@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { callHaService, getHaStates } from "../src/lib/home/ha-client";
-import { fetchHome, fetchVehicles } from "../src/lib/attention/external-signals";
+import { batteryPercent, fetchHome, fetchVehicles } from "../src/lib/attention/external-signals";
 import { getSnapshot } from "../src/lib/ha/snapshot";
 import { HomeUpstreamError } from "../src/lib/home/errors";
 import type { HomeAssistantSettings } from "../src/types/home-assistant";
@@ -95,8 +95,8 @@ test.describe("the server readers share one snapshot", () => {
     const r = rig(() =>
       Response.json([
         { entity_id: "binary_sensor.front_door", state: "on", attributes: { device_class: "door" }, last_changed: long, last_updated: "x" },
-        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery" }, last_changed: long },
-        { entity_id: "sensor.phone_battery", state: "unknown", attributes: { device_class: "battery" } },
+        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery", unit_of_measurement: "%" }, last_changed: long },
+        { entity_id: "sensor.phone_battery", state: "unknown", attributes: { device_class: "battery", unit_of_measurement: "%" } },
         { entity_id: "sensor.kitchen_temp", state: "30", attributes: { device_class: "temperature" } },
         { entity_id: "light.hall", state: "unavailable", attributes: {}, last_changed: long },
         { entity_id: "light.unused", state: "unavailable", attributes: {}, last_changed: long },
@@ -128,8 +128,8 @@ test.describe("the server readers share one snapshot", () => {
     const fam = family();
     const r = rig(() =>
       Response.json([
-        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery" } },
-        { entity_id: "sensor.annas_iphone_battery_level", state: "8", attributes: { device_class: "battery" } },
+        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery", unit_of_measurement: "%" } },
+        { entity_id: "sensor.annas_iphone_battery_level", state: "8", attributes: { device_class: "battery", unit_of_measurement: "%" } },
       ]),
     );
     const used = {
@@ -138,6 +138,35 @@ test.describe("the server readers share one snapshot", () => {
     };
     const home = await fetchHome(fam, { ...r.io, used });
     expect(home?.batteries).toEqual({ "sensor.door_battery": 12 });
+  });
+
+  test("a battery sensor counts only in percent: volts, no unit and a wrong class are ignored", async () => {
+    const s = (state: string, attributes: Record<string, unknown>, id = "sensor.x_battery") => ({ entity_id: id, state, attributes });
+    expect(batteryPercent(s("12", { device_class: "battery", unit_of_measurement: "%" }))).toBe(12);
+    expect(batteryPercent(s("3.0", { device_class: "battery", unit_of_measurement: "V" })), "volts").toBeNull();
+    expect(batteryPercent(s("3", { device_class: "battery" })), "no unit").toBeNull();
+    expect(batteryPercent(s("12", { device_class: "temperature", unit_of_measurement: "%" })), "not a battery").toBeNull();
+    expect(batteryPercent(s("12", { device_class: "battery", unit_of_measurement: "%" }, "binary_sensor.x"))).toBeNull();
+    expect(batteryPercent(s("unknown", { device_class: "battery", unit_of_measurement: "%" }))).toBeNull();
+    expect(batteryPercent(s(" ", { device_class: "battery", unit_of_measurement: "%" }))).toBeNull();
+
+    const fam = family();
+    const r = rig(() =>
+      Response.json([
+        { entity_id: "sensor.door_battery", state: "12", attributes: { device_class: "battery", unit_of_measurement: "%" } },
+        { entity_id: "sensor.cell_battery", state: "3.1", attributes: { device_class: "battery", unit_of_measurement: "V" } },
+        { entity_id: "sensor.bare_battery", state: "2", attributes: { device_class: "battery" } },
+      ]),
+    );
+    const used = {
+      query: async () => ({
+        catalogue: ["sensor.door_battery", "sensor.cell_battery", "sensor.bare_battery"].map((entity_id) => ({ family_id: fam, kind: "ha_entity", entity_id })),
+        vehicles: [],
+        mediaPlayers: [],
+      }),
+      settings: null,
+    };
+    expect((await fetchHome(fam, { ...r.io, used }))?.batteries).toEqual({ "sensor.door_battery": 12 });
   });
 
   test("a dead smoke detector counts as unavailable even with the safety banner switched off", async () => {

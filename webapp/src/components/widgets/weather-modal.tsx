@@ -221,7 +221,7 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
   if (!currentWeather) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl max-h-[90vh] p-0 overflow-hidden">
+        <DialogContent className="max-w-5xl max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 overflow-hidden">
           <DialogHeader className="p-6 pb-0">
             <DialogTitle className="flex items-center gap-3">
               <div className="p-2 rounded-xl bg-primary/10">
@@ -257,7 +257,7 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[90vh] p-0 overflow-hidden">
+      <DialogContent className="max-w-5xl max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 overflow-hidden">
         <DialogHeader className="p-6 pb-0">
           <div className="flex items-center justify-between">
             <DialogTitle className="flex items-center gap-3">

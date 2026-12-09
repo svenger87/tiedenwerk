@@ -534,7 +534,7 @@ export default function DevicesSettingsPage() {
                 {t("presenceHelpButton")}
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+            <DialogContent className="max-w-lg max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Radar className="size-5 text-primary" />

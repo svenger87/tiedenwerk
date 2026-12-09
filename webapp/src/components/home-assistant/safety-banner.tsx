@@ -14,6 +14,12 @@ import type { HAEntity } from "@/types/home-assistant";
 
 /** The banner's height on the root, for a page that is exactly one screen tall (globals.css, designed-home.tsx). */
 const HEIGHT_VAR = "--safety-banner-h";
+/**
+ * Where the banner's bottom edge is, from the top of the screen: its height plus
+ * the notch (the banner sits below `--safe-top`). What a top-pinned sheet or a
+ * dialog's height budget must clear; 0 with no banner.
+ */
+const OFFSET_VAR = "--safety-banner-offset";
 const NO_STATES: ReadonlyMap<string, HAEntity> = new Map();
 
 /**
@@ -48,15 +54,21 @@ export function SafetyBanner() {
     const root = document.documentElement;
     if (!el) {
       root.style.removeProperty(HEIGHT_VAR);
+      root.style.removeProperty(OFFSET_VAR);
       return;
     }
-    const update = () => root.style.setProperty(HEIGHT_VAR, `${el.getBoundingClientRect().height}px`);
+    const update = () => {
+      const h = el.getBoundingClientRect().height;
+      root.style.setProperty(HEIGHT_VAR, `${h}px`);
+      root.style.setProperty(OFFSET_VAR, `calc(${h}px + var(--safe-top, 0px))`);
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => {
       ro.disconnect();
       root.style.removeProperty(HEIGHT_VAR);
+      root.style.removeProperty(OFFSET_VAR);
     };
   }, [mode]);
 
@@ -136,7 +148,7 @@ function AllClearStrip({ allClear, onDismiss }: { allClear: AllClear; onDismiss:
     <span {...attrs} className="flex min-w-0 items-baseline gap-2 text-sm md:text-base">
       <span data-all-clear-time className="shrink-0 font-medium tabular-nums">{time}</span>
       <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
-      <span data-all-clear-text className="min-w-0 truncate">{words}</span>
+      <span data-all-clear-text className="min-w-0 break-words line-clamp-2">{words}</span>
     </span>
   );
 
@@ -192,7 +204,7 @@ function SafetyLine({ alert, onOpen }: { alert: SafetyAlert; onOpen: () => void 
         <Icon className="size-5" strokeWidth={2} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold md:text-lg lg:text-xl">
+        <span data-safety-title className="break-words line-clamp-2 text-base font-semibold md:text-lg lg:text-xl">
           {/* deviceClass is one of SAFETY_ALERT_CLASSES, each with its word. */}
           {t(`kind.${alert.deviceClass}`)}
           <span aria-hidden="true"> — </span>

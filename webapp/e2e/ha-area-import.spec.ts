@@ -140,6 +140,37 @@ test.describe("the proposal", () => {
     }
   });
 
+  test("a proposal opens one socket to Home Assistant, not one per registry", async () => {
+    let connections = 0;
+    const asked: string[] = [];
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    server.on("connection", (socket) => {
+      connections++;
+      socket.send(JSON.stringify({ type: "auth_required" }));
+      socket.on("message", (raw) => {
+        const msg = JSON.parse(raw.toString());
+        if (msg.type === "auth") return void socket.send(JSON.stringify({ type: "auth_ok" }));
+        asked.push(msg.type);
+        // Answered in reverse of the order asked would be legal too: the id says which is which.
+        socket.send(JSON.stringify({ id: msg.id, type: "result", success: true, result: registries[msg.type] ?? [] }));
+      });
+    });
+    await new Promise((r) => server.once("listening", r));
+    try {
+      const base = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+      const p = await proposeRoomImport("fam", {
+        connect: async () => ({ base, token: "t" }),
+        loadItems: async () => items,
+        loadRooms: async () => [],
+      });
+      expect(connections, "one socket").toBe(1);
+      expect([...asked].sort()).toEqual(Object.keys(registries).sort());
+      expect(p.rooms.map((r) => [r.areaId, r.assign.length])).toEqual([["kitchen", 1], ["hall", 1], ["garden", 1]]);
+    } finally {
+      server.close();
+    }
+  });
+
   test("the three registries are asked for together, and a failure is not an empty proposal", async () => {
     const asked: string[] = [];
     await proposeRoomImport("fam", {
@@ -354,6 +385,8 @@ test.describe("the dialog", () => {
   let success: string[];
   let skipped: number;
   let gets: number;
+  /** While set, a GET waits for it: a proposal that is still being read. */
+  let hold: Promise<void> | null;
   let proposal: typeof PROPOSAL;
   let client: QueryClient;
   const realFetch = globalThis.fetch;
@@ -406,6 +439,7 @@ test.describe("the dialog", () => {
     success = [];
     skipped = 0;
     gets = 0;
+    hold = null;
     proposal = PROPOSAL;
     closed = 0;
     useFamilyStore.setState({ family: { id: FAMILY, name: "T" } as Family });
@@ -419,6 +453,7 @@ test.describe("the dialog", () => {
           return postStatus === 200 ? json({ createdRooms: 2, assigned: 3, skipped }) : json({ error: "import_failed" }, postStatus);
         }
         gets++;
+        if (hold) await hold;
         if (getStatus === 200) return json(proposal);
         return json({ error: getStatus === 409 ? "ha_not_connected" : getStatus === 500 ? "import_failed" : "ha_unreachable" }, getStatus);
       }
@@ -439,8 +474,9 @@ test.describe("the dialog", () => {
 
   test("it shows each area with its devices and changes nothing until Import is pressed", async () => {
     await mount();
-    expect(nameInput("kitchen").value).toBe("Kitchen");
-    expect(nameInput("kitchen").readOnly, "an existing room is not renamed").toBe(true);
+    expect(nameInput("hall").value).toBe("Hall");
+    expect(nameInput("kitchen"), "an existing room is not renamed: it is text, not a field").toBeNull();
+    expect(dialog()!.querySelector('li[data-area="kitchen"] [data-room-name]')!.textContent).toBe("Kitchen");
     expect(dialog()!.textContent).toContain("Hall spots, Lamp");
     expect(dialog()!.textContent).toContain(en.catalogue.importExisting);
     expect(switchOf("garden").getAttribute("aria-checked"), "a new empty room is listed, on").toBe("true");
@@ -549,6 +585,58 @@ test.describe("the dialog", () => {
     expect(dialog()!.textContent).toContain(en.catalogue.importNotConnected);
     expect(button(en.catalogue.importAction)).toBeUndefined();
   });
+  test("Retry shows it is working, then the result", async () => {
+    getStatus = 502;
+    await mount();
+    await until(() => button(en.catalogue.importRetry) !== undefined);
+    expect(button(en.catalogue.importRetry)!.disabled).toBe(false);
+    let release!: () => void;
+    hold = new Promise<void>((r) => (release = r));
+    getStatus = 200;
+    await click(button(en.catalogue.importRetry)!);
+    await until(() => dialog()!.textContent!.includes(en.catalogue.importLoading));
+    expect(dialog()!.textContent, "the old failure gives way to the loading line").toContain(en.catalogue.importLoading);
+    expect(dialog()!.textContent).not.toContain(en.catalogue.importUnreachable);
+    expect(button(en.catalogue.importRetry), "no second Retry to press while it asks").toBeUndefined();
+    expect(dialog()!.querySelector("svg.animate-spin"), "a spinner").not.toBeNull();
+    expect(gets).toBe(2);
+    release();
+    await until(() => dialog()!.querySelector("li") !== null);
+    expect(dialog()!.querySelector('li[data-area="hall"]'), "the result is the proposal").not.toBeNull();
+  });
+  test("Retry that fails again says so again, after the loading line", async () => {
+    getStatus = 502;
+    await mount();
+    await until(() => button(en.catalogue.importRetry) !== undefined);
+    let release!: () => void;
+    hold = new Promise<void>((r) => (release = r));
+    await click(button(en.catalogue.importRetry)!);
+    await until(() => dialog()!.textContent!.includes(en.catalogue.importLoading));
+    expect(dialog()!.textContent).not.toContain(en.catalogue.importUnreachable);
+    release();
+    await until(() => dialog()!.textContent!.includes(en.catalogue.importUnreachable));
+    expect(dialog()!.textContent).toContain(en.catalogue.importUnreachable);
+    expect(button(en.catalogue.importRetry)).toBeTruthy();
+  });
+
+  test("a list that goes on below the dialog's edge shows a cue, and not at the end", async () => {
+    await mount();
+    const list = dialog()!.querySelector<HTMLElement>("[data-import-list]")!;
+    const set = (scrollHeight: number, scrollTop: number) => {
+      Object.defineProperty(list, "scrollHeight", { configurable: true, value: scrollHeight });
+      Object.defineProperty(list, "clientHeight", { configurable: true, value: 300 });
+      Object.defineProperty(list, "scrollTop", { configurable: true, writable: true, value: scrollTop });
+    };
+    const cue = () => dialog()!.querySelector("[data-import-scroll-cue]");
+    expect(cue(), "everything fits: no cue").toBeNull();
+    set(900, 0);
+    await act(async () => void list.dispatchEvent(new dom.window.Event("scroll")));
+    expect(cue(), "more below: a cue").not.toBeNull();
+    set(900, 600);
+    await act(async () => void list.dispatchEvent(new dom.window.Event("scroll")));
+    expect(cue(), "at the end: gone").toBeNull();
+  });
+
   test("an unreachable Home Assistant offers a retry", async () => {
     getStatus = 502;
     await mount();
