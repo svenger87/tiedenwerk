@@ -12,8 +12,11 @@ import {
   displayTitle,
   swipeStep,
   wrapIndex,
+  resolveStep,
 } from "../src/lib/photo-library-view";
 import { createSlideshow, slideshowIntervalMs, type SlideshowTimers } from "../src/lib/photo-slideshow";
+import { holdForSlideshow, slideshowHeld } from "../src/lib/slideshow-hold";
+import { screensaverAllowed } from "../src/lib/screensaver-gate";
 
 /**
  * The Photos page (/photos), redesigned 2026-12. The audit found a library
@@ -99,6 +102,12 @@ test.describe("month headings", () => {
       ["2026-10", "Oktober 2026", [2]],
       ["none", null, [3, 4]],
     ]);
+  });
+
+  test("a bare date (a NAS's dc:date) is that day, in any zone", () => {
+    // Read as midnight UTC it was 31 October in Los Angeles.
+    expect(photoMonthKey({ takenAt: "2026-11-01" }, "America/Los_Angeles")).toBe("2026-11");
+    expect(photoMonthKey({ takenAt: "2026-11-01" }, BERLIN)).toBe("2026-11");
   });
 
   test("headings speak the screen's language", () => {
@@ -289,5 +298,52 @@ test.describe("Slideshow timer", () => {
     expect(slideshowIntervalMs(30)).toBe(30_000);
     expect(slideshowIntervalMs(1)).toBe(3_000);
     expect(slideshowIntervalMs(undefined)).toBe(30_000);
+  });
+});
+
+test.describe("the viewer walks the library, not the pages loaded so far", () => {
+  test("inside the loaded photos it steps", () => {
+    expect(resolveStep({ index: 3, delta: 1, length: 200, hasMore: true })).toEqual({ go: 4 });
+    expect(resolveStep({ index: 3, delta: -1, length: 200, hasMore: true })).toEqual({ go: 2 });
+  });
+
+  test("past the last loaded photo while more exist, it loads instead of wrapping", () => {
+    // "200 von 230", then ›: was "1 von 230".
+    expect(resolveStep({ index: 199, delta: 1, length: 200, hasMore: true })).toEqual({ load: true });
+    // ‹ on the first: was photo 200 labelled "200 von 230".
+    expect(resolveStep({ index: 0, delta: -1, length: 200, hasMore: true })).toEqual({ load: true });
+  });
+
+  test("at the library's true end it wraps", () => {
+    expect(resolveStep({ index: 229, delta: 1, length: 230, hasMore: false })).toEqual({ go: 0 });
+    expect(resolveStep({ index: 0, delta: -1, length: 230, hasMore: false })).toEqual({ go: 229 });
+    expect(resolveStep({ index: 0, delta: 1, length: 0, hasMore: false })).toBeNull();
+  });
+});
+
+test.describe("a running Diashow holds the screensaver and the walk back to Home", () => {
+  const quiet = { isIdle: true, skipPath: false, handheld: false, ringingTimer: false, takeoverMessage: false, pendingAssistantActions: 0 };
+
+  test("idle with a Diashow running is not idle enough for the screensaver", () => {
+    expect(screensaverAllowed(quiet)).toBe(true);
+    expect(screensaverAllowed({ ...quiet, slideshow: true })).toBe(false);
+  });
+
+  test("the hold is taken and let go, once per holder", () => {
+    expect(slideshowHeld()).toBe(false);
+    const a = holdForSlideshow();
+    const b = holdForSlideshow();
+    expect(slideshowHeld()).toBe(true);
+    a();
+    a(); // a second release does not let go of b's hold
+    expect(slideshowHeld()).toBe(true);
+    b();
+    expect(slideshowHeld()).toBe(false);
+  });
+
+  test("the app passes the hold to both", () => {
+    const providers = readFileSync(join(__dirname, "../src/app/providers.tsx"), "utf8");
+    expect(providers).toMatch(/useReturnToDashboard\(\{[^}]*!slideshow/);
+    expect(providers).toMatch(/screensaverAllowed\(\{[\s\S]*?slideshow,[\s\S]*?\}\)/);
   });
 });

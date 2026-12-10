@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { AnimatePresence } from "framer-motion";
 import { useRealtimeSync, useIdleTimeout } from "@/hooks";
@@ -35,6 +35,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { isSafetyBannerSkipPath, isScreensaverSkipPath } from "@/lib/constants";
 import { previewLayoutOf, screensaverAllowed, SCREENSAVER_PREVIEW_EVENT, wakesScreen, type PreviewLayout } from "@/lib/screensaver-gate";
+import { slideshowHeld, subscribeSlideshowHold } from "@/lib/slideshow-hold";
 import { promptShownOn } from "@/lib/home/action-prompt";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
 import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
@@ -185,7 +186,9 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // phone is somebody's own screen, and pulling it back mid-read is hostile.
   // Paused while an assistant request waits, so a panel never walks away
   // from somebody typing the PIN.
-  useReturnToDashboard({ enabled: (device?.is_kiosk ?? false) && pendingAssistantActions === 0 });
+  // Nor from a Diashow somebody started (lib/slideshow-hold.ts).
+  const slideshow = useSyncExternalStore(subscribeSlideshowHold, slideshowHeld, () => false);
+  useReturnToDashboard({ enabled: (device?.is_kiosk ?? false) && pendingAssistantActions === 0 && !slideshow });
 
   const skipScreensaver = isScreensaverSkipPath(pathname);
 
@@ -262,6 +265,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     cameraTakeover: !!shownCamera,
     safetyAlert: safety.alerts.length > 0,
     safetyAllClear: !!allClear,
+    slideshow,
   });
   useEffect(() => {
     if (showScreensaver) {

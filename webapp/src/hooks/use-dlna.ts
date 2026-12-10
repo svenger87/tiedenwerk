@@ -128,16 +128,16 @@ interface DlnaLibraryPage {
  * is an error rather than []: the page tells "the NAS is asleep" and "that
  * did not work" apart from "this folder is empty", and keeps its nav entry.
  */
-export function useDlnaLibrary(objectId: string | undefined, enabled = true) {
+export function useDlnaLibrary(objectId: string | undefined, enabled = true, pageSize = 200) {
   const { family } = useFamilyStore();
 
   const query = useInfiniteQuery({
-    queryKey: ["dlna-library", family?.id, objectId],
+    queryKey: ["dlna-library", family?.id, objectId, pageSize],
     initialPageParam: 0,
     queryFn: async ({ pageParam }): Promise<DlnaLibraryPage> => {
       const params = new URLSearchParams({
         family_id: family!.id,
-        limit: "200",
+        limit: String(pageSize),
         random: "false",
         offset: String(pageParam),
       });
@@ -167,6 +167,7 @@ export function useDlnaLibrary(objectId: string | undefined, enabled = true) {
     isError: query.isError,
     hasNextPage: !!query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
+    isFetchNextPageError: query.isFetchNextPageError,
     fetchNextPage: query.fetchNextPage,
     refetch: query.refetch,
   };

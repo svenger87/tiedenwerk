@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { usePhotoSourceSetting, type PhotoSourceId } from "./use-photo-source";
 import { useImmichPhotos, useImmichStatus, isImmichConnected } from "./use-immich";
 import { useDlnaLibrary } from "./use-dlna";
@@ -62,6 +62,8 @@ export interface PhotoLibrary {
   photos: LibraryPhoto[];
   /** The library's size where the source says (the uploaded one); else the photos loaded. */
   total: number;
+  /** Whether `total` is the whole library's: the uploaded one says, DLNA only once its last page is in. */
+  totalKnown: boolean;
   isLoading: boolean;
   source: PhotoSourceId | undefined;
   /** True when the source is configured but has nothing to show. */
@@ -77,16 +79,20 @@ export interface PhotoLibrary {
   /** More photos than are loaded; `loadMore` reads the next page. */
   hasMore: boolean;
   loadingMore: boolean;
+  /** The last request for a further page failed (react-query's own retries included). */
+  loadMoreFailed: boolean;
   loadMore: () => void;
   retry: () => void;
 }
 
 /**
- * The configured library. One query per source, shared by every reader:
- * the Photos page, the Home photo and the nav entry ask the same request,
- * so the Home photo is always one the page can open.
+ * The configured library: every page, as the Photos page reads it, or with
+ * `first` only that many photos for a reader that needs no more. The nav
+ * entry asks for 1 and the Home photo for 12, as before the redesign: the
+ * page's first page is 200 signed photos for uploads, 500 from Apple for
+ * iCloud and a NAS woken for DLNA, on every screen at every start.
  */
-export function usePhotoLibrary({ albumId }: { albumId?: string } = {}): PhotoLibrary {
+export function usePhotoLibrary({ albumId, first }: { albumId?: string; first?: number } = {}): PhotoLibrary {
   const { data: source, isLoading: sourceLoading } = usePhotoSourceSetting();
 
   // Each source hook is gated on being the selected one, so browsing the
@@ -99,10 +105,10 @@ export function usePhotoLibrary({ albumId }: { albumId?: string } = {}): PhotoLi
   const { data: immichSettings } = useImmichStatus();
   const immichConnected = isImmichConnected(immichSettings);
 
-  const immich = useImmichPhotos(albumId, IMMICH_LIMIT, false, source === "immich" && immichConnected);
-  const dlna = useDlnaLibrary(albumId, source === "dlna");
-  const icloud = useIcloudPhotos(ICLOUD_LIMIT, source === "icloud");
-  const uploaded = useFamilyPhotos(source === "upload");
+  const immich = useImmichPhotos(albumId, first ?? IMMICH_LIMIT, false, source === "immich" && immichConnected);
+  const dlna = useDlnaLibrary(albumId, source === "dlna", first);
+  const icloud = useIcloudPhotos(first ?? ICLOUD_LIMIT, source === "icloud");
+  const uploaded = useFamilyPhotos(source === "upload", { pageSize: first });
 
   const photos = useMemo<LibraryPhoto[]>(() => {
     switch (source) {
@@ -174,9 +180,24 @@ export function usePhotoLibrary({ albumId }: { albumId?: string } = {}): PhotoLi
 
   const state = photoLibraryState({ isLoading, isError, unreachable, count: photos.length, screensaverOnly });
 
+  // Stable between renders, so an effect that depends on them (the page's
+  // look-up of a ?photo= link) does not run again on every one.
+  const hasMore = !!paged?.hasNextPage;
+  const loadingMore = !!paged?.isFetchingNextPage;
+  const loadMoreFailed = !!paged?.isFetchNextPageError;
+  const fetchNextPage = paged?.fetchNextPage;
+  const loadMore = useCallback(() => {
+    if (hasMore && !loadingMore && fetchNextPage) void fetchNextPage();
+  }, [hasMore, loadingMore, fetchNextPage]);
+  const refetch = active?.refetch;
+  const retry = useCallback(() => {
+    if (refetch) void refetch();
+  }, [refetch]);
+
   return {
     photos,
     total: source === "upload" ? Math.max(uploaded.data?.total ?? 0, photos.length) : photos.length,
+    totalKnown: source === "upload" || !hasMore,
     isLoading,
     source,
     isError,
@@ -184,13 +205,10 @@ export function usePhotoLibrary({ albumId }: { albumId?: string } = {}): PhotoLi
     isEmpty: state === "empty",
     screensaverOnly,
     state,
-    hasMore: !!paged?.hasNextPage,
-    loadingMore: !!paged?.isFetchingNextPage,
-    loadMore: () => {
-      if (paged?.hasNextPage && !paged.isFetchingNextPage) void paged.fetchNextPage();
-    },
-    retry: () => {
-      if (active) void active.refetch();
-    },
+    hasMore,
+    loadingMore,
+    loadMoreFailed,
+    loadMore,
+    retry,
   };
 }

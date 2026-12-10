@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Images, ChevronLeft, ChevronRight, Loader2, FolderOpen, Upload, CloudOff } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -17,7 +17,7 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
 import { useScreensaverSettings } from "@/hooks/use-screensaver-settings";
 import { useFamilyStore } from "@/stores/family-store";
-import { canDeleteInViewer, wrapIndex } from "@/lib/photo-library-view";
+import { canDeleteInViewer, isDateOnly, resolveStep } from "@/lib/photo-library-view";
 import { ACCEPTED_PHOTO_TYPES } from "@/lib/photo-upload-rules";
 import { pickedFromInput, photoType, splitPicked } from "@/lib/photo-folder";
 import { countQueue } from "@/lib/photo-upload-queue";
@@ -147,32 +147,70 @@ export default function PhotosPage() {
 
   // A photo asked for by the address (the Home photo) that is not loaded yet
   // is looked for in the next page; one that is nowhere is let go, so the
-  // address does not promise a photo that never opens.
-  const { hasMore, loadingMore, loadMore } = library;
+  // address does not promise a photo that never opens. A page that fails to
+  // load ends the look-up (react-query has already retried it): the page
+  // says so with a retry, rather than asking again on every render.
+  const { hasMore, loadingMore, loadMore, loadMoreFailed } = library;
+  const lookupFailed = !!photoParam && openAt === null && loadMoreFailed;
   useEffect(() => {
-    if (!photoParam || openAt !== null || state === "loading") return;
+    if (!photoParam || openAt !== null || state === "loading" || state === "error") return;
+    if (loadMoreFailed) return;
     if (hasMore) {
       if (!loadingMore) loadMore();
       return;
     }
     replaceUrl(photosUrl(path));
-  }, [photoParam, openAt, state, hasMore, loadingMore, loadMore, path]);
+  }, [photoParam, openAt, state, hasMore, loadingMore, loadMoreFailed, loadMore, path]);
 
   const openPhoto = (index: number) => {
     const photo = photos[index];
     if (photo) pushUrl(photosUrl(path, photo.id), "photo");
   };
 
+  // A step past the photos loaded so far: the next page is read first, and
+  // the step lands once it is in (lib/photo-library-view.ts resolveStep).
+  // Wrapping happens only at the library's true end: on a wall display there
+  // is no scrollbar to say the end is reached, and stopping dead reads as a
+  // broken button.
+  const [pendingStep, setPendingStep] = useState<{ from: string; delta: number } | null>(null);
+  const applyStep = useCallback(
+    (fromIndex: number, delta: number): boolean => {
+      const to = resolveStep({ index: fromIndex, delta, length: photos.length, hasMore });
+      if (!to) return true;
+      if ("go" in to) {
+        const next = photos[to.go];
+        if (next) replaceUrl(photosUrl(path, next.id));
+        return true;
+      }
+      return false;
+    },
+    [photos, hasMore, path],
+  );
   const step = useCallback(
     (delta: number) => {
-      if (openAt === null || photos.length === 0) return;
-      // Wraps: on a wall display there is no scrollbar to tell you that you
-      // have reached the end, and stopping dead reads as a broken button.
-      const next = photos[wrapIndex(openAt, delta, photos.length)];
-      if (next) replaceUrl(photosUrl(path, next.id));
+      if (openAt === null) return;
+      if (applyStep(openAt, delta)) {
+        setPendingStep(null);
+        return;
+      }
+      setPendingStep({ from: photos[openAt].id, delta });
+      loadMore();
     },
-    [openAt, photos, path],
+    [openAt, photos, applyStep, loadMore],
   );
+  useEffect(() => {
+    if (!pendingStep) return;
+    const from = photos.findIndex((p) => p.id === pendingStep.from);
+    // Gone (deleted, or the viewer moved on by hand), or the page failed:
+    // the step is dropped, and the viewer stays on the photo it shows.
+    if (from < 0 || openAt !== from || loadMoreFailed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the step it waited for is void
+      setPendingStep(null);
+      return;
+    }
+    if (applyStep(from, pendingStep.delta)) setPendingStep(null);
+    else if (!loadingMore) loadMore();
+  }, [pendingStep, photos, openAt, loadMoreFailed, loadingMore, applyStep, loadMore]);
 
   const closePhoto = useCallback(() => {
     if (historyMarker() === "photo") window.history.back();
@@ -200,7 +238,8 @@ export default function PhotosPage() {
       if (!Number.isFinite(ms)) return null;
       // Where it was taken when the source says (see photoMonthKey), the
       // family's day otherwise.
-      const offset = photo.date === photo.takenAt ? photo.utcOffsetSec : null;
+      // A bare date (a DLNA dc:date) is that day on the calendar, in no zone.
+      const offset = isDateOnly(photo.date) ? 0 : photo.date === photo.takenAt ? photo.utcOffsetSec : null;
       if (typeof offset === "number") {
         return new Intl.DateTimeFormat(intlLocale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(ms + offset * 1000));
       }
@@ -239,7 +278,9 @@ export default function PhotosPage() {
   const showUploads = ownLibrary && snapshot.items.length + snapshot.ignored > 0;
   // The count only once there is one to give: "0 photos" next to "loading"
   // and above every empty or error state said nothing true.
-  const subtitle = state === "ready" ? t("subtitle", { count: total }) : undefined;
+  // Only a total that is the library's: a DLNA folder is counted once its
+  // last page is in, not as "200" while more are unread.
+  const subtitle = state === "ready" && library.totalKnown ? t("subtitle", { count: total }) : undefined;
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -308,6 +349,11 @@ export default function PhotosPage() {
             <Loader2 className="size-5 animate-spin" aria-hidden />
             {t("loading")}
           </div>
+        )}
+
+        {/* A ?photo= link whose page would not load: said once, with a retry. */}
+        {lookupFailed && state === "ready" && (
+          <ErrorState title={t("errorTitle")} message={t("errorBody")} onRetry={loadMore} retryLabel={t("retry")} />
         )}
 
         {state === "error" && (

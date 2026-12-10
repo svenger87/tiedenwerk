@@ -32,17 +32,16 @@ export function photoViewerHref(photoId: string | null | undefined): string {
 }
 
 /**
- * The photo the widget shows: a handful from the library, the next every
+ * The photo the widget shows: the newest dozen from the library, the next every
  * twenty seconds, and `skip` for one that fails to load. The card and the
  * photo in a designed Home's box (components/layouts/home-widgets/photos.tsx)
  * both draw from this.
  */
 export function useRotatingPhoto() {
   const enabled = useIsPluginEnabled("photos");
-  // The library's first page, the same request the Photos page and the nav
-  // entry make (one shared query), so the photo shown here is always one the
-  // page can open. Later pages are read only by the page as it scrolls.
-  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary();
+  // The newest dozen, as before the redesign: enough to rotate through, and
+  // the page finds any of them (it looks a ?photo= link up page by page).
+  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary({ first: 12 });
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {

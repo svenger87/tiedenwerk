@@ -58,6 +58,8 @@ export function screensaverAllowed(state: {
   safetyAlert?: boolean;
   /** The calm "all clear" after one stopped, for its two minutes (lib/ha/safety-all-clear.ts). */
   safetyAllClear?: boolean;
+  /** A Diashow is running in the photo viewer (lib/slideshow-hold.ts): somebody is watching. */
+  slideshow?: boolean;
 }): boolean {
   return state.isIdle
     && !state.skipPath
@@ -68,7 +70,8 @@ export function screensaverAllowed(state: {
     && (state.assistantActionNotices ?? 0) === 0
     && !state.cameraTakeover
     && !state.safetyAlert
-    && !state.safetyAllClear;
+    && !state.safetyAllClear
+    && !state.slideshow;
 }
 
 /**

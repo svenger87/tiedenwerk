@@ -52,15 +52,21 @@ interface FamilyPhotoPage {
  * flattened, with the library's real total and its size on disk (the size
  * counts the pages read, which with `all` is the whole library).
  */
-export function useFamilyPhotos(enabled = true, { all = false }: { all?: boolean } = {}) {
+export function useFamilyPhotos(
+  enabled = true,
+  { all = false, pageSize = PHOTO_PAGE_SIZE }: { all?: boolean; pageSize?: number } = {},
+) {
   const { family } = useFamilyStore();
 
   const query = useInfiniteQuery({
-    queryKey: ["family-photos", family?.id],
+    // A smaller first page (the nav entry's 1, the Home photo's 12) is a
+    // query of its own under the same prefix, so an upload or a delete
+    // refreshes it too.
+    queryKey: pageSize === PHOTO_PAGE_SIZE ? ["family-photos", family?.id] : ["family-photos", family?.id, "first", pageSize],
     initialPageParam: 0,
     queryFn: async ({ pageParam }): Promise<FamilyPhotoPage> => {
       // family_id first: specs stub this route by that prefix.
-      const res = await fetch(`/api/photos?family_id=${family!.id}&limit=${PHOTO_PAGE_SIZE}&offset=${pageParam}`);
+      const res = await fetch(`/api/photos?family_id=${family!.id}&limit=${pageSize}&offset=${pageParam}`);
       if (!res.ok) throw new Error("Failed to load photos");
       return res.json();
     },
@@ -68,6 +74,7 @@ export function useFamilyPhotos(enabled = true, { all = false }: { all?: boolean
       nextPhotoOffset(
         pages.map((p) => p.photos.length),
         pages[0]?.total ?? last.total,
+        pageSize,
       ),
     enabled: enabled && !!family?.id,
     // The URLs expire after an hour; refetching well inside that keeps a wall
@@ -87,6 +94,8 @@ export function useFamilyPhotos(enabled = true, { all = false }: { all?: boolean
     if (!pages) return undefined;
     // A photo uploaded between two page reads shifts the rest down by one,
     // and the next page then starts with the last of this one: shown once.
+    // One deleted elsewhere in between shifts them up, and a photo is
+    // skipped until the next refetch, which reads every page again.
     const seen = new Set<string>();
     const photos: FamilyPhoto[] = [];
     for (const page of pages) {
@@ -107,6 +116,7 @@ export function useFamilyPhotos(enabled = true, { all = false }: { all?: boolean
     isError: query.isError,
     hasNextPage: !!hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError: query.isFetchNextPageError,
     fetchNextPage,
     refetch: query.refetch,
   };

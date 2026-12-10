@@ -62,6 +62,10 @@ export interface MonthSection<T> {
  */
 export function photoMonthKey(photo: DatedPhoto, timeZone: string | undefined): string | null {
   if (!photo.takenAt) return null;
+  // A bare date ("2026-11-01", a DLNA server's dc:date) is a calendar day,
+  // not midnight UTC: converting it would move it into October for a family
+  // west of Greenwich.
+  if (isDateOnly(photo.takenAt)) return photo.takenAt.slice(0, 7);
   const ms = Date.parse(photo.takenAt);
   if (!Number.isFinite(ms)) return null;
   const offset = photo.utcOffsetSec;
@@ -73,6 +77,11 @@ export function photoMonthKey(photo: DatedPhoto, timeZone: string | undefined): 
   const year = parts.find((p) => p.type === "year")?.value;
   const month = parts.find((p) => p.type === "month")?.value;
   return year && month ? `${year}-${month}` : null;
+}
+
+/** "2026-11-01" without a time: a day on the calendar, in no zone. */
+export function isDateOnly(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 /** "November 2026" for "2026-11", in the given language. */
@@ -180,6 +189,28 @@ export function displayTitle(title: string | null | undefined): string | null {
 export function swipeStep(dx: number, dy: number, threshold = 50): -1 | 0 | 1 {
   if (Math.abs(dx) < threshold || Math.abs(dx) <= Math.abs(dy) * 1.2) return 0;
   return dx < 0 ? 1 : -1;
+}
+
+/**
+ * Where a step in the viewer goes, given how much of the library is loaded.
+ *
+ * Inside the loaded photos: that photo. Past either end while the source
+ * has more: load the next page first (`load`), then ask again. Only at the
+ * library's true end does it wrap, so neither ›, a swipe nor the Diashow
+ * stops at the newest 200 and starts over.
+ */
+export function resolveStep(input: {
+  index: number;
+  delta: number;
+  length: number;
+  hasMore: boolean;
+}): { go: number } | { load: true } | null {
+  const { index, delta, length, hasMore } = input;
+  if (length <= 0) return null;
+  const target = index + delta;
+  if (target >= 0 && target < length) return { go: target };
+  if (hasMore) return { load: true };
+  return { go: wrapIndex(index, delta, length) };
 }
 
 /** One step through the photos, wrapping at both ends (a wall has no "end of list" cue). */

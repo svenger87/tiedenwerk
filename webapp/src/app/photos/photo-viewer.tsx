@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { LibraryPhoto } from "@/hooks/use-photo-library";
 import { swipeStep } from "@/lib/photo-library-view";
 import { createSlideshow, slideshowIntervalMs } from "@/lib/photo-slideshow";
+import { holdForSlideshow } from "@/lib/slideshow-hold";
 import { cn } from "@/lib/utils";
 
 /**
@@ -75,6 +76,12 @@ export function PhotoViewer({
     show.start();
     return () => show.stop();
   }, [playing, isOpen, photoId, intervalMs]);
+  // Somebody is watching: no screensaver over it, and a wall screen does not
+  // walk back to Home under it (lib/slideshow-hold.ts). Let go when it stops.
+  useEffect(() => {
+    if (!playing || !isOpen) return;
+    return holdForSlideshow();
+  }, [playing, isOpen]);
   // Closing ends it: the next photo opened starts still.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the viewer closed; the slideshow stops with it
@@ -135,6 +142,10 @@ export function PhotoViewer({
             }
           }}
           onPointerDownCapture={(e) => {
+            // A new press starts clean. A finger's swipe sets the flag below
+            // and is followed by no click, so without this the next tap (✕,
+            // ‹ ›, Löschen) was the click swallowed instead.
+            swallowClick.current = false;
             if (!playing) return;
             if (playButton.current?.contains(e.target as Node)) return;
             setPlaying(false);
@@ -195,7 +206,8 @@ export function PhotoViewer({
               if (!start) return;
               const dir = swipeStep(e.clientX - start.x, e.clientY - start.y);
               if (dir !== 0) {
-                // The click that follows a drag is not a tap on the backdrop.
+                // The click a mouse sends after a drag is not a tap on the
+                // backdrop. A finger sends none; the next press clears it.
                 swallowClick.current = true;
                 onStep(dir);
               }

@@ -66,7 +66,13 @@ export function PhotoGrid({
             data-month={section.key}
           >
             {headed && (
-              <h2 id={headingId} className="text-kiosk-label px-1" data-testid="photo-month-heading">
+              <h2
+                id={headingId}
+                // The label style without .text-kiosk-label's step up on wide and
+                // tall screens: the same size on the wall as everywhere (owner ruling).
+                className="px-1 text-[0.8125rem] font-medium uppercase tracking-wide text-[hsl(var(--label-foreground))]"
+                data-testid="photo-month-heading"
+              >
                 {section.label ?? t("undated")}
               </h2>
             )}

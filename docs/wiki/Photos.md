@@ -80,15 +80,20 @@ it goes; nothing is cached and nothing is copied off iCloud.
 A grid of everything in the current album, newest first, and all of it: the
 header gives the library's real size, and more loads as you scroll. Where the
 source knows when its photos were taken (your own photos, iCloud, DLNA), short
-month headings ("November 2026") break the grid up, with undated photos last;
-Immich's list carries no dates, so its grid stays flat.
+month headings ("November 2026") break the grid up, with undated photos last.
+A photo counts as dated when the camera wrote the date into it: screenshots
+and photos sent through a messenger often lose that, and they sit under "No
+date" even though the viewer shows the day they were added. Immich's list
+carries no dates, so its grid stays flat.
 
 Tap a photo to open it full-screen on a black background. Swipe, use ‹ › or
-the arrow keys to move between photos (it wraps round at the ends), and close
+the arrow keys to move between photos (it reads on past the photos loaded so far, and wraps round only at the library's ends), and close
 it with ✕, Escape, a tap on the black surround, or the phone's Back. The date
 sits at the top, with the place after it where the source knows it ("7.
 November 2026 · Hannover"). **Slideshow** (▶) moves on from the photo you are
 looking at, at the screensaver's photo interval, until you tap the screen.
+While it runs, the screensaver stays away and a wall screen does not go back
+to Home on its own.
 
 With **Your own photos** as the source, **Add photos** sits in the page header
 (and in the empty page), using the same upload list as Settings → Photos, and
