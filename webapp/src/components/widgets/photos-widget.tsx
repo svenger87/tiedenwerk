@@ -17,8 +17,8 @@ import { WidgetLoadFailed } from "@/components/widget-card";
  *
  * The screensaver already does this — but only once the board has been left
  * alone, which on a kitchen wall is exactly when nobody is looking at it. This
- * is the same library while the dashboard is in use, and tapping it opens the
- * viewer at the grid.
+ * is the same library while the dashboard is in use, and tapping it opens
+ * that photo in the viewer (photoViewerHref).
  *
  * Deliberately a single photo rather than a strip of thumbnails: at the size a
  * widget gets on a 4-column grid, four photos are four unrecognisable squares,
@@ -26,17 +26,22 @@ import { WidgetLoadFailed } from "@/components/widget-card";
  */
 const ROTATE_INTERVAL_MS = 20_000;
 
+/** The Photos page with this photo open, or the page itself before one is shown. */
+export function photoViewerHref(photoId: string | null | undefined): string {
+  return photoId ? `/photos?photo=${encodeURIComponent(photoId)}` : "/photos";
+}
+
 /**
- * The photo the widget shows: a handful from the library, the next every
+ * The photo the widget shows: the newest dozen from the library, the next every
  * twenty seconds, and `skip` for one that fails to load. The card and the
  * photo in a designed Home's box (components/layouts/home-widgets/photos.tsx)
  * both draw from this.
  */
 export function useRotatingPhoto() {
   const enabled = useIsPluginEnabled("photos");
-  // A handful is plenty to rotate through, and asking for the whole library to
-  // show one picture would make every dashboard load pay for the viewer.
-  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary(12);
+  // The newest dozen, as before the redesign: enough to rotate through, and
+  // the page finds any of them (it looks a ?photo= link up page by page).
+  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary({ first: 12 });
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
@@ -139,7 +144,7 @@ export function PhotosWidget() {
   const fit = aspect === null ? "cover" : choosePhotoFit(aspect, 4 / 3);
 
   return (
-    <Link href="/photos" className="block h-full" aria-label={tp("title")}>
+    <Link href={photoViewerHref(photo.id)} className="block h-full" aria-label={tp("openPhoto")}>
       <Card className="relative aspect-[4/3] overflow-hidden">
         <AnimatePresence mode="wait">
           <motion.img

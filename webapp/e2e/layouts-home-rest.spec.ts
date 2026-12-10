@@ -112,7 +112,7 @@ test("the widgets reuse their card's logic instead of copying it", () => {
     schedule: "useScheduleDay,",
     "pocket-money": "usePocketMoneyValue",
     creatures: 'import { useCreatureCell } from "@/components/widgets/creatures-widget";',
-    photos: 'import { useRotatingPhoto } from "@/components/widgets/photos-widget";',
+    photos: 'import { photoViewerHref, useRotatingPhoto } from "@/components/widgets/photos-widget";',
     timers: 'import { mmss, useTimerControls } from "@/components/widgets/timer-widget";',
     media: 'import { useNowPlaying } from "@/components/widgets/media-player-widget";',
     "event-countdown": 'import { useEventCountdown } from "@/components/widgets/event-countdown-widget";',

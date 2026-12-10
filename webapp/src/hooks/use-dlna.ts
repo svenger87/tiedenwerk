@@ -1,6 +1,7 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 
@@ -111,6 +112,67 @@ export function useDlnaPhotos(
   });
 }
 
+interface DlnaLibraryPage {
+  photos: DlnaPhoto[];
+  /** The route answers "no photos, because the server did not answer" rather than failing. */
+  unreachable?: boolean;
+  nextOffset?: number | null;
+}
+
+/**
+ * A folder's photos for the Photos page, in the server's order, a page at a
+ * time.
+ *
+ * Unlike useDlnaPhotos (the screensaver's shuffled handful) this keeps what
+ * the route says about a server that did not answer, and a failed request
+ * is an error rather than []: the page tells "the NAS is asleep" and "that
+ * did not work" apart from "this folder is empty", and keeps its nav entry.
+ */
+export function useDlnaLibrary(objectId: string | undefined, enabled = true, pageSize = 200) {
+  const { family } = useFamilyStore();
+
+  const query = useInfiniteQuery({
+    queryKey: ["dlna-library", family?.id, objectId, pageSize],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }): Promise<DlnaLibraryPage> => {
+      const params = new URLSearchParams({
+        family_id: family!.id,
+        limit: String(pageSize),
+        random: "false",
+        offset: String(pageParam),
+      });
+      if (objectId) params.append("object_id", objectId);
+      const r = await fetch(`/api/dlna/photos?${params}`);
+      if (!r.ok) throw new Error(`dlna_photos_${r.status}`);
+      return r.json();
+    },
+    getNextPageParam: (last) => (typeof last.nextOffset === "number" ? last.nextOffset : undefined),
+    enabled: enabled && !!family?.id,
+    staleTime: 60 * 60 * 1000,
+  });
+
+  const pages = query.data?.pages;
+  const data = useMemo(() => {
+    if (!pages) return undefined;
+    return {
+      photos: pages.flatMap((p) => p.photos ?? []),
+      // The latest answer decides: a NAS that woke up since is awake.
+      unreachable: pages[pages.length - 1]?.unreachable === true,
+    };
+  }, [pages]);
+
+  return {
+    data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    hasNextPage: !!query.hasNextPage,
+    isFetchingNextPage: query.isFetchingNextPage,
+    isFetchNextPageError: query.isFetchNextPageError,
+    fetchNextPage: query.fetchNextPage,
+    refetch: query.refetch,
+  };
+}
+
 /** Probe a description URL before saving it. */
 export function useTestDlnaConnection() {
   const { family } = useFamilyStore();
@@ -154,6 +216,7 @@ export function useSaveDlnaSettings() {
       queryClient.invalidateQueries({ queryKey: ["dlna-settings"] });
       queryClient.invalidateQueries({ queryKey: ["dlna-containers"] });
       queryClient.invalidateQueries({ queryKey: ["dlna-photos"] });
+      queryClient.invalidateQueries({ queryKey: ["dlna-library"] });
     },
   });
 }
@@ -180,6 +243,7 @@ export function useDisconnectDlna() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["dlna-settings"] });
       queryClient.invalidateQueries({ queryKey: ["dlna-photos"] });
+      queryClient.invalidateQueries({ queryKey: ["dlna-library"] });
     },
   });
 }

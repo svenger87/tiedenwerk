@@ -53,7 +53,10 @@ export function useIcloudPhotos(limit = 100, enabled = true) {
     queryFn: async (): Promise<IcloudPhoto[]> => {
       if (!family?.id) return [];
       const r = await fetch(`/api/icloud/photos?family_id=${family.id}&limit=${limit}`);
-      if (!r.ok) return [];
+      // An error, not []: the Photos page and the Home photo say "could not
+      // load" instead of "no photos, connect a source" for an album that is
+      // connected. Readers that want [] default `data` to it.
+      if (!r.ok) throw new Error(`icloud_photos_${r.status}`);
       const data = (await r.json()) as { photos?: IcloudPhoto[] };
       return data.photos ?? [];
     },

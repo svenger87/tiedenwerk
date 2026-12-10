@@ -118,8 +118,10 @@ export function useImmichPhotos(albumId?: string, limit = 10, random = false, is
         const data = await response.json();
         return data.photos;
       } catch (error) {
+        // Thrown on, not turned into []: a server that failed is not an
+        // empty library, and the Photos page says which it was (2026-12).
         console.warn("Immich photos fetch error:", error);
-        return [];
+        throw error;
       }
     },
     enabled: !!family?.id && isConnected !== false,

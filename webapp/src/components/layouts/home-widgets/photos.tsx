@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Images } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRotatingPhoto } from "@/components/widgets/photos-widget";
+import { photoViewerHref, useRotatingPhoto } from "@/components/widgets/photos-widget";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard, HomeEmptyLine, HomeSetUp, HOME_CARD_CORNER } from "./frame";
 import { useEm } from "./rest-shared";
@@ -15,7 +15,7 @@ import { useEm } from "./rest-shared";
  * photo fills the box (cover), whatever its shape and the box's, and changes
  * every twenty seconds as on the card (useRotatingPhoto). Its title runs
  * along the bottom while the box is tall enough for it. The whole box opens
- * the photo viewer.
+ * the viewer on the photo it shows.
  */
 export function PhotosHomeWidget({ box }: HomeWidgetProps) {
   const t = useTranslations("dashboard.pluginDiscover");
@@ -46,8 +46,8 @@ export function PhotosHomeWidget({ box }: HomeWidgetProps) {
   return (
     <Link
       ref={ref}
-      href="/photos"
-      aria-label={tp("title")}
+      href={photoViewerHref(photo?.id)}
+      aria-label={photo ? tp("openPhoto") : tp("title")}
       className={`relative block size-full overflow-hidden ${HOME_CARD_CORNER} border border-border bg-muted elev-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${isLoading ? "animate-pulse" : ""}`}
       data-testid="home-photos"
       data-fills-box

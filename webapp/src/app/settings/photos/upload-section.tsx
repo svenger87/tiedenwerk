@@ -72,7 +72,9 @@ export function UploadSection() {
   // Decided after mount: the server render has no document to ask.
   const folderPicker = useBrowserValue(supportsFolderPicker, false);
 
-  const { data, isLoading } = useFamilyPhotos();
+  // Every page: this grid is where a photo is found to be deleted, and the
+  // summary below is the whole library's size.
+  const { data, isLoading } = useFamilyPhotos(true, { all: true });
   const remove = useDeleteFamilyPhoto();
   const { queue, snapshot } = usePhotoUploadQueue();
 
@@ -192,7 +194,7 @@ export function UploadSection() {
           told what the library costs them. */}
       {photos.length > 0 && (
         <p className="mt-3 text-xs text-muted-foreground">
-          {t("summary", { count: photos.length, size: formatBytes(data?.totalBytes ?? 0, intlLocale) })}
+          {t("summary", { count: data?.total ?? photos.length, size: formatBytes(data?.totalBytes ?? 0, intlLocale) })}
         </p>
       )}
 
@@ -283,7 +285,7 @@ const STATUS_TONE = {
  * line, and the retry for files that failed on the way. Rejected files
  * (HEIC, too large) get no retry, because it would give the same answer.
  */
-function UploadProgress({
+export function UploadProgress({
   snapshot,
   counts,
   onRetry,

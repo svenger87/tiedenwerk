@@ -11,6 +11,7 @@ goes idle. All three read the same source, so you connect a library once.
 
 | Source | What it needs | Browse on the Photos page | Feeds the screensaver |
 | --- | --- | --- | --- |
+| **Your own photos** | Nothing; you add photos from any screen | Yes, by month; add and delete there too | Yes |
 | **Immich** | Your own Immich server's URL and an API key | Yes, by album | Yes |
 | **DLNA media server** | The server's description URL — no account | Yes, by folder | Yes |
 | **iCloud Shared Album** | The album's public link — no Apple ID | Yes, single album | Yes |
@@ -28,8 +29,9 @@ Unsplash is a screensaver source. It hands out a curated set that rotates
 monthly, so there is no album of yours to walk through — and opening a grid of
 them would ask Unsplash for a page of photographs every time somebody opened
 the screen, against a rate limit shared by the whole instance. The Photos page
-says so rather than showing an empty grid, and the Photos entry stays out of
-the navigation until a real library is connected.
+says so in two sentences rather than showing an empty grid, points at *Your
+own photos* as the simplest way to see your own, and the Photos entry stays
+out of the navigation until a real library is connected.
 
 ## DLNA media server
 
@@ -75,22 +77,51 @@ it goes; nothing is cached and nothing is copied off iCloud.
 
 ## The Photos page
 
-A grid of everything in the current album, newest first. Tap one to open it
-full-screen; arrow keys or swipe to move between them. Close it with the button
-in the corner, the Escape key, or by tapping the dark surround.
+A grid of everything in the current album, newest first, and all of it: the
+header gives the library's real size, and more loads as you scroll. Where the
+source knows when its photos were taken (your own photos, iCloud, DLNA), short
+month headings ("November 2026") break the grid up, with undated photos last.
+A photo counts as dated when the camera wrote the date into it: screenshots
+and photos sent through a messenger often lose that, and they sit under "No
+date" even though the viewer shows the day they were added. Immich's list
+carries no dates, so its grid stays flat.
 
-Where a source has albums — Immich's albums, a DLNA server's folders — they
-appear above the photos, and a breadcrumb walks back out. An iCloud shared
-album is a single album, so the page opens straight into the photos.
+Tap a photo to open it full-screen on a black background. Swipe, use ‹ › or
+the arrow keys to move between photos (it reads on past the photos loaded so far, and wraps round only at the library's ends), and close
+it with ✕, Escape, a tap on the black surround, or the phone's Back. The date
+sits at the top, with the place after it where the source knows it ("7.
+November 2026 · Hannover"). **Slideshow** (▶) moves on from the photo you are
+looking at, at the screensaver's photo interval, until you tap the screen.
+While it runs, the screensaver stays away and a wall screen does not go back
+to Home on its own.
+
+With **Your own photos** as the source, **Add photos** sits in the page header
+(and in the empty page), using the same upload list as Settings → Photos, and
+the full-screen view has **Delete**, which asks first. Delete is not offered on
+a wall screen (a device marked as a kiosk), so a passing child cannot remove a
+photo from the kitchen screen; there, Settings → Photos deletes once the
+settings PIN is entered, and the server asks a wall screen for the PIN however
+the request arrives.
+
+Where a source has albums (Immich's albums, a DLNA server's folders) they
+appear above the photos, one per row on a phone. The album you are in is part
+of the address, so Back goes up one level, and a ‹ row at the top does the
+same. An iCloud shared album is a single album, so the page opens straight
+into the photos.
+
+If the source fails, the page says *Photos could not be loaded* with *Try
+again*; a DLNA server that does not answer gets *The NAS is not answering right
+now*. Neither is shown as an empty library.
 
 **The Photos entry appears in the navigation once there is a library behind
-it** — a source connected, with something in it. A nav button that opens an
-empty screen is worse than no button, so it waits.
+it** (a source connected, with something in it). A nav button that opens an
+empty screen is worse than no button, so it waits. A source that is failing or
+a NAS that is asleep keeps the entry; the page says what is wrong.
 
 ## The dashboard widget
 
-One picture from the library, changing every twenty seconds, opening the album
-when you tap it. Off by default: switch it on in **Settings → Widgets**.
+One picture from the library, changing every twenty seconds; tapping it opens
+that photo on the Photos page. Off by default: switch it on in **Settings → Widgets**.
 
 Deliberately a single photo rather than a strip of thumbnails — at the size a
 widget gets on a four-column grid, four photos are four unrecognisable squares,
@@ -118,14 +149,15 @@ or point the server at a flatter directory.
 reconnect. A link copied from a *private* shared album will never work.
 
 **The Photos entry is missing from the navigation** — it appears only once the
-configured source returns at least one photo. If the source is Unsplash, that
+configured source returns at least one photo (or fails, so the page can say
+why). If the source is Unsplash, that
 is by design (above). Otherwise the library is coming back empty: open
 **Settings → Photos** and confirm the connection, and for Immich that an album
 is selected.
 
-**A NAS that sleeps** — an unreachable DLNA server is treated as "no photos
-right now" rather than an error, so a display does not fill its log with
-failures every time the disks spin down. Settings → Photos is where reachability
-is reported, because that is where somebody is looking.
+**A NAS that sleeps** — an unreachable DLNA server is not logged as an error in
+every browser, so a display does not fill its console with failures every time
+the disks spin down. The Photos page says *The NAS is not answering right now*
+with *Try again*, and Settings → Photos tests the connection itself.
 
 See also: [Screensaver](Screensaver), [Immich](Immich), [Dashboard](Dashboard).
