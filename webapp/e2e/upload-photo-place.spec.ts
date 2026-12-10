@@ -204,7 +204,7 @@ test.describe("what the photo list sends", () => {
       expect(line).not.toMatch(/facts|position|lat|lng|exif/i);
     }
     const list = readFileSync("src/app/api/photos/route.ts", "utf8");
-    expect(list).toContain(".select(FAMILY_PHOTO_LIST_COLUMNS)");
+    expect(list).toContain(".select(FAMILY_PHOTO_LIST_COLUMNS, { count: \"exact\" })");
     expect(list).toContain("toClientPhotos(rows, sign, names)");
     expect(list).toContain("placeNamesFor(rows, showPhotoInfo, () => getLocale())");
     expect(list).toContain("saverSettings?.showPhotoInfo !== false");

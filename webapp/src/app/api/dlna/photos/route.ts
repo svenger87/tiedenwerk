@@ -30,6 +30,10 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(Number(params.get("limit") ?? 50) || 50, 500);
   const random = params.get("random") === "true";
   const containerOverride = params.get("object_id");
+  // Where in the folder to start, for the Photos page's paging: a DLNA
+  // server counts a folder's children (subfolders and photos together) from
+  // 0, and `nextOffset` in the answer is where the next page begins.
+  const offset = random ? 0 : Math.max(0, Math.floor(Number(params.get("offset") ?? 0) || 0));
 
   if (!familyId) {
     return NextResponse.json({ error: "family_id is required" }, { status: 400 });
@@ -49,7 +53,10 @@ export async function GET(request: NextRequest) {
     // Ask for more than we need when shuffling, so "random" draws from the
     // album rather than from whichever page the server returned first.
     const requestedCount = random ? Math.max(limit * 4, 200) : limit;
-    const { items } = await browse(settings.control_url, objectId, { requestedCount });
+    const { items, containers, totalMatches } = await browse(settings.control_url, objectId, {
+      startingIndex: offset,
+      requestedCount,
+    });
 
     const ordered = random ? shuffle(items) : items;
     // The photo is named by the id its own server gave it, not by an address.
@@ -70,7 +77,13 @@ export async function GET(request: NextRequest) {
       date: item.date,
     }));
 
-    return NextResponse.json({ photos });
+    // Children the server returned on this page, folders included, since
+    // they take places in its numbering too. A server that reports no total
+    // (0) is taken at its word that a short page was the last.
+    const returned = containers.length + items.length;
+    const next = offset + returned;
+    const more = !random && returned > 0 && (totalMatches > 0 ? next < totalMatches : returned >= requestedCount);
+    return NextResponse.json({ photos, nextOffset: more ? next : null });
   } catch (e) {
     // Not a transport error, deliberately. A NAS that has spun down or gone
     // off the network is an ordinary state in a house, and this endpoint is

@@ -17,14 +17,19 @@ import { WidgetLoadFailed } from "@/components/widget-card";
  *
  * The screensaver already does this — but only once the board has been left
  * alone, which on a kitchen wall is exactly when nobody is looking at it. This
- * is the same library while the dashboard is in use, and tapping it opens the
- * viewer at the grid.
+ * is the same library while the dashboard is in use, and tapping it opens
+ * that photo in the viewer (photoViewerHref).
  *
  * Deliberately a single photo rather than a strip of thumbnails: at the size a
  * widget gets on a 4-column grid, four photos are four unrecognisable squares,
  * and the point of a photo on the wall is that you can tell who is in it.
  */
 const ROTATE_INTERVAL_MS = 20_000;
+
+/** The Photos page with this photo open, or the page itself before one is shown. */
+export function photoViewerHref(photoId: string | null | undefined): string {
+  return photoId ? `/photos?photo=${encodeURIComponent(photoId)}` : "/photos";
+}
 
 /**
  * The photo the widget shows: a handful from the library, the next every
@@ -34,9 +39,10 @@ const ROTATE_INTERVAL_MS = 20_000;
  */
 export function useRotatingPhoto() {
   const enabled = useIsPluginEnabled("photos");
-  // A handful is plenty to rotate through, and asking for the whole library to
-  // show one picture would make every dashboard load pay for the viewer.
-  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary(12);
+  // The library's first page, the same request the Photos page and the nav
+  // entry make (one shared query), so the photo shown here is always one the
+  // page can open. Later pages are read only by the page as it scrolls.
+  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary();
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
@@ -139,7 +145,7 @@ export function PhotosWidget() {
   const fit = aspect === null ? "cover" : choosePhotoFit(aspect, 4 / 3);
 
   return (
-    <Link href="/photos" className="block h-full" aria-label={tp("title")}>
+    <Link href={photoViewerHref(photo.id)} className="block h-full" aria-label={tp("openPhoto")}>
       <Card className="relative aspect-[4/3] overflow-hidden">
         <AnimatePresence mode="wait">
           <motion.img

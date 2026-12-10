@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { removeObjects } from "@/lib/files/store";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,14 @@ const BUCKET = "family-photos" as const;
  * pointing at nothing, which the library would render as a broken image
  * forever; this order can at worst leave an unreferenced object, which costs
  * disk and shows nobody anything.
+ *
+ * A wall screen (is_kiosk) asks for the settings PIN first, as it does to
+ * leave the family (api/devices/[id]): it is the family's screen, and a
+ * child passing the kitchen must not be able to remove a photo for good.
+ * The Photos page hides "Delete" there; this is what holds when something
+ * calls the route anyway. Whether the device is one is read from its own
+ * row, never from the request. Settings -> Photos on the wall still deletes
+ * once Settings is unlocked, and a family without a PIN is unlocked.
  */
 export async function DELETE(
   request: NextRequest,
@@ -37,7 +46,23 @@ export async function DELETE(
 
   const db = createAdminClient();
 
-   
+  if (auth.session.deviceId) {
+    const { data: device, error: deviceError } = await db
+      .from("devices")
+      .select("is_kiosk")
+      .eq("id", auth.session.deviceId)
+      .eq("family_id", auth.session.familyId)
+      .maybeSingle();
+    if (deviceError) {
+      console.error("[photos] delete device lookup failed:", deviceError);
+      return NextResponse.json({ error: "lookup_failed" }, { status: 500 });
+    }
+    if ((device as { is_kiosk?: boolean | null } | null)?.is_kiosk === true) {
+      const locked = await requireSettingsUnlock(auth.session);
+      if (locked) return locked;
+    }
+  }
+
   const { data: row, error: readError } = await db
     .from("family_photos")
     .select("id, storage_path, thumbnail_path")

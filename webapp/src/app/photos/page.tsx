@@ -1,307 +1,420 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Images, X, ChevronLeft, ChevronRight, Loader2, FolderOpen } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { Images, ChevronLeft, ChevronRight, Loader2, FolderOpen, Upload, CloudOff } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { usePhotoLibrary } from "@/hooks/use-photo-library";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
+import { usePhotoLibrary, type LibraryPhoto } from "@/hooks/use-photo-library";
 import { usePhotoAlbums } from "@/hooks/use-photo-albums";
+import { useDeleteFamilyPhoto, usePhotoUploadQueue } from "@/hooks/use-family-photos";
 import { useKeyboardShortcuts, useSwipeNavigation } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useFamilyDisplayZone } from "@/hooks/use-family-time";
+import { useScreensaverSettings } from "@/hooks/use-screensaver-settings";
+import { useFamilyStore } from "@/stores/family-store";
+import { canDeleteInViewer, wrapIndex } from "@/lib/photo-library-view";
+import { ACCEPTED_PHOTO_TYPES } from "@/lib/photo-upload-rules";
+import { pickedFromInput, photoType, splitPicked } from "@/lib/photo-folder";
+import { countQueue } from "@/lib/photo-upload-queue";
+import { UploadProgress } from "@/app/settings/photos/upload-section";
+import { PhotoGrid } from "./photo-grid";
+import { PhotoViewer } from "./photo-viewer";
 
 /**
  * The album viewer.
  *
  * Until now photos only ever appeared on the idle screen — one at a time, on
  * the screensaver's schedule, with no way back to the one you just missed.
- * This is the deliberate version: a grid, and a full-screen view you can walk
- * through.
+ * This is the deliberate version: a grid by month, a full-screen view you can
+ * swipe through, and a slideshow you start yourself.
  *
- * It follows whatever `photo_source` is set to, so it works with Immich, a
- * DLNA server on the NAS or an iCloud shared album without asking again.
+ * It follows whatever `photo_source` is set to, so it works with the
+ * family's own photos, Immich, a DLNA server on the NAS or an iCloud shared
+ * album without asking again. With the family's own photos it also adds and
+ * deletes them, as Settings -> Photos does.
+ *
+ * Where you are lives in the address: the album (`album`/`name`, one pair
+ * per level) and the open photo (`photo`). So Back on a phone closes the
+ * photo, then goes up one album, before it leaves the page, and the Home
+ * photo opens here on the photo it was showing.
  */
+
+type Crumb = { id: string; title: string };
+
+/** The marker this page leaves on the history entries it adds. */
+const PUSHED = "tiedenwerkPhotos";
+
+function readPath(params: URLSearchParams): Crumb[] {
+  const ids = params.getAll("album");
+  const names = params.getAll("name");
+  return ids.map((id, i) => ({ id, title: names[i] ?? "" }));
+}
+
+function photosUrl(path: Crumb[], photo?: string | null): string {
+  const params = new URLSearchParams();
+  for (const crumb of path) {
+    params.append("album", crumb.id);
+    params.append("name", crumb.title);
+  }
+  if (photo) params.set("photo", photo);
+  const query = params.toString();
+  return query ? `/photos?${query}` : "/photos";
+}
+
+function historyMarker(): string | null {
+  const state = window.history.state as Record<string, unknown> | null;
+  const value = state?.[PUSHED];
+  return typeof value === "string" ? value : null;
+}
+
+/** Fired after this page changes the address itself; popstate covers Back and Forward. */
+const ADDRESS_CHANGED = "tiedenwerk:photos-address";
+
+/**
+ * The address's query, as React state.
+ *
+ * Read from the browser rather than through Next's useSearchParams: Next
+ * applies a pushState/replaceState to its router in a transition, and a
+ * replace made while the list was refetching (after a delete) was rolled
+ * back to the address before it, so the viewer closed on the photo that had
+ * just been deleted. The browser's own address has no such lag.
+ */
+function subscribeToAddress(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  window.addEventListener(ADDRESS_CHANGED, onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener(ADDRESS_CHANGED, onChange);
+  };
+}
+
+/**
+ * A new entry, so Back undoes it.
+ *
+ * Only this page's own marker is passed, never a copy of the current
+ * state: Next keeps its router state there, and a call that carries it is
+ * taken for one of Next's own. Next adds its state to ours (Next 14.1+,
+ * "window.history.pushState"), so its Back still works.
+ */
+function pushUrl(url: string, kind: "album" | "photo") {
+  window.history.pushState({ [PUSHED]: kind }, "", url);
+  window.dispatchEvent(new Event(ADDRESS_CHANGED));
+}
+
+/** The same entry, changed (keeping its marker): stepping through photos is not a trail to walk back. */
+function replaceUrl(url: string) {
+  const kind = historyMarker();
+  window.history.replaceState(kind ? { [PUSHED]: kind } : {}, "", url);
+  window.dispatchEvent(new Event(ADDRESS_CHANGED));
+}
+
 export default function PhotosPage() {
   useKeyboardShortcuts();
   useSwipeNavigation();
 
   const t = useTranslations("photosViewer");
+  const router = useRouter();
   const intlLocale = useIntlLocale();
-  // Where in the album tree we are. Empty means "the top": Immich albums, or
-  // a DLNA server's root folders. A source with no albums skips this entirely.
-  const [path, setPath] = useState<{ id: string; title: string }[]>([]);
+  const zone = useFamilyDisplayZone();
+  const { photoRotationInterval } = useScreensaverSettings();
+  const isKiosk = useFamilyStore((s) => !!s.device?.is_kiosk);
+
+  const search = useSyncExternalStore(
+    subscribeToAddress,
+    () => (window.location.pathname === "/photos" ? window.location.search : ""),
+    () => "",
+  );
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  const path = useMemo(() => readPath(params), [params]);
+  const photoParam = params.get("photo");
   const here = path.length > 0 ? path[path.length - 1] : null;
 
   const { albums, isLoading: albumsLoading, browsable } = usePhotoAlbums(here?.id ?? "0");
-  const { photos, isLoading, isEmpty, screensaverOnly } = usePhotoLibrary(200, here?.id);
+  const library = usePhotoLibrary({ albumId: here?.id });
+  const { photos, state, source, total } = library;
 
-  // Index of the photo open full-screen, or null for the grid.
-  const [openAt, setOpenAt] = useState<number | null>(null);
+  // The open photo, from the address.
+  const openAt = useMemo(() => {
+    if (!photoParam) return null;
+    const i = photos.findIndex((p) => p.id === photoParam);
+    return i >= 0 ? i : null;
+  }, [photoParam, photos]);
+
+  // A photo asked for by the address (the Home photo) that is not loaded yet
+  // is looked for in the next page; one that is nowhere is let go, so the
+  // address does not promise a photo that never opens.
+  const { hasMore, loadingMore, loadMore } = library;
+  useEffect(() => {
+    if (!photoParam || openAt !== null || state === "loading") return;
+    if (hasMore) {
+      if (!loadingMore) loadMore();
+      return;
+    }
+    replaceUrl(photosUrl(path));
+  }, [photoParam, openAt, state, hasMore, loadingMore, loadMore, path]);
+
+  const openPhoto = (index: number) => {
+    const photo = photos[index];
+    if (photo) pushUrl(photosUrl(path, photo.id), "photo");
+  };
 
   const step = useCallback(
     (delta: number) => {
-      setOpenAt((current) => {
-        if (current === null || photos.length === 0) return current;
-        // Wraps: on a wall display there is no scrollbar to tell you that you
-        // have reached the end, and stopping dead reads as a broken button.
-        return (current + delta + photos.length) % photos.length;
-      });
+      if (openAt === null || photos.length === 0) return;
+      // Wraps: on a wall display there is no scrollbar to tell you that you
+      // have reached the end, and stopping dead reads as a broken button.
+      const next = photos[wrapIndex(openAt, delta, photos.length)];
+      if (next) replaceUrl(photosUrl(path, next.id));
     },
-    [photos.length],
+    [openAt, photos, path],
   );
 
-  // Arrow keys and Escape, because a full-screen viewer without them is a
-  // photo you cannot leave.
-  useEffect(() => {
-    if (openAt === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenAt(null);
-      else if (e.key === "ArrowRight") step(1);
-      else if (e.key === "ArrowLeft") step(-1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [openAt, step]);
+  const closePhoto = useCallback(() => {
+    if (historyMarker() === "photo") window.history.back();
+    else replaceUrl(photosUrl(path));
+  }, [path]);
 
-  const formatDate = (value: string | null) => {
-    if (!value) return null;
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return null;
-    return parsed.toLocaleDateString(intlLocale, { dateStyle: "medium" });
+  const openAlbum = (album: Crumb) => pushUrl(photosUrl([...path, album]), "album");
+  const upTo = (depth: number) => {
+    // One level up the way it came: Back, so the browser's own Back agrees.
+    if (depth === path.length - 1 && historyMarker() === "album") window.history.back();
+    else replaceUrl(photosUrl(path.slice(0, depth)));
   };
 
-  const open = openAt !== null ? photos[openAt] : null;
+  const returnFocus = useCallback((photoId: string) => {
+    const tile = document.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(photoId)}"]`);
+    if (!tile) return;
+    tile.focus({ preventScroll: true });
+    tile.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  const formatDate = useCallback(
+    (photo: LibraryPhoto) => {
+      if (!photo.date) return null;
+      const ms = Date.parse(photo.date);
+      if (!Number.isFinite(ms)) return null;
+      // Where it was taken when the source says (see photoMonthKey), the
+      // family's day otherwise.
+      const offset = photo.date === photo.takenAt ? photo.utcOffsetSec : null;
+      if (typeof offset === "number") {
+        return new Intl.DateTimeFormat(intlLocale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(ms + offset * 1000));
+      }
+      return new Intl.DateTimeFormat(intlLocale, { dateStyle: "long", timeZone: zone }).format(new Date(ms));
+    },
+    [intlLocale, zone],
+  );
+
+  // The family's own library: add here, and delete from the viewer.
+  const ownLibrary = source === "upload";
+  const canDelete = canDeleteInViewer({ source, isKiosk });
+  const remove = useDeleteFamilyPhoto();
+  const { queue, snapshot } = usePhotoUploadQueue();
+  const filesRef = useRef<HTMLInputElement>(null);
+  const pick = () => filesRef.current?.click();
+  const onPicked = (input: HTMLInputElement) => {
+    const { photos: found, ignored } = splitPicked(pickedFromInput(input.files));
+    input.value = "";
+    if (found.length === 0 && ignored === 0) return;
+    void queue.add(
+      found.map((p) => ({ file: p.file, path: p.path, type: photoType(p.file) })),
+      ignored,
+    );
+  };
+
+  const deletePhoto = async (photo: LibraryPhoto) => {
+    const index = photos.findIndex((p) => p.id === photo.id);
+    await remove.mutateAsync(photo.id);
+    // The next photo takes its place; the last one closes the viewer.
+    const rest = photos.filter((p) => p.id !== photo.id);
+    if (rest.length === 0) closePhoto();
+    else replaceUrl(photosUrl(path, rest[Math.min(index, rest.length - 1)].id));
+  };
+
+  const showAlbums = !albumsLoading && (browsable || path.length > 0) && albums.length > 0;
+  const showUploads = ownLibrary && snapshot.items.length + snapshot.ignored > 0;
+  // The count only once there is one to give: "0 photos" next to "loading"
+  // and above every empty or error state said nothing true.
+  const subtitle = state === "ready" ? t("subtitle", { count: total }) : undefined;
 
   return (
-    <main
-      id="main-content"
-      className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset"
-    >
+    <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-6">
         <PageHeader
           icon={Images}
           title={t("title")}
-          subtitle={t("subtitle", { count: photos.length })}
+          subtitle={subtitle}
+          actions={
+            ownLibrary ? (
+              <Button onClick={pick} className="min-h-11 gap-2" data-testid="photos-add">
+                <Upload className="size-4" aria-hidden />
+                {t("add")}
+              </Button>
+            ) : undefined
+          }
         />
+        {ownLibrary && (
+          <input
+            ref={filesRef}
+            type="file"
+            multiple
+            accept={ACCEPTED_PHOTO_TYPES.join(",")}
+            className="hidden"
+            data-testid="photos-add-input"
+            onChange={(e) => onPicked(e.currentTarget)}
+          />
+        )}
 
-        {isLoading && (
-          <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
-            <Loader2 className="size-5 animate-spin" />
+        {showUploads && (
+          <Card className="p-4">
+            <UploadProgress
+              snapshot={snapshot}
+              counts={countQueue(snapshot.items)}
+              onRetry={(id) => void queue.retry(id)}
+              onRetryAll={() => void queue.retryFailed()}
+              onClear={() => queue.clearFinished()}
+            />
+          </Card>
+        )}
+
+        {/* The way back up: one row with a real target, not underlined crumbs. */}
+        {path.length > 0 && (
+          <nav aria-label={t("albumsNav")} className="-mt-2">
+            <Button
+              variant="ghost"
+              className="min-h-11 max-w-full gap-1 px-2 text-muted-foreground hover:text-foreground"
+              onClick={() => upTo(path.length - 1)}
+              data-testid="photos-album-back"
+            >
+              <ChevronLeft className="size-5 shrink-0" aria-hidden />
+              <span className="truncate">
+                {path.length > 1 ? path[path.length - 2].title || t("albumsNav") : t("allAlbums")}
+              </span>
+            </Button>
+            {/* The album's whole name, wrapped: a long one ("Sommerurlaub 2026 an
+                der Nordsee mit Oma, Opa und …") is what tells it apart. */}
+            <h2 className="mt-1 px-1 font-display text-xl font-semibold [overflow-wrap:anywhere]" aria-current="page">
+              {here?.title || t("albumsNav")}
+            </h2>
+          </nav>
+        )}
+
+        {state === "loading" && (
+          <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground" role="status">
+            <Loader2 className="size-5 animate-spin" aria-hidden />
             {t("loading")}
           </div>
         )}
 
-        {/* Two different empty states. Inside an album, "no photos here" is the
-            truth; the top-level one invites you to connect a source, and saying
-            that while a source is plainly connected reads as a broken app. */}
-        {isEmpty && albums.length === 0 && path.length > 0 && (
-          <Card className="flex flex-col items-center gap-3 p-10 text-center">
-            <FolderOpen className="size-10 text-muted-foreground" />
-            <p className="font-medium">{t("emptyAlbumTitle")}</p>
-            <p className="text-sm text-muted-foreground">{t("emptyAlbumBody")}</p>
-            <Button variant="outline" className="min-h-[44px]" onClick={() => setPath([])}>
-              {t("allAlbums")}
-            </Button>
-          </Card>
+        {state === "error" && (
+          <ErrorState title={t("errorTitle")} message={t("errorBody")} onRetry={library.retry} retryLabel={t("retry")} />
         )}
 
-        {screensaverOnly && (
-          <Card className="flex flex-col items-center gap-4 p-10 text-center">
-            <Images className="size-10 text-muted-foreground" />
-            <div>
-              <p className="font-medium">{t("screensaverOnlyTitle")}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t("screensaverOnlyBody")}</p>
-            </div>
-            <Link href="/settings/photos">
-              <Button className="min-h-[44px]">{t("emptyAction")}</Button>
-            </Link>
-          </Card>
+        {state === "asleep" && (
+          <ErrorState
+            icon={CloudOff}
+            title={t("asleepTitle")}
+            message={t("asleepBody")}
+            onRetry={library.retry}
+            retryLabel={t("retry")}
+          />
         )}
 
-        {!screensaverOnly && isEmpty && albums.length === 0 && path.length === 0 && (
-          <Card className="flex flex-col items-center gap-4 p-10 text-center">
-            <Images className="size-10 text-muted-foreground" />
-            <div>
-              <p className="font-medium">{t("emptyTitle")}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t("emptyBody")}</p>
-            </div>
-            <Link href="/settings/photos">
-              <Button className="min-h-[44px]">{t("emptyAction")}</Button>
-            </Link>
-          </Card>
-        )}
-
-        {/* Breadcrumb — only once there is somewhere to go back to. */}
-        {path.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 text-sm">
-            <button
-              onClick={() => setPath([])}
-              className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              {t("allAlbums")}
-            </button>
-            {path.map((crumb, i) => (
-              <span key={crumb.id} className="flex items-center gap-1">
-                <ChevronRight className="size-3 text-muted-foreground" />
-                <button
-                  onClick={() => setPath(path.slice(0, i + 1))}
-                  className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                >
-                  {crumb.title}
-                </button>
-              </span>
-            ))}
-          </div>
+        {state === "screensaverOnly" && (
+          <EmptyState
+            icon={Images}
+            title={t("screensaverOnlyTitle")}
+            description={t("screensaverOnlyBody")}
+            action={{ label: t("emptyAction"), onClick: () => router.push("/settings/photos"), variant: "outline" }}
+          />
         )}
 
         {/* Albums, when the source has them. Shown alongside the photos rather
-            than instead of them: a DLNA folder routinely holds both. */}
-        {!albumsLoading && (browsable || path.length > 0) && albums.length > 0 && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            than instead of them: a DLNA folder routinely holds both. One
+            column on a phone, where two cut every name to eight letters. */}
+        {showAlbums && state !== "asleep" && state !== "error" && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="photo-albums">
             {albums.map((album) => (
               <button
                 key={album.id}
-                onClick={() => {
-                  setPath([...path, { id: album.id, title: album.title }]);
-                  setOpenAt(null);
-                }}
-                className="flex min-h-[44px] items-center gap-3 rounded-xl bg-card p-4 text-left transition-colors hover:bg-accent"
+                type="button"
+                onClick={() => openAlbum({ id: album.id, title: album.title })}
+                className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent"
               >
-                <FolderOpen className="size-5 shrink-0 text-month-primary" />
+                <FolderOpen className="size-5 shrink-0 text-month-primary" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{album.title}</span>
+                  <span className="block font-medium [overflow-wrap:anywhere]">{album.title}</span>
                   {album.count != null && (
-                    <span className="block text-xs text-muted-foreground">
-                      {t("albumCount", { count: album.count })}
-                    </span>
+                    <span className="block text-xs text-muted-foreground">{t("albumCount", { count: album.count })}</span>
                   )}
                 </span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
             ))}
           </div>
         )}
 
-        {!isLoading && photos.length > 0 && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {photos.map((photo, index) => (
-              <motion.button
-                key={photo.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: Math.min(index, 20) * 0.02 }}
-                onClick={() => setOpenAt(index)}
-                className="group relative aspect-square overflow-hidden rounded-xl bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={photo.title ?? t("photoAria", { index: index + 1 })}
-              >
-                <img
-                  src={photo.thumbnailUrl}
-                  alt={photo.title ?? ""}
-                  loading="lazy"
-                  className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                />
-                {photo.title && (
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-left text-xs text-white">
-                    {photo.title}
-                  </span>
-                )}
-              </motion.button>
-            ))}
-          </div>
+        {/* Two different empty states. Inside an album, "no photos here" is the
+            truth; the top-level one invites you to add photos or connect a
+            source, and saying that while a source is plainly connected reads as
+            a broken app. */}
+        {state === "empty" && albums.length === 0 && path.length > 0 && (
+          <EmptyState
+            icon={FolderOpen}
+            title={t("emptyAlbumTitle")}
+            description={t("emptyAlbumBody")}
+            action={{ label: t("allAlbums"), onClick: () => upTo(0), variant: "outline" }}
+          />
+        )}
+
+        {state === "empty" && albums.length === 0 && path.length === 0 && (
+          ownLibrary ? (
+            <EmptyState
+              icon={Images}
+              title={t("emptyTitle")}
+              description={t("emptyUploadBody")}
+              action={{ label: t("add"), onClick: pick, variant: "default" }}
+            />
+          ) : (
+            <EmptyState
+              icon={Images}
+              title={t("emptyTitle")}
+              description={t("emptyBody")}
+              action={{ label: t("emptyAction"), onClick: () => router.push("/settings/photos"), variant: "outline" }}
+            />
+          )
+        )}
+
+        {state === "ready" && (
+          <PhotoGrid
+            photos={photos}
+            timeZone={zone}
+            locale={intlLocale}
+            formatDate={formatDate}
+            onOpen={openPhoto}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={loadMore}
+          />
         )}
       </div>
 
-      {/* Full-screen view */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex flex-col bg-black/95"
-            role="dialog"
-            aria-modal="true"
-            aria-label={open.title ?? t("title")}
-            // Tapping the dark surround closes, which is what people try first
-            // on a touch panel. The image and the controls stop the event, so
-            // only the backdrop itself counts.
-            onClick={() => setOpenAt(null)}
-          >
-            {/* The top safe area because a wall tablet running full-screen, or
-                an installed iPhone, puts a status bar over the top of the
-                viewport, and the close button is the one control that must
-                never be under it. An overlay sits outside PageShell, so it
-                adds the inset itself: 1rem plus the inset, like the pages. */}
-            <div className="safe-area-inset flex items-center justify-between gap-3 p-4" style={{ paddingTop: "calc(1rem + var(--safe-top))" }}>
-              <div className="min-w-0 text-white">
-                {open.title && <p className="truncate font-medium">{open.title}</p>}
-                {formatDate(open.date) && (
-                  <p className="text-sm text-white/60">{formatDate(open.date)}</p>
-                )}
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpenAt(null);
-                }}
-                aria-label={t("close")}
-                // A bordered surface rather than a bare glyph: over a bright
-                // photo a ghost button is a white X on white.
-                className="min-h-[44px] min-w-[44px] shrink-0 rounded-full border border-white/25 bg-black/50 text-white hover:bg-black/70"
-              >
-                <X className="size-6" />
-              </Button>
-            </div>
-
-            <div className="relative flex flex-1 items-center justify-center overflow-hidden p-4">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  step(-1);
-                }}
-                aria-label={t("previous")}
-                className="absolute left-[max(0.5rem,env(safe-area-inset-left,0px))] min-h-[44px] min-w-[44px] text-white hover:bg-white/10"
-              >
-                <ChevronLeft className="size-8" />
-              </Button>
-
-              <motion.img
-                key={open.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                src={open.url}
-                alt={open.title ?? ""}
-                onClick={(e) => e.stopPropagation()}
-                className="max-h-full max-w-full rounded-lg object-contain"
-              />
-
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  step(1);
-                }}
-                aria-label={t("next")}
-                className="absolute right-[max(0.5rem,env(safe-area-inset-right,0px))] min-h-[44px] min-w-[44px] text-white hover:bg-white/10"
-              >
-                <ChevronRight className="size-8" />
-              </Button>
-            </div>
-
-            <p className="pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] text-center text-sm text-white/50">
-              {t("position", { current: (openAt ?? 0) + 1, total: photos.length })}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <PhotoViewer
+        photos={photos}
+        index={openAt}
+        total={total}
+        formatDate={formatDate}
+        onStep={step}
+        onClose={closePhoto}
+        onReturnFocus={returnFocus}
+        canDelete={canDelete}
+        onDelete={deletePhoto}
+        intervalSeconds={photoRotationInterval}
+      />
     </main>
   );
 }

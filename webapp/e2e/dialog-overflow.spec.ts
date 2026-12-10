@@ -31,7 +31,8 @@ const dialog = readFileSync("src/components/ui/dialog.tsx", "utf8");
 const alertDialog = readFileSync("src/components/ui/alert-dialog.tsx", "utf8");
 const sheet = readFileSync("src/components/ui/sheet.tsx", "utf8");
 const globalStyles = readFileSync("src/app/globals.css", "utf8");
-const photos = readFileSync("src/app/photos/page.tsx", "utf8");
+// The viewer moved out of the page into its own file (2026-12).
+const photos = readFileSync("src/app/photos/photo-viewer.tsx", "utf8");
 const screensaver = readFileSync("src/components/screensaver.tsx", "utf8");
 
 test.describe("the base components", () => {

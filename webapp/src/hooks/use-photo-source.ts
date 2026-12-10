@@ -95,8 +95,9 @@ export function usePhotoSource(): {
     source === "icloud",
   );
   // The only source Tiedenwerk stores itself, and the only one that can report
-  // each photo's dimensions.
-  const { data: uploaded, isLoading: isUploadLoading } = useFamilyPhotos(source === "upload");
+  // each photo's dimensions. Every page of it: with the first page alone the
+  // screensaver counted to 200 and the oldest photos never came round.
+  const { data: uploaded, isLoading: isUploadLoading } = useFamilyPhotos(source === "upload", { all: true });
 
   const photos = useMemo<ScreensaverPhoto[]>(() => {
     if (source === "upload") {

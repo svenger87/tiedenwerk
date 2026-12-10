@@ -25,7 +25,8 @@ const BUCKET = "family-photos" as const;
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 /**
- * The family's uploaded library, newest first, with signed URLs attached,
+ * One page of the family's uploaded library, newest first, with signed URLs
+ * attached, the size of the whole library (`total`),
  * and — when the family shows photo information on the screensaver — the
  * place each photo was taken, as a name.
  *
@@ -41,6 +42,10 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const familyId = params.get("family_id");
   const limit = Math.min(Number(params.get("limit") ?? 200) || 200, 500);
+  // Paged by position (2026-12). Without it only the newest 200 could ever be
+  // seen: a library of 230 said "200 photos" and the 30 oldest appeared
+  // nowhere, the screensaver included.
+  const offset = Math.max(0, Math.floor(Number(params.get("offset") ?? 0) || 0));
 
   if (!familyId) return NextResponse.json({ error: "family_id_required" }, { status: 400 });
   if (!familyMatchesSession(auth.session, familyId)) {
@@ -49,15 +54,18 @@ export async function GET(request: NextRequest) {
 
   const db = createAdminClient();
 
-  const { data, error } = await db
+  const { data, error, count } = await db
     .from("family_photos")
-    .select(FAMILY_PHOTO_LIST_COLUMNS)
+    .select(FAMILY_PHOTO_LIST_COLUMNS, { count: "exact" })
     .eq("family_id", familyId)
     // Capture date where the camera gave one, upload order otherwise — the
-    // same ordering the index is built for.
+    // same ordering the index is built for. The id last, so photos uploaded
+    // in the same instant keep one order between requests: a tie would let a
+    // photo appear on two pages, or on none.
     .order("taken_at", { ascending: false, nullsFirst: false })
     .order("uploaded_at", { ascending: false })
-    .limit(limit);
+    .order("id", { ascending: true })
+    .range(offset, offset + limit - 1);
 
   if (error) {
     console.error("[photos] list failed:", error);
@@ -65,7 +73,8 @@ export async function GET(request: NextRequest) {
   }
 
   const rows = (data ?? []) as unknown as FamilyPhotoRow[];
-  if (rows.length === 0) return NextResponse.json({ photos: [], totalBytes: 0 });
+  const total = typeof count === "number" ? count : offset + rows.length;
+  if (rows.length === 0) return NextResponse.json({ photos: [], total, totalBytes: 0 });
 
   // Whether this family shows photo information (Settings -> Screensaver;
   // on unless switched off). A family that will not see the names does not
@@ -89,7 +98,8 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     photos,
-    // RFC-009 §5: the library is unbounded and lands on the self-hoster's
+    total,
+    // Of this page. RFC-009 §5: the library is unbounded and lands on the self-hoster's
     // disk. No quota is imposed, but they are told what it costs.
     totalBytes: rows.reduce((sum, r) => sum + Number(r.byte_size ?? 0), 0),
   });

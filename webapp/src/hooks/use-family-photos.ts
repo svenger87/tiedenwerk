@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { sha256Hex } from "@/lib/sha256";
 import {
@@ -10,6 +10,7 @@ import {
   isRejectReason,
   type UploadOutcome,
 } from "@/lib/photo-upload-queue";
+import { PHOTO_PAGE_SIZE, nextPhotoOffset } from "@/lib/photo-library-view";
 
 /**
  * The uploaded photo library. RFC-009.
@@ -36,22 +37,79 @@ export interface FamilyPhoto {
   byteSize: number;
 }
 
-export function useFamilyPhotos(enabled = true) {
+interface FamilyPhotoPage {
+  photos: FamilyPhoto[];
+  /** The whole library's size; missing from an older server's answer. */
+  total?: number;
+}
+
+/**
+ * The library, a page at a time (lib/photo-library-view.ts PHOTO_PAGE_SIZE).
+ *
+ * One query for every reader: the Photos page asks for the next page as
+ * its grid scrolls; the screensaver and Settings pass `all` and read every
+ * page, so neither stops at the newest 200 again. `data` is the pages
+ * flattened, with the library's real total and its size on disk (the size
+ * counts the pages read, which with `all` is the whole library).
+ */
+export function useFamilyPhotos(enabled = true, { all = false }: { all?: boolean } = {}) {
   const { family } = useFamilyStore();
 
-  return useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["family-photos", family?.id],
-    queryFn: async (): Promise<{ photos: FamilyPhoto[]; totalBytes: number }> => {
-      const res = await fetch(`/api/photos?family_id=${family!.id}`);
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }): Promise<FamilyPhotoPage> => {
+      // family_id first: specs stub this route by that prefix.
+      const res = await fetch(`/api/photos?family_id=${family!.id}&limit=${PHOTO_PAGE_SIZE}&offset=${pageParam}`);
       if (!res.ok) throw new Error("Failed to load photos");
       return res.json();
     },
+    getNextPageParam: (last, pages) =>
+      nextPhotoOffset(
+        pages.map((p) => p.photos.length),
+        pages[0]?.total ?? last.total,
+      ),
     enabled: enabled && !!family?.id,
     // The URLs expire after an hour; refetching well inside that keeps a wall
-    // panel that never reloads from slowly filling with dead images.
+    // panel that never reloads from slowly filling with dead images. Every
+    // page read so far is refetched, so none of them goes stale either.
     staleTime: 30 * 60 * 1000,
     refetchInterval: 30 * 60 * 1000,
   });
+
+  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = query;
+  useEffect(() => {
+    if (all && hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
+  }, [all, hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
+
+  const pages = query.data?.pages;
+  const data = useMemo(() => {
+    if (!pages) return undefined;
+    // A photo uploaded between two page reads shifts the rest down by one,
+    // and the next page then starts with the last of this one: shown once.
+    const seen = new Set<string>();
+    const photos: FamilyPhoto[] = [];
+    for (const page of pages) {
+      for (const photo of page.photos) {
+        if (seen.has(photo.id)) continue;
+        seen.add(photo.id);
+        photos.push(photo);
+      }
+    }
+    const total = Math.max(pages[0]?.total ?? photos.length, photos.length);
+    const totalBytes = photos.reduce((sum, p) => sum + Number(p.byteSize ?? 0), 0);
+    return { photos, total, totalBytes };
+  }, [pages]);
+
+  return {
+    data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    hasNextPage: !!hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch: query.refetch,
+  };
 }
 
 /**
