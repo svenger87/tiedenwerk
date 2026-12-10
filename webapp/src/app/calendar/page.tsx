@@ -166,9 +166,7 @@ const SEARCH_PAGE = 20;
 /*
   Event details, the edit form and the add form are sheets, placed the way
   the Home Assistant surfaces place theirs (components/ui/sheet-placement.ts):
-  from the bottom on a phone, docked to the right on a wide landscape
-  screen, a centred box otherwise. The page beside a docked panel stays
-  readable under a light veil.
+  from the bottom on a phone, a centred dialog everywhere else.
 */
 const SHEET = `sm:max-w-lg max-h-[min(88vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET}`;
 

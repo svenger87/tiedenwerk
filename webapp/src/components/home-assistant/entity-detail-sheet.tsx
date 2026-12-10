@@ -37,7 +37,7 @@ import {
 } from "@/lib/ha-entity-display";
 import { TONE_TOKEN, iconFor, stateWord, toneFor, toneTint } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
 type DeviceClassKey =
@@ -395,7 +395,7 @@ export function EntityDetailSheet({
   const deviceClass = entity.attributes.device_class;
   const unit = entity.attributes.unit_of_measurement;
   const color = getEntityColor(entity.entity_id, entity.state, deviceClass);
-  // The tile's own glyph and tone (lib/ha/domains.ts): with the panel docked
+  // The tile's own glyph and tone (lib/ha/domains.ts): with the sheet open
   // beside the tile, a thermostat must not be a thermometer on one and a pulse
   // on the other, nor a lamp lit amber in the sheet and grey on its tile.
   const HeaderIcon = iconFor(entity);
@@ -736,9 +736,7 @@ export function EntityDetailSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        // Docked, the room beside the panel stays readable under a light veil.
-        overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
+        className={`sm:max-w-lg max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 ${BOTTOM_SHEET}`}
         /*
           Focus the sheet itself, not its first control. Radix would otherwise
           land on whatever is focusable first — for a date or time entity that
