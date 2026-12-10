@@ -35,7 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -599,7 +599,7 @@ export default function RecipeDetailPage() {
         />
 
         <Dialog open={showMealPlanDialog} onOpenChange={setShowMealPlanDialog}>
-          <DialogContent className={`sm:max-w-md ${BOTTOM_SHEET} ${DOCKED_PANEL}`} overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30">
+          <DialogContent className={`sm:max-w-md ${BOTTOM_SHEET}`}>
             <DialogHeader>
               <DialogTitle>{t("detail.mealPlanDialogTitle")}</DialogTitle>
               <DialogDescription>{t("detail.mealPlanDialogDescription")}</DialogDescription>

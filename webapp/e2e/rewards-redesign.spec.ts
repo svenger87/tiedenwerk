@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { codeOnly } from "./source-helpers";
@@ -83,13 +84,18 @@ test.describe("the Shop card", () => {
     expect(shopSuggestions(new Set(), { outer_space: 1 }, 0)[0].id).toBe("outer_space");
   });
 
-  test("the page: a card, and the whole shop in a sheet placed like the HA detail sheet", () => {
+  test("the page: a card, and the whole shop in a sheet: a bottom sheet on a phone, the centred dialog elsewhere", () => {
     const page = codeOnly(read("src/app/rewards/page.tsx"));
     expect(page).toContain("<ShopCard");
-    expect(page).toMatch(/<DialogContent[\s\S]*?\$\{BOTTOM_SHEET\} \$\{DOCKED_PANEL\}[\s\S]*?<CreatureShop/);
+    expect(page).toMatch(/<DialogContent[\s\S]*?\$\{BOTTOM_SHEET\}`[\s\S]*?<CreatureShop/);
     const ha = codeOnly(read("src/components/home-assistant/entity-detail-sheet.tsx"));
     expect(ha).toContain('from "@/components/ui/sheet-placement"');
     expect(ha).toContain("${BOTTOM_SHEET} ${DOCKED_PANEL}");
+  });
+
+  test("only the Home Assistant device sheet docks to the side; page sheets for new and edited items stay centred dialogs (owner, 2026-12-10)", () => {
+    const users = execFileSync("git", ["grep", "-l", "DOCKED_PANEL", "--", "src"], { encoding: "utf8" }).trim().split("\n").sort();
+    expect(users).toEqual(["src/components/home-assistant/entity-detail-sheet.tsx", "src/components/ui/sheet-placement.ts"]);
   });
 });
 

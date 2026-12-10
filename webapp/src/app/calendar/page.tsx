@@ -52,7 +52,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useIntlLocale, useDateFnsLocale } from "@/hooks/use-intl-locale";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { MonthView, WeekView } from "@/components/calendar";
 import { DayPanel } from "@/components/calendar/day-list";
 import { EventDetail } from "@/components/calendar/event-detail";
@@ -170,8 +170,7 @@ const SEARCH_PAGE = 20;
   screen, a centred box otherwise. The page beside a docked panel stays
   readable under a light veil.
 */
-const SHEET = `sm:max-w-lg max-h-[min(88vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET} ${DOCKED_PANEL}`;
-const SHEET_OVERLAY = "[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30";
+const SHEET = `sm:max-w-lg max-h-[min(88vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET}`;
 
 function CalendarSkeleton({ view = "month" }: { view?: "month" | "week" }) {
   if (view === "week") {
@@ -1315,7 +1314,6 @@ export default function CalendarPage() {
           <Dialog open={daySheetOpen && (isPhone || isWall)} onOpenChange={setDaySheetOpen}>
             <DialogContent
               className={SHEET}
-              overlayClassName={SHEET_OVERLAY}
               data-day-sheet
               // The sheet, not its first event: a ring on it read as a selection.
               onOpenAutoFocus={(event) => {
@@ -1342,7 +1340,7 @@ export default function CalendarPage() {
 
           {/* Add sheet */}
           <Dialog open={addDialogOpen} onOpenChange={(open) => !open && setNewEvent(null)}>
-            <DialogContent className={SHEET} overlayClassName={SHEET_OVERLAY} data-add-sheet>
+            <DialogContent className={SHEET} data-add-sheet>
               <DialogHeader>
                 <DialogTitle className="text-left">{t("addDialogTitle")}</DialogTitle>
               </DialogHeader>
@@ -1499,7 +1497,7 @@ export default function CalendarPage() {
 
           {/* Edit sheet */}
           <Dialog open={editMode} onOpenChange={(open) => !open && setEditForm(null)}>
-            <DialogContent className={SHEET} overlayClassName={SHEET_OVERLAY} data-edit-sheet>
+            <DialogContent className={SHEET} data-edit-sheet>
               <DialogHeader>
                 <DialogTitle className="text-left">{t("editDialogTitle")}</DialogTitle>
               </DialogHeader>
@@ -1605,7 +1603,6 @@ export default function CalendarPage() {
           >
             <DialogContent
               className={SHEET}
-              overlayClassName={SHEET_OVERLAY}
               data-event-sheet
               // The sheet itself, not its first button: Edit would otherwise
               // wear a focus ring the moment the sheet opens.

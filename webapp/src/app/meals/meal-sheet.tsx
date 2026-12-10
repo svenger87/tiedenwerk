@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { PersonChip } from "@/components/person-chip";
 import { RecipeIngredientList } from "@/components/recipes/recipe-ingredient-list";
 import { formatDate, useRecipe } from "@/hooks";
@@ -246,8 +246,7 @@ export function MealSheet({
   return (
     <Dialog open onOpenChange={(open) => !open && sheet.close()}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 gap-0 flex flex-col ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName={DOCKED_OVERLAY}
+        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 gap-0 flex flex-col ${BOTTOM_SHEET}`}
         data-testid="meal-sheet"
         // A planned meal opens on the sheet, not a field: on a phone or the
         // wall a focused field throws the keyboard over it. A new one opens

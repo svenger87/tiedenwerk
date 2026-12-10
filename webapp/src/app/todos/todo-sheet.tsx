@@ -27,7 +27,7 @@ import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 import { WeekdayPicker } from "@/components/weekday-picker";
 import { TodoTurnFields } from "@/components/todo-turn-fields";
 import { keepsSchedule } from "@/lib/todo-turns";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { NOBODY, cannotSave, type Priority, type RecurrenceType } from "./todo-options";
 import type { TodoForm } from "./use-todo-form";
 
@@ -73,8 +73,8 @@ export function TodoSheet({
   return (
     <Dialog open={form.open} onOpenChange={form.setOpen}>
       <DialogContent
-        className={`sm:max-w-lg p-0 gap-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
+        className={`sm:max-w-lg p-0 gap-0 ${BOTTOM_SHEET}`}
+       
         data-testid="todo-sheet"
         /*
           Editing, focus the sheet itself, not the title: on a phone or a

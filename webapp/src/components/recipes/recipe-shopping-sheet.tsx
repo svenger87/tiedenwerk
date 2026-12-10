@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { useAddRecipeToShoppingList, useOpenShoppingItems } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { roundAmount, scaleFactor } from "@/lib/recipe-amount";
@@ -88,8 +88,8 @@ export function RecipeShoppingSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex flex-col ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
+        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex flex-col ${BOTTOM_SHEET}`}
+       
       >
         <DialogHeader className="text-left">
           <DialogTitle className="pr-8">{t("detail.shoppingDialogTitle")}</DialogTitle>

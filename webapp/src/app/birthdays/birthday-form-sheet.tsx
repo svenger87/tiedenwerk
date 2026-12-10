@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BirthdayPhotoField } from "@/components/birthday-photo-field";
-import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 import { useCreateBirthday, useUpdateBirthday } from "@/hooks";
 import { NO_REMINDER, UNKNOWN_BIRTH_YEAR, parseBirthdayDate } from "@/lib/birthday";
@@ -159,8 +159,7 @@ export function BirthdayFormSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg p-0 gap-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName={DOCKED_OVERLAY}
+        className={`sm:max-w-lg p-0 gap-0 ${BOTTOM_SHEET}`}
         data-testid="birthday-form"
         // Editing, the sheet itself takes focus, not the name: on a phone or
         // the wall a focused field throws the keyboard over the form (as the

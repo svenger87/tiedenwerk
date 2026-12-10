@@ -1,6 +1,7 @@
 /*
-  Where a sheet is drawn: the Home Assistant detail sheet, the calendar's
-  day, event and form sheets, the Rewards page's shop and the task sheet share these. Positioning only: it stays a Radix Dialog
+  Where a sheet is drawn: the Home Assistant detail sheet docks (DOCKED_PANEL); page sheets
+  for new and edited items use BOTTOM_SHEET only and stay a centred dialog
+  on wider screens (owner, 2026-12-10: the docked panel felt worse there). Positioning only: it stays a Radix Dialog
   everywhere, so the focus trap, Escape and the close button are the same.
 
   - A phone (below `sm`): a bottom sheet, the full width, rising from the

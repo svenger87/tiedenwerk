@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { useParseRecipeUrl, useRecipes, useSaveParsedRecipe, type ParsedRecipe } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatAmount } from "@/lib/recipe-amount";
@@ -245,8 +245,8 @@ export function RecipeImportSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
+        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET}`}
+       
       >
         <DialogHeader>
           <DialogTitle className="pr-8">{heading ?? t("importSheet.title")}</DialogTitle>
