@@ -5,7 +5,7 @@ import { BellRing, Pencil, Settings2, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { GiftIdeasList } from "@/components/gift-ideas-list";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -64,8 +64,7 @@ export function BirthdaySheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-md wall-portrait:max-w-2xl p-0 gap-0 ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName={DOCKED_OVERLAY}
+        className={`sm:max-w-md wall-portrait:max-w-2xl p-0 gap-0 ${BOTTOM_SHEET}`}
         data-testid="birthday-sheet"
         // The sheet, not its first button: on a phone or the wall a focused
         // field throws the keyboard over it.

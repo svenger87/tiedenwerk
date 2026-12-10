@@ -18,7 +18,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { personText, personTint } from "@/lib/person-color";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { ReactingCreature } from "@/components/pocket-money/creature-reaction";
 import { CreatureLookEditor } from "@/components/pocket-money/creature-look-editor";
 import { CelebrationOverlay } from "@/components/pocket-money/celebration-overlay";
@@ -475,8 +475,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
       {shopOn && (
         <Dialog open={shopOpen} onOpenChange={setShopOpen}>
           <DialogContent
-            className={`flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col gap-0 p-0 sm:max-w-2xl ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-            overlayClassName={DOCKED_OVERLAY}
+            className={`flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col gap-0 p-0 sm:max-w-2xl ${BOTTOM_SHEET}`}
             data-testid="shop-sheet"
             // A purchase toast offers "Anziehen": tapping it must not count as
             // a tap outside the sheet (globals.css lets the toast take the tap).

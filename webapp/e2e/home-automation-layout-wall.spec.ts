@@ -9,8 +9,8 @@ import { establishSession } from "./session";
   landscape wall panel showed one and a half rooms and a sea of empty tile
   slots, and a sensor tile next to a thermostat was stretched to the
   thermostat's height. Rooms now sit side by side as cards wherever there is
-  room for them, and on a landscape wall panel the detail sheet docks to the
-  right edge instead of covering the house in the middle.
+  room for them. The detail sheet is the centred dialog on a landscape wall
+  panel (it was docked to the right edge until 2026-12-10, the owner's call).
 
   Home Assistant, the rooms and the catalogue are stubbed, so the layout is the
   only thing under test. The service worker is blocked — it answers fetches
@@ -235,7 +235,7 @@ async function smallControls(page: Page): Promise<string[]> {
   );
 }
 
-test("the room screen fills the wall screen, and the detail panel docks on landscape", async ({ page, baseURL }, testInfo) => {
+test("the room screen fills the wall screen, and the detail sheet is a centred dialog on landscape", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
   test.setTimeout(120_000);
 
@@ -275,7 +275,7 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   await expect(thermostatTile.getByRole("button", { name: "Raise wall-living", exact: true })).toBeVisible();
   await expect(tile(page, "number.wall_living_boost").getByText("40 min", { exact: true })).toHaveCount(1);
 
-  // The detail panel docks to the right edge, full height, headed by the room.
+  // The detail sheet is the centred dialog, headed by the room.
   await page.getByRole("button", { name: nameOf("climate.wall_living"), exact: true }).click();
   const panel = page.getByRole("dialog");
   await expect(panel).toBeVisible();
@@ -289,14 +289,13 @@ test("the room screen fills the wall screen, and the detail panel docks on lands
   expect(await glyph(panel.locator("[data-sheet-icon]"))).toBe(
     await glyph(thermostatTile.locator("[data-tile-icon]")),
   );
-  // The room stays in view beside the panel: a light veil, not the near-black one.
-  expect(await overlayAlpha(panel)).toBeLessThanOrEqual(0.35);
+  // Centred like every other dialog, not docked to an edge.
   await expect
     .poll(async () => {
       const box = await panel.boundingBox();
-      return box && { right: Math.round(box.x + box.width), top: Math.round(box.y), height: Math.round(box.height), width: Math.round(box.width) };
+      return box && { centre: Math.round(box.x + box.width / 2), narrow: box.width <= 512, belowTop: box.y > 0 };
     })
-    .toEqual({ right: 1920, top: 0, height: 1080, width: 448 });
+    .toEqual({ centre: 960, narrow: true, belowTop: true });
   // Still a dialog: Escape closes it.
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();

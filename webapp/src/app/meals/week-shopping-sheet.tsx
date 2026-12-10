@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { formatDate, useAddMealsToShoppingList, useOpenShoppingItems, useWeekShoppingEntries } from "@/hooks";
 import { alreadyOnList, canShopFor, inMealOrder, preselectForShopping } from "@/lib/meal-plan";
 import type { MealType } from "@/types/database";
@@ -86,8 +86,7 @@ export function WeekShoppingSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex flex-col ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName={DOCKED_OVERLAY}
+        className={`sm:max-w-lg max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex flex-col ${BOTTOM_SHEET}`}
         data-testid="week-shopping-sheet"
       >
         <DialogHeader className="text-left">

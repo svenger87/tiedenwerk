@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { codeOnly } from "./source-helpers";
@@ -83,13 +84,16 @@ test.describe("the Shop card", () => {
     expect(shopSuggestions(new Set(), { outer_space: 1 }, 0)[0].id).toBe("outer_space");
   });
 
-  test("the page: a card, and the whole shop in a sheet placed like the HA detail sheet", () => {
+  test("the page: a card, and the whole shop in a sheet: a bottom sheet on a phone, the centred dialog elsewhere", () => {
     const page = codeOnly(read("src/app/rewards/page.tsx"));
     expect(page).toContain("<ShopCard");
-    expect(page).toMatch(/<DialogContent[\s\S]*?\$\{BOTTOM_SHEET\} \$\{DOCKED_PANEL\}[\s\S]*?<CreatureShop/);
-    const ha = codeOnly(read("src/components/home-assistant/entity-detail-sheet.tsx"));
-    expect(ha).toContain('from "@/components/ui/sheet-placement"');
-    expect(ha).toContain("${BOTTOM_SHEET} ${DOCKED_PANEL}");
+    expect(page).toMatch(/<DialogContent[\s\S]*?\$\{BOTTOM_SHEET\}`[\s\S]*?<CreatureShop/);
+  });
+
+  test("no sheet docks to the side of a wide screen: new, edited and device sheets are centred dialogs (owner, 2026-12-10)", () => {
+    // A dialog pinned to the right edge on a landscape screen is how the panel was built.
+    const docked = spawnSync("git", ["grep", "-l", "-F", "-e", "landscape)]:right-0", "-e", "DOCKED_PANEL", "--", "src"], { encoding: "utf8" }).stdout.trim();
+    expect(docked).toBe("");
   });
 });
 

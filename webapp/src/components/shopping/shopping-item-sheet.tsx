@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BOTTOM_SHEET, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { CATEGORIES } from "@/lib/shopping-categories";
 import { UNITS, canStepDown, parseAmountInput, stepAmount, unitMessageId } from "@/lib/shopping-list";
 import type { OfflineShoppingItem } from "@/hooks/use-offline-shopping";
@@ -107,8 +107,8 @@ export function ShoppingItemSheet({ item, onOpenChange, intlLocale, onSave, onDe
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
-        className={`sm:max-w-lg max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 flex flex-col ${BOTTOM_SHEET} ${DOCKED_PANEL}`}
-        overlayClassName="[@media(min-width:1280px)_and_(orientation:landscape)]:bg-black/30"
+        className={`sm:max-w-lg max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] p-0 flex flex-col ${BOTTOM_SHEET}`}
+       
         // The sheet itself takes focus, not the name field: on a phone or the
         // wall a keyboard would otherwise cover the sheet as it opens.
         onOpenAutoFocus={(event) => {
