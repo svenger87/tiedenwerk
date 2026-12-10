@@ -249,7 +249,8 @@ test.describe("the shop for a screen reader and a finger", () => {
     await expect(page.getByTestId("shop-item-monocle").getByTestId("shop-wear")).toHaveAccessibleName(/^(Take off Monocle|Monokel ausziehen|Enlever : Monocle)$/);
     await expect(page.getByTestId("shop-item-heart_glasses").getByTestId("shop-buy")).toHaveAccessibleName(/20/);
     for (const button of await shop.locator('[data-testid="shop-buy"], [data-testid="shop-wear"]').all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // The shop is a centred dialog that zooms in from 95%: measure once it has settled.
+      await expect.poll(async () => (await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
   });
 });
