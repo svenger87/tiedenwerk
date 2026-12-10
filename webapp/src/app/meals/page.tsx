@@ -143,7 +143,7 @@ export default function MealPlannerPage() {
       <main id="main-content" className="min-h-page relative overflow-hidden">
         <div className="page-gradient" />
 
-        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset wall-portrait:max-w-none wall-portrait:p-6">
+        <div className="relative z-10 p-4 md:p-8 max-w-7xl mx-auto safe-area-inset wall-portrait:max-w-none">
           <PageHeader
             icon={Calendar}
             title={t("title")}
@@ -152,7 +152,7 @@ export default function MealPlannerPage() {
             actions={
               <div className="flex items-center gap-2">
                 <Button
-                  className="min-h-11 wall-portrait:min-h-14 wall-portrait:text-lg"
+                  className="min-h-11"
                   onClick={() => setShowWeekShopping(true)}
                   disabled={!entries.some((e) => e.recipe_id)}
                   data-testid="week-shopping-open"
@@ -162,7 +162,7 @@ export default function MealPlannerPage() {
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon" className="size-11 wall-portrait:size-14" aria-label={t("moreAria")}>
+                    <Button variant="outline" size="icon" className="size-11" aria-label={t("moreAria")}>
                       <MoreHorizontal className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>

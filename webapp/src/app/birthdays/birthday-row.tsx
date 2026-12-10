@@ -42,7 +42,7 @@ export function BirthdayRow({
         data-birthday-row={entry.key}
         data-month={entry.next.getMonth()}
         className={`flex w-full scroll-mt-24 items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 sm:px-4 ${
-          large ? "min-h-[4.5rem] wall-portrait:min-h-28 wall-portrait:gap-6 wall-portrait:px-6" : "min-h-16 wall-portrait:min-h-24 wall-portrait:gap-5 wall-portrait:px-5"
+          large ? "min-h-[4.5rem]" : "min-h-16"
         } ${today ? "bg-primary/5" : ""}`}
       >
         {/* The name is right beside it: the picture adds nothing to read out. */}
@@ -52,19 +52,18 @@ export function BirthdayRow({
             color={color}
             avatarUrl={entry.imageUrl}
             size={large ? 48 : 40}
-            className={large ? "wall-portrait:!size-20 wall-portrait:!text-3xl" : "wall-portrait:!size-14 wall-portrait:!text-2xl"}
           />
         </span>
         <div className="min-w-0 flex-1">
           <p
             className={`break-words font-medium leading-snug ${
-              large ? "text-lg wall-portrait:text-4xl" : "text-base wall-portrait:text-2xl"
+              large ? "text-lg" : "text-base"
             }`}
           >
             {entry.name}
           </p>
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className={`flex flex-wrap items-center gap-x-1.5 text-muted-foreground ${large ? "text-sm wall-portrait:text-2xl" : "text-sm wall-portrait:text-xl"}`}>
+            <p className={`flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm`}>
               <span className="tabular-nums">{formatDay(entry.next, intlLocale, "dayMonth")}</span>
               {turns && (
                 <>
@@ -93,9 +92,7 @@ export function BirthdayRow({
               )}
             </p>
             <span
-              className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${
-                large ? "wall-portrait:px-4 wall-portrait:py-1 wall-portrait:text-2xl" : "wall-portrait:px-3 wall-portrait:text-xl"
-              } ${today ? "bg-primary text-primary-foreground" : soon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}
+              className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${today ? "bg-primary text-primary-foreground" : soon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}
             >
               {t(when.key, { count: when.count })}
             </span>
