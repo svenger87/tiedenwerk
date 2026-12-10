@@ -244,12 +244,12 @@ export function FloatingLightsFab() {
 
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         {/*
-          A bottom sheet on every screen, the 1920×1080 wall panel included. The
-          room screen's docked side panel is the detail sheet's place there: a
-          menu docked to the same edge would sit under it, hidden whole, the
-          moment a tile is tapped; across the bottom it keeps its tiles in view.
+          A bottom sheet on a phone, where a thumb is; from `sm` up a centred
+          dialog like every other sheet (owner, 2026-12-10), wide enough for
+          five tiles across on the 1080×1920 kitchen panel and six on the
+          1920×1080 wall.
         */}
-        <SheetContent side="bottom" className="h-[min(80vh,var(--bottom-sheet-ceiling))] rounded-t-xl p-0 overflow-hidden" id="lights-control-panel">
+        <SheetContent side="bottom" className="h-[min(80vh,var(--bottom-sheet-ceiling))] rounded-t-xl p-0 overflow-hidden sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[min(76rem,calc(100vw-4rem))] sm:rounded-xl sm:border sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=closed]:slide-out-to-bottom-0 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:fade-in-0 sm:data-[state=closed]:fade-out-0" id="lights-control-panel">
           <div className="flex h-full flex-col">
             <SheetHeader className="flex shrink-0 flex-row flex-wrap items-center gap-x-3 gap-y-2 space-y-0 border-b p-4 pr-14">
               <SheetTitle className="flex items-center gap-2">
