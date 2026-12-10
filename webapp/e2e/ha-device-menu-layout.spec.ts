@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { establishSession } from "./session";
 
 /*
-  The Home screen's device menu on a phone and on the 1920×1080 landscape
+  The Home screen's device menu (a bottom sheet on a phone, a centred dialog
+  from `sm` up) on a phone and on the 1920×1080 landscape
   wall panel: the room screen's tiles on a grid that fills the sheet, every
   control a fingertip, nothing past the edge, and the detail sheet one tap
   away. Chromium and WebKit both, because WebKit is where a layout rule
@@ -218,14 +219,21 @@ test("the device menu: a grid of the room screen's tiles, on a phone and on the 
     await sheet(page).locator("[data-menu-scroll]").evaluate((el) => el.scrollTo(0, 0));
     const tag = `${engine}-${width}x${height}`;
 
-    // The sheet rises from the bottom edge, the screen's full width.
-    // Polled: the sheet slides in for half a second.
+    // A phone: the sheet rises from the bottom edge, the screen's full width.
+    // Wider: a centred dialog with room around it, like every other sheet.
+    // Polled: the sheet animates in.
     await expect
       .poll(async () => {
         const box = await sheet(page).boundingBox();
-        return box && { left: Math.round(box.x), right: Math.round(box.x + box.width), bottom: Math.round(box.y + box.height) };
+        if (!box) return null;
+        if (width < 640) return { left: Math.round(box.x), right: Math.round(box.x + box.width), bottom: Math.round(box.y + box.height) };
+        return {
+          centreX: Math.abs(box.x + box.width / 2 - width / 2) <= 1,
+          centreY: Math.abs(box.y + box.height / 2 - height / 2) <= 1,
+          inside: box.x >= 16 && box.x + box.width <= width - 16 && box.y > 0,
+        };
       })
-      .toEqual({ left: 0, right: width, bottom: height });
+      .toEqual(width < 640 ? { left: 0, right: width, bottom: height } : { centreX: true, centreY: true, inside: true });
 
     // All: the favourites first, then the rooms in their order and No room last.
     await expect(sheet(page).locator('[data-ha-row="favourites"] [data-tile]')).toHaveCount(3);
