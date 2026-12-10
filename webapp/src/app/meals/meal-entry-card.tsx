@@ -56,7 +56,7 @@ export function MealEntryCard({
   return (
     <div ref={setNodeRef} className={`group relative min-w-0 ${isDragging ? "opacity-50" : ""}`} data-meal-card={entry.id}>
       <Card className="cursor-pointer transition-all hover:ring-1 hover:ring-primary/50">
-        <CardContent className="p-2 wall-portrait:p-2.5">
+        <CardContent className="p-2">
           <div className="relative">
             <div
               {...attributes}
@@ -65,35 +65,35 @@ export function MealEntryCard({
               // card's padding: the dish name keeps its width. touch-none: a
               // finger's move would otherwise scroll the page and cancel the
               // drag. Hover-revealed where a mouse hovers.
-              className="absolute -left-3 top-0 bottom-0 z-10 flex w-3 touch-none items-center justify-center text-muted-foreground/50 hover:text-muted-foreground cursor-grab opacity-60 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100 wall-portrait:-left-4 wall-portrait:w-4"
+              className="absolute -left-3 top-0 bottom-0 z-10 flex w-3 touch-none items-center justify-center text-muted-foreground/50 hover:text-muted-foreground cursor-grab opacity-60 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100"
               aria-label={t("dragAria", { name })}
             >
-              <GripVertical className="size-3 wall-portrait:size-4" />
+              <GripVertical className="size-3" />
             </div>
 
             {/* The press target is the whole card: its ::before reaches over
                 the card's padding, and min-h-7 makes a one-line card a 44px
                 target. The grip and the menu sit above it (z-10). */}
             <div
-              className="min-h-7 min-w-0 before:absolute before:-inset-2 before:content-[''] wall-portrait:before:-inset-2.5"
+              className="min-h-7 min-w-0 before:absolute before:-inset-2 before:content-['']"
               {...pressable(() => onAction("open"))}
               data-meal-open
             >
               <p
-                className={`leading-tight line-clamp-2 break-words hyphens-auto wall-portrait:line-clamp-4 wall-portrait:text-lg ${
-                  isNameOnly ? "text-sm font-medium italic text-foreground/80 wall-portrait:text-lg" : "text-base font-medium"
+                className={`leading-tight line-clamp-2 break-words hyphens-auto ${
+                  isNameOnly ? "text-sm font-medium italic text-foreground/80" : "text-base font-medium"
                 }`}
               >
                 {name}
               </p>
-              {note && <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1 wall-portrait:text-sm">{note}</p>}
+              {note && <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{note}</p>}
               {(time || (entry.recipe && entry.servings) || forWhom.length > 0) && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground wall-portrait:text-base">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   {forWhom.length > 0 && (
                     <span className="flex min-w-0 items-center gap-1 wall-portrait:basis-full wall-portrait:flex-wrap" data-meal-people>
                       <span className="flex shrink-0 -space-x-0.5" aria-hidden="true">
                         {forWhom.map((p) => (
-                          <span key={p.id} className="size-2.5 rounded-full ring-1 ring-card wall-portrait:size-3.5" style={{ backgroundColor: p.color }} />
+                          <span key={p.id} className="size-2.5 rounded-full ring-1 ring-card" style={{ backgroundColor: p.color }} />
                         ))}
                       </span>
                       {/* The names where there is room to read them: the list on
@@ -106,13 +106,13 @@ export function MealEntryCard({
                   )}
                   {time && (
                     <span className="flex items-center gap-0.5">
-                      <Clock className="size-3 shrink-0 wall-portrait:size-4" aria-hidden="true" />
+                      <Clock className="size-3 shrink-0" aria-hidden="true" />
                       {time}
                     </span>
                   )}
                   {entry.recipe && entry.servings && (
                     <span className="flex items-center gap-0.5" aria-label={tRecipes("servingsCount", { count: entry.servings })}>
-                      <Users className="size-3 shrink-0 wall-portrait:size-4" aria-hidden="true" />
+                      <Users className="size-3 shrink-0" aria-hidden="true" />
                       {entry.servings}
                     </span>
                   )}

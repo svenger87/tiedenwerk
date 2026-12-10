@@ -77,8 +77,8 @@ export function BirthdaySheet({
         <DialogHeader className="flex-row items-center gap-4 space-y-0 p-6 pb-4 pr-14 text-left">
           <PersonAvatar name={entry.name} color={color} avatarUrl={entry.imageUrl} size={64} />
           <div className="min-w-0">
-            <DialogTitle className="break-words text-xl wall-portrait:text-3xl">{entry.name}</DialogTitle>
-            <DialogDescription className="mt-1 text-base text-foreground wall-portrait:text-xl">
+            <DialogTitle className="break-words text-xl">{entry.name}</DialogTitle>
+            <DialogDescription className="mt-1 text-base text-foreground">
               {turns ? `${t(turns, { age: entry.turns ?? 0 })} · ` : ""}
               <span className={when.key === "whenToday" ? "font-semibold text-primary" : undefined}>{t(when.key, { count: when.count })}</span>
             </DialogDescription>
@@ -86,7 +86,7 @@ export function BirthdaySheet({
         </DialogHeader>
 
         <div className="flex flex-col gap-5 px-6 pb-5">
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm wall-portrait:text-lg">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">{t("detailNext")}</dt>
             <dd>{formatDay(entry.next, intlLocale, "longWeekdayDayMonthLong")}</dd>
             <dt className="text-muted-foreground">{t("detailBorn")}</dt>
@@ -120,7 +120,7 @@ export function BirthdaySheet({
           </dl>
 
           {isMember && (
-            <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground wall-portrait:text-lg" data-testid="birthday-member-note">
+            <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground" data-testid="birthday-member-note">
               {row ? t("memberNoteOwnEntry", { name: entry.name }) : t("memberNote", { name: entry.name })}
             </p>
           )}
@@ -144,18 +144,18 @@ export function BirthdaySheet({
                 description={t("removeOwnDescription", { name: entry.name })}
                 onConfirm={() => onDelete(entry)}
               >
-                <Button variant="ghost" data-testid="birthday-sheet-remove-own" className="min-h-11 gap-2 px-3 text-destructive hover:text-destructive wall-portrait:min-h-14 wall-portrait:text-lg">
+                <Button variant="ghost" data-testid="birthday-sheet-remove-own" className="min-h-11 gap-2 px-3 text-destructive hover:text-destructive">
                   <Trash2 className="size-4" aria-hidden="true" />
                   {t("removeOwn")}
                 </Button>
               </ConfirmDestructive>
-              <Button className="ml-auto min-h-11 gap-2 wall-portrait:min-h-14 wall-portrait:text-lg" onClick={() => onEdit(entry)} data-testid="birthday-sheet-edit-own">
+              <Button className="ml-auto min-h-11 gap-2" onClick={() => onEdit(entry)} data-testid="birthday-sheet-edit-own">
                 <BellRing className="size-4" aria-hidden="true" />
                 {t("editOwn")}
               </Button>
             </>
           ) : isMember ? (
-            <Button asChild className="ml-auto min-h-11 gap-2 wall-portrait:min-h-14 wall-portrait:text-lg">
+            <Button asChild className="ml-auto min-h-11 gap-2">
               <Link href={settingsHref}>
                 <Settings2 className="size-4" aria-hidden="true" />
                 {t("editInSettings")}
@@ -168,12 +168,12 @@ export function BirthdaySheet({
                 description={t("deleteDescription", { name: entry.name })}
                 onConfirm={() => onDelete(entry)}
               >
-                <Button variant="ghost" data-testid="birthday-sheet-delete" className="min-h-11 gap-2 px-3 text-destructive hover:text-destructive wall-portrait:min-h-14 wall-portrait:text-lg">
+                <Button variant="ghost" data-testid="birthday-sheet-delete" className="min-h-11 gap-2 px-3 text-destructive hover:text-destructive">
                   <Trash2 className="size-4" aria-hidden="true" />
                   {tCommon("delete")}
                 </Button>
               </ConfirmDestructive>
-              <Button className="ml-auto min-h-11 gap-2 wall-portrait:min-h-14 wall-portrait:text-lg" onClick={() => onEdit(entry)} data-testid="birthday-sheet-edit">
+              <Button className="ml-auto min-h-11 gap-2" onClick={() => onEdit(entry)} data-testid="birthday-sheet-edit">
                 <Pencil className="size-4" aria-hidden="true" />
                 {tCommon("edit")}
               </Button>

@@ -92,9 +92,9 @@ export function TodoList({
         data-testid={`todo-section-${key}`}
       >
         <div className={`mb-2 flex min-h-8 items-center gap-2 px-1 ${accent}`}>
-          <Icon className="size-4 wall-portrait:size-5" aria-hidden="true" />
-          <h2 id={headingId} className="text-kiosk-label wall-portrait:text-lg">{LABEL[key]}</h2>
-          <span className="text-xs tabular-nums opacity-70 wall-portrait:text-base" data-testid="todo-section-count">{shown[key]}</span>
+          <Icon className="size-4" aria-hidden="true" />
+          <h2 id={headingId} className="text-kiosk-label">{LABEL[key]}</h2>
+          <span className="text-xs tabular-nums opacity-70" data-testid="todo-section-count">{shown[key]}</span>
           {key === "completed" && completedCount > 0 && (
             <ConfirmDestructive
               title={t("deleteCompletedTitle")}
@@ -104,7 +104,7 @@ export function TodoList({
               <Button
                 variant="ghost"
                 size="sm"
-                className="ml-auto min-h-11 gap-2 text-muted-foreground hover:text-destructive wall-portrait:text-base"
+                className="ml-auto min-h-11 gap-2 text-muted-foreground hover:text-destructive"
                 disabled={deletingCompleted}
               >
                 <Trash2 className="size-4" aria-hidden="true" />
@@ -131,16 +131,16 @@ export function TodoList({
 
   return (
     <AnimatePresence mode="popLayout">
-      <div className="flex flex-col gap-4 wall-portrait:grid wall-portrait:grid-cols-2 wall-portrait:items-start wall-portrait:gap-6" data-testid="todo-columns">
+      <div className="flex flex-col gap-4 wall-portrait:grid wall-portrait:grid-cols-2 wall-portrait:items-start" data-testid="todo-columns">
         {hasNow && (
           <div className="flex flex-col gap-4" data-testid="todo-column-now">
-            <h2 className="hidden font-display text-3xl font-light wall-portrait:block">{t("columnNow")}</h2>
+            <h2 className="hidden font-display text-xl font-light wall-portrait:block">{t("columnNow")}</h2>
             {nowKeys.map(renderSection)}
           </div>
         )}
         {hasLater && (
           <div className="flex flex-col gap-4" data-testid="todo-column-later">
-            <h2 className="hidden font-display text-3xl font-light wall-portrait:block">{t("columnLater")}</h2>
+            <h2 className="hidden font-display text-xl font-light wall-portrait:block">{t("columnLater")}</h2>
             {laterKeys.map((k, i) => renderSection(k, i + 3))}
           </div>
         )}

@@ -62,9 +62,9 @@ export function MealWeekGrid({
   return (
     <>
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-      <Card><CardContent className="p-4 overflow-x-auto wall-portrait:p-3" data-swipe-scroll>
+      <Card><CardContent className="p-4 overflow-x-auto" data-swipe-scroll>
         <div
-          className={`grid min-w-[800px] grid-cols-[80px_repeat(7,minmax(0,1fr))] gap-2 wall-portrait:min-h-[calc(100dvh-19rem)] ${
+          className={`grid min-w-[800px] grid-cols-[80px_repeat(7,minmax(0,1fr))] gap-2 ${
             noSnacks ? "wall-portrait:grid-rows-[auto_repeat(3,minmax(0,1fr))_auto]" : "wall-portrait:grid-rows-[auto_repeat(4,minmax(0,1fr))]"
           }`}
           data-meal-view="grid"
@@ -78,7 +78,7 @@ export function MealWeekGrid({
                 className={`text-center p-2 rounded-lg ${isToday ? "bg-primary text-primary-foreground font-semibold" : ""}`}
                 aria-current={isToday ? "date" : undefined}
               >
-                <div className="text-sm wall-portrait:text-lg">{formatDate(date, intlLocale)}</div>
+                <div className="text-sm">{formatDate(date, intlLocale)}</div>
               </div>
             );
           })}
@@ -89,8 +89,8 @@ export function MealWeekGrid({
             return (
               <Fragment key={mealType}>
                 <div className={`flex items-center justify-center gap-1.5 rounded-lg bg-muted/30 p-2 ${thin ? "flex-row" : "flex-col"}`}>
-                  <RowIcon className="size-4 text-muted-foreground/60 wall-portrait:size-6" />
-                  <span className="text-xs font-medium text-muted-foreground/80 wall-portrait:text-base">{mealTypeLabel(mealType)}</span>
+                  <RowIcon className="size-4 text-muted-foreground/60" />
+                  <span className="text-xs font-medium text-muted-foreground/80">{mealTypeLabel(mealType)}</span>
                 </div>
                 {weekDates.map((date) => (
                   <MealSlot

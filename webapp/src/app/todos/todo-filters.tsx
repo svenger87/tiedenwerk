@@ -53,7 +53,7 @@ export function TodoFilterBar({
           color="hsl(var(--month-primary))"
           selected={filterPerson === "all"}
           onClick={() => setFilterPerson("all")}
-          className="min-h-11 shrink-0 wall-portrait:min-h-14 wall-portrait:text-lg"
+          className="min-h-11 shrink-0"
         />
         {(people ?? []).map((person) => (
           <PersonChip
@@ -62,7 +62,7 @@ export function TodoFilterBar({
             color={person.color}
             selected={filterPerson === person.id}
             onClick={() => setFilterPerson(filterPerson === person.id ? "all" : person.id)}
-            className="min-h-11 shrink-0 wall-portrait:min-h-14 wall-portrait:text-lg"
+            className="min-h-11 shrink-0"
           />
         ))}
       </div>
@@ -86,7 +86,7 @@ export function TodoFilterBar({
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant={menuActive ? "default" : "outline"} size="sm" className="min-h-11 gap-2 wall-portrait:min-h-14 wall-portrait:text-lg">
+            <Button variant={menuActive ? "default" : "outline"} size="sm" className="min-h-11 gap-2">
               <SlidersHorizontal className="size-4" aria-hidden="true" />
               {menuActive ? menuLabel : t("filterMenu")}
             </Button>

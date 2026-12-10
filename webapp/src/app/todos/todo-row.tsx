@@ -108,7 +108,7 @@ export function TodoRow({
       transition={{ delay: Math.min(itemIndex, 20) * 0.02 }}
       data-testid="todo-row"
       data-done={checked ? "" : undefined}
-      className={`flex items-start gap-2 border-l-[3px] py-2 pl-1 pr-3 transition-colors hover:bg-white/5 wall-portrait:gap-4 wall-portrait:py-4 ${
+      className={`flex items-start gap-2 border-l-[3px] py-2 pl-1 pr-3 transition-colors hover:bg-white/5 ${
         checked ? "border-l-transparent" : EDGE[priority]
       }`}
     >
@@ -117,19 +117,19 @@ export function TodoRow({
           <button
             type="button"
             onClick={() => handleToggleTask(task)}
-            className="grid size-11 shrink-0 place-items-center rounded-full wall-portrait:size-16"
+            className="grid size-11 shrink-0 place-items-center rounded-full"
             disabled={pending}
             aria-busy={pending || undefined}
             aria-label={checked ? t("toggleAriaIncomplete", { title: task.title }) : t("toggleAriaComplete", { title: task.title })}
           >
             {pending ? (
-              <Loader2 className="size-6 animate-spin text-muted-foreground wall-portrait:size-10" aria-hidden="true" />
+              <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
             ) : checked ? (
-              <CheckCircle2 className="size-6 text-success wall-portrait:size-10" aria-hidden="true" />
+              <CheckCircle2 className="size-6 text-success" aria-hidden="true" />
             ) : isRecurring ? (
-              <Repeat className={`size-6 ${isDue ? "text-month-primary" : "text-muted-foreground"} hover:text-foreground transition-colors wall-portrait:size-10`} aria-hidden="true" />
+              <Repeat className={`size-6 ${isDue ? "text-month-primary" : "text-muted-foreground"} hover:text-foreground transition-colors`} aria-hidden="true" />
             ) : (
-              <Circle className="size-6 text-muted-foreground hover:text-foreground transition-colors wall-portrait:size-10" aria-hidden="true" />
+              <Circle className="size-6 text-muted-foreground hover:text-foreground transition-colors" aria-hidden="true" />
             )}
           </button>
         </TooltipTrigger>
@@ -140,15 +140,15 @@ export function TodoRow({
 
       <div className="min-w-0 flex-1 cursor-pointer py-1.5" {...pressable(() => openEditDialog(task))}>
         <p
-          className={`flex min-w-0 items-start gap-2 font-medium leading-snug wall-portrait:text-2xl ${
+          className={`flex min-w-0 items-start gap-2 font-medium leading-snug ${
             task.completed ? "text-muted-foreground line-through" : ""
           }`}
         >
-          {task.icon && <span className="shrink-0 text-xl leading-snug wall-portrait:text-3xl" aria-hidden="true">{task.icon}</span>}
+          {task.icon && <span className="shrink-0 text-xl leading-snug" aria-hidden="true">{task.icon}</span>}
           <span className="line-clamp-2 min-w-0 break-words">{task.title}</span>
           {priority === "high" && !checked && <span className="sr-only">{t("highPriorityTooltip")}</span>}
         </p>
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground wall-portrait:mt-2 wall-portrait:text-lg">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {(doneToday || turnDone) && task.last_completed && (
             <span className="font-medium text-success" data-testid="todo-done-today">
               {doneToday
@@ -166,21 +166,21 @@ export function TodoRow({
           )}
           {dueText && (
             <span className={`inline-flex items-center gap-1 ${dueText.tone}`}>
-              <CalendarIcon className="size-3 wall-portrait:size-4" aria-hidden="true" />
+              <CalendarIcon className="size-3" aria-hidden="true" />
               {dueText.label}
             </span>
           )}
           {repeatLabel && (
             <span className="inline-flex items-center gap-1">
-              <Repeat className="size-3 wall-portrait:size-4" aria-hidden="true" />
+              <Repeat className="size-3" aria-hidden="true" />
               {repeatLabel}
             </span>
           )}
           {rotation.length > 1 && (
             <span className="inline-flex items-center gap-0.5" title={t("turnsBetween", { names: turnsNames })}>
-              <Repeat2 className="size-3 wall-portrait:size-4" aria-hidden="true" />
+              <Repeat2 className="size-3" aria-hidden="true" />
               {rotation.map((id) => (
-                <span key={id} className="size-2 rounded-full wall-portrait:size-3" style={{ backgroundColor: getPersonById(id)?.color }} />
+                <span key={id} className="size-2 rounded-full" style={{ backgroundColor: getPersonById(id)?.color }} />
               ))}
               <span className="sr-only">{t("turnsBetween", { names: turnsNames })}</span>
             </span>

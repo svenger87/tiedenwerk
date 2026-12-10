@@ -144,14 +144,14 @@ export default function TodosPage() {
             // One line, the sections' own numbers. Nothing while loading:
             // there is nothing to count yet, and "0" would be a claim.
             subtitle={ready && (todos ?? []).length > 0 ? (
-              <span data-testid="todo-summary" className="wall-portrait:text-lg">
+              <span data-testid="todo-summary">
                 {t("summary", { today: counts.today, overdue: counts.overdue, done: counts.done })}
               </span>
             ) : undefined}
             backHref="/"
             className="mb-6"
             actions={
-              <Button size="sm" className="hidden min-h-11 gap-2 sm:inline-flex wall-portrait:min-h-14 wall-portrait:text-lg" onClick={form.openNew}>
+              <Button size="sm" className="hidden min-h-11 gap-2 sm:inline-flex" onClick={form.openNew}>
                 <Plus className="size-4" aria-hidden="true" />
                 {t("newButton")}
               </Button>

@@ -227,19 +227,19 @@ export default function BirthdaysPage() {
           }))}
         />
       </div>
-      <p className="mt-3 text-center text-sm text-muted-foreground wall-portrait:text-lg">{t("ringHint")}</p>
+      <p className="mt-3 text-center text-sm text-muted-foreground">{t("ringHint")}</p>
     </Card>
   );
 
   const section = (id: SectionId, list: BirthdayEntry[]) => (
     <section key={id} aria-labelledby={`birthdays-${id}`} data-section={id} className="flex flex-col gap-2">
-      <h2 id={`birthdays-${id}`} className="text-kiosk-label px-1 wall-portrait:text-xl">
+      <h2 id={`birthdays-${id}`} className="text-kiosk-label px-1">
         {t(SECTION_TITLE[id])} <span className="tabular-nums text-muted-foreground/70">· {list.length}</span>
       </h2>
       {id === "later" ? (
         laterByMonth(list).map((group) => (
           <div key={`${group.year}-${group.month}`} className="flex flex-col gap-1.5">
-            <h3 className="px-1 pt-1 text-sm font-semibold text-primary wall-portrait:text-lg">
+            <h3 className="px-1 pt-1 text-sm font-semibold text-primary">
               {monthNames[group.month - 1]}
               {group.year !== familyDay.getFullYear() && ` ${group.year}`}
             </h3>
@@ -285,7 +285,7 @@ export default function BirthdaysPage() {
           // Nothing while loading or after a failure: "0" would be a claim.
           subtitle={
             ready && entries.length > 0 ? (
-              <span data-testid="birthday-summary" className="wall-portrait:text-lg">
+              <span data-testid="birthday-summary">
                 {t("subtitleCount", { count: entries.length })}
                 {/* On a phone the sections say it, and the line had no room ("4 in den nächsten 3…"). */}
                 {within30 > 0 && <span className="text-primary max-sm:hidden"> · {t("subtitleUpcoming", { count: within30 })}</span>}
@@ -306,7 +306,7 @@ export default function BirthdaysPage() {
                 <Upload className="size-4" aria-hidden="true" />
                 {t("import.button")}
               </Button>
-              <Button className="hidden min-h-11 gap-2 sm:inline-flex wall-portrait:min-h-14 wall-portrait:text-lg" onClick={openNew}>
+              <Button className="hidden min-h-11 gap-2 sm:inline-flex" onClick={openNew}>
                 <Plus className="size-4" aria-hidden="true" />
                 {t("newButton")}
               </Button>

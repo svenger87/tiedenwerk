@@ -86,7 +86,7 @@ export function MealSlot({
     <div
       ref={setNodeRef}
       data-today={isToday ? "" : undefined}
-      className={`${thin ? "min-h-11" : "min-h-[90px]"} min-w-0 p-2 rounded-lg border transition-colors wall-portrait:p-2.5 ${
+      className={`${thin ? "min-h-11" : "min-h-[90px]"} min-w-0 p-2 rounded-lg border transition-colors ${
         isOver
           ? "bg-primary/15 border-primary border-solid"
           : slotEntries.length === 0
@@ -101,10 +101,10 @@ export function MealSlot({
           className={`size-full ${thin ? "min-h-7" : "min-h-[60px]"} flex flex-col items-center justify-center gap-1.5 text-muted-foreground/50 hover:text-muted-foreground hover:bg-primary/5 active:bg-primary/10 transition-all duration-200 group rounded-md`}
         >
           <div className="flex items-center gap-1.5">
-            {!thin && <MealIcon className="size-3.5 wall-portrait:size-5" />}
-            <Plus className="size-3.5 text-primary/60 group-hover:text-primary wall-portrait:size-5" />
+            {!thin && <MealIcon className="size-3.5" />}
+            <Plus className="size-3.5 text-primary/60 group-hover:text-primary" />
           </div>
-          {hint && <span className="text-2xs wall-portrait:text-sm">{hint}?</span>}
+          {hint && <span className="text-2xs">{hint}?</span>}
         </button>
       ) : (
         <div className="flex flex-col gap-2">
@@ -119,9 +119,9 @@ export function MealSlot({
           <button
             onClick={onAddClick}
             aria-label={t("addAnotherAria")}
-            className="w-full min-h-8 py-1 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors flex items-center justify-center gap-1 wall-portrait:min-h-11 wall-portrait:text-base"
+            className="w-full min-h-8 py-1 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors flex items-center justify-center gap-1"
           >
-            <Plus className="size-3 wall-portrait:size-4" />
+            <Plus className="size-3" />
             {t("addInline")}
           </button>
         </div>
