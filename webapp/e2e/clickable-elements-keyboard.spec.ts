@@ -36,6 +36,10 @@ const ALLOWED: Record<string, string> = {
   // the pointer pressed, and the keyboard selects through the inspector's
   // list. (Being reworked separately; not this guard's to change.)
   "components/layouts/editor/canvas.tsx": "drag surface",
+  // The photo viewer's black surround: tapping it closes, as people try
+  // first on a touch panel. Not a control: Escape and the ✕ button are the
+  // keyboard's way to close, and both are in the dialog.
+  "app/photos/photo-viewer.tsx": "backdrop tap closes; Escape and ✕ close from the keyboard",
 };
 
 function tsxFiles(dir: string): string[] {
