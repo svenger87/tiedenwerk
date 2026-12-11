@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validAllowanceCents } from "@/lib/pocket-money/amount-input";
 import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import type { PocketMoneyAccountUpdate } from "@/types/database";
@@ -125,6 +126,12 @@ export async function PATCH(
   const creature = Object.keys(creatureBody).length > 0 ? parseCreaturePatch(creatureBody) : null;
   if (creature && !creature.ok) {
     return NextResponse.json({ error: creature.error }, { status: 400 });
+  }
+
+  // Whole cents from 0 (no allowance) to the cap: a fraction, a negative or a
+  // huge number used to be stored as sent and paid out by the allowance run.
+  if (body.weekly_allowance_cents !== undefined && !validAllowanceCents(body.weekly_allowance_cents)) {
+    return NextResponse.json({ error: "weekly_allowance_cents must be whole cents from 0 to 99999999" }, { status: 400 });
   }
 
   // One PIN check for the whole body, before either half is written.

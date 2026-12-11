@@ -396,6 +396,12 @@ test("a route that still takes family_id checks it against the session", () => {
     // DELETE is scoped by is auth.session.familyId; the request carries the
     // request's id in the path and nothing else.
     "rewards/redemptions/[id]/withdraw/route.ts",
+    // The same for a money request, and a parent's undo of a booking in its
+    // first 10 seconds: the family's accounts are looked up by
+    // auth.session.familyId (the regex matches `familyId`), and the request
+    // carries only the row's id in the path.
+    "pocket-money/withdrawal-requests/[id]/withdraw/route.ts",
+    "pocket-money/transactions/[id]/undo/route.ts",
     // A child's creature (RFC-017). Same shape: the family is
     // auth.session.familyId; the request carries a person id (path or body)
     // and the creature's fields. A `family_id` a body still sends is accepted

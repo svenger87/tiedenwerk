@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { familyIdFrom } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { requireSettingsUnlock } from "@/lib/settings-pin";
-import type { RpcClient } from "@/lib/pocket-money/booking";
-import { decideWithdrawal } from "@/lib/pocket-money/runs";
+import { requireUnlockOrPin } from "@/lib/settings-pin";
+import { decideWithdrawalOnce, type PocketMoneyClient } from "@/lib/pocket-money/runs";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +17,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const body = (await request.json()) as Partial<DecideBody> & { family_id?: string };
+  const body = ((await request.json().catch(() => null)) ?? {}) as Partial<DecideBody> & { family_id?: string; pin?: unknown };
 
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -38,7 +37,11 @@ export async function PATCH(
   // Approving or denying is the parent's decision, not the requester's — a
   // child's own device could otherwise approve the request it just made by
   // calling this route directly, skipping the settings PIN screen entirely.
-  const locked = await requireSettingsUnlock(auth.session);
+  // A device unlocked for Settings (the inbox there) decides as it is; any
+  // other sends the PIN with the decision (Ja / Nein on the Taschengeld
+  // page, as on the Rewards page): checked and rate limited as /api/pin does,
+  // and stored nowhere, so it opens this one decision and not Settings.
+  const locked = await requireUnlockOrPin(auth.session, body.pin);
   if (locked) return locked;
 
   if (body.status !== "approved" && body.status !== "denied") {
@@ -56,7 +59,10 @@ export async function PATCH(
   // enough money by now (the child spent it after asking): the request is
   // denied and the answer is 409 insufficient_funds_at_decide_time, as
   // before. Not found and not yours are the same 404, so ids can't be probed.
-  const result = await decideWithdrawal(createAdminClient() as unknown as RpcClient, {
+  // A request for a goal that is already bought (a second request for the
+  // same goal) is refused with 409 goal_closed instead of paying it again
+  // (decideWithdrawalOnce).
+  const result = await decideWithdrawalOnce(createAdminClient() as unknown as PocketMoneyClient, {
     familyId,
     requestId: id,
     decision: body.status,

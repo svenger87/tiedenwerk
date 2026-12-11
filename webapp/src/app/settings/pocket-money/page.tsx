@@ -6,7 +6,6 @@ import Link from "next/link";
 import { CalendarClock, ChevronRight, PiggyBank, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { PageHeader } from "@/components/page-header";
@@ -19,6 +18,7 @@ import {
   useUpdatePocketMoneyAccount,
   useDeletePocketMoneyAccount,
   useCreatePocketMoneyTransaction,
+  useUndoPocketMoneyTransaction,
   useWithdrawalRequests,
   useDecideWithdrawalRequest,
   usePeople,
@@ -39,6 +39,10 @@ import {
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatNumber } from "@/i18n/format-number";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import type { PocketMoneyAccount } from "@/types/database";
+import { MoneyInput } from "@/components/pocket-money/money-input";
+import { currencySymbol, formatAmountForInput, parseMoneyInput } from "@/lib/pocket-money/amount-input";
+import { canStillUndo, UNDO_WINDOW_MS } from "@/lib/pocket-money/money-page";
 
 // Locale-aware short weekday names indexed 0=Sun..6=Sat. Built once
 // per locale via Intl.DateTimeFormat off a known Sunday so we don't
@@ -69,6 +73,7 @@ function decideError(err: unknown, t: (key: string) => string): string {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes("already_decided")) return t("errorAlreadyDecided");
   if (raw.includes("insufficient_funds")) return t("errorInsufficientFunds");
+  if (raw.includes("goal_closed")) return t("errorGoalClosed");
   return t("errorGeneric");
 }
 
@@ -81,7 +86,6 @@ export default function PocketMoneySettingsPage() {
   const create = useCreatePocketMoneyAccount();
   const update = useUpdatePocketMoneyAccount();
   const del = useDeletePocketMoneyAccount();
-  const txn = useCreatePocketMoneyTransaction();
 
   const { currency } = useCurrency();
   const updateCurrency = useUpdateSetting<string>();
@@ -112,10 +116,7 @@ export default function PocketMoneySettingsPage() {
   }
 
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [depositTarget, setDepositTarget] = useState<string | null>(null);
-  const [withdrawTarget, setWithdrawTarget] = useState<string | null>(null);
-  const activeAcct = (target: string | null) =>
-    target ? accounts.find((a) => a.id === target) : undefined;
+  const deleting = accounts.find((a) => a.id === pendingDelete);
 
   const liabilityTotal = accounts.reduce((sum, a) => sum + a.balance_cents, 0);
 
@@ -183,232 +184,20 @@ export default function PocketMoneySettingsPage() {
           </span>
         </Link>
 
+        {/* One card per child (page audit 2026-12-11): their requests
+            ("Wünsche von Lena"), money in and out with "Wofür?", the
+            allowance with a Speichern of its own, interest and the
+            forecast. There were two identical "Offene
+            Auszahlungsanträge" cards above the children, with no name. */}
         {accounts.map((acct) => (
-          <AccountInbox
-            key={`inbox-${acct.id}`}
-            accountId={acct.id}
-            currency={acct.currency}
+          <AccountCard
+            key={acct.id}
+            account={acct}
+            name={people.find((p) => p.id === acct.person_id)?.name ?? acct.person_id.slice(0, 8)}
+            days={days}
+            onDelete={() => setPendingDelete(acct.id)}
           />
         ))}
-
-        {accounts.map((acct) => {
-          const kidPerson = people.find((p) => p.id === acct.person_id);
-          return (
-            <Card key={acct.id} className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold">
-                    {kidPerson?.name ?? acct.person_id.slice(0, 8)}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {formatCents(acct.balance_cents, acct.currency, intlLocale)} ·{" "}
-                    {t("aprSummaryLabel", { pct: formatNumber(acct.apr_bps / 100, intlLocale, 1) })} ·{" "}
-                    {t("allowancePerInterval", {
-                      amount: formatCents(acct.weekly_allowance_cents, acct.currency, intlLocale),
-                      days: acct.allowance_interval_days ?? 7,
-                    })}
-                  </p>
-                  {/* The schedule is only trustworthy if you can see when
-                      it next fires. Without this a correctly-working
-                      fortnightly allowance is indistinguishable from a
-                      broken cron for up to 13 days. */}
-                  {(() => {
-                    if (acct.weekly_allowance_cents <= 0) return null;
-                    const next = nextAllowanceDate({
-                      lastAllowanceAt: acct.last_allowance_at,
-                      intervalDays: acct.allowance_interval_days ?? 7,
-                      dayOfWeek: acct.allowance_day_of_week,
-                    });
-                    if (!next) return null;
-                    const days = daysUntil(next);
-                    return (
-                      <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                        <CalendarClock className="size-3.5 shrink-0" />
-                        {t("nextAllowanceSummary", {
-                          date: next.toLocaleDateString(intlLocale, {
-                            weekday: "short",
-                            day: "numeric",
-                            month: "short",
-                          }),
-                          days,
-                        })}
-                        {acct.last_allowance_at && (
-                          <span className="opacity-70">
-                            ·{" "}
-                            {t("lastAllowanceSummary", {
-                              date: new Date(acct.last_allowance_at).toLocaleDateString(intlLocale, {
-                                day: "numeric",
-                                month: "short",
-                              }),
-                            })}
-                          </span>
-                        )}
-                      </p>
-                    );
-                  })()}
-                </div>
-                <Button aria-label={t("deleteAccountAria", { name: kidPerson?.name ?? acct.person_id.slice(0, 8) })}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setPendingDelete(acct.id)}
-                >
-                  <Trash2 className="size-4 text-destructive" />
-                </Button>
-              </div>
-
-              <>
-              {/* Allowance first: it's the setting a parent actually
-                  revisits. Interest is set once and forgotten, so it
-                  sits below under its own heading rather than
-                  interleaved with the allowance knobs in one flat grid. */}
-              <div className="pt-3 border-t border-border">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-                  {t("groupInterest")}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>
-                    {t("aprLabel")} ({formatNumber(acct.apr_bps / 100, intlLocale, 1)}%)
-                  </Label>
-                  <Slider
-                    // Uncontrolled with `key` so the slider has internal
-                    // drag state — fully-controlled `value={[...]}` against
-                    // server state freezes the thumb mid-drag because
-                    // there's no local state to update before commit.
-                    key={`apr-${acct.id}-${acct.apr_bps}`}
-                    defaultValue={[acct.apr_bps]}
-                    min={0}
-                    max={5000}
-                    step={100}
-                    onValueCommit={([v]) =>
-                      update
-                        .mutateAsync({ id: acct.id, update: { apr_bps: v } })
-                        // These controls are uncontrolled, so a rejected save
-                        // left the widget showing the new value as if it had
-                        // stuck. Say so instead.
-                        .catch(() => toast.error(t("errorGeneric")))
-                    }
-                  />
-                  {acct.apr_bps > 2000 && (
-                    <p className="text-xs text-amber-500">
-                      {t("aprHighWarning")}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-border">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-                  {t("groupAllowance")}
-                </p>
-                <p className="text-xs text-muted-foreground mb-2">
-                  {t("groupAllowanceHint")}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>{t("allowanceLabel")}</Label>
-                  <Input
-                    type="number"
-                    step="1"
-                    defaultValue={acct.weekly_allowance_cents / 100}
-                    onBlur={(e) => {
-                      const cents = Math.max(
-                        0,
-                        Math.round(Number(e.target.value) * 100)
-                      );
-                      update
-                        .mutateAsync({
-                          id: acct.id,
-                          update: { weekly_allowance_cents: cents },
-                        })
-                        .catch(() => toast.error(t("errorGeneric")));
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>{t("allowanceIntervalLabel")}</Label>
-                  <select
-                    className="w-full h-10 rounded-md border border-input bg-background px-3"
-                    defaultValue={acct.allowance_interval_days ?? 7}
-                    onChange={(e) =>
-                      update
-                        .mutateAsync({
-                          id: acct.id,
-                          update: {
-                            allowance_interval_days: Number(e.target.value),
-                          },
-                        })
-                        .catch(() => toast.error(t("errorGeneric")))
-                    }
-                  >
-                    {ALLOWANCE_INTERVAL_OPTIONS.map((opt) => (
-                      <option key={opt.days} value={opt.days}>
-                        {t(opt.labelKey)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <Label>{t("allowanceDayLabel")}</Label>
-                  <select
-                    className="w-full h-10 rounded-md border border-input bg-background px-3"
-                    defaultValue={acct.allowance_day_of_week}
-                    onChange={(e) =>
-                      update
-                        .mutateAsync({
-                          id: acct.id,
-                          update: {
-                            allowance_day_of_week: Number(e.target.value),
-                          },
-                        })
-                        .catch(() => toast.error(t("errorGeneric")))
-                    }
-                  >
-                    {days.map((d, i) => (
-                      <option key={i} value={i}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {/* Interest commits daily now (was weekly on the
-                    configured day-of-week). The column is preserved on
-                    existing rows for backwards-compat but is no longer
-                    surfaced — the picker would be a no-op control. */}
-              </div>
-
-              <div className="flex gap-2 pt-3 border-t border-border">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setDepositTarget(acct.id)}
-                >
-                  {t("deposit")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setWithdrawTarget(acct.id)}
-                >
-                  {t("withdraw")}
-                </Button>
-              </div>
-
-              <BalanceForecast
-                balanceCents={acct.balance_cents}
-                pendingInterestCents={acct.pending_interest_cents}
-                maxBalanceEligibleCents={acct.max_balance_eligible_cents}
-                aprBps={acct.apr_bps}
-                weeklyAllowanceCents={acct.weekly_allowance_cents}
-                allowanceIntervalDays={acct.allowance_interval_days ?? 7}
-                currency={acct.currency}
-              />
-              </>
-            </Card>
-          );
-        })}
 
         {kidsWithoutAccount.map((kid) => (
           <CreateAccountCard
@@ -429,47 +218,19 @@ export default function PocketMoneySettingsPage() {
           </Card>
         )}
 
-        <AmountDialog
-          open={Boolean(depositTarget)}
-          onOpenChange={(o) => !o && setDepositTarget(null)}
-          title={t("deposit")}
-          description={t("depositDialogDescription")}
-          confirmLabel={t("deposit")}
-          currency={activeAcct(depositTarget)?.currency ?? "EUR"}
-          onConfirm={async (cents) => {
-            if (!depositTarget) return;
-            await txn.mutateAsync({
-              accountId: depositTarget,
-              amount_cents: cents,
-              type: "manual_deposit",
-            });
-          }}
-          isSubmitting={txn.isPending}
-        />
-
-        <AmountDialog
-          open={Boolean(withdrawTarget)}
-          onOpenChange={(o) => !o && setWithdrawTarget(null)}
-          title={t("withdraw")}
-          description={t("withdrawDialogDescription")}
-          confirmLabel={t("withdraw")}
-          currency={activeAcct(withdrawTarget)?.currency ?? "EUR"}
-          onConfirm={async (cents) => {
-            if (!withdrawTarget) return;
-            await txn.mutateAsync({
-              accountId: withdrawTarget,
-              amount_cents: -cents,
-              type: "withdrawal",
-            });
-          }}
-          isSubmitting={txn.isPending}
-        />
-
         <ConfirmDestructive
           open={Boolean(pendingDelete)}
           onOpenChange={(o) => !o && setPendingDelete(null)}
           title={t("confirmDeleteTitle")}
-          description={t("confirmDeleteDescription")}
+          // Names the child and the money that goes with the account.
+          description={
+            deleting
+              ? t("confirmDeleteWithBalance", {
+                  name: people.find((p) => p.id === deleting.person_id)?.name ?? "",
+                  amount: formatCents(deleting.balance_cents, deleting.currency, intlLocale),
+                })
+              : t("confirmDeleteDescription")
+          }
           cancelLabel={t("cancel")}
           confirmLabel={t("delete")}
           onConfirm={() => {
@@ -488,13 +249,310 @@ export default function PocketMoneySettingsPage() {
   );
 }
 
-function AccountInbox({
-  accountId,
-  currency,
+/** The allowance as being edited: the amount as typed, the cadence and the day. */
+interface AllowanceDraft {
+  amount: string;
+  interval: number;
+  day: number;
+}
+
+function AccountCard({
+  account: acct,
+  name,
+  days,
+  onDelete,
 }: {
-  accountId: string;
-  currency: string;
+  account: PocketMoneyAccount;
+  name: string;
+  days: readonly string[];
+  onDelete: () => void;
 }) {
+  const t = useTranslations("settings.pocketMoney");
+  const intlLocale = useIntlLocale();
+  const update = useUpdatePocketMoneyAccount();
+  const txn = useCreatePocketMoneyTransaction();
+  const undo = useUndoPocketMoneyTransaction();
+  const [booking, setBooking] = useState<"in" | "out" | null>(null);
+
+  // The allowance as stored, and as being edited. Saved with Speichern, on
+  // purpose: it saved on every blur, and a cleared field saved 0 € (Max went
+  // from 7,50 € to nothing, page audit 2026-12-11).
+  const stored: AllowanceDraft = {
+    amount: formatAmountForInput(acct.weekly_allowance_cents, intlLocale),
+    interval: acct.allowance_interval_days ?? 7,
+    day: acct.allowance_day_of_week,
+  };
+  const storedKey = `${acct.weekly_allowance_cents}|${stored.interval}|${stored.day}`;
+  const [draft, setDraft] = useState<AllowanceDraft>(stored);
+  const [draftFor, setDraftFor] = useState(storedKey);
+  // Saved elsewhere meanwhile (another screen): start from what is stored now.
+  if (draftFor !== storedKey) {
+    setDraftFor(storedKey);
+    setDraft(stored);
+  }
+  const parsedAllowance = parseMoneyInput(draft.amount, { allowZero: true, locale: intlLocale });
+  const dirty =
+    !parsedAllowance.ok ||
+    parsedAllowance.cents !== acct.weekly_allowance_cents ||
+    draft.interval !== stored.interval ||
+    draft.day !== stored.day;
+
+  const saveAllowance = () => {
+    if (!parsedAllowance.ok) return;
+    update
+      .mutateAsync({
+        id: acct.id,
+        update: {
+          weekly_allowance_cents: parsedAllowance.cents,
+          allowance_interval_days: draft.interval,
+          allowance_day_of_week: draft.day,
+        },
+      })
+      .then(() => toast.success(t("saved")))
+      .catch(() => toast.error(t("errorGeneric")));
+  };
+
+  // A parent's booking, with what it was for, and a 10 s undo in its toast.
+  const book = async (cents: number, note: string | undefined, direction: "in" | "out") => {
+    const result = (await txn.mutateAsync({
+      accountId: acct.id,
+      amount_cents: direction === "in" ? cents : -cents,
+      type: direction === "in" ? "manual_deposit" : "withdrawal",
+      note: note || null,
+    })) as { transaction?: { id?: string; created_at?: string } } | null;
+    // null: the server wanted the PIN again, and PinGuard is asking for it.
+    if (!result) return;
+    const tx = result.transaction;
+    const amount = `${direction === "in" ? "+" : "−"}${formatCents(cents, acct.currency, intlLocale)}`;
+    if (!tx?.id) {
+      toast.success(t("booked", { name, amount }));
+      return;
+    }
+    const id = tx.id;
+    // The window starts when the answer arrived on this device, by this
+    // device's clock: a wall tablet whose clock runs 15 s ahead would
+    // otherwise be "too late" on every tap. The server keeps its own window
+    // (created_at), and it is the one that counts.
+    const receivedAt = new Date().toISOString();
+    toast.success(t("booked", { name, amount }), {
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: t("undo"),
+        onClick: () => {
+          if (!canStillUndo(receivedAt, new Date())) {
+            toast.error(t("undoTooLate"));
+            return;
+          }
+          undo
+            .mutateAsync({ id, accountId: acct.id })
+            .then(() => toast.success(t("undone")))
+            .catch((err: unknown) => {
+              const code = err instanceof Error ? err.message : "";
+              toast.error(
+                code === "too_late"
+                  ? t("undoTooLate")
+                  // The deposit was spent meanwhile (an approved request): say so.
+                  : code === "insufficient_funds"
+                    ? t("undoSpent")
+                    : t("undoFailed"),
+              );
+            });
+        },
+      },
+    });
+  };
+
+  const next =
+    acct.weekly_allowance_cents > 0
+      ? nextAllowanceDate({
+          lastAllowanceAt: acct.last_allowance_at,
+          intervalDays: acct.allowance_interval_days ?? 7,
+          dayOfWeek: acct.allowance_day_of_week,
+        })
+      : null;
+  const symbol = currencySymbol(acct.currency, intlLocale);
+  const amountId = `allowance-${acct.id}`;
+
+  return (
+    <Card className="space-y-4 p-4" data-testid="pocket-money-account" data-person={acct.person_id}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg font-medium">{name}</h2>
+          <p className="text-sm text-muted-foreground">
+            {formatCents(acct.balance_cents, acct.currency, intlLocale)} ·{" "}
+            {t("aprSummaryLabel", { pct: formatNumber(acct.apr_bps / 100, intlLocale, 1) })} ·{" "}
+            {t("allowancePerInterval", {
+              amount: formatCents(acct.weekly_allowance_cents, acct.currency, intlLocale),
+              days: acct.allowance_interval_days ?? 7,
+            })}
+          </p>
+          {/* The schedule is only trustworthy if you can see when it next
+              fires: a fortnightly allowance working perfectly looks like a
+              broken cron for up to 13 days otherwise. */}
+          {next && (
+            <p className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+              <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {/* One run of text, so a narrow card wraps it as a sentence rather than in two columns. */}
+              <span className="min-w-0">
+                {t("nextAllowanceSummary", {
+                  date: next.toLocaleDateString(intlLocale, { weekday: "short", day: "numeric", month: "short" }),
+                  days: daysUntil(next),
+                })}
+                {acct.last_allowance_at && (
+                  <span className="opacity-70">
+                    {" · "}
+                    {t("lastAllowanceSummary", {
+                      date: new Date(acct.last_allowance_at).toLocaleDateString(intlLocale, { day: "numeric", month: "short" }),
+                    })}
+                  </span>
+                )}
+              </span>
+            </p>
+          )}
+        </div>
+        <Button
+          aria-label={t("deleteAccountAria", { name })}
+          variant="ghost"
+          size="icon"
+          className="size-11 shrink-0"
+          onClick={onDelete}
+        >
+          <Trash2 className="size-4 text-destructive" />
+        </Button>
+      </div>
+
+      <AccountRequests accountId={acct.id} currency={acct.currency} name={name} />
+
+      {/* Money in and out now, with what for: the history then reads
+          "Geburtstag Oma", not "Einzahlung". */}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" className="min-h-11" onClick={() => setBooking("in")} data-testid="give-money">
+          {t("giveMoney")}
+        </Button>
+        <Button variant="outline" className="min-h-11" onClick={() => setBooking("out")} data-testid="pay-out">
+          {t("payOut")}
+        </Button>
+      </div>
+
+      <div className="space-y-3 border-t border-border pt-3">
+        <p className="text-[0.8125rem] font-medium uppercase tracking-wide text-muted-foreground">{t("groupAllowance")}</p>
+        <p className="text-sm text-muted-foreground">{t("groupAllowanceHint")}</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1">
+            <Label htmlFor={amountId}>{t("allowanceLabel", { currency: symbol })}</Label>
+            <MoneyInput
+              id={amountId}
+              value={draft.amount}
+              onChange={(amount) => setDraft((d) => ({ ...d, amount }))}
+              currency={acct.currency}
+              allowZero
+              onEnter={saveAllowance}
+              testId="allowance-amount"
+            />
+            {!draft.amount.trim() && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("allowanceEmpty")}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`${amountId}-interval`}>{t("allowanceIntervalLabel")}</Label>
+            <Select value={String(draft.interval)} onValueChange={(v) => setDraft((d) => ({ ...d, interval: Number(v) }))}>
+              <SelectTrigger id={`${amountId}-interval`} className="min-h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ALLOWANCE_INTERVAL_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.days} value={String(opt.days)}>
+                    {t(opt.labelKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`${amountId}-day`}>{t("allowanceDayLabel")}</Label>
+            <Select value={String(draft.day)} onValueChange={(v) => setDraft((d) => ({ ...d, day: Number(v) }))}>
+              <SelectTrigger id={`${amountId}-day`} className="min-h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {days.map((d, i) => (
+                  <SelectItem key={i} value={String(i)}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <Button
+          className="min-h-11"
+          disabled={!dirty || !parsedAllowance.ok || update.isPending}
+          onClick={saveAllowance}
+          data-testid="allowance-save"
+        >
+          {t("save")}
+        </Button>
+      </div>
+
+      {/* Interest is set once and forgotten, so it sits below the allowance. */}
+      <div className="space-y-2 border-t border-border pt-3">
+        <p className="text-[0.8125rem] font-medium uppercase tracking-wide text-muted-foreground">{t("groupInterest")}</p>
+        <div className="space-y-1 sm:max-w-sm">
+          <Label>
+            {t("aprLabel")} ({formatNumber(acct.apr_bps / 100, intlLocale, 1)}%)
+          </Label>
+          <Slider
+            // Uncontrolled with `key` so the slider has internal drag state:
+            // fully controlled against server state freezes the thumb mid-drag.
+            key={`apr-${acct.id}-${acct.apr_bps}`}
+            defaultValue={[acct.apr_bps]}
+            min={0}
+            max={5000}
+            step={100}
+            onValueCommit={([v]) =>
+              update
+                .mutateAsync({ id: acct.id, update: { apr_bps: v } })
+                // Uncontrolled: a rejected save would leave the new value showing as if it had stuck.
+                .catch(() => toast.error(t("errorGeneric")))
+            }
+          />
+          {acct.apr_bps > 2000 && <p className="text-sm text-amber-600 dark:text-amber-400">{t("aprHighWarning")}</p>}
+        </div>
+      </div>
+
+      <BalanceForecast
+        balanceCents={acct.balance_cents}
+        pendingInterestCents={acct.pending_interest_cents}
+        maxBalanceEligibleCents={acct.max_balance_eligible_cents}
+        aprBps={acct.apr_bps}
+        weeklyAllowanceCents={acct.weekly_allowance_cents}
+        allowanceIntervalDays={acct.allowance_interval_days ?? 7}
+        currency={acct.currency}
+      />
+
+      <AmountDialog
+        open={booking !== null}
+        onOpenChange={(o) => !o && setBooking(null)}
+        title={booking === "out" ? t("payOut") : t("giveMoney")}
+        description={booking === "out" ? t("payOutDescription", { name }) : t("giveMoneyDescription", { name })}
+        confirmLabel={booking === "out" ? t("payOut") : t("giveMoney")}
+        withReason
+        reasonLabel={t("bookingNoteLabel")}
+        reasonPlaceholder={t("bookingNotePlaceholder")}
+        currency={acct.currency}
+        onConfirm={async (cents, note) => {
+          if (booking) await book(cents, note, booking);
+        }}
+        isSubmitting={txn.isPending}
+      />
+    </Card>
+  );
+}
+
+/** "Wünsche von Lena": this child's waiting requests, answered here with the Settings unlock. */
+function AccountRequests({ accountId, currency, name }: { accountId: string; currency: string; name: string }) {
   const t = useTranslations("settings.pocketMoney");
   const intlLocale = useIntlLocale();
   const { data: requests = [] } = useWithdrawalRequests(accountId, "pending");
@@ -503,35 +561,22 @@ function AccountInbox({
   if (requests.length === 0) return null;
 
   return (
-    <Card className="p-4 space-y-2">
-      <h3 className="font-semibold">{t("inboxTitle")}</h3>
+    <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3" data-testid="account-requests">
+      <h3 className="text-sm font-medium">{t("requestsFor", { name })}</h3>
       {requests.map((r) => (
-        <div key={r.id} className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium">
-            {formatCents(r.amount_cents, currency, intlLocale)} —{" "}
+        <div key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+          {/* At least 12rem before the buttons share the line: on a phone they wrap below instead of over the reason. */}
+          <p className="min-w-0 flex-[1_1_12rem] break-words text-base">
+            <span className="font-semibold tabular-nums">{formatCents(r.amount_cents, currency, intlLocale)}</span>
+            {" · "}
             {r.reason || t("noReason")}
           </p>
           <div className="flex gap-2">
             <Button
-              size="sm"
-              // One decision at a time per request: a double tap must not
-              // send a second approval while the first is still on its way.
-              disabled={decide.isPending && decide.variables?.id === r.id}
-              onClick={() =>
-                decide
-                  .mutateAsync({ id: r.id, status: "approved" })
-                  // 409 already_decided (another device got there first)
-                  // and an auto-deny for insufficient funds both landed
-                  // here silently, leaving the row looking pending
-                  // forever with no explanation to anyone.
-                  .catch((err) => toast.error(decideError(err, t)))
-              }
-            >
-              {t("approve")}
-            </Button>
-            <Button
-              size="sm"
               variant="outline"
+              className="min-h-11"
+              // One decision at a time per request: a double tap must not
+              // send a second while the first is still on its way.
               disabled={decide.isPending && decide.variables?.id === r.id}
               onClick={() =>
                 decide
@@ -541,10 +586,23 @@ function AccountInbox({
             >
               {t("deny")}
             </Button>
+            <Button
+              className="min-h-11"
+              disabled={decide.isPending && decide.variables?.id === r.id}
+              onClick={() =>
+                decide
+                  .mutateAsync({ id: r.id, status: "approved" })
+                  // 409 already_decided (another device got there first) and
+                  // an auto-deny for want of money both say so.
+                  .catch((err) => toast.error(decideError(err, t)))
+              }
+            >
+              {t("approve")}
+            </Button>
           </div>
         </div>
       ))}
-    </Card>
+    </div>
   );
 }
 

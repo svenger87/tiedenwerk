@@ -7,24 +7,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { CalendarClock, Clock, Palette, PiggyBank, Plus, ShoppingBag, Star } from "lucide-react";
+import { CalendarClock, Palette, PiggyBank, Plus, Settings2, ShoppingBag, Star } from "lucide-react";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import type { PocketMoneyGoal } from "@/types/database";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReactingCreature } from "@/components/pocket-money/creature-reaction";
 import type { StageUp } from "@/lib/pocket-money/creature-reactions";
 import { CreatureLookEditor } from "@/components/pocket-money/creature-look-editor";
 import { hasDrawnArt, readLook, type AvatarStyle, type CreatureLook } from "@/lib/pocket-money/creatures";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
+import { MoneyRequests } from "@/components/pocket-money/money-requests";
+import { HISTORY_MAX, HISTORY_PAGE, MoneyHistory } from "@/components/pocket-money/money-history";
 import { BalanceDisplay } from "@/components/pocket-money/balance-display";
 import { GoalCard } from "@/components/pocket-money/goal-card";
 import { GoalAddDialog } from "@/components/pocket-money/goal-add-dialog";
@@ -55,6 +53,13 @@ import { formatCents } from "@/lib/pocket-money/format";
 import { useFestivalLook } from "@/hooks/use-festival";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { useFamilyTimeZone } from "@/hooks/use-family-time";
+import {
+  createInFlightGuard,
+  pickAccount,
+  requestedGoalIds,
+  todayInterestCents as interestToday,
+} from "@/lib/pocket-money/money-page";
 
 type CelebrationKind = "evolution" | "goal-reached" | "interest-pay";
 
@@ -62,7 +67,9 @@ export default function PocketMoneyPage() {
   const t = useTranslations("pocketMoney");
   const intlLocale = useIntlLocale();
   const router = useRouter();
-  const { data: accounts = [], isPending } = usePocketMoneyAccounts();
+  const accountsQuery = usePocketMoneyAccounts();
+  const { data: accounts = [], isPending } = accountsQuery;
+  const timeZone = useFamilyTimeZone();
   const { data: people = [] } = usePeople();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
@@ -97,23 +104,32 @@ export default function PocketMoneyPage() {
   // need a Suspense boundary around the whole page.
   const wantedChild = useBrowserValue(() => new URLSearchParams(window.location.search).get("child"), null);
 
-  // The tab picked here, else the child the address asks for, else the first.
-  const active =
-    accounts.find((a) => a.id === activeId) ??
-    (wantedChild ? accounts.find((a) => a.person_id === wantedChild) : undefined) ??
-    accounts[0];
+  // The tab picked here, else the child the address asks for (Home's cards
+  // link with it), else the first.
+  const active = pickAccount(accounts, activeId, wantedChild);
   const { data: goals = [] } = usePocketMoneyGoals(active?.id);
-  const { data: transactions = [] } = usePocketMoneyAccountTransactions(active?.id);
+  // The history: the newest HISTORY_PAGE, "Mehr" adds as many again. One more
+  // than shown is asked for, to know whether "Mehr" has anything to show.
+  const [historyShown, setHistoryShown] = useState(HISTORY_PAGE);
+  const historyQuery = usePocketMoneyAccountTransactions(active?.id, Math.min(historyShown + 1, HISTORY_MAX));
+  const transactions = historyQuery.data ?? [];
   const createWithdrawalRequest = useCreateWithdrawalRequest();
   const updateCreature = useUpdateCreature();
   const updateGoal = useUpdatePocketMoneyGoal();
   const deleteGoal = useDeletePocketMoneyGoal();
-  // Pending spend requests for the active account — drives the
-  // "waiting for parent approval" hint above the goal/balance area.
-  const { data: pendingRequests = [] } = useWithdrawalRequests(
-    active?.id,
-    "pending",
-  );
+  // The account's money requests: every waiting one (Zurückziehen, a
+  // parent's Ja / Nein) and the last five answered, rather than every request
+  // the account ever had.
+  const pendingQuery = useWithdrawalRequests(active?.id, "pending");
+  const decidedQuery = useWithdrawalRequests(active?.id, "decided", 5);
+  const requests = [...(pendingQuery.data ?? []), ...(decidedQuery.data ?? [])];
+  // Not loaded is not "none": the nav badge would still count them.
+  const requestsFailed = (pendingQuery.isError && !pendingQuery.data) || (decidedQuery.isError && !decidedQuery.data);
+  const pendingRequests = requests.filter((r) => r.status === "pending");
+  const requestedGoals = requestedGoalIds(requests);
+  // A double tap on "Das kannst du dir kaufen!" asks once (it made two requests).
+  const [goalGuard] = useState(createInFlightGuard);
+  const [askingGoal, setAskingGoal] = useState<string | null>(null);
 
   // The child's creature (RFC-017): its own row, switched on by a parent,
   // growing with the task points the child has earned or -- as before, for a
@@ -179,14 +195,9 @@ export default function PocketMoneyPage() {
     setCelebrationTo(null);
   }, []);
 
-  // Sum today's interest transactions for the "+ N today" tag.
-  const todayInterestCents = (() => {
-    if (!transactions.length) return 0;
-    const today = new Date().toISOString().slice(0, 10);
-    return transactions
-      .filter((tx) => tx.type === "interest" && tx.created_at.startsWith(today))
-      .reduce((sum, tx) => sum + tx.amount_cents, 0);
-  })();
+  // Today's interest for the "+ N heute" tag, by the family's day (it was
+  // UTC: yesterday's interest counted as today's until 01:00 in Berlin).
+  const todayInterestCents = interestToday(transactions, new Date(), timeZone);
 
   // Stage + high-water mark: the balance's in money mode, the points' in
   // points mode (avatarStage).
@@ -210,20 +221,33 @@ export default function PocketMoneyPage() {
   // primary goal only, with errors going to the console — so a child
   // tapping "ready to buy" on a failure saw no response at all.
   const requestGoalPurchase = (goal: { id: string; name: string; target_amount_cents: number }) => {
-    createWithdrawalRequest
-      .mutateAsync({
-        accountId: active.id,
+    if (!active) return;
+    const accountId = active.id;
+    // A second tap while the first is on its way does nothing; the server
+    // refuses a second waiting request for the same goal as well.
+    const run = goalGuard.run(goal.id, () =>
+      createWithdrawalRequest.mutateAsync({
+        accountId,
         input: {
           amount_cents: goal.target_amount_cents,
           reason: goal.name,
           related_goal_id: goal.id,
         },
-      })
+      }),
+    );
+    if (!run) return;
+    setAskingGoal(goal.id);
+    run
       .then(() => toast.success(t("goalRequestSent")))
-      .catch((err) => {
+      .catch((err: unknown) => {
+        if (err instanceof Error && err.message === "already_requested") {
+          toast.info(t("goalAlreadyRequested"));
+          return;
+        }
         console.error("pocket money: goalRequestFailed", err);
         toast.error(t("goalRequestFailed"));
-      });
+      })
+      .finally(() => setAskingGoal((g) => (g === goal.id ? null : g)));
   };
 
   const openGoalEditor = (goal: PocketMoneyGoal) => {
@@ -232,6 +256,7 @@ export default function PocketMoneyPage() {
   };
 
   const makeGoalPrimary = (goal: PocketMoneyGoal) => {
+    if (!active) return;
     updateGoal
       .mutateAsync({ id: goal.id, accountId: active.id, update: { is_primary: true } })
       .catch((err) => {
@@ -241,7 +266,7 @@ export default function PocketMoneyPage() {
   };
 
   const confirmDeleteGoal = () => {
-    if (!goalPendingDelete) return;
+    if (!goalPendingDelete || !active) return;
     const goal = goalPendingDelete;
     setGoalPendingDelete(null);
     deleteGoal
@@ -256,10 +281,45 @@ export default function PocketMoneyPage() {
   const primaryGoal = goals.find((g) => g.is_primary && g.status === "active");
   const secondaryGoals = goals.filter((g) => !g.is_primary && g.status === "active");
 
+  const manage = (
+    // One row on a phone: the title and a 44 px icon button, not "Verwalten"
+    // dropped onto a row of its own (as on the Rewards page).
+    <Button asChild variant="outline" size="icon" className="size-11">
+      <Link href="/settings/pocket-money" aria-label={t("manage")} title={t("manage")} data-testid="pocket-money-manage">
+        <Settings2 className="size-5" aria-hidden="true" />
+      </Link>
+    </Button>
+  );
+  const header = (
+    <PageHeader
+      title={t("title")}
+      icon={PiggyBank}
+      className="max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:[&>div:last-child]:w-auto max-sm:[&>div:last-child]:shrink-0"
+      actions={manage}
+    />
+  );
+  const column = "mx-auto w-full max-w-3xl space-y-6 p-4 pt-4 sm:p-6 safe-area-inset";
+
+  // A failed load is not "no accounts": that told a family with money in
+  // the bank to go and set an account up. Said as a failure, with a retry.
+  if (accountsQuery.isError && !accountsQuery.data) {
+    return (
+      <main id="main-content" className={column} data-testid="pocket-money-error">
+        {header}
+        <ErrorState message={t("accountsLoadFailed")} onRetry={() => void accountsQuery.refetch()} />
+      </main>
+    );
+  }
+
   if (isPending || creaturesPending) {
     return (
-      <main id="main-content" className="p-8 max-w-2xl mx-auto space-y-3">
-        <Skeleton className="h-10 w-48" />
+      <main id="main-content" className={column} data-testid="pocket-money-loading" aria-busy="true">
+        {header}
+        <div className="flex flex-col items-center gap-3">
+          <Skeleton className="size-56 rounded-3xl" />
+          <Skeleton className="h-14 w-48" />
+          <Skeleton className="h-4 w-56" />
+        </div>
         <Skeleton className="h-32" />
         <Skeleton className="h-32" />
       </main>
@@ -268,8 +328,8 @@ export default function PocketMoneyPage() {
 
   if (accounts.length === 0) {
     return (
-      <main id="main-content" className="p-8 max-w-2xl mx-auto space-y-6">
-        <PageHeader title={t("title")} icon={PiggyBank} />
+      <main id="main-content" className={column}>
+        {header}
         <EmptyState
           icon={PiggyBank}
           title={t("noAccountsYet")}
@@ -293,7 +353,8 @@ export default function PocketMoneyPage() {
     active.balance_cents > 0 ||
     active.weekly_allowance_cents > 0 ||
     goals.some((g) => g.status === "active") ||
-    pendingRequests.length > 0;
+    pendingRequests.length > 0 ||
+    requestsFailed;
 
   const moneySummary = (
     <>
@@ -307,8 +368,8 @@ export default function PocketMoneyPage() {
             information on this screen: without it there is no way to tell
             "not due yet" from "the job is broken". */}
         {nextAllowance && (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CalendarClock className="size-3.5 shrink-0" />
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="next-allowance">
+            <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
             {(() => {
               const days = daysUntil(nextAllowance);
               const amount = formatCents(active.weekly_allowance_cents, active.currency, intlLocale);
@@ -330,25 +391,28 @@ export default function PocketMoneyPage() {
   );
 
   return (
-    <main id="main-content" // Widens on a wall panel: with one account this left ~68% of a portrait
-      // display empty (audit KB-67).
-      className="mx-auto w-full max-w-3xl space-y-6 p-6 pt-4 sm:pt-6 safe-area-inset lg:max-w-5xl">
-      <PageHeader
-        title={t("title")}
-        icon={PiggyBank}
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/settings/pocket-money">{t("manage")}</Link>
-          </Button>
-        }
-      />
+    // One column on every screen, the kitchen wall's 1080 × 1920 included:
+    // the same type sizes there as everywhere (owner, 2026-12-10), and the
+    // history under the goals fills what was its empty lower half.
+    <main id="main-content" className={column} data-testid="pocket-money-page" data-child={active.person_id}>
+      {header}
 
       {accounts.length > 1 && (
-        <SegmentedControl value={active.id} onValueChange={setActiveId} className="overflow-x-auto">
+        <SegmentedControl
+          value={active.id}
+          // A second tap on the chosen tab sends "": keep it.
+          onValueChange={(v) => {
+            if (!v) return;
+            setActiveId(v);
+            setHistoryShown(HISTORY_PAGE);
+          }}
+          aria-label={t("chooseChild")}
+          className="max-w-full overflow-x-auto"
+        >
           {accounts.map((a) => {
             const p = people.find((pp) => pp.id === a.person_id);
             return (
-              <SegmentedControlItem key={a.id} value={a.id}>
+              <SegmentedControlItem key={a.id} value={a.id} className="min-h-11 px-4">
                 {p?.name ?? a.person_id.slice(0, 6)}
               </SegmentedControlItem>
             );
@@ -469,31 +533,19 @@ export default function PocketMoneyPage() {
         </div>
       )}
 
-      {pendingRequests.length > 0 && (
-        // A waiting request now offers the way to resolve it. The nav
-        // badge brings a parent here, but approval is PIN-gated in
-        // settings — without this link the badge led to a screen where
-        // nothing could be done about it.
-        <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-center gap-3 text-sm">
-          <Clock className="size-4 text-amber-400 shrink-0" />
-          <p className="text-amber-100/90 flex-1 min-w-0">
-            {pendingRequests.length === 1
-              ? t("pendingRequestHintOne", {
-                  amount: formatCents(
-                    pendingRequests[0].amount_cents,
-                    active.currency,
-                    intlLocale,
-                  ),
-                })
-              : t("pendingRequestHintMany", {
-                  count: pendingRequests.length,
-                })}
-          </p>
-          <Button asChild size="sm" variant="outline" className="shrink-0">
-            <Link href="/settings/pocket-money">{t("reviewRequests")}</Link>
-          </Button>
-        </div>
-      )}
+      {/* The child's requests, where the nav badge brings a parent: Ja /
+          Nein right here behind the PIN, Zurückziehen for the child. It was
+          a banner and a link into Settings. */}
+      <MoneyRequests
+        requests={requests}
+        currency={active.currency}
+        personName={activePerson?.name ?? ""}
+        failed={requestsFailed}
+        onRetry={() => {
+          void pendingQuery.refetch();
+          void decidedQuery.refetch();
+        }}
+      />
 
       {primaryGoal && (
         <GoalCard
@@ -504,13 +556,17 @@ export default function PocketMoneyPage() {
           allowanceCents={active.weekly_allowance_cents}
           allowanceIntervalDays={active.allowance_interval_days ?? 7}
           onReadyToBuy={() => requestGoalPurchase(primaryGoal)}
+          requested={requestedGoals.has(primaryGoal.id)}
+          asking={askingGoal === primaryGoal.id}
           onEdit={() => openGoalEditor(primaryGoal)}
           onDelete={() => setGoalPendingDelete(primaryGoal)}
         />
       )}
 
+      {/* Stacked, not a sideways strip: the strip cut the names ("Fahrradklinge…")
+          and its negative margin panned the whole phone page 8 px sideways. */}
       {secondaryGoals.length > 0 && (
-        <div className="overflow-x-auto flex gap-3 -mx-6 px-6 pb-2">
+        <div className="grid gap-3 sm:grid-cols-2" data-testid="secondary-goals">
           {secondaryGoals.map((g) => (
             <GoalCard
               key={g.id}
@@ -520,6 +576,8 @@ export default function PocketMoneyPage() {
               allowanceCents={active.weekly_allowance_cents}
               allowanceIntervalDays={active.allowance_interval_days ?? 7}
               onReadyToBuy={() => requestGoalPurchase(g)}
+              requested={requestedGoals.has(g.id)}
+              asking={askingGoal === g.id}
               onEdit={() => openGoalEditor(g)}
               onDelete={() => setGoalPendingDelete(g)}
               onMakePrimary={() => makeGoalPrimary(g)}
@@ -528,19 +586,31 @@ export default function PocketMoneyPage() {
         </div>
       )}
 
-      <div className="flex gap-3">
-        <Button onClick={() => setGoalDialogOpen(true)}>
+      <div className="flex flex-wrap gap-3">
+        <Button className="min-h-11" onClick={() => setGoalDialogOpen(true)} data-testid="add-goal">
           <Plus className="size-4 mr-2" />
           {t("addGoal")}
         </Button>
         <Button
           variant="outline"
+          className="min-h-11"
           onClick={() => setSpendDialogOpen(true)}
+          data-testid="spend"
         >
           <ShoppingBag className="size-4 mr-2" />
           {t("spend")}
         </Button>
       </div>
+
+      <MoneyHistory
+        transactions={transactions}
+        shown={historyShown}
+        currency={active.currency}
+        loading={historyQuery.isPending}
+        failed={historyQuery.isError && !historyQuery.data}
+        onRetry={() => void historyQuery.refetch()}
+        onMore={() => setHistoryShown((n) => Math.min(n + HISTORY_PAGE, HISTORY_MAX))}
+      />
       </>
       )}
 
@@ -548,6 +618,7 @@ export default function PocketMoneyPage() {
         accountId={active.id}
         open={goalDialogOpen}
         goal={editingGoal}
+        currency={active.currency}
         onOpenChange={(open) => {
           setGoalDialogOpen(open);
           if (!open) setEditingGoal(null);
@@ -573,11 +644,15 @@ export default function PocketMoneyPage() {
         reasonLabel={t("spendReasonLabel")}
         confirmLabel={t("requestSpend")}
         currency={active.currency}
+        // More than the balance: said, not refused. The parent decides.
+        overBalanceCents={active.balance_cents}
         onConfirm={async (cents, reason) => {
           await createWithdrawalRequest.mutateAsync({
             accountId: active.id,
             input: { amount_cents: cents, reason: reason ?? "" },
           });
+          // It closed silently before: say that it went, and to whom.
+          toast.success(t("spendSent", { amount: formatCents(cents, active.currency, intlLocale) }));
         }}
         isSubmitting={createWithdrawalRequest.isPending}
       />
@@ -594,13 +669,17 @@ export default function PocketMoneyPage() {
         }}
       />
 
-      <Sheet open={lookSheetOpen} onOpenChange={setLookSheetOpen}>
-        <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{t("changeLookTitle")}</SheetTitle>
-            <SheetDescription>{t("changeLookDescription")}</SheetDescription>
-          </SheetHeader>
-          <div className="mt-4">
+      {/* A bottom sheet on a phone, the centred dialog from `sm` up (owner, 2026-12-10). */}
+      <Dialog open={lookSheetOpen} onOpenChange={setLookSheetOpen}>
+        <DialogContent
+          className={`flex max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col gap-0 p-0 sm:max-w-2xl ${BOTTOM_SHEET} max-sm:max-h-[min(85vh,var(--bottom-sheet-ceiling))]`}
+          data-testid="look-sheet"
+        >
+          <DialogHeader className="p-5 pb-3 text-left">
+            <DialogTitle>{t("changeLookTitle")}</DialogTitle>
+            <DialogDescription>{t("changeLookDescription")}</DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
             {lookSheetOpen && creature && (
               <CreatureLookEditor
                 // A fresh draft each time the sheet opens, or per child.
@@ -622,8 +701,8 @@ export default function PocketMoneyPage() {
               />
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <StagesSheet
         open={stagesSheetOpen}

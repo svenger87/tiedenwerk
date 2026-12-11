@@ -63,6 +63,12 @@ export function usePocketMoneyAccountTransactions(accountId: string | undefined,
   return useQuery({
     queryKey: limit === undefined ? [KEY, "transactions", accountId] : [KEY, "transactions", accountId, limit],
     enabled: Boolean(accountId),
+    // "Mehr anzeigen" is a new limit, so a new key: keep the rows already
+    // shown (and "+ heute") while the longer list loads, instead of
+    // skeletons. Only for the same account: another child's rows must not
+    // stand in for this one's.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === accountId ? previous : undefined,
     queryFn: async (): Promise<PocketMoneyTransaction[]> => {
       const r = await fetch(
         `/api/pocket-money/accounts/${accountId}/transactions?family_id=${family?.id ?? ""}` +
@@ -204,6 +210,29 @@ export function useCreatePocketMoneyTransaction() {
     },
     onSuccess: (result, vars) => {
       if (!result) return;
+      qc.invalidateQueries({ queryKey: [KEY, "transactions", vars.accountId] });
+      qc.invalidateQueries({ queryKey: [KEY, "one", vars.accountId] });
+      qc.invalidateQueries({ queryKey: [KEY] });
+    },
+  });
+}
+
+/**
+ * "Rückgängig" in the toast after a parent's booking: within 10 s the
+ * booking goes as if it had not been made (api/pocket-money/transactions/[id]/undo).
+ * Errors are the server's codes: too_late, insufficient_funds, not found, pin_required.
+ */
+export function useUndoPocketMoneyTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string; accountId: string }) => {
+      const r = await fetch(`/api/pocket-money/transactions/${id}/undo`, { method: "POST" });
+      if (!r.ok) {
+        const err = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error ?? `undo: ${r.status}`);
+      }
+    },
+    onSettled: (_r, _e, vars) => {
       qc.invalidateQueries({ queryKey: [KEY, "transactions", vars.accountId] });
       qc.invalidateQueries({ queryKey: [KEY, "one", vars.accountId] });
       qc.invalidateQueries({ queryKey: [KEY] });

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import type { PocketMoneyGoalInsert } from "@/types/database";
 import { familyIdFrom, accountInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { validCents } from "@/lib/pocket-money/amount-input";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id: accountId } = await params;
   const body = (await request.json()) as Partial<PocketMoneyGoalInsert> & { family_id?: string };
 
-  if (!body.name || !body.target_amount_cents || body.target_amount_cents <= 0) {
+  if (!body.name || !validCents(body.target_amount_cents)) {
     return NextResponse.json({ error: "name + positive target_amount_cents required" }, { status: 400 });
   }
 

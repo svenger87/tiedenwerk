@@ -336,6 +336,9 @@ test("the picker's stages grow with their tile, and the sheet's text is readable
   const css = read("app/globals.css");
   expect(css).toMatch(/\.species-stage > \.creature-avatar \{\s*width: 100% !important;\s*height: 100% !important;/);
   const sheet = read("components/pocket-money/change-creature-sheet.tsx");
-  expect(sheet).toContain('<SheetTitle className="text-xl sm:text-2xl">');
-  expect(sheet).toContain('<SheetDescription className="text-sm sm:text-base">');
+  expect(sheet).toContain('<DialogTitle className="text-xl sm:text-2xl">');
+  expect(sheet).toContain('<DialogDescription className="text-sm sm:text-base">');
+  // A bottom sheet on a phone and a centred dialog from sm up, not a full-width panel on every screen.
+  expect(sheet).toContain("${BOTTOM_SHEET}");
+  expect(sheet).not.toContain("SheetContent");
 });

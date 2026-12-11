@@ -14,6 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useFamilyStore } from "@/stores/family-store";
+import { MoneyInput } from "@/components/pocket-money/money-input";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { currencySymbol, formatAmountForInput, parseMoneyInput } from "@/lib/pocket-money/amount-input";
 import {
   useGoalImageSearch,
   useCreatePocketMoneyGoal,
@@ -31,15 +35,20 @@ interface Props {
    * same validation the create flow has.
    */
   goal?: PocketMoneyGoal | null;
+  /** The account's currency, for the target's label. */
+  currency?: string;
 }
 
-export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Props) {
+export function GoalAddDialog({ accountId, open, onOpenChange, goal = null, currency = "EUR" }: Props) {
   const t = useTranslations("pocketMoney");
+  const intlLocale = useIntlLocale();
   const createGoal = useCreatePocketMoneyGoal();
   const updateGoal = useUpdatePocketMoneyGoal();
   const isEditing = goal !== null;
   const [name, setName] = useState("");
-  const [targetCents, setTargetCents] = useState<number>(1000); // €10 default
+  // The target as typed ("12,99"), read by parseMoneyInput: it was a number
+  // field, and Chromium turned "12,99" into a 1.299 € goal.
+  const [target, setTarget] = useState<string>("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [imageSource, setImageSource] = useState<"catalog" | "upload" | "url">("catalog");
   const [searchQuery, setSearchQuery] = useState("");
@@ -49,7 +58,7 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Pr
 
   const reset = () => {
     setName("");
-    setTargetCents(1000);
+    setTarget("");
     setImageUrl(null);
     setSearchQuery("");
     setImageSource("catalog");
@@ -66,7 +75,7 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Pr
       setError(null);
       if (goal) {
         setName(goal.name);
-        setTargetCents(goal.target_amount_cents);
+        setTarget(formatAmountForInput(goal.target_amount_cents, intlLocale));
         setImageUrl(goal.image_url);
         setImageSource((goal.image_source as "catalog" | "upload" | "url") ?? "catalog");
         setSearchQuery("");
@@ -76,11 +85,14 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Pr
     }
   }
 
+  const parsedTarget = parseMoneyInput(target, { locale: intlLocale });
+  const canSave = Boolean(name.trim()) && parsedTarget.ok;
+
   const handleSubmit = async () => {
-    if (!name || targetCents <= 0) return;
+    if (!canSave || !parsedTarget.ok) return;
     const input = {
-      name,
-      target_amount_cents: targetCents,
+      name: name.trim(),
+      target_amount_cents: parsedTarget.cents,
       image_url: imageUrl,
       image_source: imageSource,
     };
@@ -103,7 +115,7 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Pr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={`max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-y-auto sm:max-w-lg ${BOTTOM_SHEET}`}>
         <DialogHeader>
           <DialogTitle>{isEditing ? t("editGoalTitle") : t("addGoalTitle")}</DialogTitle>
         </DialogHeader>
@@ -120,16 +132,8 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Pr
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="goal-target">{t("goalTargetLabel")}</Label>
-            <Input
-              id="goal-target"
-              type="number"
-              step="1"
-              value={targetCents / 100}
-              onChange={(e) =>
-                setTargetCents(Math.max(0, Math.round(Number(e.target.value) * 100)))
-              }
-            />
+            <Label htmlFor="goal-target">{t("goalTargetLabel", { currency: currencySymbol(currency, intlLocale) })}</Label>
+            <MoneyInput id="goal-target" value={target} onChange={setTarget} currency={currency} testId="goal-target" />
           </div>
 
           <Tabs
@@ -210,14 +214,16 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null }: Pr
         )}
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" className="min-h-11" onClick={() => onOpenChange(false)}>
             {t("cancel")}
           </Button>
           <Button
+            className="min-h-11"
             onClick={handleSubmit}
-            disabled={!name || targetCents <= 0 || createGoal.isPending}
+            disabled={!canSave || createGoal.isPending || updateGoal.isPending}
+            data-testid="goal-save"
           >
-            {t("createGoal")}
+            {isEditing ? t("goalSave") : t("createGoal")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -265,7 +271,9 @@ function UploadTab({
             const json = (await r.json()) as { url: string };
             onUploaded(json.url);
           } catch (caught) {
-            setErr(caught instanceof Error ? caught.message : "upload failed");
+            // The server's own text is for the log, not for a child.
+            console.error("pocket money: goal image upload failed", caught);
+            setErr(t("imageUploadFailed"));
           } finally {
             setBusy(false);
           }

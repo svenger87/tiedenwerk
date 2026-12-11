@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Dialog,
@@ -13,6 +13,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { MoneyInput } from "@/components/pocket-money/money-input";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { currencySymbol, parseMoneyInput } from "@/lib/pocket-money/amount-input";
 
 interface Props {
   open: boolean;
@@ -23,10 +27,18 @@ interface Props {
   description?: string;
   /** Label above the amount input. Defaults to a generic "Amount". */
   amountLabel?: string;
-  /** When true, shows a second freeform "Reason" field (used by the kid spend flow). */
+  /** When true, shows a second freeform "Reason" field (the kid's spend request, a parent's "Wofür?"). */
   withReason?: boolean;
   /** Label above the reason input, when shown. */
   reasonLabel?: string;
+  /** Placeholder of the reason input ("Geburtstag Oma"). */
+  reasonPlaceholder?: string;
+  /**
+   * The balance, for the hint "So viel hast du gerade nicht" when the amount
+   * is more: said, not refused -- a request can still be sent, and the
+   * parent's decision is where it is settled.
+   */
+  overBalanceCents?: number;
   /** Text on the confirm button. */
   confirmLabel: string;
   /** Currency code shown next to the amount field. Informational only. */
@@ -69,13 +81,19 @@ export function AmountDialog({
   amountLabel,
   withReason = false,
   reasonLabel,
+  reasonPlaceholder,
+  overBalanceCents,
   confirmLabel,
   currency = "EUR",
   onConfirm,
   isSubmitting = false,
 }: Props) {
   const t = useTranslations("pocketMoney");
+  const intlLocale = useIntlLocale();
   const [amount, setAmount] = useState<string>("");
+  // One send at a time: a second Enter or tap while the first is on its way does nothing.
+  const sending = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
@@ -92,11 +110,15 @@ export function AmountDialog({
     }
   }
 
-  const cents = Math.round(Number(amount.replace(",", ".")) * 100);
-  const valid = Number.isFinite(cents) && cents > 0;
+  const parsed = parseMoneyInput(amount, { locale: intlLocale });
+  const valid = parsed.ok;
+  const cents = parsed.ok ? parsed.cents : 0;
+  const over = overBalanceCents !== undefined && parsed.ok && parsed.cents > overBalanceCents;
 
   const handleSubmit = async () => {
-    if (!valid) return;
+    if (!parsed.ok || sending.current) return;
+    sending.current = true;
+    setBusy(true);
     setError(null);
     try {
       await onConfirm(cents, withReason ? reason.trim() : undefined);
@@ -108,12 +130,15 @@ export function AmountDialog({
       // balance returns 400 insufficient_funds — so the commonest error
       // in the feature was also the most invisible.
       setError(messageFor(err, t));
+    } finally {
+      sending.current = false;
+      setBusy(false);
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className={`sm:max-w-sm ${BOTTOM_SHEET}`}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -122,22 +147,25 @@ export function AmountDialog({
         <div className="space-y-3">
           <div className="space-y-1">
             <Label htmlFor="amount-dialog-amount">
-              {amountLabel ?? t("amountLabel")} ({currency})
+              {amountLabel ?? t("amountLabel")} ({currencySymbol(currency, intlLocale)})
             </Label>
-            <Input
+            <MoneyInput
               id="amount-dialog-amount"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
               autoFocus
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && valid && !withReason) handleSubmit();
+              onChange={setAmount}
+              currency={currency}
+              onEnter={() => {
+                if (!withReason) void handleSubmit();
               }}
-              placeholder="5.00"
+              describedBy={over ? "amount-dialog-over" : undefined}
+              testId="amount-input"
             />
+            {over && (
+              <p id="amount-dialog-over" className="text-sm text-amber-700 dark:text-amber-300" data-testid="amount-over-balance">
+                {t("spendOverBalance")}
+              </p>
+            )}
           </div>
 
           {withReason && (
@@ -148,11 +176,13 @@ export function AmountDialog({
               <Input
                 id="amount-dialog-reason"
                 value={reason}
+                maxLength={200}
                 onChange={(e) => setReason(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && valid) handleSubmit();
+                  if (e.key === "Enter" && valid) void handleSubmit();
                 }}
-                placeholder=""
+                placeholder={reasonPlaceholder ?? ""}
+                data-testid="amount-reason"
               />
             </div>
           )}
@@ -165,10 +195,10 @@ export function AmountDialog({
         )}
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" className="min-h-11" onClick={() => onOpenChange(false)}>
             {t("cancel")}
           </Button>
-          <Button onClick={handleSubmit} disabled={!valid || isSubmitting}>
+          <Button className="min-h-11" onClick={() => void handleSubmit()} disabled={!valid || isSubmitting || busy} data-testid="amount-confirm">
             {confirmLabel}
           </Button>
         </DialogFooter>

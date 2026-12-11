@@ -11,15 +11,18 @@ const KEY = "pocket-money-withdrawal-requests";
 
 export function useWithdrawalRequests(
   accountId: string | undefined,
-  status?: "pending" | "approved" | "denied"
+  // "decided": approved or denied. `limit`: the newest so many.
+  status?: "pending" | "approved" | "denied" | "decided",
+  limit?: number,
 ) {
   const { family } = useFamilyStore();
   return useQuery({
-    queryKey: [KEY, accountId, status ?? "all"],
+    queryKey: [KEY, accountId, status ?? "all", limit ?? "all"],
     enabled: Boolean(accountId),
     queryFn: async (): Promise<PocketMoneyWithdrawalRequest[]> => {
       const params = new URLSearchParams({ family_id: family?.id ?? "" });
       if (status) params.set("status", status);
+      if (limit !== undefined) params.set("limit", String(limit));
       const url = `/api/pocket-money/accounts/${accountId}/withdrawal-requests?${params}`;
       const r = await fetch(url);
       if (!r.ok) throw new Error(`requests: ${r.status}`);
@@ -44,7 +47,11 @@ export function useCreateWithdrawalRequest() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...input, family_id: family?.id }),
       });
-      if (!r.ok) throw new Error(`create request: ${r.status}`);
+      if (!r.ok) {
+        // The server's code (already_requested, ...) is what the screen words.
+        const err = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error ?? `create request: ${r.status}`);
+      }
       return ((await r.json()) as { request: PocketMoneyWithdrawalRequest }).request;
     },
     onSuccess: (_, vars) => {
@@ -91,6 +98,52 @@ export function useDecideWithdrawalRequest() {
       // constant in use-pocket-money-accounts.ts.
       qc.invalidateQueries({ queryKey: ["pocket-money-accounts"] });
     },
+  });
+}
+
+/**
+ * A parent's Ja / Nein on the Taschengeld page (page audit 2026-12-11): the
+ * PIN typed for this decision goes with it, is checked by the route (rate
+ * limited as /api/pin) and stored nowhere. Errors are the server's codes
+ * (pin_required, pin_wrong, already_decided, ...), for the screen to word --
+ * unlike useDecideWithdrawalRequest, which hands a refusal to PinGuard.
+ */
+export function useDecideMoneyRequest() {
+  const { family } = useFamilyStore();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status, pin }: { id: string; status: "approved" | "denied"; pin?: string }) => {
+      const r = await fetch(`/api/pocket-money/withdrawal-requests/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pin ? { status, pin, family_id: family?.id } : { status, family_id: family?.id }),
+      });
+      if (!r.ok) {
+        const err = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error ?? `decide: ${r.status}`);
+      }
+    },
+    // A refused approval may have denied the request (not enough money any
+    // more) or found it answered: refetch either way.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: [KEY] });
+      qc.invalidateQueries({ queryKey: ["pocket-money-accounts"] });
+    },
+  });
+}
+
+/** A child takes back their own waiting request: no PIN, nothing was booked. */
+export function useWithdrawMoneyRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const r = await fetch(`/api/pocket-money/withdrawal-requests/${id}/withdraw`, { method: "POST" });
+      if (!r.ok) {
+        const err = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error ?? `withdraw: ${r.status}`);
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [KEY] }),
   });
 }
 

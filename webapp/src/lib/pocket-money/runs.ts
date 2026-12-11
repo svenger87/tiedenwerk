@@ -221,3 +221,64 @@ export async function decideWithdrawal(
     default: return { status: 500, body: { error: "unexpected answer from decide_pocket_money_withdrawal" } };
   }
 }
+
+/** A goal a request can still buy: what the request route accepts. */
+const OPEN_GOAL = ["active", "ready_to_buy"] as const;
+
+/**
+ * `decideWithdrawal`, refusing to buy a goal twice.
+ *
+ * `decide_pocket_money_withdrawal()` checks only that a request's goal is on
+ * the account, not that it is still open. So two pending requests for one goal
+ * (made from two screens at once, or left from before the request route
+ * refused a second) would both book the price when a parent approved both, as
+ * long as the balance covered it twice. Before an approval with a goal, the
+ * goal is claimed here with a compare-and-set (`status` from what was read to
+ * `bought`). The second approval finds it bought and gets 409 `goal_closed`,
+ * and two approvals at the same moment cannot both claim it. If the decision
+ * then fails (not enough money, decided meanwhile), the goal is put back as
+ * it was. No migration: the function stays as it is.
+ *
+ * Reads are scoped to the family's own accounts, so an id from another family
+ * claims nothing and falls through to the function's own 404.
+ */
+export async function decideWithdrawalOnce(
+  client: PocketMoneyClient, input: WithdrawalDecision,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (input.decision !== "approved") return decideWithdrawal(client, input);
+
+  const { data: accounts, error: accountsError } = await client
+    .from("pocket_money_accounts").select("id").eq("family_id", input.familyId);
+  if (accountsError) return { status: 500, body: { error: accountsError.message } };
+  const accountIds = ((accounts ?? []) as { id: string }[]).map((a) => a.id);
+  if (accountIds.length === 0) return decideWithdrawal(client, input);
+
+  const { data: req } = await client
+    .from("pocket_money_withdrawal_requests").select("related_goal_id, account_id, status")
+    .eq("id", input.requestId).in("account_id", accountIds).maybeSingle();
+  const goalId = (req as { related_goal_id?: string | null } | null)?.related_goal_id;
+  // No goal, or not this family's: the function answers as it always has.
+  if (!req || !goalId || (req as { status?: string }).status !== "pending") return decideWithdrawal(client, input);
+
+  const { data: goal } = await client
+    .from("pocket_money_goals").select("status")
+    .eq("id", goalId).eq("account_id", (req as { account_id: string }).account_id)
+    .is("deleted_at", null).maybeSingle();
+  // No live goal of this account (in the recycle bin, or never the account's):
+  // there is nothing left to buy, and the function would not notice.
+  if (!goal) return { status: 409, body: { error: "goal_closed" } };
+  const was = (goal as { status: string }).status;
+  if (!(OPEN_GOAL as readonly string[]).includes(was)) return { status: 409, body: { error: "goal_closed" } };
+
+  const { data: claimed, error: claimError } = await client
+    .from("pocket_money_goals").update({ status: "bought" })
+    .eq("id", goalId).eq("status", was).is("deleted_at", null).select("id");
+  if (claimError) return { status: 500, body: { error: claimError.message } };
+  if (!claimed || (claimed as unknown[]).length === 0) return { status: 409, body: { error: "goal_closed" } };
+
+  const result = await decideWithdrawal(client, input);
+  if (result.status !== 200) {
+    await client.from("pocket_money_goals").update({ status: was }).eq("id", goalId).eq("status", "bought");
+  }
+  return result;
+}
