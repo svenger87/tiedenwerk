@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { TYPE } from "@/components/type-scale";
 import { useCallback, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -240,7 +241,7 @@ export default function BirthdaysPage() {
       {id === "later" ? (
         laterByMonth(list).map((group) => (
           <div key={`${group.year}-${group.month}`} className="flex flex-col gap-1.5">
-            <h3 className={`px-1 pt-1 ${TYPE.label}`}>
+            <h3 className={cn("px-1 pt-1", TYPE.label, "text-primary")}>
               {monthNames[group.month - 1]}
               {group.year !== familyDay.getFullYear() && ` ${group.year}`}
             </h3>

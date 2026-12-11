@@ -50,6 +50,16 @@ export interface FocusDayProps {
   onTogglePacked: (key: string) => void;
 }
 
+/**
+ * The time gutter fits the clock's own longest time and never wraps:
+ * "10:45" in 24-hour time, "10:45 AM" in 12-hour time (about 62 px at
+ * 14 px), "10:45 vorm." in German 12-hour time (about 76 px).
+ */
+function timeColumn(formatTime: (hhmm: string) => string, narrow: string): string {
+  const longest = formatTime("10:45").length;
+  return cn("shrink-0 whitespace-nowrap tabular-nums", longest > 8 ? "w-20" : longest > 5 ? "w-[4.5rem]" : narrow);
+}
+
 export function FocusDay({
   wall,
   title,
@@ -70,6 +80,7 @@ export function FocusDay({
   const items = pack.flatMap((p) => p.items.map((item) => ({ subject: p.subject, item, key: `${p.subject}:${item}` })));
   const packedCount = items.filter((i) => packed.has(i.key)).length;
   const dayRows = rows.filter((r) => cellKind(lessons, r) !== "none");
+  const timeCol = timeColumn(formatTime, "w-14");
 
   return (
     <motion.section
@@ -108,7 +119,7 @@ export function FocusDay({
                     TYPE.meta,
                   )}
                 >
-                  <span className="w-14 shrink-0 tabular-nums">{formatTime(row.start)}</span>
+                  <span className={timeCol}>{formatTime(row.start)}</span>
                   <span>{t("freePeriodAria")}</span>
                 </li>
               );
@@ -130,7 +141,7 @@ export function FocusDay({
                 style={{ borderLeft: `4px solid ${color}` }}
               >
                 <span
-                  className="flex w-14 shrink-0 flex-col text-sm tabular-nums leading-tight"
+                  className={cn("flex flex-col text-sm leading-tight", timeCol)}
                   style={{ color: personText(color) }}
                 >
                   <span className="font-semibold">{formatTime(lesson.start)}</span>
@@ -221,6 +232,7 @@ export interface WeekViewProps {
 export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatTime }: WeekViewProps) {
   const t = useTranslations("schedule");
   const offOf = (d: WeekViewProps["days"][number]) => (d.status?.reason === "holiday" ? d.status : null);
+  const timeCol = timeColumn(formatTime, "w-12");
 
   return (
     <>
@@ -258,7 +270,7 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
                   if (kind === "free" || !lesson) {
                     return (
                       <li key={row.num} className={cn("flex items-center gap-3 px-4 py-2.5", TYPE.meta)}>
-                        <span className="w-12 shrink-0 tabular-nums">{formatTime(row.start)}</span>
+                        <span className={timeCol}>{formatTime(row.start)}</span>
                         <span className="flex-1 rounded-lg border border-dashed border-border/70 px-2.5 py-1.5">{t("freePeriodAria")}</span>
                       </li>
                     );
@@ -272,7 +284,7 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
                       aria-current={isNow ? "time" : undefined}
                       className={cn("flex items-center gap-3 px-4 py-2.5", isNow && "bg-primary/10")}
                     >
-                      <span className={cn("w-12 shrink-0 tabular-nums", TYPE.meta)}>{formatTime(lesson.start)}</span>
+                      <span className={cn(timeCol, TYPE.meta)}>{formatTime(lesson.start)}</span>
                       <span
                         className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2.5"
                         style={{ backgroundColor: `${color}15`, borderLeft: `3px solid ${color}` }}
@@ -300,7 +312,15 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr>
-              <th scope="col" className={cn("w-20 border-b border-border/50 p-3 text-left text-muted-foreground", TYPE.axis)}>
+              <th
+                scope="col"
+                className={cn(
+                  "border-b border-border/50 p-3 text-left text-muted-foreground",
+                  // the period gutter fits "10:45 vorm." in 12-hour time on one line
+                  formatTime("10:45").length > 5 ? "w-28" : "w-20",
+                  TYPE.axis,
+                )}
+              >
                 <Clock className="size-4" aria-hidden="true" />
               </th>
               {days.map((day, index) => {
@@ -337,7 +357,7 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
               <tr key={row.num} className="border-b border-border/30 last:border-0">
                 <th scope="row" className={cn("p-3 text-left align-top text-muted-foreground", TYPE.axis)}>
                   <span className="block font-medium tabular-nums">{row.num}.</span>
-                  <span className="block text-3xs tabular-nums">{formatTime(row.start)}</span>
+                  <span className="block whitespace-nowrap text-3xs tabular-nums">{formatTime(row.start)}</span>
                 </th>
                 {days.map((day, dayIndex) => {
                   const kind = cellKind(day.lessons, row);

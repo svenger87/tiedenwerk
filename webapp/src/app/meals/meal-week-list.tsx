@@ -86,7 +86,7 @@ export function MealWeekList({
             >
               <CardContent className="p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className={`${TYPE.section} ${isToday ? "text-primary" : ""}`} aria-current={isToday ? "date" : undefined}>
+                  <h3 className={TYPE.section} aria-current={isToday ? "date" : undefined}>
                     {d.toLocaleDateString(intlLocale, { weekday: "short", day: "numeric", month: "short" })}
                     {isToday && (
                       <Badge variant="secondary" className="ml-2 align-middle font-sans">

@@ -135,13 +135,13 @@ export function TodoList({
       <div className="flex flex-col gap-4 wall-portrait:grid wall-portrait:grid-cols-2 wall-portrait:items-start" data-testid="todo-columns">
         {hasNow && (
           <div className="flex flex-col gap-4" data-testid="todo-column-now">
-            <h2 className={`hidden px-1 wall-portrait:block ${TYPE.label}`}>{t("columnNow")}</h2>
+            <p className={`hidden px-1 wall-portrait:block ${TYPE.label}`}>{t("columnNow")}</p>
             {nowKeys.map(renderSection)}
           </div>
         )}
         {hasLater && (
           <div className="flex flex-col gap-4" data-testid="todo-column-later">
-            <h2 className={`hidden px-1 wall-portrait:block ${TYPE.label}`}>{t("columnLater")}</h2>
+            <p className={`hidden px-1 wall-portrait:block ${TYPE.label}`}>{t("columnLater")}</p>
             {laterKeys.map((k, i) => renderSection(k, i + 3))}
           </div>
         )}
