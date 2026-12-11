@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -83,9 +84,9 @@ export function PageHeader({
           )
         )}
         <div className="min-w-0">
-          <h1 className="text-2xl font-display font-light truncate">{title}</h1>
+          <h1 className={`truncate ${TYPE.pageTitle}`}>{title}</h1>
           {subtitle && (
-            <div className="text-sm text-muted-foreground truncate">{subtitle}</div>
+            <div className={`truncate ${TYPE.pageSubtitle}`}>{subtitle}</div>
           )}
         </div>
       </div>

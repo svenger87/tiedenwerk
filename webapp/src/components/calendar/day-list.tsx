@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { differenceInMinutes, isBefore, isWithinInterval } from "date-fns";
@@ -21,7 +22,8 @@ import type { CalendarEvent } from "@/lib/calendar-event";
   out of view. Here a title wraps, a place wraps, and the list is as tall as
   the day it shows: the page scrolls, not a box inside it.
 
-  Two sizes: the page's, and the wall's, read from across the kitchen.
+  Two looks: the page's, and the wall's, which has roomier rows. The type is
+  the same in both (TYPE: the wall uses every screen's sizes, owner 2026-12-10).
 */
 const LOOK = {
   default: {
@@ -29,19 +31,19 @@ const LOOK = {
     row: "gap-3 p-3 rounded-xl",
     when: "text-sm",
     whenSub: "text-xs",
-    title: "text-sm font-medium",
-    meta: "text-xs gap-x-3 gap-y-1",
-    icon: "size-3",
+    title: TYPE.rowTitle,
+    meta: "text-sm gap-x-3 gap-y-1",
+    icon: "size-3.5",
     dot: "size-2",
   },
   wall: {
     list: "gap-2",
     row: "gap-4 px-4 py-2.5 rounded-xl",
-    when: "text-xl",
-    whenSub: "text-base",
-    title: "text-xl font-semibold",
-    meta: "text-base gap-x-4 gap-y-0.5",
-    icon: "size-4",
+    when: "text-sm",
+    whenSub: "text-xs",
+    title: TYPE.rowTitle,
+    meta: "text-sm gap-x-4 gap-y-0.5",
+    icon: "size-3.5",
     dot: "size-2.5",
   },
 } as const;
@@ -132,7 +134,7 @@ export function DayEventList({ day, events, people, now, onOpenEvent, size = "de
                 {time.sub && <span className={`block text-muted-foreground ${look.whenSub}`}>{time.sub}</span>}
               </span>
               <span className="min-w-0 flex-1">
-                <span className={`flex items-start gap-1.5 break-words leading-snug ${look.title}`}>
+                <span className={`flex items-start gap-1.5 break-words ${look.title}`}>
                   {event.is_waste_collection && <Trash2 className={`${look.icon} mt-1 shrink-0`} aria-hidden="true" />}
                   {birthdayKeyOfEvent(event.id) && <Cake className={`${look.icon} mt-1 shrink-0`} aria-hidden="true" />}
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">{event.title}</span>
@@ -208,12 +210,12 @@ export function DayPanel({
     <section aria-label={formatDay(day, intlLocale, "longWeekdayDayMonthLong")} data-day-panel>
       {!hideHeading && (
         <div className="mb-3 flex items-start justify-between gap-2">
-          <h2 className="font-medium">{formatDay(day, intlLocale, "longWeekdayDayMonthLong")}</h2>
+          <h2 className={TYPE.section}>{formatDay(day, intlLocale, "longWeekdayDayMonthLong")}</h2>
           <div className="flex shrink-0 items-center gap-1.5">
             {/* By the date, not by whether a day was tapped: tapping today kept it today. */}
-            {isToday && <Badge variant="secondary" className="text-xs">{t("todayBadge")}</Badge>}
+            {isToday && <Badge variant="secondary">{t("todayBadge")}</Badge>}
             {count > 0 && (
-              <Badge variant="outline" className="text-xs tabular-nums">
+              <Badge variant="outline" className="tabular-nums">
                 {count}
               </Badge>
             )}
@@ -244,7 +246,7 @@ export function DayPanel({
           </div>
           {upcoming.length > 0 && (
             <div className="mt-2 border-t border-border/50 pt-4">
-              <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
+              <p className={`mb-3 ${TYPE.label}`}>
                 {t("upcomingHeading")}
               </p>
               <ul className="flex flex-col gap-2">
@@ -257,8 +259,8 @@ export function DayPanel({
                       className="w-full rounded-lg p-2.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       style={{ backgroundColor: `${event.color}10`, borderLeft: `2px solid ${event.color}` }}
                     >
-                      <span className="block break-words text-sm font-medium text-foreground">{event.title}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                      <span className={`block break-words text-foreground ${TYPE.rowTitle}`}>{event.title}</span>
+                      <span className={`mt-0.5 block ${TYPE.meta}`}>
                         {formatDay(date, intlLocale, "weekdayDayMonth")}
                         {!event.allDay && ` · ${formatTime(event.start)}`}
                       </span>

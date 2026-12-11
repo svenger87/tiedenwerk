@@ -35,6 +35,7 @@
  *    of one service is a drift a test can only pin on one side.
  */
 
+import { TYPE } from "@/components/type-scale";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -92,7 +93,7 @@ function ActionsSection({ busy, children }: { busy?: boolean; children: ReactNod
     <>
       <Separator />
       <div>
-        <h3 className="text-sm font-medium mb-3 flex items-center gap-2">
+        <h3 className={`mb-3 flex items-center gap-2 ${TYPE.subheading}`}>
           {t("actionsHeading")}
           {busy ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
         </h3>

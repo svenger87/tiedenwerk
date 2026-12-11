@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Battery, Loader2 } from "lucide-react";
@@ -179,7 +180,7 @@ export function EnergyCharts({
     <Card data-testid="energy-charts">
       <CardContent className="p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-medium">{isToday && chartType === "power" ? t("chartPowerHeading") : t("chartEnergyHeading")}</h2>
+          <h2 className={TYPE.section}>{isToday && chartType === "power" ? t("chartPowerHeading") : t("chartEnergyHeading")}</h2>
           {isToday && (
             <SegmentedControl value={chartType} onValueChange={(v) => setChartType(v as ChartType)} className="h-auto" aria-label={t("chartTypeAria")}>
               <SegmentedControlItem value="power" className="min-h-11 px-4">{t("chartTabPower")}</SegmentedControlItem>
@@ -194,7 +195,7 @@ export function EnergyCharts({
           <div className="mt-6 border-t border-border/50 pt-6">
             <div className="mb-3 flex items-center gap-2">
               <Battery className="size-4 text-energy-battery" />
-              <h3 className="text-sm font-medium">{t("batteryHeading")}</h3>
+              <h3 className={TYPE.subheading}>{t("batteryHeading")}</h3>
               {batterySoc !== null && (
                 <span className="ml-auto text-xs text-muted-foreground">{t("batteryCurrent", { soc: formatPercent(batterySoc, intlLocale) })}</span>
               )}

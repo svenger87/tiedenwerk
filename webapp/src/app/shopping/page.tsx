@@ -63,6 +63,7 @@ import { ImageSearchDialog } from "@/components/shopping/image-search-dialog";
 import { BringStatus } from "@/components/shopping/bring-status";
 import { useBringLink } from "@/components/shopping/use-bring-link";
 import { useShoppingActions, type ItemPatch } from "@/components/shopping/use-shopping-actions";
+import { TYPE } from "@/components/type-scale";
 
 // Minimal Web Speech API surface — feature-detected, no external types.
 interface MinimalSpeechRecognition {
@@ -367,7 +368,7 @@ export default function ShoppingPage() {
                 onFocus={() => catalogResults.length > 0 && setShowSuggestions(true)}
                 onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                 autoComplete="off"
-                className="h-11 min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 [@media(min-width:1000px)_and_(orientation:portrait)]:h-14 [@media(min-width:1000px)_and_(orientation:portrait)]:text-xl"
+                className="h-11 min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 [@media(min-width:1000px)_and_(orientation:portrait)]:h-14"
                 data-testid="shopping-add-input"
               />
               {catalogLoading && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />}
@@ -460,7 +461,7 @@ export default function ShoppingPage() {
                         <span className={cn("block font-medium [overflow-wrap:anywhere]", isQuickAdd && "text-primary")}>
                           {isQuickAdd ? t("quickAdd", { name: result.name }) : result.name}
                         </span>
-                        <span className="block text-xs text-muted-foreground">
+                        <span className={cn("block", TYPE.meta)}>
                           {isQuickAdd
                             ? t("quickAddDescription")
                             : (cat ? tCategories(cat.labelKey) : t("categoryFallback")) + (result.source === "bring" ? t("bringSourceSuffix") : "")}
@@ -524,11 +525,11 @@ export default function ShoppingPage() {
                           <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: category.color }} aria-hidden="true" />
                           <h2
                             id={`shopping-cat-${key}`}
-                            className="text-kiosk-label min-w-0 [@media(min-width:1000px)_and_(orientation:portrait)]:text-base"
+                            className={cn("min-w-0", TYPE.section)}
                           >
                             {tCategories(category.labelKey)}
                           </h2>
-                          <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground" data-testid="shopping-group-count">
+                          <span className={cn("ml-auto shrink-0", TYPE.count)} data-testid="shopping-group-count">
                             {open > 0 ? t("openCount", { count: open }) : t("allDoneShort")}
                           </span>
                         </div>
@@ -594,7 +595,8 @@ export default function ShoppingPage() {
                                   <span className="min-w-0 flex-1">
                                     <span
                                       className={cn(
-                                        "block font-medium leading-snug [overflow-wrap:anywhere] [@media(min-width:1000px)_and_(orientation:portrait)]:text-xl",
+                                        "block [overflow-wrap:anywhere]",
+                                        TYPE.rowTitle,
                                         item.checked && "line-through"
                                       )}
                                       data-testid="shopping-item-name"
@@ -603,7 +605,7 @@ export default function ShoppingPage() {
                                     </span>
                                     {meta && (
                                       <span
-                                        className="block text-sm leading-snug text-muted-foreground tabular-nums [overflow-wrap:anywhere] [@media(min-width:1000px)_and_(orientation:portrait)]:text-base"
+                                        className={cn("block tabular-nums [overflow-wrap:anywhere]", TYPE.meta)}
                                         data-testid="shopping-item-quantity"
                                       >
                                         {meta}
@@ -611,7 +613,7 @@ export default function ShoppingPage() {
                                     )}
                                   </span>
                                   {item.recipe_id && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" title={t("recipeTooltip")}>
+                                    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-muted-foreground", TYPE.chip)} title={t("recipeTooltip")}>
                                       <ChefHat className="size-3" strokeWidth={1.75} aria-hidden="true" />
                                       {t("recipeBadge")}
                                     </span>

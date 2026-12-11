@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { motion } from "framer-motion";
 import { Backpack, Clock, PartyPopper } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -49,6 +50,16 @@ export interface FocusDayProps {
   onTogglePacked: (key: string) => void;
 }
 
+/**
+ * The time gutter fits the clock's own longest time and never wraps:
+ * "10:45" in 24-hour time, "10:45 AM" in 12-hour time (about 62 px at
+ * 14 px), "10:45 vorm." in German 12-hour time (about 76 px).
+ */
+function timeColumn(formatTime: (hhmm: string) => string, narrow: string): string {
+  const longest = formatTime("10:45").length;
+  return cn("shrink-0 whitespace-nowrap tabular-nums", longest > 8 ? "w-20" : longest > 5 ? "w-[4.5rem]" : narrow);
+}
+
 export function FocusDay({
   wall,
   title,
@@ -69,6 +80,7 @@ export function FocusDay({
   const items = pack.flatMap((p) => p.items.map((item) => ({ subject: p.subject, item, key: `${p.subject}:${item}` })));
   const packedCount = items.filter((i) => packed.has(i.key)).length;
   const dayRows = rows.filter((r) => cellKind(lessons, r) !== "none");
+  const timeCol = timeColumn(formatTime, "w-14");
 
   return (
     <motion.section
@@ -85,12 +97,12 @@ export function FocusDay({
         <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
           <h2
             id="focus-day-title"
-            className={cn("font-display font-semibold", wall ? "text-3xl" : "text-xl")}
+            className={TYPE.section}
             {...(kind === "next" ? { "data-next-school-day": date } : {})}
           >
             {title}
           </h2>
-          <Badge variant="outline" className={cn("shrink-0", wall ? "text-base" : "text-xs")}>
+          <Badge variant="outline" className="shrink-0">
             {t("tomorrowPeriodCount", { count: lessons.length })}
           </Badge>
         </div>
@@ -103,10 +115,11 @@ export function FocusDay({
                   key={`free-${row.num}`}
                   className={cn(
                     "flex items-center gap-3 rounded-xl border border-dashed border-border/70 px-4 text-muted-foreground",
-                    wall ? "min-h-16 text-xl" : "min-h-11 text-sm",
+                    wall ? "min-h-16" : "min-h-11",
+                    TYPE.meta,
                   )}
                 >
-                  <span className={cn("shrink-0 tabular-nums", wall ? "w-24" : "w-14")}>{formatTime(row.start)}</span>
+                  <span className={timeCol}>{formatTime(row.start)}</span>
                   <span>{t("freePeriodAria")}</span>
                 </li>
               );
@@ -128,7 +141,7 @@ export function FocusDay({
                 style={{ borderLeft: `4px solid ${color}` }}
               >
                 <span
-                  className={cn("flex shrink-0 flex-col tabular-nums leading-tight", wall ? "w-24 text-lg" : "w-14 text-xs")}
+                  className={cn("flex flex-col text-sm leading-tight", timeCol)}
                   style={{ color: personText(color) }}
                 >
                   <span className="font-semibold">{formatTime(lesson.start)}</span>
@@ -141,15 +154,15 @@ export function FocusDay({
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate font-semibold", wall ? "text-2xl" : "text-base")}>{lesson.subject}</span>
+                  <span className={cn("block truncate", TYPE.rowTitle)}>{lesson.subject}</span>
                   {lesson.room && (
-                    <span className={cn("block text-muted-foreground", wall ? "text-lg" : "text-xs")}>
+                    <span className={cn("block", TYPE.meta)}>
                       {t("roomLabel", { room: lesson.room })}
                     </span>
                   )}
                 </span>
                 {isNow && (
-                  <Badge className={cn("shrink-0", wall ? "text-base" : "text-xs")} style={{ backgroundColor: color }}>
+                  <Badge className="shrink-0" style={{ backgroundColor: color }}>
                     {t("nowBadge")}
                   </Badge>
                 )}
@@ -164,18 +177,18 @@ export function FocusDay({
         <div className="flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <Backpack className={cn("shrink-0 text-primary", wall ? "size-7" : "size-5")} strokeWidth={1.75} aria-hidden="true" />
-            <h2 className={cn("font-display font-semibold", wall ? "text-2xl" : "text-lg")} data-pack-for={date}>
+            <h2 className={TYPE.section} data-pack-for={date}>
               {packHeading}
             </h2>
           </div>
           {items.length > 0 && (
-            <span className={cn("shrink-0 tabular-nums text-muted-foreground", wall ? "text-lg" : "text-xs")}>
+            <span className={cn("shrink-0", TYPE.count)}>
               {t("packProgress", { packed: packedCount, total: items.length })}
             </span>
           )}
         </div>
         {items.length === 0 ? (
-          <p className={cn("px-4 py-4 text-muted-foreground", wall ? "text-xl" : "text-sm")}>{t("packNothing")}</p>
+          <p className={cn("px-4 py-4", TYPE.meta)}>{t("packNothing")}</p>
         ) : (
           <div className={cn("flex flex-col p-3", wall ? "gap-3 p-4" : "gap-2")}>
             {items.map(({ subject, item, key }) => {
@@ -187,9 +200,10 @@ export function FocusDay({
                   onCheckedChange={() => onTogglePacked(key)}
                   color={color}
                   label={item}
-                  className={wall ? "min-h-[4.5rem] gap-4 [&_button[role=checkbox]]:size-8 [&_label]:text-xl" : undefined}
+                  // The bag's items are rows: TYPE.rowTitle on the shared checklist's label.
+                  className={cn("[&_label]:text-base [&_label]:font-medium", wall && "min-h-[4.5rem] gap-4 [&_button[role=checkbox]]:size-8")}
                   meta={
-                    <span className={cn("font-medium", wall ? "text-lg" : "text-xs")} style={{ color: personText(color) }}>
+                    <span className={TYPE.chip} style={{ color: personText(color) }}>
                       {subject}
                     </span>
                   }
@@ -218,6 +232,7 @@ export interface WeekViewProps {
 export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatTime }: WeekViewProps) {
   const t = useTranslations("schedule");
   const offOf = (d: WeekViewProps["days"][number]) => (d.status?.reason === "holiday" ? d.status : null);
+  const timeCol = timeColumn(formatTime, "w-12");
 
   return (
     <>
@@ -236,12 +251,12 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
               aria-current={isToday ? "date" : undefined}
             >
               <div className={cn("flex items-center justify-between gap-2 border-b border-border/50 px-4 py-2.5", isToday && "bg-primary/10")}>
-                <span className={cn("text-sm font-medium", isToday ? "text-primary" : "text-muted-foreground")}>
-                  {day.name} <span className="font-normal tabular-nums">{day.dateLabel}</span>
+                <span className={cn(TYPE.section, isToday && "text-primary")}>
+                  {day.name} <span className={cn("font-sans font-normal tabular-nums", TYPE.meta)}>{day.dateLabel}</span>
                 </span>
-                {isToday && <Badge variant="secondary" className="px-1.5 text-3xs">{t("todayBadge")}</Badge>}
+                {isToday && <Badge variant="secondary">{t("todayBadge")}</Badge>}
                 {off && (
-                  <Badge variant="secondary" className="min-w-0 max-w-[65%] gap-1 px-1.5 text-3xs">
+                  <Badge variant="secondary" className="min-w-0 max-w-[65%] gap-1">
                     <PartyPopper className="size-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span className="truncate">{off.holiday || t("noSchool")}</span>
                   </Badge>
@@ -254,8 +269,8 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
                   const lesson = day.lessons.find((l) => l.period === row.num);
                   if (kind === "free" || !lesson) {
                     return (
-                      <li key={row.num} className="flex items-center gap-3 px-4 py-2.5 text-sm text-muted-foreground">
-                        <span className="w-12 shrink-0 text-xs tabular-nums">{formatTime(row.start)}</span>
+                      <li key={row.num} className={cn("flex items-center gap-3 px-4 py-2.5", TYPE.meta)}>
+                        <span className={timeCol}>{formatTime(row.start)}</span>
                         <span className="flex-1 rounded-lg border border-dashed border-border/70 px-2.5 py-1.5">{t("freePeriodAria")}</span>
                       </li>
                     );
@@ -269,18 +284,18 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
                       aria-current={isNow ? "time" : undefined}
                       className={cn("flex items-center gap-3 px-4 py-2.5", isNow && "bg-primary/10")}
                     >
-                      <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">{formatTime(lesson.start)}</span>
+                      <span className={cn(timeCol, TYPE.meta)}>{formatTime(lesson.start)}</span>
                       <span
                         className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2.5"
                         style={{ backgroundColor: `${color}15`, borderLeft: `3px solid ${color}` }}
                       >
                         <Icon className="size-4 shrink-0" strokeWidth={1.75} style={{ color: personText(color) }} aria-hidden="true" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium" style={{ color: personText(color) }}>{lesson.subject}</span>
-                          {lesson.room && <span className="block text-3xs text-muted-foreground">{t("roomLabel", { room: lesson.room })}</span>}
+                          <span className={cn("block truncate", TYPE.rowTitle)} style={{ color: personText(color) }}>{lesson.subject}</span>
+                          {lesson.room && <span className={cn("block", TYPE.meta)}>{t("roomLabel", { room: lesson.room })}</span>}
                         </span>
                         {isNow && (
-                          <Badge className="px-1.5 py-0 text-3xs" style={{ backgroundColor: color }}>{t("nowBadge")}</Badge>
+                          <Badge className="py-0" style={{ backgroundColor: color }}>{t("nowBadge")}</Badge>
                         )}
                       </span>
                     </li>
@@ -297,7 +312,15 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr>
-              <th scope="col" className="w-20 border-b border-border/50 p-3 text-left text-xs font-medium text-muted-foreground">
+              <th
+                scope="col"
+                className={cn(
+                  "border-b border-border/50 p-3 text-left text-muted-foreground",
+                  // the period gutter fits "10:45 vorm." in 12-hour time on one line
+                  formatTime("10:45").length > 5 ? "w-28" : "w-20",
+                  TYPE.axis,
+                )}
+              >
                 <Clock className="size-4" aria-hidden="true" />
               </th>
               {days.map((day, index) => {
@@ -311,7 +334,8 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
                     data-week-day-off={off ? "true" : undefined}
                     aria-current={isToday ? "date" : undefined}
                     className={cn(
-                      "border-b border-border/50 p-3 text-center text-sm font-medium",
+                      "border-b border-border/50 p-3 text-center",
+                      TYPE.axis,
                       isToday ? "bg-primary/5 text-primary" : "text-muted-foreground",
                     )}
                   >
@@ -331,9 +355,9 @@ export function WeekView({ days, rows, todayIndex, currentPeriod, style, formatT
           <tbody>
             {rows.map((row) => (
               <tr key={row.num} className="border-b border-border/30 last:border-0">
-                <th scope="row" className="p-3 text-left align-top text-xs font-normal text-muted-foreground">
+                <th scope="row" className={cn("p-3 text-left align-top text-muted-foreground", TYPE.axis)}>
                   <span className="block font-medium tabular-nums">{row.num}.</span>
-                  <span className="block text-3xs tabular-nums">{formatTime(row.start)}</span>
+                  <span className="block whitespace-nowrap text-3xs tabular-nums">{formatTime(row.start)}</span>
                 </th>
                 {days.map((day, dayIndex) => {
                   const kind = cellKind(day.lessons, row);

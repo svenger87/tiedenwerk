@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -175,7 +176,7 @@ function EnergyConfigForm() {
       <Card>
         <div className="p-8 text-center">
           <Zap className="size-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-          <h2 className="text-lg font-medium mb-2">{t("notConnectedTitle")}</h2>
+          <h2 className={`mb-2 ${TYPE.section}`}>{t("notConnectedTitle")}</h2>
           <p className="text-muted-foreground mb-4">
             {t("notConnectedDescription")}
           </p>
@@ -311,7 +312,7 @@ function EnergyConfigForm() {
                 entities={energySensors}
               />
               <div className="pt-4 border-t border-border/50">
-                <h3 className="text-sm font-medium mb-3 text-muted-foreground">
+                <h3 className={`mb-3 text-muted-foreground ${TYPE.subheading}`}>
                   {t("gridChargeHeading")}
                 </h3>
                 <div className="flex flex-col gap-4">

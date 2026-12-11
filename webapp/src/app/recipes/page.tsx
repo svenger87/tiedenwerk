@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -390,12 +391,12 @@ function RecipeCard({
           <FavoriteButton recipe={recipe} onToggle={onToggleFavorite} className="absolute right-2 top-2 border border-border bg-card text-foreground" />
         </div>
         <div className="flex flex-col gap-1.5 p-4">
-          <h2 className="line-clamp-2 font-semibold leading-snug md:text-lg [html[data-kiosk]_&]:text-xl">{recipe.title}</h2>
+          <h2 className={cn("line-clamp-2", TYPE.rowTitle)}>{recipe.title}</h2>
           <RecipeMeta recipe={recipe} formatTime={formatTime} />
           {recipe.description && (
-            <p className="line-clamp-2 text-sm text-muted-foreground">{recipe.description}</p>
+            <p className={cn("line-clamp-2", TYPE.meta)}>{recipe.description}</p>
           )}
-          {recipe.source_domain && <p className="text-xs text-muted-foreground">{t("cardSource", { domain: recipe.source_domain })}</p>}
+          {recipe.source_domain && <p className={TYPE.meta}>{t("cardSource", { domain: recipe.source_domain })}</p>}
         </div>
       </Card>
     </Link>
@@ -407,7 +408,7 @@ function RecipeMeta({ recipe, formatTime }: { recipe: RecipeWithIngredients; for
   const time = formatTime(recipe.total_time_minutes);
   if (!time && !recipe.servings && !recipe.difficulty) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground [html[data-kiosk]_&]:text-base">
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", TYPE.meta)}>
       {time && (
         <span className="inline-flex items-center gap-1">
           <Clock className="size-3.5" aria-hidden="true" />
@@ -421,7 +422,7 @@ function RecipeMeta({ recipe, formatTime }: { recipe: RecipeWithIngredients; for
         </span>
       )}
       {recipe.difficulty && (
-        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", DIFFICULTY_COLORS[recipe.difficulty])}>
+        <span className={cn("rounded-full px-2 py-0.5", TYPE.chip, DIFFICULTY_COLORS[recipe.difficulty])}>
           {t(`difficulty.${recipe.difficulty}`)}
         </span>
       )}
@@ -454,9 +455,9 @@ function RecipeListItem({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">{recipe.title}</h2>
+          <h2 className={cn("truncate", TYPE.rowTitle)}>{recipe.title}</h2>
           <RecipeMeta recipe={recipe} formatTime={formatTime} />
-          <p className="mt-1 text-xs text-muted-foreground">{t("ingredientsCount", { count: recipe.ingredients?.length || 0 })}</p>
+          <p className={cn("mt-1", TYPE.meta)}>{t("ingredientsCount", { count: recipe.ingredients?.length || 0 })}</p>
         </div>
         <div className="flex shrink-0 items-start">
           <FavoriteButton recipe={recipe} onToggle={onToggleFavorite} className="hover:bg-muted" />

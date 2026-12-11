@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { getISOWeek } from "date-fns";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -34,8 +35,8 @@ export function MealWeekHeader({
         <ChevronLeft className="size-4" />
       </Button>
       <h2 className="min-w-0 text-center sm:min-w-[11rem]" aria-live="polite">
-        <span className="block whitespace-nowrap text-lg font-semibold leading-tight">{weekRangeDisplay}</span>
-        <span className="block text-xs text-muted-foreground">{t("weekNumber", { number: week })}</span>
+        <span className={`block whitespace-nowrap ${TYPE.section}`}>{weekRangeDisplay}</span>
+        <span className={`block ${TYPE.meta}`}>{t("weekNumber", { number: week })}</span>
       </h2>
       <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={goToNextWeek} aria-label={t("nextWeekAria")}>
         <ChevronRight className="size-4" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Images, ChevronLeft, ChevronRight, Loader2, FolderOpen, Upload, CloudOff } from "lucide-react";
@@ -291,7 +292,7 @@ export default function PhotosPage() {
           subtitle={subtitle}
           actions={
             ownLibrary ? (
-              <Button onClick={pick} className="min-h-11 gap-2" data-testid="photos-add">
+              <Button size="sm" onClick={pick} className="min-h-11 gap-2" data-testid="photos-add">
                 <Upload className="size-4" aria-hidden />
                 {t("add")}
               </Button>
@@ -338,7 +339,7 @@ export default function PhotosPage() {
             </Button>
             {/* The album's whole name, wrapped: a long one ("Sommerurlaub 2026 an
                 der Nordsee mit Oma, Opa und …") is what tells it apart. */}
-            <h2 className="mt-1 px-1 font-display text-xl font-semibold [overflow-wrap:anywhere]" aria-current="page">
+            <h2 className={`mt-1 px-1 [overflow-wrap:anywhere] ${TYPE.section}`} aria-current="page">
               {here?.title || t("albumsNav")}
             </h2>
           </nav>
@@ -393,9 +394,9 @@ export default function PhotosPage() {
               >
                 <FolderOpen className="size-5 shrink-0 text-month-primary" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium [overflow-wrap:anywhere]">{album.title}</span>
+                  <span className={`block [overflow-wrap:anywhere] ${TYPE.rowTitle}`}>{album.title}</span>
                   {album.count != null && (
-                    <span className="block text-xs text-muted-foreground">{t("albumCount", { count: album.count })}</span>
+                    <span className={`block ${TYPE.meta}`}>{t("albumCount", { count: album.count })}</span>
                   )}
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

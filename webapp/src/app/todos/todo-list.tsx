@@ -11,6 +11,7 @@ import type { SectionKey, TodoSections } from "@/lib/todo-due";
 import type { Todo } from "@/types/database";
 import type { RecurrenceType } from "./todo-options";
 import { TodoRow, type TodoRowProps } from "./todo-row";
+import { TYPE } from "@/components/type-scale";
 
 export function TodosSkeleton() {
   return (
@@ -93,8 +94,8 @@ export function TodoList({
       >
         <div className={`mb-2 flex min-h-8 items-center gap-2 px-1 ${accent}`}>
           <Icon className="size-4" aria-hidden="true" />
-          <h2 id={headingId} className="text-kiosk-label">{LABEL[key]}</h2>
-          <span className="text-xs tabular-nums opacity-70" data-testid="todo-section-count">{shown[key]}</span>
+          <h2 id={headingId} className={`${TYPE.section} text-foreground`}>{LABEL[key]}</h2>
+          <span className={TYPE.count} data-testid="todo-section-count">{shown[key]}</span>
           {key === "completed" && completedCount > 0 && (
             <ConfirmDestructive
               title={t("deleteCompletedTitle")}
@@ -134,13 +135,13 @@ export function TodoList({
       <div className="flex flex-col gap-4 wall-portrait:grid wall-portrait:grid-cols-2 wall-portrait:items-start" data-testid="todo-columns">
         {hasNow && (
           <div className="flex flex-col gap-4" data-testid="todo-column-now">
-            <h2 className="hidden font-display text-xl font-light wall-portrait:block">{t("columnNow")}</h2>
+            <p className={`hidden px-1 wall-portrait:block ${TYPE.label}`}>{t("columnNow")}</p>
             {nowKeys.map(renderSection)}
           </div>
         )}
         {hasLater && (
           <div className="flex flex-col gap-4" data-testid="todo-column-later">
-            <h2 className="hidden font-display text-xl font-light wall-portrait:block">{t("columnLater")}</h2>
+            <p className={`hidden px-1 wall-portrait:block ${TYPE.label}`}>{t("columnLater")}</p>
             {laterKeys.map((k, i) => renderSection(k, i + 3))}
           </div>
         )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -133,7 +134,7 @@ export function EnergyPage() {
       <Card>
         <CardContent className="p-8 text-center">
           <Icon className="mx-auto mb-4 size-12 text-muted-foreground opacity-50" />
-          <h2 className="mb-2 text-lg font-medium">{connected ? t("notConfiguredTitle") : t("notConnectedTitle")}</h2>
+          <h2 className={`mb-2 ${TYPE.section}`}>{connected ? t("notConfiguredTitle") : t("notConnectedTitle")}</h2>
           <p className="mb-6 text-muted-foreground">{connected ? t("notConfiguredDescription") : t("notConnectedDescription")}</p>
           <Link href={connected ? "/settings/energy" : "/settings/homeassistant"}>
             <Button>
@@ -153,7 +154,7 @@ export function EnergyPage() {
       <div data-testid="energy-top" className="grid gap-6 xl:grid-cols-2 xl:items-start">
         <Card data-testid="energy-flow-card">
           <CardContent className="flex flex-col gap-4 p-4 sm:p-6">
-            <h2 className="text-lg font-medium">{t("nowHeading")}</h2>
+            <h2 className={TYPE.section}>{t("nowHeading")}</h2>
             {loadingLive ? (
               <div data-testid="energy-live-loading" className="flex flex-col gap-4" aria-busy="true">
                 <Skeleton className="h-7 w-3/4" />
