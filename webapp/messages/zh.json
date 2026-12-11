@@ -581,7 +581,8 @@
     "toastOffWallNext": "已从墙上取下。现在显示：“{snippet}”",
     "toastOffWallNextDrawn": "已从墙上取下。现在显示一幅手绘。",
     "toastDeletedNext": "便签已删除。墙上现在显示：“{snippet}”",
-    "toastDeletedNextDrawn": "便签已删除。墙上现在显示一幅手绘。"
+    "toastDeletedNextDrawn": "便签已删除。墙上现在显示一幅手绘。",
+    "toastRestoredOnWall": "便签已恢复，现已显示在墙上"
   },
   "schedule": {
     "title": "课程表",

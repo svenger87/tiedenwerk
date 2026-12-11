@@ -9,6 +9,9 @@ import {
   contrastRatio,
   noteCardTone,
   noteMatches,
+  boardCounts,
+  noteEditChange,
+  noteSheetChanges,
   noteSheetDirty,
   noteSheetPayload,
   noteSnippet,
@@ -133,6 +136,14 @@ test.describe("the wall after a change", () => {
     expect(wallNotice([wallNote], { id: "fresh", kind: "create", note: note("fresh") })).toBeNull();
   });
 
+  test("undoing a delete brings the note back as it was: the wall is what it was before", () => {
+    // The note on the wall is deleted and restored: it is the wall's again, and that is said.
+    expect(wallNotice([otherPinned], { id: "wall", kind: "restore", note: wallNote })).toEqual({ kind: "now-on-wall" });
+    // A pinned note that was not on the wall comes back with its own stamp (migration 130),
+    // so it does not push the wall's note off.
+    expect(wallNotice([wallNote], { id: "other", kind: "restore", note: otherPinned })).toBeNull();
+  });
+
   test("the notice agrees with the pick Home and the screensaver make", () => {
     // After the undo of a ✕ (pin again), the pick is the same note as before.
     const after = [{ ...wallNote, pinned: true, updated_at: "2026-12-09T11:00:00Z" }, otherPinned];
@@ -171,6 +182,25 @@ test.describe("the note sheet's save", () => {
     });
   });
 
+  test("an edit writes only what was changed in the sheet", () => {
+    const opened = sheetFieldsOf(note("a", { content: "Milch", pinned: true, person_id: "p-mama" }));
+    expect(noteSheetChanges(opened, opened)).toBeNull();
+    expect(noteSheetChanges(opened, { ...opened, text: "Milch " })).toBeNull();
+    // A typo fix sends the words and nothing else: not the pin, not the author.
+    expect(noteSheetChanges(opened, { ...opened, text: "Milch, Brot" })).toEqual({ content: "Milch, Brot" });
+    expect(noteSheetChanges(opened, { ...opened, pinned: false })).toEqual({ pinned: false });
+    expect(noteSheetChanges(opened, { ...opened, personId: null })).toEqual({ person_id: null });
+    expect(noteSheetChanges(opened, { ...opened, text: "" })).toBeNull();
+    const drawn = sheetFieldsOf(note("d", { kind: "drawn", content: "", strokes: INK }));
+    const more = [...INK, { ...INK[0], points: [{ x: 1, y: 1 }, { x: 2, y: 2 }] }];
+    expect(noteSheetChanges(drawn, { ...drawn, strokes: more })).toEqual({ strokes: more });
+  });
+
+  test("an edit's wall notice is a pin only when the pin itself moved", () => {
+    expect(noteEditChange("a", { content: "x" })).toEqual({ id: "a", kind: "edit" });
+    expect(noteEditChange("a", { pinned: true, content: "x" })).toEqual({ id: "a", kind: "pin", pinned: true });
+  });
+
   test("closing asks first only when something would be lost", () => {
     const opened = sheetFieldsOf(note("a", { content: "Milch" }));
     expect(noteSheetDirty(opened, opened)).toBe(false);
@@ -183,31 +213,52 @@ test.describe("the note sheet's save", () => {
 });
 
 test.describe("card colours", () => {
-  /** A theme variable out of globals.css (`--name: H S% L%;`), in the light root or the .dark block. */
-  function themeColour(name: string, dark: boolean) {
-    const css = read("app", "globals.css");
-    const block = dark ? css.slice(css.indexOf(".dark {")) : css.slice(css.indexOf(":root"));
-    const m = block.match(new RegExp(`--${name}:\\s*([\\d.]+)\\s+([\\d.]+)%\\s+([\\d.]+)%`));
-    if (!m) throw new Error(`--${name} not found`);
+  const css = read("app", "globals.css");
+  /** The body of the first rule whose selector is exactly `selector` (`:root`, `.dark`, `.palette-x`, `.dark.palette-x`). */
+  function block(selector: string): string {
+    const at = css.search(new RegExp(`(^|\\n)\\s*${selector.replace(/\./g, "\\.")}\\s*\\{`));
+    if (at < 0) return "";
+    const open = css.indexOf("{", at);
+    return css.slice(open + 1, css.indexOf("}", open));
+  }
+  const variable = (body: string, name: string) =>
+    body.match(new RegExp(`--${name}:\\s*([\\d.]+)\\s+([\\d.]+)%\\s+([\\d.]+)%`));
+  /**
+   * A theme variable as a palette sets it (`--name: H S% L%;`), falling back
+   * to the base light (:root) or dark (.dark) block for what the palette
+   * leaves alone. "sand" is the base itself.
+   */
+  function themeColour(palette: string, name: string, dark: boolean) {
+    const own = palette === "sand" ? null : variable(block(dark ? `.dark.palette-${palette}` : `.palette-${palette}`), name);
+    const m = own ?? variable(block(dark ? ".dark" : ":root"), name);
+    if (!m) throw new Error(`--${name} not found for ${palette}`);
     return { h: Number(m[1]), s: Number(m[2]), l: Number(m[3]) };
   }
+  const PALETTES = ["sand", ...[...css.matchAll(/\n\s*\.palette-([a-z]+)\s*\{/g)].map((m) => m[1])];
 
-  test("every hue's light paper keeps the theme's text and grey meta line readable", () => {
-    const fg = themeColour("foreground", false);
-    const muted = themeColour("muted-foreground", false);
-    for (let i = 0; i < NOTE_HUES.length * 7; i++) {
-      const tone = noteCardTone(`note-${i}`);
-      expect(contrastRatio(fg, tone.paperLight)).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(muted, tone.paperLight)).toBeGreaterThanOrEqual(4.5);
-    }
+  test("every neutral palette is checked, the default one included", () => {
+    expect(PALETTES).toContain("tiedenwerk");
+    expect(PALETTES.length).toBeGreaterThanOrEqual(4);
   });
 
-  test("in dark mode the card stays the theme's card, and the colour is an edge that stands out from it", () => {
-    const card = themeColour("card", true);
-    for (let i = 0; i < NOTE_HUES.length * 7; i++) {
-      expect(contrastRatio(noteCardTone(`note-${i}`).edgeDark, card)).toBeGreaterThanOrEqual(3);
-    }
-  });
+  for (const palette of PALETTES) {
+    test(`${palette}: every hue's light paper keeps the theme's text and grey meta line readable`, () => {
+      const fg = themeColour(palette, "foreground", false);
+      const muted = themeColour(palette, "muted-foreground", false);
+      for (let i = 0; i < NOTE_HUES.length * 7; i++) {
+        const tone = noteCardTone(`note-${i}`);
+        expect(contrastRatio(fg, tone.paperLight)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(muted, tone.paperLight)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    test(`${palette}: in dark mode the colour is an edge that stands out from the theme's card`, () => {
+      const card = themeColour(palette, "card", true);
+      for (let i = 0; i < NOTE_HUES.length * 7; i++) {
+        expect(contrastRatio(noteCardTone(`note-${i}`).edgeDark, card)).toBeGreaterThanOrEqual(3);
+      }
+    });
+  }
 
   test("a note keeps its colour: the tone is a function of its id", () => {
     expect(noteCardTone("a0de00bb-0000-4000-8000-000000000001")).toEqual(noteCardTone("a0de00bb-0000-4000-8000-000000000001"));
@@ -228,10 +279,19 @@ test.describe("card colours", () => {
 });
 
 test.describe("what the page and the widgets promise", () => {
-  test("the header counts nothing until the notes have loaded", () => {
+  test("the header counts nothing until the notes have loaded, and nothing on an empty board", () => {
+    expect(boardCounts(undefined, false)).toBeNull();
+    expect(boardCounts([], true)).toBeNull();
+    expect(boardCounts([{ pinned: true }, { pinned: false }], false)).toBeNull();
+    expect(boardCounts([{ pinned: true }, { pinned: false }, { pinned: null }], true)).toEqual({ total: 3, pinned: 1 });
     const page = read("app", "notes", "page.tsx");
     expect(page).not.toContain("count: (notes || []).length");
-    expect(page).toMatch(/subtitle=\{loaded && all\.length > 0 \?/);
+    expect(page).toContain("boardCounts(");
+  });
+
+  test("a drawn note spans the whole row of the board (owner, 2026-12-09)", () => {
+    const card = read("components", "notes", "note-card.tsx");
+    expect(card).toMatch(/drawn \? "col-span-full"/);
   });
 
   test("delete asks first and then offers an undo, on the page and in both widgets", () => {

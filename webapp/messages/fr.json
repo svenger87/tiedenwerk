@@ -581,7 +581,8 @@
     "toastOffWallNext": "Retirée du mur. À sa place : « {snippet} »",
     "toastOffWallNextDrawn": "Retirée du mur. Un dessin prend sa place.",
     "toastDeletedNext": "Note supprimée. Maintenant au mur : « {snippet} »",
-    "toastDeletedNextDrawn": "Note supprimée. Un dessin est maintenant au mur."
+    "toastDeletedNextDrawn": "Note supprimée. Un dessin est maintenant au mur.",
+    "toastRestoredOnWall": "Note restaurée – elle est maintenant au mur"
   },
   "schedule": {
     "title": "Emploi du temps",

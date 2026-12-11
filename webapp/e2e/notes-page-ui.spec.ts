@@ -127,10 +127,22 @@ test("a long word or link stays inside its card", async ({ page }) => {
   const c = card(page, prefix);
   await expect(c).toBeVisible({ timeout: 30_000 });
   const overflow = await c.evaluate((el) => {
-    const p = el.querySelector("p")!;
+    const p = el.querySelector("[data-note-text]")!;
     return p.scrollWidth - p.clientWidth;
   });
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("a very long note is cut on its card, not shown whole", async ({ page }) => {
+  addNote(`${prefix} long\n${Array.from({ length: 40 }, (_, i) => `Zeile ${i + 1}`).join("\n")}`);
+  await open(page);
+  const c = card(page, `${prefix} long`);
+  await expect(c).toBeVisible({ timeout: 30_000 });
+  const { shown, whole } = await c.evaluate((el) => {
+    const text = el.querySelector("[data-note-text]") as HTMLElement;
+    return { shown: text.clientHeight, whole: text.scrollHeight };
+  });
+  expect(whole).toBeGreaterThan(shown * 2);
 });
 
 test("the note on the wall is marked, and only that one", async ({ page }) => {
@@ -173,14 +185,29 @@ test("write a note in the sheet; Speichern is on screen, and closing with words 
   expect(psql(`SELECT count(*) FROM notes WHERE family_id = ${q(familyId)} AND content = ${q(`${prefix} Milch`)} AND deleted_at IS NULL`)).toBe("1");
 });
 
-test("delete asks first, then the toast's undo brings the note back", async ({ page }) => {
+test("delete asks first, cancelling keeps the sheet and its edits, then the toast's undo brings the note back", async ({ page }) => {
   addNote(`${prefix} delete me`);
   await open(page);
   const sheet = await openSheet(page, card(page, `${prefix} delete me`));
-  await sheet.getByRole("button", { name: /Notiz löschen|Delete note|Supprimer la note|删除便签/ }).click();
+  const text = sheet.getByRole("textbox");
+  await text.fill(`${prefix} delete me, edited`);
+  const deleteButton = sheet.getByRole("button", { name: /Notiz löschen|Delete note|Supprimer la note|删除便签/ });
   const ask = page.getByRole("alertdialog");
+
+  // Abbrechen in the question: the sheet is still open, with the edit in it, and nothing was written.
+  await deleteButton.click();
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button").first().click();
+  await expect(ask).toBeHidden();
+  await expect(sheet).toBeVisible();
+  await expect(text).toHaveValue(`${prefix} delete me, edited`);
+  expect(psql(`SELECT content FROM notes WHERE content LIKE ${q(`${prefix} delete me%`)}`)).toBe(`${prefix} delete me`);
+
+  // Löschen: the note goes, and the sheet with it, without asking about the edit.
+  await deleteButton.click();
   await expect(ask).toBeVisible();
   await ask.getByRole("button").last().click();
+  await expect(sheet).toBeHidden({ timeout: 15_000 });
   await expect(card(page, `${prefix} delete me`)).toHaveCount(0, { timeout: 15_000 });
   const undo = page.getByRole("button", { name: /^(Rückgängig|Undo|Annuler|撤销)$/ });
   await expect(undo).toBeVisible();
@@ -209,4 +236,70 @@ test("the wall's ✕ takes the note down, names the next one, and undoes", async
   await toastEl.getByRole("button").click();
   await expect.poll(pinned).toBe("t");
   await expect(page.locator("a[href='/notes']").filter({ hasText: `${prefix} on the wall` })).toBeVisible({ timeout: 15_000 });
+});
+
+test("a sheet left open on one screen does not put back what another screen changed", async ({ page, browser, baseURL }) => {
+  // Stamped just before now, so the second note is the wall's and the ✕ on Home takes it down.
+  addNote(`${prefix} next up`, { pinned: true, minutes: -2 });
+  addNote(`${prefix} two screens`, { pinned: true, minutes: -1 });
+  const pinned = () => psql(`SELECT pinned FROM notes WHERE content LIKE ${q(`${prefix} two screens%`)}`);
+
+  // Screen two, the kitchen, shows Home first. (Loaded before the phone opens its
+  // sheet: under `next dev` a page compiled for the first time can reload the
+  // other open pages, which would close the sheet for a reason of its own.)
+  const kitchen = await browser.newContext({ baseURL, viewport: { width: 1080, height: 1920 } });
+  try {
+    const wallPage = await kitchen.newPage();
+    await establishSession(wallPage, familyCode!, `${DEVICE}-kitchen`);
+    await wallPage.goto("/", { waitUntil: "domcontentloaded" });
+    await wallPage.waitForTimeout(2500);
+    await expect(wallPage.locator("a[href='/notes']").filter({ hasText: `${prefix} two screens` })).toBeVisible({ timeout: 30_000 });
+
+    // Screen one, a phone: opens the wall's note to fix a typo.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    const sheet = await openSheet(page, card(page, `${prefix} two screens`));
+
+    // The kitchen takes the same note off the wall meanwhile.
+    const dismiss = wallPage.getByTestId("pinned-note-dismiss");
+    await expect(async () => {
+      if (pinned() === "t") await dismiss.click({ timeout: 2_000 });
+      expect(pinned()).toBe("f");
+    }).toPass({ timeout: 30_000 });
+
+    // Back on the phone: the typo fix is saved, and the note stays off the wall.
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("textbox").fill(`${prefix} two screens, fixed`);
+    await sheet.getByTestId("note-sheet-save").click();
+    await expect(sheet).toBeHidden({ timeout: 15_000 });
+    expect(psql(`SELECT content || '|' || pinned FROM notes WHERE content LIKE ${q(`${prefix} two screens%`)}`)).toBe(
+      `${prefix} two screens, fixed|false`,
+    );
+  } finally {
+    await kitchen.close();
+  }
+});
+
+test("in the Home widget, delete asks first and the toast's undo brings the note back", async ({ page }) => {
+  // Pinned and newest: the widget's first row.
+  addNote(`${prefix} widget row`, { pinned: true, minutes: -1 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "/");
+  const widget = page.getByTestId("notes-widget");
+  const row = widget.locator("li").filter({ hasText: `${prefix} widget row` });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  const live = () => psql(`SELECT deleted_at IS NULL FROM notes WHERE content = ${q(`${prefix} widget row`)}`);
+
+  await row.getByTestId("notes-widget-delete").click();
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button").last().click();
+  await expect(row).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(live).toBe("f");
+
+  const toastEl = page.locator("[data-sonner-toast]").filter({ has: page.getByRole("button", { name: /^(Rückgängig|Undo|Annuler|撤销)$/ }) });
+  await expect(toastEl).toBeVisible();
+  await toastEl.getByRole("button").click();
+  await expect.poll(live, { timeout: 15_000 }).toBe("t");
+  await expect(row).toBeVisible({ timeout: 15_000 });
 });

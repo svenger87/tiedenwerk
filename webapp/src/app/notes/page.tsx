@@ -15,7 +15,7 @@ import { useKeyboardShortcuts, useNotes, usePeople, useSwipeNavigation } from "@
 import { useSetting } from "@/hooks/use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { notePaperColor, parseNoteDress, pinnedWallNote } from "@/lib/note";
-import { boardOrder, noteMatches, type BoardNote } from "@/lib/note-board";
+import { boardCounts, boardOrder, noteMatches, type BoardNote } from "@/lib/note-board";
 import { NoteCard } from "@/components/notes/note-card";
 import { NoteSheet, useNoteSheet } from "@/components/notes/note-sheet";
 import { useNoteActions } from "@/components/notes/use-note-actions";
@@ -30,7 +30,7 @@ import { useNoteActions } from "@/components/notes/use-note-actions";
  * and deleted (delete asks first, then offers an undo).
  */
 
-const GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:landscape:grid-cols-3 wall-portrait:gap-6";
+const GRID = "grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:landscape:grid-cols-3";
 
 function NotesSkeleton() {
   return (
@@ -69,10 +69,10 @@ export default function NotesPage() {
     [all, searchQuery, people],
   );
   const wallId = pinnedWallNote(all)?.id ?? null;
-  const pinnedCount = all.filter((n) => n.pinned).length;
   // Nothing is counted until the notes are here: "0 Notizen" while loading,
-  // or when loading failed, would be a claim.
+  // or when loading failed, would be a claim (boardCounts).
   const loaded = !isLoading && !error && notes !== undefined;
+  const counts = boardCounts(all, loaded);
   const empty = loaded && all.length === 0;
 
   return (
@@ -85,16 +85,16 @@ export default function NotesPage() {
           title={t("title")}
           backHref="/"
           className="mb-6"
-          subtitle={loaded && all.length > 0 ? (
-            <span data-testid="notes-summary" className="wall-portrait:text-lg">
-              {t("subtitleCount", { count: all.length })}
-              {pinnedCount > 0 && <> · {t("subtitlePinned", { count: pinnedCount })}</>}
+          subtitle={counts ? (
+            <span data-testid="notes-summary">
+              {t("subtitleCount", { count: counts.total })}
+              {counts.pinned > 0 && <> · {t("subtitlePinned", { count: counts.pinned })}</>}
             </span>
           ) : undefined}
           actions={
             <Button
               size="sm"
-              className="hidden min-h-11 gap-2 sm:inline-flex wall-portrait:min-h-14 wall-portrait:text-lg"
+              className="hidden min-h-11 gap-2 sm:inline-flex"
               onClick={() => sheet.openNew()}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -106,13 +106,13 @@ export default function NotesPage() {
         {loaded && all.length > 0 && (
           <div className="mb-6">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground wall-portrait:size-5" aria-hidden="true" />
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input
                 placeholder={t("searchPlaceholder")}
                 aria-label={t("searchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="min-h-11 pl-10 wall-portrait:min-h-14 wall-portrait:text-lg"
+                className="min-h-11 pl-10"
               />
               {searchQuery && (
                 <Button

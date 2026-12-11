@@ -14,19 +14,19 @@ There are no titles, colours you pick, checklists or pictures: a typed `[x]` sta
 
 ## The board
 
-Notes stand in a plain grid that reads in rows: the note on the wall first, then the other pinned notes, then the rest, newest first. A very long note is cut after a dozen lines on its card; tap it to read the rest.
+Notes stand in a plain grid that reads in rows: the note on the wall first, then the other pinned notes, then the rest, newest first. A very long note is cut after a dozen lines on its card; tap it to read the rest. A drawn note spans the whole row, so the row before it may end short.
 
 Search finds a note by its words or by who it is from.
 
-On the kitchen's portrait wall screen the board has two columns in large type.
+On the kitchen's portrait wall screen the board has two columns, in the same type size as everywhere else.
 
 ## Writing, editing and deleting
 
-**New note** (in the header, or the round **+** on a phone) opens the note sheet: a bottom sheet on a phone, a panel on the right of a wide screen. Choose *Write* or *Draw*, pick who it is from, and save. Ctrl/Cmd+Enter saves a written note.
+**New note** (in the header, or the round **+** on a phone) opens the note sheet: a bottom sheet on a phone, a dialog in the middle of a wider screen. Choose *Write* or *Draw*, pick who it is from, and save. Ctrl/Cmd+Enter saves a written note.
 
 Tap a note to open it in the same sheet. Delete is in the sheet: it asks first, and the toast afterwards has **Undo**. The note goes to the [Recycle Bin](Recycle-Bin) and can be restored from there later too.
 
-Closing the sheet with something unsaved asks before throwing it away.
+Closing the sheet with something unsaved asks before throwing it away. Save writes only what you changed, so a note someone else took off the wall in the meantime stays off it. Undo after a delete brings the note back exactly as it was, wall included.
 
 ## On the wall
 

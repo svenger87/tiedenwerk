@@ -177,11 +177,12 @@ test.describe("the drawing's pin", () => {
     expect(pinnedWallNote([olderPinned, justPinned])).toBe(justPinned);
   });
 
-  test("the sheet carries the pin and saves through noteSheetPayload in one write", () => {
+  test("the sheet carries the pin and saves in one write: a new note whole, an edit only what changed", () => {
     const sheet = read(join(SRC, "components", "notes", "note-sheet.tsx"));
     expect(sheet).toContain("noteSheetPayload(f)");
     expect(sheet).toContain('t("pinLabel")');
-    expect(sheet).toContain("updateNote.mutateAsync({ id: editing.id, ...payload })");
+    expect(sheet).toContain("noteSheetChanges(sheet.initial, f)");
+    expect(sheet).toContain("updateNote.mutateAsync({ id: editing.id, ...changes })");
     expect(sheet).toContain("createNote.mutateAsync(payload)");
   });
 });

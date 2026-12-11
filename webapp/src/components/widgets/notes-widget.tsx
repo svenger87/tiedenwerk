@@ -168,7 +168,7 @@ export function NotesWidget({
                           <NoteView
                             strokes={drawnStrokesOf(note)}
                             paperColor={paperColor}
-                            className="block h-auto w-full max-w-56 rounded-sm"
+                            className="block h-auto w-full rounded-sm"
                           />
                         ) : (
                           <span className="line-clamp-2 whitespace-pre-line text-sm leading-relaxed [overflow-wrap:anywhere]">
@@ -182,6 +182,12 @@ export function NotesWidget({
                               {tNotes("onWall")} ·
                             </span>
                           )}
+                          {note.pinned && note.id !== wallId && (
+                            <span className="inline-flex shrink-0 items-center gap-1">
+                              <Pin className="size-3" aria-hidden="true" />
+                              {tNotes("pinnedBadge")} ·
+                            </span>
+                          )}
                           {author && <span className="max-w-full truncate">{author.name} ·</span>}
                           <span className="shrink-0">
                             {note.created_at && formatDistanceToNow(new Date(note.created_at), { addSuffix: true, locale: dateLocale })}
@@ -193,6 +199,7 @@ export function NotesWidget({
                       variant="ghost"
                       size="icon"
                       className="mt-1 size-11 shrink-0 opacity-70 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100"
+                      data-testid="notes-widget-delete"
                       onClick={() => actions.askDelete(note)}
                       aria-label={t("deleteAria")}
                     >

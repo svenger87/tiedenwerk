@@ -581,7 +581,8 @@
     "toastOffWallNext": "Von der Wand genommen. Jetzt hängt dort: „{snippet}“",
     "toastOffWallNextDrawn": "Von der Wand genommen. Jetzt hängt dort eine Zeichnung.",
     "toastDeletedNext": "Notiz gelöscht. Jetzt hängt an der Wand: „{snippet}“",
-    "toastDeletedNextDrawn": "Notiz gelöscht. Jetzt hängt eine Zeichnung an der Wand."
+    "toastDeletedNextDrawn": "Notiz gelöscht. Jetzt hängt eine Zeichnung an der Wand.",
+    "toastRestoredOnWall": "Notiz wiederhergestellt – jetzt an der Wand"
   },
   "schedule": {
     "title": "Stundenplan",

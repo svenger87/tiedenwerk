@@ -20,7 +20,11 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
  * it are never grey on yellow. Long words and links wrap inside the card,
  * and a very long note is cut after a dozen lines: the sheet has the rest.
  *
- * The pinned mark is a label, not a second pin: "Auf der Wand" on the one
+ * A drawn note spans the whole row of the grid (owner, 2026-12-09): the row
+ * before it ends short where its date puts it, so the board still reads
+ * newest first. Its drawing keeps its shape, at most about half a screen tall.
+ *
+ * The pinned mark is a label, not a second pin: "An der Wand" on the one
  * note Home and the screensaver show, "Angeheftet" on the other pinned ones.
  */
 export function NoteCard({
@@ -55,37 +59,41 @@ export function NoteCard({
       data-on-wall={onWall || undefined}
       data-pinned={note.pinned || undefined}
       style={style}
-      className={`group relative flex h-full w-full min-w-0 flex-col gap-3 rounded-xl border border-border/60 border-t-4 [border-top-color:var(--note-edge)] bg-[var(--note-paper)] p-5 text-left text-foreground elev-sm transition-shadow hover:elev-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 dark:bg-card dark:[border-top-color:var(--note-edge-dark)] wall-portrait:gap-4 wall-portrait:p-7 ${
+      className={`group relative flex w-full min-w-0 flex-col gap-3 rounded-xl border border-border/60 border-t-4 [border-top-color:var(--note-edge)] bg-[var(--note-paper)] p-5 text-left text-foreground elev-sm transition-shadow hover:elev-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 dark:bg-card dark:[border-top-color:var(--note-edge-dark)] ${
         note.pinned ? "elev-md" : ""
-      }`}
+      } ${drawn ? "col-span-full" : ""}`}
     >
       {note.pinned && (
         <span
           data-testid={onWall ? "note-on-wall" : "note-pinned"}
-          className={`inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs font-semibold wall-portrait:text-base ${
+          className={`inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs font-semibold ${
             onWall ? "bg-primary text-primary-foreground" : "border border-foreground/25 bg-background/60 text-foreground/80"
           }`}
         >
-          <Pin className="size-3.5 fill-current wall-portrait:size-4" aria-hidden="true" />
+          <Pin className="size-3.5 fill-current" aria-hidden="true" />
           {onWall ? t("onWall") : t("pinnedBadge")}
         </span>
       )}
 
       {drawn ? (
         <>
-          <NoteView strokes={drawnStrokesOf(note)} paperColor={paperColor} className="block h-auto w-full rounded-lg" />
+          <NoteView
+            strokes={drawnStrokesOf(note)}
+            paperColor={paperColor}
+            className="mx-auto block h-auto max-h-[50vh] w-auto max-w-full rounded-lg"
+          />
           <span className="sr-only">{t("drawnNote")}</span>
         </>
       ) : (
-        <p className="line-clamp-[12] whitespace-pre-line text-base leading-relaxed [overflow-wrap:anywhere] wall-portrait:text-2xl wall-portrait:leading-snug">
+        <span data-note-text className="line-clamp-[12] whitespace-pre-line text-base leading-relaxed [overflow-wrap:anywhere]">
           {note.content}
-        </p>
+        </span>
       )}
 
-      <span className="mt-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground wall-portrait:text-lg">
+      <span className="mt-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         {author && (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="size-2.5 shrink-0 rounded-full wall-portrait:size-3.5" style={{ backgroundColor: author.color }} aria-hidden="true" />
+            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: author.color }} aria-hidden="true" />
             <span className="truncate">{author.name}</span>
           </span>
         )}

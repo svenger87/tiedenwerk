@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys, useDeleteNote, useNotes, useUpdateNote } from "@/hooks";
+import type { Note } from "@/types/database";
 import { useFamilyStore } from "@/stores/family-store";
 import { showUndoToast } from "@/lib/undo-toast";
 import { restoreFromBin } from "@/lib/recycle-bin";
@@ -18,7 +19,10 @@ import { noteSnippet, wallNotice, type BoardNote, type WallNotice } from "@/lib/
  * - Delete asks first (`askDelete`, then the `deleteDialog` this returns,
  *   rendered once by the caller), and then shows a toast with Rückgängig: the
  *   note went to the recycle bin and comes back from there. The widget's
- *   dialog promised that undo for a long time without having it.
+ *   dialog promised that undo for a long time without having it. A note
+ *   comes back from the bin with the updated_at it had (migration 130), so
+ *   the undo puts the wall back as it was; should the wall change all the
+ *   same (it was edited meanwhile), a toast says so.
  * - The wall's ✕ (`takeOffWall`) unpins the note with an undo, and says which
  *   pinned note moves up in its place, so a stray tap in the kitchen is
  *   neither silent nor final.
@@ -33,6 +37,13 @@ export function useNoteActions() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
   const [deleteTarget, setDeleteTarget] = useState<BoardNote | null>(null);
+  // Run once the note is gone: the sheet closes then, not before, so
+  // Abbrechen in the question leaves it open with its edits.
+  const onDeleted = useRef<(() => void) | undefined>(undefined);
+  const askDelete = (note: BoardNote, then?: () => void) => {
+    onDeleted.current = then;
+    setDeleteTarget(note);
+  };
 
   const refresh = () => {
     if (family?.id) void queryClient.invalidateQueries({ queryKey: queryKeys.notes(family.id) });
@@ -48,11 +59,14 @@ export function useNoteActions() {
   };
 
   const confirmDelete = async () => {
+    // Both taken now: the question closes on the click, which clears them.
     const target = deleteTarget;
+    const then = onDeleted.current;
     if (!target) return;
     const notice = wallNotice(notes, { id: target.id, kind: "delete" });
     try {
       await deleteNote.mutateAsync(target.id);
+      then?.();
       const replaced = notice?.kind === "replaced" ? noteSnippet(notice.next) : undefined;
       showUndoToast({
         message:
@@ -65,8 +79,15 @@ export function useNoteActions() {
         errorMessage: tCommon("undoFailed"),
         onUndo: async () => {
           if (!family?.id) throw new Error("no family");
+          // The wall as it is now, without the deleted note, against the
+          // wall once the note is back as it was.
+          const now = (queryClient.getQueryData<Note[]>(queryKeys.notes(family.id)) ?? notes ?? []).filter(
+            (n) => n.id !== target.id,
+          );
+          const back = wallNotice(now, { id: target.id, kind: "restore", note: target });
           await restoreFromBin(family.id, "notes", target.id);
           refresh();
+          if (back?.kind === "now-on-wall") toast.success(t("toastRestoredOnWall"));
         },
       });
     } catch {
@@ -101,7 +122,10 @@ export function useNoteActions() {
     <ConfirmDestructive
       open={!!deleteTarget}
       onOpenChange={(open) => {
-        if (!open) setDeleteTarget(null);
+        if (!open) {
+          onDeleted.current = undefined;
+          setDeleteTarget(null);
+        }
       }}
       title={t("deleteTitle")}
       description={t("deleteDescription")}
@@ -110,7 +134,7 @@ export function useNoteActions() {
     />
   );
 
-  return { notes, askDelete: setDeleteTarget, deleteDialog, takeOffWall, wallMessage, takingOff: updateNote.isPending };
+  return { notes, askDelete, deleteDialog, takeOffWall, wallMessage, takingOff: updateNote.isPending };
 }
 
 export type NoteActions = ReturnType<typeof useNoteActions>;

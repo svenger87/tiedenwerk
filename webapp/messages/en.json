@@ -581,7 +581,8 @@
     "toastOffWallNext": "Taken off the wall. Now showing there: “{snippet}”",
     "toastOffWallNextDrawn": "Taken off the wall. A drawing shows there now.",
     "toastDeletedNext": "Note deleted. Now on the wall: “{snippet}”",
-    "toastDeletedNextDrawn": "Note deleted. A drawing is on the wall now."
+    "toastDeletedNextDrawn": "Note deleted. A drawing is on the wall now.",
+    "toastRestoredOnWall": "Note restored – now on the wall"
   },
   "schedule": {
     "title": "Schedule",

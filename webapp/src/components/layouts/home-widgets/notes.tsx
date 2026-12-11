@@ -55,28 +55,34 @@ export function NotesHomeWidget({ editing }: HomeWidgetProps) {
           aria-label={t("noteContentAria", { snippet: drawn ? t("drawnNote") : note.content.slice(0, 50) })}
         >
           {/* At most three lines: the rest is in the sheet. A drawn note
-              shows its ink, cropped, on the family's paper. */}
+              shows its ink across the widget, on the family's paper. */}
           {drawn ? (
             <NoteView
               strokes={drawnStrokesOf(note)}
               paperColor={paperColor}
-              className="block h-auto w-full max-w-56 rounded-sm"
+              className="block h-auto w-full rounded-sm"
             />
           ) : (
-            <p className="line-clamp-3 whitespace-pre-line [overflow-wrap:anywhere] home-body leading-snug">{note.content}</p>
+            <span className="line-clamp-3 whitespace-pre-line [overflow-wrap:anywhere] home-body leading-snug">{note.content}</span>
           )}
-          <p className="flex min-w-0 flex-wrap items-center gap-x-[0.3em] home-meta text-muted-foreground">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-[0.3em] home-meta text-muted-foreground">
             {note.id === wallId && (
               <span className="inline-flex shrink-0 items-center gap-[0.2em] font-semibold text-primary">
                 <Pin className="size-[0.9em] fill-current" aria-hidden="true" />
                 {tNotes("onWall")} ·
               </span>
             )}
+            {note.pinned && note.id !== wallId && (
+              <span className="inline-flex shrink-0 items-center gap-[0.2em]">
+                <Pin className="size-[0.9em]" aria-hidden="true" />
+                {tNotes("pinnedBadge")} ·
+              </span>
+            )}
             {author && <span className="max-w-full truncate">{author.name} ·</span>}
             <span className="shrink-0">
               {note.created_at && formatDistanceToNow(new Date(note.created_at), { addSuffix: true, locale: dateLocale })}
             </span>
-          </p>
+          </span>
         </button>
         <Button
           variant="ghost"

@@ -10,6 +10,8 @@ import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { notePaperColor, parseNoteDress, pinnedWallNote } from "@/lib/note";
 import {
   EMPTY_NOTE_SHEET,
+  noteEditChange,
+  noteSheetChanges,
   noteSheetDirty,
   noteSheetPayload,
   noteSnippet,
@@ -27,7 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { BOTTOM_SHEET, DOCKED_OVERLAY, DOCKED_PANEL } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { NoteActions } from "./use-note-actions";
 
@@ -65,9 +67,9 @@ export type NoteSheetState = ReturnType<typeof useNoteSheet>;
 
 /**
  * New note and edit note, one sheet, placed like the other pages' sheets
- * (ui/sheet-placement.ts): a bottom sheet on a phone, docked to the right
- * on a wide landscape screen, centred elsewhere. A drawing wants room, so
- * a drawn note opens as a wide centred sheet instead of the narrow dock.
+ * (ui/sheet-placement.ts): a bottom sheet on a phone, a centred dialog
+ * everywhere else (owner, 2026-12-10: no panel docked to the right edge).
+ * A drawing wants room, so a drawn note's dialog is wider.
  *
  * Up front the note itself -- written or drawn -- then who it is from
  * (drawings too), "An die Wand heften" with what that means, and Delete
@@ -84,7 +86,9 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
   const paperColor = notePaperColor(parseNoteDress(savedDress));
   const createNote = useCreateNote();
   const updateNote = useUpdateNote();
-  const [askDiscard, setAskDiscard] = useState(false);
+  // What to do once the user agrees to throw away what is in the sheet:
+  // close it, or switch a new note between writing and drawing.
+  const [discardThen, setDiscardThen] = useState<null | (() => void)>(null);
 
   const { fields: f, setFields, editing } = sheet;
   const set = <K extends keyof NoteSheetFields>(key: K, value: NoteSheetFields[K]) =>
@@ -99,25 +103,45 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
   const otherOnWall = f.pinned && wallNote && wallNote.id !== editing?.id ? wallNote : null;
 
   const close = () => {
-    setAskDiscard(false);
+    setDiscardThen(null);
     sheet.setOpen(false);
   };
   const requestClose = () => {
-    if (noteSheetDirty(sheet.initial, f)) setAskDiscard(true);
+    if (noteSheetDirty(sheet.initial, f)) setDiscardThen(() => close);
     else close();
+  };
+  // A new note is written or drawn, not both: switching away from words or
+  // ink asks first, and then leaves nothing of the other behind to be
+  // dropped silently on Save.
+  const switchMode = (mode: NoteSheetFields["mode"]) => {
+    if (mode === f.mode) return;
+    const next = () => setFields((prev) => ({ ...prev, mode, text: "", strokes: [] }));
+    const holds = f.mode === "typed" ? f.text.trim().length > 0 : f.strokes.length > 0;
+    if (holds) setDiscardThen(() => () => {
+      next();
+      setDiscardThen(null);
+    });
+    else next();
   };
 
   const save = async () => {
     if (!payload || pending) return;
-    const change: NoteChange = editing
-      ? { id: editing.id, kind: "pin", pinned: payload.pinned }
-      : { id: "__new__", kind: "create", note: { id: "__new__", ...payload } };
-    const notice = wallNotice(actions.notes, change);
     try {
       if (editing) {
-        await updateNote.mutateAsync({ id: editing.id, ...payload });
+        // Only what was changed here is written: a sheet left open while
+        // another screen took the note off the wall or changed its author
+        // must not put those back.
+        const changes = noteSheetChanges(sheet.initial, f);
+        if (!changes) {
+          close();
+          return;
+        }
+        const notice = wallNotice(actions.notes, noteEditChange(editing.id, changes));
+        await updateNote.mutateAsync({ id: editing.id, ...changes });
         toast.success(actions.wallMessage(notice, t("toastUpdated"), t("toastSavedOnWall")));
       } else {
+        const change: NoteChange = { id: "__new__", kind: "create", note: { id: "__new__", ...payload } };
+        const notice = wallNotice(actions.notes, change);
         await createNote.mutateAsync(payload);
         toast.success(actions.wallMessage(notice, t("toastCreated"), t("toastCreatedOnWall")));
       }
@@ -135,10 +159,7 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
       <Dialog open={sheet.open} onOpenChange={(open) => (open ? sheet.setOpen(true) : requestClose())}>
         <DialogContent
           data-testid="note-sheet"
-          className={`p-0 gap-0 ${BOTTOM_SHEET} ${
-            drawn ? "sm:max-w-3xl wall-portrait:max-w-4xl" : `sm:max-w-lg wall-portrait:max-w-2xl ${DOCKED_PANEL}`
-          }`}
-          overlayClassName={drawn ? undefined : DOCKED_OVERLAY}
+          className={`p-0 gap-0 ${BOTTOM_SHEET} ${drawn ? "sm:max-w-3xl" : "sm:max-w-lg"}`}
           // Editing, focus the sheet, not the text: on a phone or the wall a
           // focused field throws the keyboard over the note the moment it is
           // tapped. A new written note focuses its text (autoFocus below).
@@ -149,14 +170,14 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
           }}
         >
           <DialogHeader className="p-6 pb-2 text-left">
-            <DialogTitle className="wall-portrait:text-2xl">{editing ? t("sheetEditTitle") : t("sheetNewTitle")}</DialogTitle>
+            <DialogTitle>{editing ? t("sheetEditTitle") : t("sheetNewTitle")}</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-5 px-6 pb-4 pt-2">
             {!editing && (
               <SegmentedControl
                 value={f.mode}
-                onValueChange={(v) => set("mode", v as NoteSheetFields["mode"])}
+                onValueChange={(v) => switchMode(v as NoteSheetFields["mode"])}
                 aria-label={t("modeLabel")}
                 className="h-11 self-start"
               >
@@ -189,7 +210,7 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
                   placeholder={t("writePlaceholder")}
                   autoFocus={!editing}
                   rows={6}
-                  className="min-h-[9rem] text-base [overflow-wrap:anywhere] wall-portrait:text-xl"
+                  className="min-h-[9rem] text-base [overflow-wrap:anywhere]"
                 />
                 <p className="hidden text-xs text-muted-foreground can-hover:block">{t("saveHint")}</p>
               </div>
@@ -239,24 +260,25 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
               />
             </div>
 
-            {/* Delete lives here, not on the card; it asks first and then offers an undo. */}
-            {editing && (
-              <Button
-                variant="ghost"
-                className="min-h-11 justify-start gap-2 self-start px-2 text-destructive hover:text-destructive"
-                onClick={() => {
-                  const target = editing;
-                  close();
-                  actions.askDelete(target);
-                }}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                {t("deleteAria")}
-              </Button>
-            )}
           </div>
 
           <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t bg-background px-6 py-4">
+            {/* Delete lives here, not on the card, and in the footer so a tall
+                drawing never pushes it out of reach. It asks first and then
+                offers an undo; the question opens over the sheet, and the
+                sheet closes only once the note is gone, so Abbrechen keeps
+                every edit. On a phone, where the row is narrow, it is the bin alone, beside Abbrechen. */}
+            {editing && (
+              <Button
+                variant="ghost"
+                className="min-h-11 min-w-11 gap-2 px-2 text-destructive hover:text-destructive sm:mr-auto"
+                aria-label={t("deleteAria")}
+                onClick={() => actions.askDelete(editing, close)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t("deleteAria")}</span>
+              </Button>
+            )}
             <Button variant="outline" className="min-h-11" onClick={requestClose}>
               {tCommon("cancel")}
             </Button>
@@ -269,16 +291,16 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
       </Dialog>
 
       <ConfirmDialog
-        open={askDiscard}
+        open={discardThen !== null}
         onOpenChange={(open) => {
-          if (!open) setAskDiscard(false);
+          if (!open) setDiscardThen(null);
         }}
         title={t("discardTitle")}
         description={t("discardDescription")}
         confirmLabel={t("discardConfirm")}
         cancelLabel={t("discardCancel")}
         destructive
-        onConfirm={close}
+        onConfirm={() => discardThen?.()}
       />
     </>
   );

@@ -45,15 +45,17 @@ export function noteMatches(
 
 /**
  * A change to one note, as the wall sees it. Any write stamps the row's
- * updated_at (the update_notes_updated_at trigger), and restoring from the
- * recycle bin is a write too, so every change but a delete makes the note
- * the newest one for the wall pick.
+ * updated_at (the update_notes_updated_at trigger), so an edit, a pin or a
+ * new note makes that note the newest one for the wall pick. Moving a note
+ * into the recycle bin and back does not stamp it (migration 130): a
+ * restored note comes back with the updated_at it had.
  */
 export type NoteChange =
   | { id: string; kind: "pin"; pinned: boolean }
   | { id: string; kind: "edit" }
   | { id: string; kind: "delete" }
-  | { id: string; kind: "create"; note: BoardNote };
+  | { id: string; kind: "create"; note: BoardNote }
+  | { id: string; kind: "restore"; note: BoardNote };
 
 /** Later than any stamp the database writes, so a simulated write sorts newest. */
 const JUST_NOW = "9999-12-31T23:59:59.999Z";
@@ -61,6 +63,7 @@ const JUST_NOW = "9999-12-31T23:59:59.999Z";
 /** The notes as they will be once the change has landed. */
 export function applyNoteChange<T extends BoardNote>(notes: readonly T[], change: NoteChange): BoardNote[] {
   if (change.kind === "create") return [...notes, { ...change.note, updated_at: JUST_NOW }];
+  if (change.kind === "restore") return [...notes.filter((n) => n.id !== change.id), change.note];
   if (change.kind === "delete") return notes.filter((n) => n.id !== change.id);
   return notes.map((n) =>
     n.id !== change.id
@@ -148,6 +151,44 @@ export function noteSheetPayload(f: NoteSheetFields): NoteSheetPayload | null {
   const content = f.text.trim();
   if (!content) return null;
   return { content, kind: "typed", strokes: null, person_id: f.personId, pinned: f.pinned };
+}
+
+/**
+ * What an edit writes: only the fields that differ from the note as the
+ * sheet opened it, or null when nothing did. A sheet left open on one
+ * screen must not write back a pin, an author or words that another
+ * screen changed meanwhile: a typo fix sends the words and nothing else.
+ */
+export type NoteSheetChanges = Partial<Pick<NoteSheetPayload, "content" | "strokes" | "person_id" | "pinned">>;
+
+export function noteSheetChanges(initial: NoteSheetFields, current: NoteSheetFields): NoteSheetChanges | null {
+  const now = noteSheetPayload(current);
+  if (!now) return null;
+  const before = noteSheetPayload(initial);
+  const changes: NoteSheetChanges = {};
+  if (!before || now.content !== before.content) changes.content = now.content;
+  if (!before || JSON.stringify(now.strokes) !== JSON.stringify(before.strokes)) changes.strokes = now.strokes;
+  if (current.personId !== initial.personId) changes.person_id = now.person_id;
+  if (current.pinned !== initial.pinned) changes.pinned = now.pinned;
+  return Object.keys(changes).length > 0 ? changes : null;
+}
+
+/** The wall-side meaning of an edit's changes: a pin when the pin moved, else a plain edit. */
+export function noteEditChange(id: string, changes: NoteSheetChanges): NoteChange {
+  return changes.pinned === undefined ? { id, kind: "edit" } : { id, kind: "pin", pinned: changes.pinned };
+}
+
+/**
+ * The counts in the board's header, or null while there is nothing true to
+ * count: before the notes have loaded, after a failed load, or on an empty
+ * board (whose empty state says it better than "0 Notizen").
+ */
+export function boardCounts(
+  notes: readonly Pick<BoardNote, "pinned">[] | null | undefined,
+  loaded: boolean,
+): { total: number; pinned: number } | null {
+  if (!loaded || !notes || notes.length === 0) return null;
+  return { total: notes.length, pinned: notes.filter((n) => n.pinned).length };
 }
 
 /** Whether closing the sheet would throw something away: words, ink, the person or the pin. */
