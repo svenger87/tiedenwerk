@@ -1,17 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
+import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
-import {
-  StickyNote,
-  Plus,
-  Trash2,
-  Check,
-  X,
-  Loader2,
-  ChevronRight,
-} from "lucide-react";
+import { StickyNote, Plus, Trash2, ChevronRight, Pin } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -21,71 +13,22 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { toast } from "sonner";
 import Link from "next/link";
-import { useNotes, useCreateNote, useDeleteNote } from "@/hooks";
+import { useNotes, usePeople } from "@/hooks";
 import { useSetting } from "@/hooks/use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
-import { drawnStrokesOf, isDrawnNote, notePaperColor, parseNoteDress } from "@/lib/note";
+import { drawnStrokesOf, isDrawnNote, notePaperColor, parseNoteDress, pinnedWallNote } from "@/lib/note";
+import { boardOrder } from "@/lib/note-board";
 import { NoteView } from "@/components/note-canvas";
 import { formatDistanceToNow } from "date-fns";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
-import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useEntrance } from "@/hooks/use-entrance";
+import { NoteSheet, useNoteSheet } from "@/components/notes/note-sheet";
+import { useNoteActions } from "@/components/notes/use-note-actions";
 
 interface NotesWidgetProps {
   maxItems?: number;
   className?: string;
-}
-
-/**
- * Adding and deleting a note from Home: the toasts, and the confirmation a
- * delete asks for first. `deleteDialog` is that confirmation, rendered once
- * beside the list (it opens over the page, not in the card); set
- * `deleteNoteId` to ask it. `addNote` resolves true when the note was saved.
- */
-export function useNoteActions() {
-  const t = useTranslations("notesWidget");
-  const createNote = useCreateNote();
-  const deleteNote = useDeleteNote();
-  const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
-
-  const addNote = async (content: string): Promise<boolean> => {
-    if (!content.trim()) return false;
-    try {
-      await createNote.mutateAsync({ content: content.trim() });
-      toast.success(t("toastCreated"));
-      return true;
-    } catch {
-      toast.error(t("toastCreateFailed"));
-      return false;
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteNoteId) return;
-    try {
-      await deleteNote.mutateAsync(deleteNoteId);
-      toast.success(t("toastDeleted"));
-    } catch {
-      toast.error(t("toastDeleteFailed"));
-    } finally {
-      setDeleteNoteId(null);
-    }
-  };
-
-  const deleteDialog = (
-    <ConfirmDestructive
-      open={!!deleteNoteId}
-      onOpenChange={(open) => { if (!open) setDeleteNoteId(null); }}
-      title={t("deleteDialogTitle")}
-      description={t("deleteDialogDescription")}
-      pending={deleteNote.isPending}
-      onConfirm={() => void handleConfirmDelete()}
-    />
-  );
-
-  return { createNote, deleteNote, addNote, deleteNoteId, setDeleteNoteId, deleteDialog };
 }
 
 function NotesWidgetSkeleton() {
@@ -107,38 +50,28 @@ function NotesWidgetSkeleton() {
   );
 }
 
+/**
+ * The Notizen card on the classic Home: the board's order (the wall's note
+ * first, then pinned, then newest), who wrote each note, and a tap opens the
+ * note in the same sheet as /notes. "+" opens that sheet for a new note, and
+ * delete asks first and then offers an undo, as everywhere (useNoteActions).
+ */
 export function NotesWidget({
   maxItems = 4,
   className = "",
 }: NotesWidgetProps) {
   const entrance = useEntrance({ y: 20, delay: 0.6, duration: 0.5 });
   const t = useTranslations("notesWidget");
-  const tCommon = useTranslations("common");
+  const tNotes = useTranslations("notes");
   const dateLocale = useDateFnsLocale();
   const { data: notes, isLoading, isError } = useNotes();
-  const { createNote, addNote, setDeleteNoteId, deleteDialog } = useNoteActions();
+  const { data: people } = usePeople();
+  const actions = useNoteActions();
+  const sheet = useNoteSheet();
   // Drawn notes show their ink here, on the family's paper (Settings → Notes).
   const { data: savedDress } = useSetting<unknown>(SETTINGS_KEYS.familyNote, null);
   const paperColor = notePaperColor(parseNoteDress(savedDress));
-
-  const [isAdding, setIsAdding] = useState(false);
-  const [newContent, setNewContent] = useState("");
-  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (isAdding && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [isAdding]);
-
-  const handleAdd = async () => {
-    if (await addNote(newContent)) {
-      setNewContent("");
-      setIsAdding(false);
-    }
-  };
 
   if (isLoading) {
     return <NotesWidgetSkeleton />;
@@ -165,28 +98,14 @@ export function NotesWidget({
     );
   }
 
-  const allNotes = notes || [];
+  const allNotes = boardOrder(notes);
+  const wallId = pinnedWallNote(allNotes)?.id ?? null;
   const displayNotes = showAll ? allNotes : allNotes.slice(0, maxItems);
-
-  const container = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.05 },
-    },
-  };
-
-  const item = {
-    hidden: { opacity: 0, y: 8 },
-    show: { opacity: 1, y: 0 },
-  };
 
   return (
     <TooltipProvider>
-      <motion.div
-        {...entrance}
-      >
-        <Card className={`accent-border-top h-full ${className}`}>
+      <motion.div {...entrance}>
+        <Card className={`accent-border-top h-full ${className}`} data-testid="notes-widget">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold">
@@ -202,7 +121,7 @@ export function NotesWidget({
                       variant="ghost"
                       size="icon"
                       className="hit-44 size-7"
-                      onClick={() => setIsAdding(true)}
+                      onClick={() => sheet.openNew()}
                       aria-label={t("newNoteAria")}
                     >
                       <Plus className="size-4 text-muted-foreground" />
@@ -217,7 +136,7 @@ export function NotesWidget({
                     <Link
                       href="/notes"
                       className="hit-44 inline-flex p-1 rounded-lg hover:bg-accent/50 transition-colors"
-                    aria-label={t("viewAllAria")}
+                      aria-label={t("viewAllAria")}
                     >
                       <ChevronRight className="size-4 text-muted-foreground" />
                     </Link>
@@ -230,135 +149,79 @@ export function NotesWidget({
             </div>
           </CardHeader>
           <CardContent>
-            {/* Add note input */}
-            <AnimatePresence>
-              {isAdding && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="mb-3 overflow-hidden"
-                >
-                  {/* pb-2.5: the save and cancel squares (hit-44) reach 10px below
-                      the buttons, and the overflow-hidden the height animation needs
-                      would clip them at p-2. */}
-                  <div className="rounded-xl border border-primary/30 bg-primary/5 p-2 pb-2.5">
-                    <textarea
-                      ref={inputRef}
-                      value={newContent}
-                      onChange={(e) => setNewContent(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          handleAdd();
-                        }
-                        if (e.key === "Escape") {
-                          setIsAdding(false);
-                          setNewContent("");
-                        }
-                      }}
-                      placeholder={t("writePlaceholder")}
-                      className="w-full bg-transparent border-none outline-none text-sm resize-none min-h-[3rem]"
-                      rows={2}
-                      aria-label={t("newNoteInputAria")}
-                    />
-                    <div className="flex items-center justify-end gap-5 mt-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="hit-44 size-6"
-                        onClick={() => {
-                          setIsAdding(false);
-                          setNewContent("");
-                        }}
-                        aria-label={tCommon("cancel")}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="hit-44 size-6 text-primary hover:text-primary"
-                        onClick={handleAdd}
-                        disabled={!newContent.trim() || createNote.isPending}
-                        aria-label={t("saveAria")}
-                      >
-                        {createNote.isPending ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Check className="size-3.5" />
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Notes list */}
-            <motion.div
-              variants={container}
-              initial="hidden"
-              animate="show"
-              className="flex flex-col gap-2"
-            >
+            <ul className="flex flex-col gap-2">
               {displayNotes.map((note) => {
-                const isExpanded = expandedNoteId === note.id;
+                const author = note.person_id ? people?.find((p) => p.id === note.person_id) : undefined;
+                const drawn = isDrawnNote(note);
                 return (
-                  <motion.div
-                    key={note.id}
-                    variants={item}
-                    className="group flex items-start gap-2 rounded-lg px-2.5 py-2 -mx-1 transition-colors hover:bg-accent/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-1"
-                    onClick={() => setExpandedNoteId(isExpanded ? null : note.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpandedNoteId(isExpanded ? null : note.id); } }}
-                    aria-expanded={isExpanded}
-                    aria-label={t("noteContentAria", { snippet: isDrawnNote(note) ? t("drawnNote") : note.content.slice(0, 50) })}
-                  >
-                    <div className={`w-1 rounded-full bg-primary/30 shrink-0 mt-0.5 transition-all ${isExpanded ? "h-full min-h-[1.5rem]" : "h-6"}`} />
-                    <div className="flex-1 min-w-0">
-                      {isDrawnNote(note) ? (
-                        <NoteView
-                          strokes={drawnStrokesOf(note)}
-                          paperColor={paperColor}
-                          className="block h-auto w-full max-w-56 rounded-sm"
-                        />
-                      ) : (
-                        <p className={`text-sm leading-relaxed whitespace-pre-line ${isExpanded ? "" : "line-clamp-2"}`}>
-                          {note.content}
-                        </p>
-                      )}
-                      <p className="text-2xs text-muted-foreground/60 mt-0.5">
-                        {note.created_at && formatDistanceToNow(new Date(note.created_at), {
-                          addSuffix: true,
-                          locale: dateLocale,
-                        })}
-                      </p>
-                    </div>
+                  <li key={note.id} className="group -mx-1 flex items-start gap-1 rounded-lg transition-colors hover:bg-accent/50">
+                    <button
+                      type="button"
+                      data-testid="notes-widget-row"
+                      className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-2.5 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                      onClick={() => sheet.openEdit(note)}
+                      aria-label={t("noteContentAria", { snippet: drawn ? t("drawnNote") : note.content.slice(0, 50) })}
+                    >
+                      <span className={`mt-0.5 h-6 w-1 shrink-0 rounded-full ${note.pinned ? "bg-primary" : "bg-primary/30"}`} aria-hidden="true" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        {drawn ? (
+                          <NoteView
+                            strokes={drawnStrokesOf(note)}
+                            paperColor={paperColor}
+                            className="block h-auto w-full rounded-sm"
+                          />
+                        ) : (
+                          <span className="line-clamp-2 whitespace-pre-line text-sm leading-relaxed [overflow-wrap:anywhere]">
+                            {note.content}
+                          </span>
+                        )}
+                        <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-2xs text-muted-foreground">
+                          {note.id === wallId && (
+                            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary">
+                              <Pin className="size-3 fill-current" aria-hidden="true" />
+                              {tNotes("onWall")} ·
+                            </span>
+                          )}
+                          {note.pinned && note.id !== wallId && (
+                            <span className="inline-flex shrink-0 items-center gap-1">
+                              <Pin className="size-3" aria-hidden="true" />
+                              {tNotes("pinnedBadge")} ·
+                            </span>
+                          )}
+                          {author && <span className="max-w-full truncate">{author.name} ·</span>}
+                          <span className="shrink-0">
+                            {note.created_at && formatDistanceToNow(new Date(note.created_at), { addSuffix: true, locale: dateLocale })}
+                          </span>
+                        </span>
+                      </span>
+                    </button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="hit-44 size-6 opacity-60 can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100 transition-opacity shrink-0"
-                      onClick={(e) => { e.stopPropagation(); setDeleteNoteId(note.id); }}
+                      className="mt-1 size-11 shrink-0 opacity-70 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100"
+                      data-testid="notes-widget-delete"
+                      onClick={() => actions.askDelete(note)}
                       aria-label={t("deleteAria")}
                     >
-                      <Trash2 className="size-3 text-muted-foreground hover:text-destructive" />
+                      <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
                     </Button>
-                  </motion.div>
+                  </li>
                 );
               })}
 
-              {displayNotes.length === 0 && !isAdding && (
-                <button
-                  onClick={() => setIsAdding(true)}
-                  className="flex flex-col items-center justify-center py-6 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                >
-                  <StickyNote className="size-8 mb-2 text-primary/20" />
-                  <p className="text-sm">{t("emptyAction")}</p>
-                </button>
+              {displayNotes.length === 0 && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => sheet.openNew()}
+                    className="flex w-full flex-col items-center justify-center py-6 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <StickyNote className="mb-2 size-8 text-primary/20" aria-hidden="true" />
+                    <span className="text-sm">{t("emptyAction")}</span>
+                  </button>
+                </li>
               )}
-            </motion.div>
+            </ul>
 
             {allNotes.length > maxItems && (
               <button
@@ -373,8 +236,8 @@ export function NotesWidget({
         </Card>
       </motion.div>
 
-      {/* Delete confirmation dialog */}
-      {deleteDialog}
+      <NoteSheet sheet={sheet} actions={actions} />
+      {actions.deleteDialog}
     </TooltipProvider>
   );
 }

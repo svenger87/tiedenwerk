@@ -1,67 +1,54 @@
 # Notes
 
-The `/notes` page — quick shared text snippets the family wants visible.
+The `/notes` page: the family's board for things everyone should see, written or drawn.
 
-![Notes page with mixed pinned + unpinned sticky notes](images/notes-page.png)
+![Notes page with pinned and unpinned notes](images/notes-page.png)
 
-The note widget on the dashboard surfaces the latest 3 notes, so notes work as the family's "anything you want everyone to see right now" mechanism.
+## What a note is
 
-## Structure
+- **Written or drawn.** Type it, or draw it with a finger or a pen on the family's paper (colours, three brush sizes, an eraser, undo, clear, and *Save as PNG*).
+- **From someone** (optional): pick who it is from, for drawings too.
+- **Pinned** (optional): *Pin to the wall*.
 
-Notes are simple:
+There are no titles, colours you pick, checklists or pictures: a typed `[x]` stays plain text. A note's soft colour comes from the note itself and stays the same everywhere.
 
-- A **title** (one line, ~80 chars)
-- A **body** (multi-line, optional, supports basic markdown)
-- A **color** (visual differentiation only — pink, yellow, blue, green, purple)
-- A **created-by** attribution (auto-tracked)
-- A **timestamp**
+## The board
 
-That's it. No tags, no folders, no categories.
+Notes stand in a plain grid that reads in rows: the note on the wall first, then the other pinned notes, then the rest, newest first. A very long note is cut after a dozen lines on its card; tap it to read the rest. A drawn note spans the whole row, so the row before it may end short.
 
-## Creating
+Search finds a note by its words or by who it is from.
 
-Tap **+ New note** anywhere it's offered (page header, dashboard widget). Title required, body optional. Color picker before saving.
+On the kitchen's portrait wall screen the board has two columns, in the same type size as everywhere else.
 
-The note is family-shared the moment you save — every device sees it within 1 s.
+## Writing, editing and deleting
 
-## Patterns that work well
+**New note** (in the header, or the round **+** on a phone) opens the note sheet: a bottom sheet on a phone, a dialog in the middle of a wider screen. Choose *Write* or *Draw*, pick who it is from, and save. Ctrl/Cmd+Enter saves a written note.
 
-- **"Where are the keys?"** — leave a note: "Keys with neighbor". Removed once you take them back.
-- **"Don't forget"** — the dishwasher repair guy is coming Friday morning. Note: "Repair guy 9 AM Fri — leave back door unlocked"
-- **"Package coming"** — "Package arriving Tuesday — sign for it if I'm not home"
-- **Shopping list sticky notes** — quick "buy salt" type things that are too quick for the full shopping list flow
-- **Wifi password card** — pin a note with the guest Wi-Fi password so visitors can see it on the kiosk
+Tap a note to open it in the same sheet. Delete is in the sheet: it asks first, and the toast afterwards has **Undo**. The note goes to the [Recycle Bin](Recycle-Bin) and can be restored from there later too.
 
-## Formatting
+Closing the sheet with something unsaved asks before throwing it away. Save writes only what you changed, so a note someone else took off the wall in the meantime stays off it. Undo after a delete brings the note back exactly as it was, wall included.
 
-Body supports simple Markdown:
+## On the wall
 
-- `**bold**`
-- `*italic*`
-- `[link](https://example.com)`
-- Line breaks render as line breaks (no need for double-newline)
+Many notes can be pinned, but Home and the screensaver have room for one: the note pinned (or edited) most recently. That note is marked **On the wall** on the board and in the Home widgets; the other pinned notes are marked **Pinned** and stay at the top.
 
-Tables, code blocks, and images are not rendered (intentional — keeps it lightweight).
+- Pinning a note, or saving a pinned one, puts it on the wall, and the toast says so.
+- The **✕** on the note on Home (*Take off the wall*) unpins it. The toast names the pinned note that takes its place and has **Undo**.
+- How the note looks on Home and in the screensaver (sticky note or plain paper, and the paper's colour) is set in **Settings → Notes**.
 
-## Lifecycle
+## On Home
 
-Notes don't auto-expire. Delete them manually from the note card — an "Undo" toast appears afterward to restore it exactly as it was. The widget on the dashboard shows the **most recent 3**, so newer notes naturally push older ones off-glance without requiring deletion.
+The Notes widget (classic Home and designed layouts) lists notes in the board's order, with who wrote them. Tap a note to open it in the note sheet, **+** to write a new one. Delete asks first and has **Undo**, like on the board.
 
 ## Real-time
 
-Like everything else, real-time. Add a note on a phone → kitchen-wall dashboard widget updates within ~1 s.
-
-## Patterns that don't work well
-
-- **Long-form documentation.** Notes are "stickies", not docs. For documentation, use a wiki.
-- **Time-sensitive reminders.** A note doesn't push a notification. Use [Tasks](Tasks) for that.
-- **Per-person notes.** Notes are family-shared. For private memos, use your phone's notes app.
+Like everything else, real-time: a note saved on a phone shows on the kitchen screen within about a second.
 
 ## Persistence
 
-`public.notes` table. Real-time published. ~unlimited count per family (the dashboard widget caps to 3 visible; the page shows all).
+`public.notes`: the text or the drawing's strokes, who it is from, and the pin. Deleted notes go to the recycle bin.
 
 ## Related
 
-- [Tasks](Tasks) — for actionable items vs. informational notes
-- [Dashboard](Dashboard) — notes widget surfaces the latest 3
+- [Tasks](Tasks): for things someone has to do
+- [Recycle Bin](Recycle-Bin): deleted notes

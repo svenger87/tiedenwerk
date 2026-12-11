@@ -107,8 +107,14 @@ export const NOTE_COLORS: readonly string[] = [
   "#DB2777", // pink
 ];
 
+/** Each pen's name, in NOTE_COLORS order: the key under note.penColours. */
+export const NOTE_COLOR_NAMES = ["ink", "red", "orange", "ochre", "green", "blue", "violet", "pink"] as const;
+
 /** Brush widths in view-box units: fine, medium, marker. */
 export const NOTE_BRUSH_SIZES: readonly number[] = [6, 14, 30];
+
+/** Each brush's name, in NOTE_BRUSH_SIZES order: the key under note.brushSizes. */
+export const NOTE_BRUSH_SIZE_NAMES = ["fine", "medium", "marker"] as const;
 
 /** Bounds that keep a hand-edited or corrupt value from becoming a payload. */
 export const MAX_NOTE_STROKES = 400;
@@ -298,76 +304,6 @@ export function pinnedWallNote<T extends NoteRecordLike>(notes: readonly T[] | n
       .filter((n) => n.pinned === true && noteRecordHasContent(n))
       .sort((a, b) => stamp(b).localeCompare(stamp(a)))[0] ?? null
   );
-}
-
-/**
- * The writes a drawn note's save needs from the notes table, named so
- * the save sequence can be exercised without a database: the Notes
- * page hands in its mutations, the tests hand in a recording fake.
- * Each resolves rather than throws, so the sequence decides in one
- * place what a failure means.
- */
-export interface DrawnNoteWrites {
-  /** Create a drawn record holding these strokes; resolves its id, or null when the write failed. */
-  create: (strokes: NoteStroke[]) => Promise<string | null>;
-  /** Replace the strokes of the record with this id; resolves false when the write failed. */
-  replaceStrokes: (id: string, strokes: NoteStroke[]) => Promise<boolean>;
-  /** Set the record's pin; resolves false when the write failed. */
-  setPinned: (id: string, pinned: boolean) => Promise<boolean>;
-}
-
-/**
- * How a drawn note's save ended. A failure names its stage: "save"
- * when the strokes themselves were not written (the pin is never
- * touched then), "pin" when the strokes are saved but the pin did
- * not move — the two read differently to the person tapping.
- */
-export type DrawnNoteSaveResult =
-  | { ok: true; id: string; strokes: NoteStroke[] }
-  | { ok: false; stage: "save" | "pin" };
-
-/**
- * Save a drawn note's strokes — the editor's one save, shared by its
- * Save button and its pin button so the two can never write
- * differently. The strokes go through parseNoteStrokes like every
- * store of them; an empty sheet saves nothing and fails, since a
- * drawn note with no ink is nothing (clearing a note away is the
- * list's delete, not an empty save). With no id the save creates the
- * record; with one it replaces that record's strokes.
- */
-export async function saveDrawnNote(
-  writes: DrawnNoteWrites,
-  noteId: string | null,
-  strokes: readonly NoteStroke[],
-): Promise<DrawnNoteSaveResult> {
-  const clean = parseNoteStrokes(JSON.parse(JSON.stringify(strokes)));
-  if (clean.length === 0) return { ok: false, stage: "save" };
-  if (noteId) {
-    if (!(await writes.replaceStrokes(noteId, clean))) return { ok: false, stage: "save" };
-    return { ok: true, id: noteId, strokes: clean };
-  }
-  const id = await writes.create(clean);
-  if (!id) return { ok: false, stage: "save" };
-  return { ok: true, id, strokes: clean };
-}
-
-/**
- * The editor's pin button: save first, pin second, in both
- * directions. The pin must never point at strokes that were not
- * written, and letting go of a note must never throw its drawing
- * away — so the strokes land before the pin moves, and a failed save
- * leaves the pin exactly where it was.
- */
-export async function saveAndSetDrawnNotePinned(
-  writes: DrawnNoteWrites,
-  noteId: string | null,
-  strokes: readonly NoteStroke[],
-  pinned: boolean,
-): Promise<DrawnNoteSaveResult> {
-  const saved = await saveDrawnNote(writes, noteId, strokes);
-  if (!saved.ok) return saved;
-  if (!(await writes.setPinned(saved.id, pinned))) return { ok: false, stage: "pin" };
-  return saved;
 }
 
 /** A rectangle of the note's 1920×1200 space, in view-box units. */

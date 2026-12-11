@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Pin, X } from "lucide-react";
-import { useNotes, useUpdateNote } from "@/hooks";
+import { useNotes } from "@/hooks";
 import { useSetting } from "@/hooks/use-queries";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -16,6 +16,7 @@ import {
   pinnedWallNote,
 } from "@/lib/note";
 import { NoteView } from "@/components/note-canvas";
+import { useNoteActions } from "@/components/notes/use-note-actions";
 
 /**
  * The pinned note where Home shows it: a note the family pinned on the
@@ -28,8 +29,11 @@ import { NoteView } from "@/components/note-canvas";
  * The pin belongs to as many notes as the family pins; the wall has
  * room for one, and pinnedWallNote makes the pick (the most recently
  * updated pinned note) — the screensaver takes the same pick, so the
- * two never show different notes. The ✕ unpins that note, the same
- * write the Notes page's unpin makes; it is a sibling of the card's
+ * two never show different notes. The ✕ ("Von der Wand nehmen") unpins
+ * that note with a toast that says which pinned note moves up in its
+ * place and offers Rückgängig (useNoteActions.takeOffWall): one stray tap
+ * on the kitchen screen used to swap the note silently and for good. It
+ * is a sibling of the card's
  * link rather than nested inside it, because a button inside a link
  * is not a button, and it stands in the open — a white disc over
  * the card's corner — because a wall panel is touch: nothing on it
@@ -60,7 +64,7 @@ const NOTE_MAX_HEIGHT = {
 export function PinnedNoteCard({ placement }: { placement: "header" | "card" }) {
   const t = useTranslations("note");
   const { data: notes } = useNotes();
-  const updateNote = useUpdateNote();
+  const { takeOffWall, takingOff } = useNoteActions();
   const notesEnabled = useIsPluginEnabled("notes", true);
   const { data: savedDress } = useSetting<unknown>(SETTINGS_KEYS.familyNote, null);
 
@@ -74,7 +78,9 @@ export function PinnedNoteCard({ placement }: { placement: "header" | "card" }) 
   const drawn = isDrawnNote(pick);
   const strokes = drawnStrokesOf(pick);
 
-  const dismiss = () => updateNote.mutate({ id: pick.id, pinned: false });
+  const dismiss = () => {
+    if (!takingOff) void takeOffWall(pick);
+  };
 
   const content = drawn ? (
     <NoteView

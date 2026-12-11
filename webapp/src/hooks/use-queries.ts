@@ -2454,6 +2454,7 @@ export function useCreateNote() {
       person_id?: string | null;
       kind?: "typed" | "drawn";
       strokes?: object | null;
+      pinned?: boolean;
     }) => {
 
       const { data, error } = await db
@@ -2463,6 +2464,7 @@ export function useCreateNote() {
           person_id: input.person_id ?? null,
           kind: input.kind ?? "typed",
           strokes: asJson(input.strokes ?? null),
+          pinned: input.pinned ?? false,
           family_id: requireFamilyId(family),
         })
         .select()
