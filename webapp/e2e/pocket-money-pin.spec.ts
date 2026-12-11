@@ -58,6 +58,10 @@ const PIN_FREE_BY_DESIGN: Record<string, string> = {
   // matches a pending row of the session's family only, so it cannot undo a
   // parent's approval or touch another family.
   "rewards/redemptions/[id]/withdraw/route.ts": "a child taking back their own waiting request, which books nothing",
+  // The same for a money request (owner's decision, 2026-12-11): a waiting
+  // request has booked nothing, and the DELETE matches a pending row on an
+  // account of the session's family only, so it cannot undo an approval.
+  "pocket-money/withdrawal-requests/[id]/withdraw/route.ts": "a child taking back their own waiting money request, which books nothing",
   // The same request on its old path, kept one release (RFC-017): it looks
   // the account's child up in the session's family and asks for them.
   "pocket-money/accounts/[id]/redemptions/route.ts": "a child's own request to redeem points, on its old path for one release",
@@ -99,9 +103,10 @@ function routeFiles(root: string): string[] {
 // PIN sent with that one request: the reward decision on the Rewards page.
 const checksPin = (source: string) => /requireSettingsUnlock\(|requireUnlockOrPin\(/.test(source);
 
-// The PIN-in-body path is for the reward decision only. Any other route that
-// starts accepting it must be added here on purpose.
-test("only the reward decision accepts a PIN sent with the request", () => {
+// The PIN-in-body path is for a parent's decision on a child's request only:
+// a reward (the Rewards page) and money (the Taschengeld page, 2026-12-11).
+// Any other route that starts accepting it must be added here on purpose.
+test("only the reward and money decisions accept a PIN sent with the request", () => {
   const SRC = join(API, "..", "..");
   const users: string[] = [];
   const walk = (dir: string) => {
@@ -112,7 +117,11 @@ test("only the reward decision accepts a PIN sent with the request", () => {
     }
   };
   walk(SRC);
-  expect(users.sort()).toEqual(["app/api/rewards/redemptions/[id]/route.ts", "lib/settings-pin.ts"]);
+  expect(users.sort()).toEqual([
+    "app/api/pocket-money/withdrawal-requests/[id]/route.ts",
+    "app/api/rewards/redemptions/[id]/route.ts",
+    "lib/settings-pin.ts",
+  ]);
 });
 
 const allRoutes = () => ROOTS.flatMap((r) => routeFiles(join(API, r))).map((f) => f.slice(API.length + 1));

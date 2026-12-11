@@ -3,13 +3,8 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import type { AvatarSpecies } from "@/lib/pocket-money/types";
 import type { AvatarStyle, CreatureLook } from "@/lib/pocket-money/creatures";
 import { SpeciesPicker } from "./species-picker";
@@ -53,12 +48,18 @@ export function ChangeCreatureSheet({ open, onOpenChange, childName, current, av
   };
 
   return (
-    <Sheet open={open} onOpenChange={close}>
-      <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto" data-testid="change-creature-sheet">
-        <SheetHeader>
-          <SheetTitle className="text-xl sm:text-2xl">{t("changeCreatureTitle", { name: childName })}</SheetTitle>
-          <SheetDescription className="text-sm sm:text-base">{t("changeCreatureHint")}</SheetDescription>
-        </SheetHeader>
+    <Dialog open={open} onOpenChange={close}>
+      {/* A bottom sheet on a phone, the centred dialog from `sm` up (owner,
+          2026-12-10), like the stages and Aussehen: it was a full-width panel
+          along the bottom of every screen, the desktop and the wall included. */}
+      <DialogContent
+        className={`max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-y-auto sm:max-w-2xl ${BOTTOM_SHEET} max-sm:max-h-[min(85vh,var(--bottom-sheet-ceiling))]`}
+        data-testid="change-creature-sheet"
+      >
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-xl sm:text-2xl">{t("changeCreatureTitle", { name: childName })}</DialogTitle>
+          <DialogDescription className="text-sm sm:text-base">{t("changeCreatureHint")}</DialogDescription>
+        </DialogHeader>
 
         <div className="mt-4 space-y-3">
           <SpeciesPicker
@@ -101,7 +102,7 @@ export function ChangeCreatureSheet({ open, onOpenChange, childName, current, av
             </div>
           </div>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

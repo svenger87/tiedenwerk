@@ -17,7 +17,6 @@ import { ErrorState } from "@/components/error-state";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { personText, personTint } from "@/lib/person-color";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { ReactingCreature } from "@/components/pocket-money/creature-reaction";
 import { CreatureLookEditor } from "@/components/pocket-money/creature-look-editor";
@@ -515,13 +514,17 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
         creature={{ species, style, look, from: celebrationFrom, to: celebrationTo ?? stage.tier }}
       />
 
-      <Sheet open={lookOpen} onOpenChange={setLookOpen}>
-        <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{tPM("changeLookTitle")}</SheetTitle>
-            <SheetDescription>{tPM("changeLookDescription")}</SheetDescription>
-          </SheetHeader>
-          <div className="mt-4">
+      {/* A bottom sheet on a phone, the centred dialog from `sm` up (owner, 2026-12-10), as on the Taschengeld page. */}
+      <Dialog open={lookOpen} onOpenChange={setLookOpen}>
+        <DialogContent
+          className={`flex max-h-[min(90vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col gap-0 p-0 sm:max-w-2xl ${BOTTOM_SHEET} max-sm:max-h-[min(85vh,var(--bottom-sheet-ceiling))]`}
+          data-testid="look-sheet"
+        >
+          <DialogHeader className="p-5 pb-3 text-left">
+            <DialogTitle>{tPM("changeLookTitle")}</DialogTitle>
+            <DialogDescription>{tPM("changeLookDescription")}</DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
             {lookOpen && (
               <CreatureLookEditor
                 species={species}
@@ -541,8 +544,8 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
               />
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       <StagesSheet
         open={stagesOpen}

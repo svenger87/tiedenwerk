@@ -6,6 +6,10 @@ import { familyIdFrom, accountInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { bookPocketMoney, type RpcClient, type TransactionType } from "@/lib/pocket-money/booking";
+import { validCents } from "@/lib/pocket-money/amount-input";
+
+/** "Wofür?" on a parent's booking: a line in the history, not an essay. */
+const MAX_NOTE_LENGTH = 200;
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +63,18 @@ export async function POST(
   const { id: accountId } = await params;
   const body = (await request.json()) as Partial<PocketMoneyTransactionInsert> & { family_id?: string };
 
-  if (typeof body.amount_cents !== "number" || body.amount_cents === 0) {
+  // Whole cents, not 0, within the cap: a fraction of a cent or an
+  // out-of-range amount stops here, not in the ledger. The ×100 comma bug is
+  // fixed in the field (amount-input.ts): 55000 is valid cents, and the
+  // server cannot tell it from a real 550 €.
+  if (!validCents(body.amount_cents, true)) {
     return NextResponse.json(
-      { error: "amount_cents required, non-zero" },
+      { error: "amount_cents required: a whole, non-zero number of cents within the limit" },
       { status: 400 },
     );
+  }
+  if (body.note != null && (typeof body.note !== "string" || body.note.length > MAX_NOTE_LENGTH)) {
+    return NextResponse.json({ error: "note must be text of at most 200 characters" }, { status: 400 });
   }
   if (!body.type) {
     return NextResponse.json({ error: "type required" }, { status: 400 });
@@ -130,7 +141,7 @@ export async function POST(
     accountId,
     amountCents: body.amount_cents,
     type: body.type as TransactionType,
-    note: body.note ?? null,
+    note: typeof body.note === "string" && body.note.trim() ? body.note.trim() : null,
     relatedGoalId: body.related_goal_id ?? null,
     createdByPersonId: body.created_by_person_id ?? null,
   });

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validAllowanceCents } from "@/lib/pocket-money/amount-input";
 import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import type { PocketMoneyAccountInsert } from "@/types/database";
@@ -107,6 +108,10 @@ export async function POST(request: NextRequest) {
       { error: "person is not marked as a child; toggle is_child first" },
       { status: 400 },
     );
+  }
+
+  if (body.weekly_allowance_cents !== undefined && body.weekly_allowance_cents !== null && !validAllowanceCents(body.weekly_allowance_cents)) {
+    return NextResponse.json({ error: "weekly_allowance_cents must be whole cents from 0 to 99999999" }, { status: 400 });
   }
 
   const { data, error } = await db

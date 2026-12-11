@@ -5,6 +5,10 @@ import type { PocketMoneyWithdrawalRequestInsert } from "@/types/database";
 import type { WithdrawalStatus } from "@/lib/pocket-money/types";
 import { familyIdFrom, accountInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { validCents } from "@/lib/pocket-money/amount-input";
+
+/** "Wofür?" on a child's request. */
+const MAX_REASON_LENGTH = 200;
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +44,20 @@ export async function GET(
     .from("pocket_money_withdrawal_requests")
     .select("*")
     .eq("account_id", id);
-  // Not checked against the three statuses: an unknown one matches no row
-  // and the list comes back empty, as it always has.
-  if (status) q = q.eq("status", status as WithdrawalStatus);
-  const { data, error } = await q.order("created_at", { ascending: false });
+  // "decided": approved or denied, for the page's short list of answers.
+  // Otherwise not checked against the three statuses: an unknown one matches
+  // no row and the list comes back empty, as it always has.
+  if (status === "decided") q = q.in("status", ["approved", "denied"]);
+  else if (status) q = q.eq("status", status as WithdrawalStatus);
+  // The newest `limit` (1 to 200); none means all, as before. The page asks
+  // for 5 answered ones rather than every request the account ever had.
+  const limitParam = Number(request.nextUrl.searchParams.get("limit"));
+  const limit = Number.isInteger(limitParam) && limitParam >= 1 ? Math.min(limitParam, 200) : null;
+  // Answered ones newest answer first; the rest newest asked first.
+  const ordered = status === "decided"
+    ? q.order("parent_decided_at", { ascending: false, nullsFirst: false })
+    : q.order("created_at", { ascending: false });
+  const { data, error } = await (limit === null ? ordered : ordered.limit(limit));
 
   if (error) {
     await logApiError("pocket-money/accounts/[id]/withdrawal-requests GET", error);
@@ -60,11 +74,14 @@ export async function POST(
   const body = (await request.json()) as Partial<PocketMoneyWithdrawalRequestInsert> & { family_id?: string };
 
   const amountCents = body.amount_cents;
-  if (typeof amountCents !== "number" || !Number.isInteger(amountCents) || amountCents <= 0) {
+  if (!validCents(amountCents)) {
     return NextResponse.json(
-      { error: "positive integer amount_cents required" },
+      { error: "positive integer amount_cents within the limit required" },
       { status: 400 },
     );
+  }
+  if (body.reason != null && (typeof body.reason !== "string" || body.reason.length > MAX_REASON_LENGTH)) {
+    return NextResponse.json({ error: "reason must be text of at most 200 characters" }, { status: 400 });
   }
 
   const db = createAdminClient();
@@ -87,18 +104,41 @@ export async function POST(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  // A request can only be for one of this account's own goals: approving it
-  // marks that goal bought, and the booking refuses any other goal.
+  // A request can only be for one of this account's own goals, still open:
+  // approving it marks that goal bought, and the booking refuses any other goal.
   if (body.related_goal_id) {
     const { data: goal, error: goalErr } = await db
       .from("pocket_money_goals")
       .select("id")
       .eq("id", body.related_goal_id)
       .eq("account_id", accountId)
+      .in("status", ["active", "ready_to_buy"])
       .is("deleted_at", null)
       .maybeSingle();
     if (goalErr || !goal) {
-      return NextResponse.json({ error: "related_goal_id is not a goal of this account" }, { status: 400 });
+      return NextResponse.json({ error: "related_goal_id is not an open goal of this account" }, { status: 400 });
+    }
+    // One waiting request per goal. A double tap on "Das kannst du dir
+    // kaufen!" made two identical requests (page audit 2026-12-11), and two
+    // approvals would have booked the money twice. The screen drops the
+    // second tap; this refuses a second request from another screen, or one
+    // that got past it. It is a read before the insert, not a lock: two
+    // screens in the same instant can still both get through. The approval
+    // is what makes that harmless: decideWithdrawalOnce refuses to buy a goal
+    // that is already bought (409 goal_closed).
+    const { data: waiting, error: waitingErr } = await db
+      .from("pocket_money_withdrawal_requests")
+      .select("id")
+      .eq("account_id", accountId)
+      .eq("related_goal_id", body.related_goal_id)
+      .eq("status", "pending")
+      .limit(1);
+    if (waitingErr) {
+      await logApiError("pocket-money/accounts/[id]/withdrawal-requests POST (waiting)", waitingErr);
+      return apiError("could not save the withdrawal request", "internal_error");
+    }
+    if ((waiting ?? []).length > 0) {
+      return NextResponse.json({ error: "already_requested" }, { status: 409 });
     }
   }
 
@@ -107,7 +147,7 @@ export async function POST(
     .insert({
       account_id: accountId,
       amount_cents: amountCents,
-      reason: body.reason ?? "",
+      reason: typeof body.reason === "string" ? body.reason.trim() : "",
       related_goal_id: body.related_goal_id ?? null,
     })
     .select()

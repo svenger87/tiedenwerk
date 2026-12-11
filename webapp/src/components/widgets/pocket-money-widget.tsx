@@ -34,6 +34,7 @@ import { formatCents } from "@/lib/pocket-money/format";
 import { pointHistory, type PointHistoryEntry } from "@/lib/pocket-money/point-history";
 import { pocketMoneyChildren, type PocketMoneyChild } from "@/lib/pocket-money/widget-children";
 import { rewardsHref } from "@/lib/device-owner";
+import { pocketMoneyHref } from "@/lib/pocket-money/money-page";
 import type { PocketMoneyAccount, PocketMoneyTransaction } from "@/types/database";
 import { useFestivalLook } from "@/hooks/use-festival";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -56,7 +57,8 @@ export function usePocketMoneyChildren(): Child[] {
 
 /** An account's child opens the pocket-money page, a points-only child their Rewards. */
 export function childHref(child: Child): string {
-  return child.account ? "/pocket-money" : rewardsHref(child.personId);
+  // The tapped child's tab, not the first one (page audit 2026-12-11).
+  return child.account ? pocketMoneyHref(child.personId) : rewardsHref(child.personId);
 }
 
 /**

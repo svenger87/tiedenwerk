@@ -2,13 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { Check, Lock, Star } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import type { AvatarSpecies, AvatarTier } from "@/lib/pocket-money/types";
 import type { AvatarStage } from "@/lib/pocket-money/points";
 import { CreatureAvatar } from "./creature-avatar";
@@ -66,16 +61,22 @@ export function StagesSheet({
     }));
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[min(85vh,var(--bottom-sheet-ceiling))] overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>{t("stagesSheetTitle")}</SheetTitle>
-          <SheetDescription>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* A bottom sheet on a phone, the centred dialog from `sm` up (owner,
+          2026-12-10): it was a full-width panel along the bottom of every
+          screen, the 1440 px desktop and the kitchen wall included. */}
+      <DialogContent
+        className={`flex max-h-[min(85vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] flex-col gap-0 p-0 sm:max-w-lg ${BOTTOM_SHEET} max-sm:max-h-[min(85vh,var(--bottom-sheet-ceiling))]`}
+        data-testid="stages-sheet"
+      >
+        <DialogHeader className="p-5 pb-3 text-left">
+          <DialogTitle>{t("stagesSheetTitle")}</DialogTitle>
+          <DialogDescription>
             {stage.mode === "points" ? t("stagesSheetDescriptionPoints") : t("stagesSheetDescription")}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
 
-        <ul className="mt-6 space-y-3">
+        <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5">
           {stages.map(({ tier, threshold }) => {
             const isCurrent = tier === currentTier;
             const isUnlocked = tier <= currentTier;
@@ -113,12 +114,12 @@ export function StagesSheet({
                   <p className="font-semibold flex items-center gap-2">
                     {stageName}
                     {isCurrent && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-month-primary text-month-primary-foreground font-medium">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-month-primary text-primary-foreground font-medium">
                         {t("stagesCurrentBadge")}
                       </span>
                     )}
                     {wasReached && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 font-medium">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-700 dark:text-amber-300 font-medium">
                         {t("stagesReachedBadge")}
                       </span>
                     )}
@@ -146,7 +147,7 @@ export function StagesSheet({
             );
           })}
         </ul>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

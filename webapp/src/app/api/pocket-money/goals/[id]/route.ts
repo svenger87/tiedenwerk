@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import type { PocketMoneyGoalUpdate } from "@/types/database";
 import { familyIdFrom, rowInFamily, accountInFamily } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { validCents } from "@/lib/pocket-money/amount-input";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const update: PocketMoneyGoalUpdate = {};
   if (body.name !== undefined) update.name = body.name;
-  if (body.target_amount_cents !== undefined) update.target_amount_cents = body.target_amount_cents;
+  if (body.target_amount_cents !== undefined) {
+    // Whole cents within the cap: a fraction of a cent or an out-of-range
+    // amount stops here. The ×100 comma bug is fixed in the field
+    // (amount-input.ts); 129900 is valid cents, and nothing here can tell.
+    if (!validCents(body.target_amount_cents)) {
+      return NextResponse.json({ error: "target_amount_cents must be a positive whole number of cents within the limit" }, { status: 400 });
+    }
+    update.target_amount_cents = body.target_amount_cents;
+  }
   if (body.image_url !== undefined) update.image_url = body.image_url;
   if (body.image_source !== undefined) update.image_source = body.image_source;
   if (body.position !== undefined) update.position = body.position;
