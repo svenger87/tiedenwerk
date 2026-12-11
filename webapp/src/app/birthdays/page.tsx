@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useCallback, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -208,7 +209,7 @@ export default function BirthdaysPage() {
   const nextWhen = next ? whenOf(next.daysUntil) : null;
   const ring = (
     <Card className="px-4 py-6" data-testid="birthday-ring">
-      <h2 className="text-kiosk-label mb-4 text-center">{t("yearOverview")}</h2>
+      <h2 className={`mb-4 text-center ${TYPE.section}`}>{t("yearOverview")}</h2>
       <div className="mx-auto w-full max-w-[420px] wall-portrait:max-w-[640px]">
         <BirthdayYearRing
           size={420}
@@ -233,13 +234,13 @@ export default function BirthdaysPage() {
 
   const section = (id: SectionId, list: BirthdayEntry[]) => (
     <section key={id} aria-labelledby={`birthdays-${id}`} data-section={id} className="flex flex-col gap-2">
-      <h2 id={`birthdays-${id}`} className="text-kiosk-label px-1">
+      <h2 id={`birthdays-${id}`} className={`px-1 ${TYPE.section}`}>
         {t(SECTION_TITLE[id])} <span className="tabular-nums text-muted-foreground/70">· {list.length}</span>
       </h2>
       {id === "later" ? (
         laterByMonth(list).map((group) => (
           <div key={`${group.year}-${group.month}`} className="flex flex-col gap-1.5">
-            <h3 className="px-1 pt-1 text-sm font-semibold text-primary">
+            <h3 className={`px-1 pt-1 ${TYPE.label}`}>
               {monthNames[group.month - 1]}
               {group.year !== familyDay.getFullYear() && ` ${group.year}`}
             </h3>
@@ -299,6 +300,7 @@ export default function BirthdaysPage() {
               {/* Not on the wall: an address-book file is a job for a phone or a computer. */}
               <Button
                 variant="outline"
+                size="sm"
                 className="min-h-11 gap-2 wall-portrait:hidden"
                 onClick={() => setIsImportOpen(true)}
                 data-testid="birthday-import-open"
@@ -306,7 +308,7 @@ export default function BirthdaysPage() {
                 <Upload className="size-4" aria-hidden="true" />
                 {t("import.button")}
               </Button>
-              <Button className="hidden min-h-11 gap-2 sm:inline-flex" onClick={openNew}>
+              <Button size="sm" className="hidden min-h-11 gap-2 sm:inline-flex" onClick={openNew}>
                 <Plus className="size-4" aria-hidden="true" />
                 {t("newButton")}
               </Button>

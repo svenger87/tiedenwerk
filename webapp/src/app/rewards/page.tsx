@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useGrowthPoints } from "@/hooks/use-point-rewards";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBrowserValue } from "@/hooks/use-browser-value";
@@ -239,7 +240,7 @@ function ChildChips({
             <SegmentedControlItem
               key={person.id}
               value={person.id}
-              className="min-h-11 shrink-0 gap-2 rounded-full bg-muted px-4 text-sm font-semibold text-muted-foreground data-[state=on]:bg-transparent data-[state=on]:shadow-none lg:text-base"
+              className="min-h-11 shrink-0 gap-2 rounded-full bg-muted px-4 text-sm font-semibold text-muted-foreground data-[state=on]:bg-transparent data-[state=on]:shadow-none"
               style={on ? { backgroundColor: personTint(person.color), color: personText(person.color) } : undefined}
             >
               <span
@@ -373,7 +374,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
               tapLabel={tPM("tapAvatarAria", { stage: stageName(stage.tier) })}
             />
             {covered.length > 0 && (
-              <p className="max-w-sm text-sm text-muted-foreground lg:text-base" data-testid="festive-covers">
+              <p className={`max-w-sm ${TYPE.meta}`} data-testid="festive-covers">
                 <Sparkles className="mr-1.5 inline size-4 -translate-y-px text-month-primary" aria-hidden="true" />
                 <span>
                   {festiveEnd
@@ -382,7 +383,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
                 </span>
                 <Button
                   variant="link"
-                  className="h-auto min-h-11 px-1 py-0 align-middle text-sm lg:text-base"
+                  className="h-auto min-h-11 px-1 py-0 align-middle"
                   disabled={updateCreature.isPending}
                   onClick={festiveOff}
                   data-testid="festive-off"
@@ -398,14 +399,14 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
                 // one opened before they load would take worn items off.
                 disabled={!ownedReady}
                 onClick={() => setLookOpen(true)}
-                className="min-h-11 text-muted-foreground lg:text-base"
+                className="min-h-11 text-muted-foreground"
                 data-testid="change-look"
               >
                 <Palette className="size-4 mr-1.5" />
                 {tPM("changeLook")}
               </Button>
             )}
-            <h2 id="creature-heading" className="text-lg font-semibold text-muted-foreground">
+            <h2 id="creature-heading" className={`${TYPE.section} text-muted-foreground`}>
               {person.name}
             </h2>
             <button
@@ -422,7 +423,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
                 {stageName(stage.tier)}
                 {stage.best > stage.tier && (
                   <span
-                    className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-500 dark:text-amber-300"
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${TYPE.chip} bg-amber-400/15 text-amber-500 dark:text-amber-300`}
                     title={tPM("bestStageTooltip")}
                   >
                     <Star className="size-3 fill-current" aria-hidden="true" />
@@ -436,7 +437,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
                 aria-label={t("stageProgressAria", { percent: progress })}
                 data-testid="stage-progress"
               />
-              <span className="text-sm font-medium text-muted-foreground lg:text-base">
+              <span className="text-sm font-medium text-muted-foreground">
                 {stage.next === null
                   ? tPM("maxStageHint")
                   : pointsMode

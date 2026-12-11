@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
@@ -85,10 +86,10 @@ export function MealWeekList({
             >
               <CardContent className="p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className={`font-semibold text-sm ${isToday ? "text-primary" : ""}`} aria-current={isToday ? "date" : undefined}>
+                  <h3 className={`${TYPE.section} ${isToday ? "text-primary" : ""}`} aria-current={isToday ? "date" : undefined}>
                     {d.toLocaleDateString(intlLocale, { weekday: "short", day: "numeric", month: "short" })}
                     {isToday && (
-                      <Badge variant="secondary" className="ml-2 text-3xs">
+                      <Badge variant="secondary" className="ml-2 align-middle font-sans">
                         {t("todayBadge")}
                       </Badge>
                     )}
@@ -137,7 +138,7 @@ export function MealWeekList({
                     })}
                   </div>
                 ) : (
-                  <p className="py-1 text-xs text-muted-foreground/60">{t("listEmpty")}</p>
+                  <p className={`py-1 ${TYPE.meta}`}>{t("listEmpty")}</p>
                 )}
               </CardContent>
             </Card>

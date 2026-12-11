@@ -46,7 +46,7 @@ export function EventDetail({ event, person, calendarName, readOnly, repeatSumma
     <div className="flex flex-col gap-4" data-event-detail>
       <DialogHeader>
         <div className="mb-3 h-2 w-full rounded-full" style={{ backgroundColor: event.color }} />
-        <DialogTitle className="text-left text-xl leading-snug break-words [overflow-wrap:anywhere]">{event.title}</DialogTitle>
+        <DialogTitle className="text-left leading-snug break-words [overflow-wrap:anywhere]">{event.title}</DialogTitle>
       </DialogHeader>
 
       <div className="flex items-start gap-3 text-muted-foreground">

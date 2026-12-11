@@ -15,6 +15,7 @@ import type { Person, Todo } from "@/types/database";
 import { formatDay } from "@/lib/format-day";
 import { pressable } from "@/lib/pressable";
 import { dateOfDayKey, type Priority, type RecurrenceType } from "./todo-options";
+import { TYPE } from "@/components/type-scale";
 
 export type TodoRowProps = {
   task: Todo;
@@ -140,7 +141,7 @@ export function TodoRow({
 
       <div className="min-w-0 flex-1 cursor-pointer py-1.5" {...pressable(() => openEditDialog(task))}>
         <p
-          className={`flex min-w-0 items-start gap-2 font-medium leading-snug ${
+          className={`flex min-w-0 items-start gap-2 ${TYPE.rowTitle} ${
             task.completed ? "text-muted-foreground line-through" : ""
           }`}
         >
@@ -148,7 +149,7 @@ export function TodoRow({
           <span className="line-clamp-2 min-w-0 break-words">{task.title}</span>
           {priority === "high" && !checked && <span className="sr-only">{t("highPriorityTooltip")}</span>}
         </p>
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <div className={`mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${TYPE.meta}`}>
           {(doneToday || turnDone) && task.last_completed && (
             <span className="font-medium text-success" data-testid="todo-done-today">
               {doneToday
@@ -158,7 +159,7 @@ export function TodoRow({
           )}
           {person && !(doneToday && doer?.id === person.id) && (
             <span
-              className="inline-flex items-center rounded-full px-2 py-0.5 font-medium"
+              className={`inline-flex items-center rounded-full px-2 py-0.5 ${TYPE.chip}`}
               style={{ backgroundColor: personTint(person.color), color: personText(person.color) }}
             >
               {person.name}

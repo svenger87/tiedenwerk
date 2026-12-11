@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -325,7 +326,7 @@ export default function RecipeDetailPage() {
             <div className="flex flex-col gap-4">
               {groups.map((group, gi) => (
                 <div key={gi}>
-                  {group.group && <h3 className="text-kiosk-label mb-2">{group.group}</h3>}
+                  {group.group && <h3 className={cn("mb-2", TYPE.label)}>{group.group}</h3>}
                   <ul className="flex flex-col gap-1.5">
                     {group.items.map((ing) => {
                       const have = cooking.ingredients.includes(ing.id);
@@ -484,11 +485,11 @@ export default function RecipeDetailPage() {
             </div>
 
             <div className="flex min-w-0 flex-col gap-4">
-              <h1 className="font-display text-3xl font-semibold leading-tight [overflow-wrap:anywhere] md:text-4xl">{recipe.title}</h1>
-              {recipe.description && <p className="text-muted-foreground md:text-lg">{recipe.description}</p>}
+              <h1 className={cn("[overflow-wrap:anywhere]", TYPE.pageTitle)}>{recipe.title}</h1>
+              {recipe.description && <p className="text-muted-foreground">{recipe.description}</p>}
 
               {(meta.length > 0 || recipe.difficulty) && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground md:text-base">
+                <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2", TYPE.meta)}>
                   {meta.map((m, i) => (
                     <span key={i} className="inline-flex items-center gap-1.5">
                       <m.icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -496,7 +497,7 @@ export default function RecipeDetailPage() {
                     </span>
                   ))}
                   {recipe.difficulty && (
-                    <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium", DIFFICULTY_COLORS[recipe.difficulty])}>
+                    <span className={cn("rounded-full px-2.5 py-0.5", TYPE.chip, DIFFICULTY_COLORS[recipe.difficulty])}>
                       {t(`difficulty.${recipe.difficulty}`)}
                     </span>
                   )}
@@ -543,10 +544,10 @@ export default function RecipeDetailPage() {
 
           <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <section aria-labelledby="recipe-ingredients">
-              <h2 id="recipe-ingredients" className="mb-3 flex items-baseline gap-2 font-display text-xl font-semibold">
+              <h2 id="recipe-ingredients" className={cn("mb-3 flex items-baseline gap-2", TYPE.section)}>
                 {t("detail.ingredientsHeading")}
                 {servings !== null && (
-                  <span className="text-sm font-normal text-muted-foreground">
+                  <span className={cn("font-sans font-normal", TYPE.meta)}>
                     {t("detail.forServings", { count: servings })}
                   </span>
                 )}
@@ -555,7 +556,7 @@ export default function RecipeDetailPage() {
             </section>
 
             <section aria-labelledby="recipe-steps">
-              <h2 id="recipe-steps" className="mb-3 font-display text-xl font-semibold">
+              <h2 id="recipe-steps" className={cn("mb-3", TYPE.section)}>
                 {t("detail.instructionsHeading")}
               </h2>
               {instructions.length === 0 ? (
@@ -571,7 +572,7 @@ export default function RecipeDetailPage() {
                         {step.step}
                       </span>
                       <div className="min-w-0 flex-1 pt-1">
-                        <p className="leading-relaxed md:text-lg">{step.text}</p>
+                        <p className="leading-relaxed">{step.text}</p>
                         {step.image_url && (
                           <img
                             src={step.image_url}
