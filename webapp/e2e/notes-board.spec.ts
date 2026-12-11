@@ -216,7 +216,7 @@ test.describe("card colours", () => {
   const css = read("app", "globals.css");
   /** The body of the first rule whose selector is exactly `selector` (`:root`, `.dark`, `.palette-x`, `.dark.palette-x`). */
   function block(selector: string): string {
-    const at = css.search(new RegExp(`(^|\\n)\\s*${selector.replace(/\./g, "\\.")}\\s*\\{`));
+    const at = css.search(new RegExp(`(^|\\n)\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
     if (at < 0) return "";
     const open = css.indexOf("{", at);
     return css.slice(open + 1, css.indexOf("}", open));
