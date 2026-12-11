@@ -76,6 +76,7 @@ test.describe("month view event chips", () => {
   const EVENT_TITLE = "claude-month-tooltips-chip-event";
   let familyId = "";
   let calendarId = "";
+  let quietDay = "";
 
   test.beforeAll(() => {
     familyId = psql(`SELECT id FROM families WHERE join_code = '${FAMILY_CODE}'`);
@@ -84,8 +85,21 @@ test.describe("month view event chips", () => {
     calendarId = psql(
       `INSERT INTO calendars (family_id, name) VALUES ('${familyId}', '${CALENDAR_NAME}') RETURNING id`,
     );
-    const start = new Date();
-    start.setHours(12, 0, 0, 0);
+    // A fixed, quiet day instead of "today": on a day with birthdays or other
+    // events the chip lands under "+N more" and never renders (failed on
+    // 2026-12-11, three birthdays). Pick the first day of March 2028 that has
+    // no birthday (member or list) and no other event of this family.
+    quietDay = psql(
+      `SELECT to_char(d, 'YYYY-MM-DD') FROM generate_series('2028-03-01'::date, '2028-03-28'::date, '1 day') d
+        WHERE NOT EXISTS (SELECT 1 FROM people p WHERE p.family_id = '${familyId}' AND p.birth_date IS NOT NULL
+                            AND to_char(p.birth_date, 'MM-DD') = to_char(d, 'MM-DD'))
+          AND NOT EXISTS (SELECT 1 FROM birthdays b WHERE b.family_id = '${familyId}' AND b.deleted_at IS NULL
+                            AND to_char(b.date, 'MM-DD') = to_char(d, 'MM-DD'))
+          AND NOT EXISTS (SELECT 1 FROM events e JOIN calendars c ON c.id = e.calendar_id
+                            WHERE c.family_id = '${familyId}' AND e.start_at < d + interval '2 days' AND e.end_at > d - interval '1 day')
+        ORDER BY d LIMIT 1`,
+    );
+    const start = new Date(`${quietDay}T12:00:00`);
     const end = new Date(start.getTime() + 60 * 60 * 1000);
     psql(
       `INSERT INTO events (calendar_id, title, start_at, end_at) VALUES ('${calendarId}', '${EVENT_TITLE}', '${start.toISOString()}', '${end.toISOString()}')`,
@@ -99,7 +113,7 @@ test.describe("month view event chips", () => {
 
   test("clicking an event chip opens it", async ({ page }, testInfo) => {
     await establishSession(page, FAMILY_CODE, `claude-month-tooltips-chip-${testInfo.project.name}`);
-    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.goto(`/calendar?date=${quietDay}`, { waitUntil: "domcontentloaded" });
 
     // Generous timeout: the calendar's first paint is a skeleton until the
     // events query resolves, which this spec's own insert just raced.

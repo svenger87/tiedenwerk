@@ -97,7 +97,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
         {quotesLoading ? (
           <Skeleton className="h-12 w-48 mt-4" />
         ) : quote ? (
-          <div className="mt-4 flex items-baseline gap-3">
+          <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <p className="text-4xl font-bold">{formatPrice(quote.price, quote.currency, intlLocale)}</p>
             <div className={`flex items-center gap-1 ${changeColor(quote.change)}`}>
               <ChangeIcon delta={quote.change} className="size-5" />
@@ -111,9 +111,11 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
       </Card>
 
       <Card className="p-4">
-        <SegmentedControl value={timeframe} onValueChange={(v) => setTimeframe(v as Timeframe)} className="mb-4">
+        {/* Six equal parts of the card's width: at their natural width the six
+            ranges ran 76 px past a 320 px phone screen. */}
+        <SegmentedControl value={timeframe} onValueChange={(v) => setTimeframe(v as Timeframe)} className="mb-4 flex w-full">
           {TIMEFRAMES.map((tf) => (
-            <SegmentedControlItem key={tf} value={tf}>
+            <SegmentedControlItem key={tf} value={tf} className="min-w-0 flex-1 px-1">
               {tCommon(`timeframe.${tf}` as never)}
             </SegmentedControlItem>
           ))}

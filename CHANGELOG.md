@@ -94,6 +94,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Aktien on a small phone:** the six chart ranges (1T … Max) no longer run past the edge of a 320 px screen. They now share the card's width, and a long price line wraps instead of widening the page.
 - **Fotos: every photo can be seen, not just the newest 200.** A library of 230 said "200 Fotos" and its 30 oldest photos appeared nowhere, the screensaver included (it counted to "/ 200"). The Photos page, the screensaver and Settings → Fotos now read the library a page at a time, to the end.
 - **Fotos: a failed load or a sleeping NAS is no longer "no photos".** Both showed "Noch keine Fotos. Verbinde eine Fotoquelle" and took Fotos out of the navigation. They now say "Fotos konnten nicht geladen werden" or "Der NAS antwortet gerade nicht" with "Erneut versuchen", and the entry stays. The header no longer says "0 Fotos" while loading or above an empty or error state.
 - **Fotos: plurals and names.** "1 Fotos" and "1 Einträge" are "1 Foto" and "1 Eintrag" (in all four languages); photos are announced as "Foto vom 7. November 2026" instead of "Foto 1"; camera file names like "IMG_20260114_15320.jpg" are no longer shown as titles; an empty album no longer talks about subfolders that are not there; and the Unsplash note is two sentences that name *Eigene Fotos*.
