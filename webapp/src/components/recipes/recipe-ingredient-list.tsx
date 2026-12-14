@@ -1,3 +1,4 @@
+import { TYPE } from "@/components/type-scale";
 import { useTranslations } from "next-intl";
 import { ingredientAmount } from "@/lib/recipe-amount";
 import { groupIngredients } from "@/lib/recipe-ingredient-line";
@@ -28,7 +29,7 @@ export function RecipeIngredientList({
     <div className="flex flex-col gap-4">
       {groups.map((group, gi) => (
         <div key={gi}>
-          {group.group && <h3 className="text-kiosk-label mb-1.5">{group.group}</h3>}
+          {group.group && <h3 className={`mb-1.5 ${TYPE.label}`}>{group.group}</h3>}
           <ul className="divide-y divide-border rounded-xl border border-border bg-card">
             {group.items.map((ing) => (
               <li key={ing.id} className={compact ? "flex gap-3 px-3 py-2 text-sm" : "flex gap-3 px-4 py-2.5"}>

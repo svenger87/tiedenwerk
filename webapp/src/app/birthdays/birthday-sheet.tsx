@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import Link from "next/link";
 import { BellRing, Pencil, Settings2, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -76,8 +77,8 @@ export function BirthdaySheet({
         <DialogHeader className="flex-row items-center gap-4 space-y-0 p-6 pb-4 pr-14 text-left">
           <PersonAvatar name={entry.name} color={color} avatarUrl={entry.imageUrl} size={64} />
           <div className="min-w-0">
-            <DialogTitle className="break-words text-xl">{entry.name}</DialogTitle>
-            <DialogDescription className="mt-1 text-base text-foreground">
+            <DialogTitle className="break-words">{entry.name}</DialogTitle>
+            <DialogDescription className="mt-1">
               {turns ? `${t(turns, { age: entry.turns ?? 0 })} · ` : ""}
               <span className={when.key === "whenToday" ? "font-semibold text-primary" : undefined}>{t(when.key, { count: when.count })}</span>
             </DialogDescription>
@@ -126,7 +127,7 @@ export function BirthdaySheet({
 
           {/* Every birthday has gift ideas; a member's first one creates the row they hang on. */}
           <section className="flex flex-col gap-2 wall-portrait:hidden" aria-labelledby="birthday-gift-heading">
-            <h3 id="birthday-gift-heading" className="text-sm font-medium">{t("giftIdeasHeading")}</h3>
+            <h3 id="birthday-gift-heading" className={TYPE.subheading}>{t("giftIdeasHeading")}</h3>
             <GiftIdeasList
               key={entry.key}
               birthdayId={row?.id ?? null}

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -835,7 +836,7 @@ export function EntityDetailSheet({
                 <Separator />
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-medium">{t("history24hHeading")}</h3>
+                    <h3 className={TYPE.subheading}>{t("history24hHeading")}</h3>
                     <Button aria-label={tHomeAutomation("refreshAria")}
                       variant="ghost"
                       size="sm"
@@ -870,7 +871,7 @@ export function EntityDetailSheet({
             {/* Attributes, ending with the entity's id (no longer the subtitle) */}
             <Separator />
             <div>
-              <h3 className="text-sm font-medium mb-3">{t("attributesHeading")}</h3>
+              <h3 className={`mb-3 ${TYPE.subheading}`}>{t("attributesHeading")}</h3>
               <div className="flex flex-col gap-2">
                 {displayAttributes.map(({ key, label, shape, translated }) => (
                   <div

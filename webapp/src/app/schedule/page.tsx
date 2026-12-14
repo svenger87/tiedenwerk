@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
@@ -299,7 +300,7 @@ export default function SchedulePage() {
   const actions = (
     <>
       {childPicker}
-      <Button variant="outline" className="h-11 gap-2" asChild>
+      <Button variant="outline" size="sm" className="h-11 gap-2" asChild>
         <Link href={editHref} aria-label={t("editAria", { name: selectedChild?.name ?? "" })}>
           <Pencil className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">{t("editButton")}</span>
@@ -335,8 +336,8 @@ export default function SchedulePage() {
             <div className="flex items-center gap-3 p-4">
               <PartyPopper className={`shrink-0 text-primary/60 ${wall ? "size-8" : "size-6"}`} strokeWidth={1.75} />
               <div className="min-w-0">
-                <p className={`break-words font-medium ${wall ? "text-2xl" : ""}`}>{todayOff.holiday || tWidget("noSchoolToday")}</p>
-                {todayOff.holiday ? <p className="text-sm text-muted-foreground">{tWidget("noSchoolToday")}</p> : null}
+                <p className={`break-words ${TYPE.rowTitle}`}>{todayOff.holiday || tWidget("noSchoolToday")}</p>
+                {todayOff.holiday ? <p className={TYPE.meta}>{tWidget("noSchoolToday")}</p> : null}
               </div>
             </div>
           </Card>
@@ -357,7 +358,6 @@ export default function SchedulePage() {
               lessons={todayLessons}
               now={now}
               current={currentLesson}
-              wall={wall}
               style={style}
               formatTime={formatWallClock}
             />
@@ -383,7 +383,7 @@ export default function SchedulePage() {
           )}
 
           <section aria-labelledby="week-title" className="flex flex-col gap-3">
-            <h2 id="week-title" className={`font-display font-semibold ${wall ? "text-2xl" : "text-lg"}`}>
+            <h2 id="week-title" className={TYPE.section}>
               {isWeekday ? t("weekThis") : t("weekNext")}
             </h2>
             <WeekView
@@ -407,14 +407,12 @@ function ProgressStrip({
   lessons,
   now,
   current,
-  wall,
   style,
   formatTime,
 }: {
   lessons: Lesson[];
   now: string;
   current: Lesson | null;
-  wall: boolean;
   style: ReturnType<typeof useSubjectStyle>;
   formatTime: (hhmm: string) => string;
 }) {
@@ -430,7 +428,6 @@ function ProgressStrip({
       ? 0
       : Math.round(((completed + (current ? 0.5 : 0)) / lessons.length) * 100);
   const nextLesson = !isAfterSchool ? lessons.find((l) => now < l.start) : null;
-  const text = wall ? "text-xl" : "text-sm";
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 }}>
@@ -439,20 +436,20 @@ function ProgressStrip({
           <div className="min-w-0 flex-1">
             {isAfterSchool ? (
               <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="border-0 bg-emerald-500/15 text-xs text-emerald-400">
+                <Badge variant="secondary" className="border-0 bg-emerald-500/15 text-emerald-400">
                   {t("endOfSchool")}
                 </Badge>
-                <span className={`${text} text-muted-foreground`}>{t("endOfSchoolMessage", { count: lessons.length })}</span>
+                <span className={TYPE.meta}>{t("endOfSchoolMessage", { count: lessons.length })}</span>
               </div>
             ) : isBeforeSchool ? (
               <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="text-xs">{t("beforeSchool")}</Badge>
-                <span className={`${text} text-muted-foreground`}>{t("firstLessonAt", { time: formatTime(first.start) })}</span>
+                <Badge variant="secondary">{t("beforeSchool")}</Badge>
+                <span className={TYPE.meta}>{t("firstLessonAt", { time: formatTime(first.start) })}</span>
               </div>
             ) : current ? (
               <div className="flex flex-wrap items-center gap-2">
                 <div
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium ${text}`}
+                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium"
                   style={{
                     backgroundColor: `${style.color(current.subject)}20`,
                     color: personText(style.color(current.subject)),
@@ -464,19 +461,19 @@ function ProgressStrip({
                   })()}
                   {current.subject}
                 </div>
-                <span className={`${wall ? "text-lg" : "text-xs"} text-muted-foreground`}>
+                <span className={TYPE.meta}>
                   {t("periodWithTime", { period: current.period, start: formatTime(current.start), end: formatTime(current.end) })}
                 </span>
                 {nextLesson && (
-                  <span className={`hidden ${wall ? "text-lg" : "text-xs"} text-muted-foreground sm:inline`}>
+                  <span className={`hidden sm:inline ${TYPE.meta}`}>
                     &middot; {t("afterCurrent", { subject: nextLesson.subject })}
                   </span>
                 )}
               </div>
             ) : nextLesson ? (
               <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="text-xs">{t("breakBadge")}</Badge>
-                <span className={`${wall ? "text-xl" : "text-base"} text-muted-foreground`}>
+                <Badge variant="secondary">{t("breakBadge")}</Badge>
+                <span className={TYPE.meta}>
                   {t.rich("nextPeriod", {
                     subject: nextLesson.subject,
                     time: formatTime(nextLesson.start),
@@ -488,7 +485,7 @@ function ProgressStrip({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <span className="text-xs tabular-nums text-muted-foreground">
+            <span className={TYPE.count}>
               {completed}/{lessons.length}
             </span>
             <div

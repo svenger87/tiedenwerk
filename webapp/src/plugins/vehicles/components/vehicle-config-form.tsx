@@ -15,6 +15,7 @@
  * itself takes over (`devicePrefixOf`).
  */
 
+import { TYPE } from "@/components/type-scale";
 import { useMemo, useState, type ComponentType } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -228,7 +229,7 @@ export function VehicleConfigForm({
     return (
       <div className="p-8 text-center">
         <Car className="size-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-        <h2 className="text-lg font-medium mb-2">{t("notConnectedTitle")}</h2>
+        <h2 className={`mb-2 ${TYPE.section}`}>{t("notConnectedTitle")}</h2>
         <p className="text-muted-foreground">{t("notConnectedDescription")}</p>
         <div className="mt-4">
           <Button asChild variant="outline" size="sm">

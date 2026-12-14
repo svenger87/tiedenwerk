@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useEffect, useMemo, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -68,9 +69,9 @@ export function PhotoGrid({
             {headed && (
               <h2
                 id={headingId}
-                // The label style without .text-kiosk-label's step up on wide and
-                // tall screens: the same size on the wall as everywhere (owner ruling).
-                className="px-1 text-[0.8125rem] font-medium uppercase tracking-wide text-[hsl(var(--label-foreground))]"
+                // A month is a section of the page, as a room is on Home
+                // Assistant's: the same heading, the same size on the wall.
+                className={`px-1 ${TYPE.section}`}
                 data-testid="photo-month-heading"
               >
                 {section.label ?? t("undated")}

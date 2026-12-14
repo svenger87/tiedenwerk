@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useTranslations } from "next-intl";
 import { ArrowDownToLine, ArrowUpFromLine, Battery, BatteryCharging, Coins, Home, Leaf, PiggyBank, Sun, Zap, type LucideIcon } from "lucide-react";
 import { ValueTile } from "@/components/home-assistant/entity-tile";
@@ -214,7 +215,7 @@ export function PeriodStatistics({ ctx, heading }: { ctx: FigureContext; heading
   if (tiles.length === 0) return null;
   return (
     <section data-testid="energy-statistics">
-      <h2 className="mb-3 text-lg font-medium">{heading}</h2>
+      <h2 className={`mb-3 ${TYPE.section}`}>{heading}</h2>
       <Tiles tiles={tiles} testId="energy-statistics-tiles" />
     </section>
   );
@@ -248,7 +249,7 @@ export function BatteryInsights({ ctx }: { ctx: FigureContext }) {
   }
   return (
     <section data-testid="energy-insights">
-      <h2 className="mb-4 text-lg font-medium">{t("insightsHeading")}</h2>
+      <h2 className={`mb-4 ${TYPE.section}`}>{t("insightsHeading")}</h2>
       <Tiles tiles={tiles} testId="energy-insights-tiles" columns={FULL_WIDTH} />
     </section>
   );

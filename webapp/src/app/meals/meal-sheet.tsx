@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useId, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -229,7 +230,7 @@ export function MealSheet({
 
   const ingredientList = planned && (
     <section aria-labelledby={`${id}-ingredients`} className="flex flex-col gap-2">
-      <h3 id={`${id}-ingredients`} className="flex items-baseline gap-2 font-semibold">
+      <h3 id={`${id}-ingredients`} className={`flex items-baseline gap-2 ${TYPE.subheading}`}>
         {tRecipes("detail.ingredientsHeading")}
         {draft.servings && fullRecipe?.servings ? (
           <span className="text-sm font-normal text-muted-foreground">{tRecipes("detail.forServings", { count: draft.servings })}</span>

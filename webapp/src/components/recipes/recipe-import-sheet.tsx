@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -74,7 +75,7 @@ export function RecipeImportPreview({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere]">{title}</h3>
+          <h3 className={`leading-tight [overflow-wrap:anywhere] ${TYPE.section}`}>{title}</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("importSheet.meta", { ingredients: parsed.ingredients.length, steps: parsed.instructions.length })}
             {time ? ` · ${time}` : ""}

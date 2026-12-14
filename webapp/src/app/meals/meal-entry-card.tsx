@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useTranslations } from "next-intl";
 import { ArrowRight, ChefHat, Clock, GripVertical, MoreVertical, ShoppingCart, Trash2, Users } from "lucide-react";
 import { useDraggable } from "@dnd-kit/core";
@@ -80,15 +81,15 @@ export function MealEntryCard({
               data-meal-open
             >
               <p
-                className={`leading-tight line-clamp-2 break-words hyphens-auto ${
-                  isNameOnly ? "text-sm font-medium italic text-foreground/80" : "text-base font-medium"
+                className={`line-clamp-2 break-words hyphens-auto ${TYPE.rowTitle} ${
+                  isNameOnly ? "italic text-foreground/80" : ""
                 }`}
               >
                 {name}
               </p>
-              {note && <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">{note}</p>}
+              {note && <p className={`mt-0.5 line-clamp-1 ${TYPE.meta}`}>{note}</p>}
               {(time || (entry.recipe && entry.servings) || forWhom.length > 0) && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 ${TYPE.meta}`}>
                   {forWhom.length > 0 && (
                     <span className="flex min-w-0 items-center gap-1 wall-portrait:basis-full wall-portrait:flex-wrap" data-meal-people>
                       <span className="flex shrink-0 -space-x-0.5" aria-hidden="true">

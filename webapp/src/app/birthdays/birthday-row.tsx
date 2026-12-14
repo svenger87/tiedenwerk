@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { Gift, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -56,14 +57,12 @@ export function BirthdayRow({
         </span>
         <div className="min-w-0 flex-1">
           <p
-            className={`break-words font-medium leading-snug ${
-              large ? "text-lg" : "text-base"
-            }`}
+            className={`break-words ${TYPE.rowTitle}`}
           >
             {entry.name}
           </p>
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className={`flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm`}>
+            <p className={`flex flex-wrap items-center gap-x-1.5 ${TYPE.meta}`}>
               <span className="tabular-nums">{formatDay(entry.next, intlLocale, "dayMonth")}</span>
               {turns && (
                 <>
@@ -92,7 +91,7 @@ export function BirthdayRow({
               )}
             </p>
             <span
-              className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${today ? "bg-primary text-primary-foreground" : soon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}
+              className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 tabular-nums ${TYPE.chip} ${today ? "bg-primary text-primary-foreground" : soon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}
             >
               {t(when.key, { count: when.count })}
             </span>

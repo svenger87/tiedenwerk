@@ -152,9 +152,10 @@ test("all 230 photos, under month headings, a page at a time", async ({ page }) 
   // The real total, not the 200 the first page holds.
   await expect(page.locator("main")).toContainText("230 Fotos");
   await expect(page.getByTestId("photo-month-heading").first()).toHaveText("November 2026");
-  // The label size everywhere: .text-kiosk-label stepped it up to 15px on
-  // wide and tall screens (both projects here are 1280+ wide).
-  expect(await page.getByTestId("photo-month-heading").first().evaluate((el) => getComputedStyle(el).fontSize)).toBe("13px");
+  // A month is a section heading (TYPE.section, the Home Assistant rooms'
+  // size), the same on every screen: both projects here are 1280+ wide, where
+  // .text-kiosk-label used to step up to 15px.
+  expect(await page.getByTestId("photo-month-heading").first().evaluate((el) => getComputedStyle(el).fontSize)).toBe("18px");
   await expect(page.getByTestId("photo-tile").first()).toHaveAttribute("aria-label", /^Foto vom 20\. November 2026$/);
 
   // Scrolling to the end reads the next page.

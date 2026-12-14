@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Sparkles, Star, type LucideIcon } from "lucide-react";
@@ -42,7 +43,7 @@ function ShortcutRow({
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
         </span>
-        <Heading id={headingId} className="font-display text-lg font-medium">
+        <Heading id={headingId} className={TYPE.section}>
           {title}
         </Heading>
       </div>

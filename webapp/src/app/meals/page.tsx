@@ -152,6 +152,7 @@ export default function MealPlannerPage() {
             actions={
               <div className="flex items-center gap-2">
                 <Button
+                  size="sm"
                   className="min-h-11"
                   onClick={() => setShowWeekShopping(true)}
                   disabled={!entries.some((e) => e.recipe_id)}

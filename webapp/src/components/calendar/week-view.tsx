@@ -90,7 +90,7 @@ interface WeekViewProps {
 const PAGE_LOOK = {
   cols: "grid grid-cols-[2.5rem_repeat(7,minmax(0,1fr))] sm:grid-cols-[4rem_repeat(7,minmax(0,1fr))]",
   dayHead: "py-2",
-  weekday: "text-xs",
+  weekday: "text-sm",
   dayNumber: "text-lg",
   todayCircle: "size-8",
   allDayLabel: "text-3xs sm:text-xs",

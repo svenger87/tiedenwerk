@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
@@ -72,7 +73,7 @@ export function RecipeSuggestions({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.2 }}
     >
-      <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-3 px-1">
+      <h3 className={`mb-3 px-1 ${TYPE.section}`}>
         {t("recipeSuggestions")}
       </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -97,8 +98,8 @@ export function RecipeSuggestions({
                 </div>
               )}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm truncate">{recipe.title}</p>
-                <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
+                <p className={`truncate ${TYPE.rowTitle}`}>{recipe.title}</p>
+                <div className={`mt-0.5 flex items-center gap-2 ${TYPE.meta}`}>
                   {recipe.total_time_minutes ? (
                     <span className="flex items-center gap-0.5">
                       <Clock className="size-3" aria-hidden="true" />

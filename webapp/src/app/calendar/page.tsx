@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -1119,8 +1120,8 @@ export default function CalendarPage() {
             <Card className="mb-4 border-primary/30">
               <CardContent className="flex items-center gap-3 p-4">
                 <div className="flex-1">
-                  <p className="text-sm font-medium">{t("noCalendarsBannerTitle")}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                  <p className={TYPE.notice}>{t("noCalendarsBannerTitle")}</p>
+                  <p className={`mt-0.5 ${TYPE.meta}`}>
                     {t("noCalendarsBannerDescription")}
                   </p>
                 </div>
@@ -1201,7 +1202,7 @@ export default function CalendarPage() {
                         return (
                           <li key={row.id}>
                             {heading && (
-                              <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wider text-muted-foreground/80" data-search-heading>
+                              <p className={`px-3 pb-1 pt-2 ${TYPE.label}`} data-search-heading>
                                 {heading}
                               </p>
                             )}
@@ -1218,14 +1219,14 @@ export default function CalendarPage() {
                               className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${past ? "opacity-70" : ""}`}
                             >
                               {/* With the year: a hit from 2024 read "10. Jan." */}
-                              <span className="w-28 shrink-0 text-xs text-muted-foreground tabular-nums">
+                              <span className={`w-28 shrink-0 tabular-nums ${TYPE.meta}`}>
                                 {formatDay(start, intlLocale, "dayMonthYear")}
                                 {!row.all_day && <span className="block">{formatTime(start)}</span>}
                               </span>
                               {person && (
                                 <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: person.color }} />
                               )}
-                              <span className="min-w-0 flex-1 break-words text-sm">{row.title}</span>
+                              <span className={`min-w-0 flex-1 break-words ${TYPE.rowTitle}`}>{row.title}</span>
                             </button>
                           </li>
                         );

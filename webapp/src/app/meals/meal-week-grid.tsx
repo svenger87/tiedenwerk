@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { Fragment } from "react";
 import {
   DndContext,
@@ -75,10 +76,10 @@ export function MealWeekGrid({
             return (
               <div
                 key={date}
-                className={`text-center p-2 rounded-lg ${isToday ? "bg-primary text-primary-foreground font-semibold" : ""}`}
+                className={`text-center p-2 rounded-lg ${isToday ? "bg-primary text-primary-foreground" : ""}`}
                 aria-current={isToday ? "date" : undefined}
               >
-                <div className="text-sm">{formatDate(date, intlLocale)}</div>
+                <div className={TYPE.axis}>{formatDate(date, intlLocale)}</div>
               </div>
             );
           })}
@@ -90,7 +91,7 @@ export function MealWeekGrid({
               <Fragment key={mealType}>
                 <div className={`flex items-center justify-center gap-1.5 rounded-lg bg-muted/30 p-2 ${thin ? "flex-row" : "flex-col"}`}>
                   <RowIcon className="size-4 text-muted-foreground/60" />
-                  <span className="text-xs font-medium text-muted-foreground/80">{mealTypeLabel(mealType)}</span>
+                  <span className={`${TYPE.axis} text-muted-foreground`}>{mealTypeLabel(mealType)}</span>
                 </div>
                 {weekDates.map((date) => (
                   <MealSlot

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useMemo, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import {
@@ -156,19 +157,20 @@ export function MonthView({
     <Card
       data-month-view
       data-wall={wall ? true : undefined}
-      // The chips' one density lever (globals.css), a size up on the wall.
-      style={wall ? ({ "--event-pill-size": "1.125rem", "--event-pill-min-h": "2.25rem" } as CSSProperties) : undefined}
+      // The chips' density lever (globals.css): taller rows on the wall, the
+      // same type size as every other screen of its width (TYPE, 2026-12-10).
+      style={wall ? ({ "--event-pill-min-h": "2.25rem" } as CSSProperties) : undefined}
     >
       <CardContent className="p-2 sm:p-4">
       {/* Weekday Headers */}
       <div className="grid grid-cols-[1.5rem_repeat(7,1fr)] sm:grid-cols-[2rem_repeat(7,1fr)]">
-        <div className="text-center text-3xs sm:text-3xs font-medium py-2 text-muted-foreground/40">
+        <div className="text-center text-3xs font-medium py-2 text-muted-foreground/40">
           {t("monthView.weekHeader")}
         </div>
         {weekdayLabels.map(({ label, weekend }, idx) => (
           <div
             key={idx}
-            className={`text-center ${wall ? "text-lg" : "text-xs sm:text-sm"} font-medium py-2 ${
+            className={`text-center ${TYPE.axis} py-2 ${
               weekend ? "text-muted-foreground/60" : "text-muted-foreground"
             }`}
           >
@@ -191,7 +193,7 @@ export function MonthView({
               className="grid grid-cols-[1.5rem_repeat(7,1fr)] sm:grid-cols-[2rem_repeat(7,1fr)] border-b border-border/20"
             >
               {/* Week number */}
-              <div className="flex items-start justify-center pt-1 sm:pt-1.5 text-3xs sm:text-3xs font-medium text-muted-foreground/40 border-r border-border/20">
+              <div className="flex items-start justify-center pt-1 sm:pt-1.5 text-3xs font-medium text-muted-foreground/40 border-r border-border/20">
                 {getISOWeek(weekStart)}
               </div>
 
@@ -295,7 +297,7 @@ export function MonthView({
                       <span
                         className={`
                           inline-flex items-center justify-center rounded-full font-medium tabular-nums shrink-0
-                          ${wall ? "size-9 text-lg" : "size-5 sm:size-6 text-3xs sm:text-xs"}
+                          ${wall ? "size-9" : "size-5 sm:size-6"} text-3xs sm:text-xs
                           ${isDayToday ? "bg-primary text-primary-foreground font-bold" : ""}
                         `}
                       >

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
@@ -719,7 +720,7 @@ function RoomGroup({
             {/* eslint-disable-next-line react-hooks/static-components -- iconFor() hands back one of a fixed set of module-level icons, never a new component */}
             <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
           </span>
-          <h2 className="font-display text-lg font-medium">{room ? room.name : unroomedLabel}</h2>
+          <h2 className={TYPE.section}>{room ? room.name : unroomedLabel}</h2>
         </div>
         {status}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import { useDroppable } from "@dnd-kit/core";
@@ -41,7 +42,7 @@ export function ListMealGroup({
           : ""
       } ${isEmpty ? "px-2 py-1.5" : ""}`}
     >
-      <p className="text-kiosk-label mb-1 flex items-center gap-1">
+      <p className={`mb-1 flex items-center gap-1 ${TYPE.label}`}>
         <TypeIcon className="size-3.5" />
         {label}
       </p>

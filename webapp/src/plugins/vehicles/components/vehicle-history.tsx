@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE } from "@/components/type-scale";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Battery, Coins, Loader2, Zap } from "lucide-react";
@@ -135,7 +136,7 @@ export function VehicleHistory({
     <>
       {showStats && (
         <section aria-label={t("sessionHeading")} data-testid="vehicle-session">
-          <h2 className="mb-3 text-lg font-medium">{t("sessionHeading")}</h2>
+          <h2 className={`mb-3 ${TYPE.section}`}>{t("sessionHeading")}</h2>
           <StatisticsGrid columns={2}>
             <StatisticsCard
               title={t("statSessionEnergy")}
@@ -159,7 +160,7 @@ export function VehicleHistory({
         <Card data-testid="vehicle-history">
           <div className="p-4 sm:p-6">
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <h2 className="text-lg font-medium">{t("chargingChartHeading")}</h2>
+              <h2 className={TYPE.section}>{t("chargingChartHeading")}</h2>
               <SegmentedControl value={period} onValueChange={(v) => setPeriod(v as TimePeriod)}>
                 <SegmentedControlItem value="today" className="min-h-11 text-xs">
                   {t("tabToday")}
@@ -196,7 +197,7 @@ export function VehicleHistory({
               <div className="mt-6 border-t border-border/50 pt-6">
                 <div className="mb-3 flex items-center gap-2">
                   <Battery className="size-4 text-energy-battery" />
-                  <h3 className="text-sm font-medium">{t("batteryHeading")}</h3>
+                  <h3 className={TYPE.subheading}>{t("batteryHeading")}</h3>
                 </div>
                 <BatteryChart history={socHistory[0]} period={period} height={120} />
               </div>
