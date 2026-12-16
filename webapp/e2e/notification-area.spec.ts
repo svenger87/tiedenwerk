@@ -154,7 +154,7 @@ test.describe("where it shows", () => {
   test("the bell is in both navigation bars and steps aside on a wall screen", () => {
     expect(read("src", "components", "mobile-nav.tsx")).toContain('<NotificationBell variant="tab" />');
     expect(read("src", "components", "desktop-nav.tsx")).toContain('<NotificationBell variant="icon" />');
-    expect(read("src", "components", "notifications", "notification-bell.tsx")).toMatch(/if \(wall\) return null;/);
+    expect(read("src", "components", "notifications", "notification-bell.tsx")).toMatch(/if \(wall \|\| hidden\) return null;/);
   });
 
   test("the banner is in the designed Home's notices strip and today's Home, nowhere over a layout", () => {

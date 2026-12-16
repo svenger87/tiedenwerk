@@ -1525,7 +1525,10 @@
       "reset": "Réinitialiser l'ordre par défaut",
       "perDeviceHint": "Enregistré sur cet appareil. Les nouvelles surfaces (ex. un plugin récemment activé) apparaissent à la fin jusqu'à ce que vous les réorganisiez.",
       "dragToReorder": "Glisser pour réorganiser",
-      "homeAlwaysFirst": "Toujours en premier"
+      "homeAlwaysFirst": "Toujours en premier",
+      "notificationBell": "Cloche dans la navigation",
+      "notificationBellHint": "Indique dans la barre combien de notifications ne sont pas lues. Sans la cloche, les rappels et les alarmes de fumée ou de fuite arrivent toujours ; seuls la cloche et son compteur disparaissent.",
+      "notificationBellLink": "Lire les notifications"
     },
     "theme": {
       "title": "Design",
@@ -1907,7 +1910,8 @@
       "desktopMacUnsupportedDescription": "macOS n'autorise pas les notifications pour cette version de Tiedenwerk. En attendant une version qui le peut, ouvrez Tiedenwerk dans Safari ou Chrome sur ce Mac et activez-y les notifications : elles arrivent aussi comme notifications du Mac.",
       "desktopMacDenied": "macOS n'a pas autorisé les notifications. Autorisez-les dans Réglages Système → Notifications → Tiedenwerk, puis réactivez-les ici.",
       "desktopMacPending": "macOS demande si Tiedenwerk peut envoyer des notifications : choisissez Autoriser dans son message.",
-      "desktopMacError": "macOS n'a pas dit si Tiedenwerk peut envoyer des notifications. « Copier le journal » dans le menu de l'application (Cmd+,) indique pourquoi."
+      "desktopMacError": "macOS n'a pas dit si Tiedenwerk peut envoyer des notifications. « Copier le journal » dans le menu de l'application (Cmd+,) indique pourquoi.",
+      "overviewHeading": "Sur cet appareil"
     },
     "bring": {
       "title": "Bring!",
@@ -3325,7 +3329,12 @@
       "title": "Jeux",
       "description": "Les jeux intégrés à Tiedenwerk",
       "intro": "Le bouton Jeux dans la navigation ouvre l'étagère de jeux. Chaque jeu est intégré à Tiedenwerk et fonctionne directement sur cet appareil.",
-      "libraryHeading": "Jeux intégrés"
+      "libraryHeading": "Jeux présents sur l'étagère",
+      "libraryHint": "Pour toute la famille, sur chaque écran. Un jeu désactivé quitte l'étagère et ne s'ouvre plus non plus depuis un lien.",
+      "hiddenGame": "Masqué",
+      "showGame": "Afficher {name}",
+      "saveFailed": "Cela n'a pas marché. Veuillez réessayer.",
+      "allOffHint": "Si tous les jeux sont désactivés, « Jeux » quitte la navigation. Pour retirer complètement l'étagère de jeux, passez par Réglages → Plugins."
     },
     "videos": {
       "title": "Vidéos",
@@ -4407,7 +4416,7 @@
       "integrations_tokens": "jetons existants, révoquer, clés API, accès",
       "stonks_add-symbol": "ajouter un symbole, ticker, action, ETF, rechercher",
       "stonks_watchlist": "liste de suivi, actions, supprimer, surnom",
-      "games_library": "jeux, bibliothèque, intégrés, puzzle, démineur, sudoku, mot mystère, quiz, solitaire",
+      "games_library": "jeux, bibliothèque, intégrés, choisir, masquer, afficher, enfants, puzzle, démineur, sudoku, mot mystère, quiz, solitaire",
       "videos_services": "services, youtube, netflix, prime video, hulu, disney+, streaming, ajouter un service, modifier, supprimer, propres services, lien, adresse",
       "pocket-money_currency": "devise, monnaie, euro, dollar, livre, argent",
       "google_auto-sync": "synchronisation automatique, intervalle, synchroniser Google, fréquence",
@@ -4421,7 +4430,9 @@
       "creatures_prices": "prix de la boutique, prix, coût, points, chapeaux, lunettes, fonds, boutique des créatures",
       "creatures_inbox": "demandes de récompense, en attente, accepter, refuser, échanger",
       "creatures_rewards": "récompenses, points, points de tâches, échanger, cadeaux",
-      "theme_festivals": "fêtes, Noël, Avent, Saint-Nicolas, Saint-Martin, lanternes, traîneau, Père Noël, décorations, festif, Saint-Sylvestre, feu d'artifice, confettis"
+      "theme_festivals": "fêtes, Noël, Avent, Saint-Nicolas, Saint-Martin, lanternes, traîneau, Père Noël, décorations, festif, Saint-Sylvestre, feu d'artifice, confettis",
+      "navigation_notification-bell": "cloche, notifications, non lues, point, compteur, badge, masquer, barre de navigation",
+      "notifications_overview": "aperçu, liste, consulter, non lues, tout marquer comme lu, cloche, cet appareil"
     }
   },
   "calendar": {
@@ -6893,7 +6904,12 @@
       "best": "Record",
       "won": "Gagné !",
       "how": "Comment jouer : touchez la pioche pour retourner des cartes sur la défausse. Descendez les piles en alternant les couleurs — rouge sur noir, noir sur rouge — et montez chaque fondation par couleur, de l'As au Roi. Touchez une carte pour la prendre, touchez sa destination pour la poser, ou faites-la glisser. Touchez une carte deux fois pour l'envoyer dans sa fondation quand elle y va. Seul un Roi peut remplir un emplacement vide."
-    }
+    },
+    "noneShown": "Aucun jeu sur l'étagère pour le moment",
+    "noneShownHint": "Tous les jeux sont désactivés dans les réglages.",
+    "chooseGames": "Choisir les jeux",
+    "hiddenTitle": "Ce jeu est masqué",
+    "hiddenHint": "Il a été désactivé dans les réglages, sous Jeux. Les autres jeux sont sur l'étagère."
   },
   "videos": {
     "title": "Vidéos",

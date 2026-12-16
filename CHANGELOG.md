@@ -8,6 +8,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The notification bell can leave the navigation.** A new switch, *Bell in the navigation*, under Settings → Navigation: off, this device shows no bell and no unread count in its bar. The notifications are still kept and listed at the top of Settings → Notifications (*On this device*, with *Mark all read*). Per device, like the other navigation choices. Push messages, toasts and the smoke, leak, gas and CO banner are not affected. Thanks to the request in discussion #282.
+- **Choose which games are on the shelf.** Settings → Games now has a switch per game, for the whole family and behind the settings PIN. A game switched off leaves the games shelf, and its address shows "This game is hidden" with a way back; with every game off, Games leaves the navigation. All games stay on until you change it. Also from discussion #282.
 - **Device settings.** Camera and vehicle actions have more room on phones. Energy sensor names wrap, and adding a media player keeps the selection if saving fails.
 - **Calendar, weather, photos and Home Assistant.** Connection details wrap on phones. Location, units and photo sources have larger selectable rows, and weather units support arrow keys.
 - **Board settings.** Reorder widgets and navigation with the arrow keys. Screensaver preview and layouts are together at the top, and notification settings wrap on narrow screens.

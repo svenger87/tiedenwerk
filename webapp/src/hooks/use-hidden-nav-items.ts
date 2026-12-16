@@ -5,6 +5,7 @@ import {
   effectiveHiddenNavItems,
   getHiddenNavItems,
   getNavIconsOnly,
+  getNotificationBellHidden,
   getSettingsIconOnly,
   NAV_VISIBILITY_EVENT,
 } from "@/lib/nav-visibility";
@@ -54,4 +55,8 @@ export function useSettingsIconOnly(): boolean {
 
 export function useNavIconsOnly(): boolean {
   return useNavFlag(getNavIconsOnly);
+}
+
+export function useNotificationBellHidden(): boolean {
+  return useNavFlag(getNotificationBellHidden);
 }

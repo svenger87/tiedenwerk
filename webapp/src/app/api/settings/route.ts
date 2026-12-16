@@ -15,6 +15,7 @@ import {
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
 import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
@@ -96,7 +97,10 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // The safety banner's switch needs the PIN too, though it holds no secret:
 // it decides whether a smoke, leak, gas or CO detector going off reaches any
 // screen, and a child's tablet must not be able to turn that off.
-const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts]);
+//
+// Which games are on the shelf is a parent's choice too (#282): a child who
+// may not change Settings must not be able to put the games back.
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.hiddenGames]);
 
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
@@ -246,6 +250,15 @@ export async function PUT(request: NextRequest) {
   if (key === SETTINGS_KEYS.haSafetyAlerts && typeof value !== "boolean") {
     return NextResponse.json(
       { error: "ha_safety_alerts must be true or false" },
+      { status: 400 }
+    );
+  }
+
+  // The hidden games are known game ids, each once: anything else would be
+  // read as "nothing hidden" (parseHiddenGames) and the switch would not stick.
+  if (key === SETTINGS_KEYS.hiddenGames && !isHiddenGamesValue(value)) {
+    return NextResponse.json(
+      { error: "hidden_games must be a list of distinct game ids" },
       { status: 400 }
     );
   }

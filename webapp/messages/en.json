@@ -1525,7 +1525,10 @@
       "reset": "Reset to default order",
       "perDeviceHint": "Saved on this device. New surfaces (e.g. a freshly enabled plugin) appear at the end until you reorder them.",
       "dragToReorder": "Drag to reorder",
-      "homeAlwaysFirst": "Always first"
+      "homeAlwaysFirst": "Always first",
+      "notificationBell": "Bell in the navigation",
+      "notificationBellHint": "Shows in the bar how many notifications are unread. Without the bell, alerts and smoke or leak alarms still come through; only the bell and its count are gone.",
+      "notificationBellLink": "Read your notifications"
     },
     "theme": {
       "title": "Design",
@@ -1907,7 +1910,8 @@
       "desktopMacUnsupportedDescription": "macOS doesn't allow notifications for this build of Tiedenwerk. Until one that can, open Tiedenwerk in Safari or Chrome on this Mac and switch on notifications there: they arrive as the Mac's own notifications too.",
       "desktopMacDenied": "macOS didn't allow notifications. Allow them in System Settings → Notifications → Tiedenwerk, then switch them on here again.",
       "desktopMacPending": "macOS is asking whether Tiedenwerk may send notifications: choose Allow in its message.",
-      "desktopMacError": "macOS didn't say whether Tiedenwerk may send notifications. Copy log in the app's menu (Cmd+,) shows why."
+      "desktopMacError": "macOS didn't say whether Tiedenwerk may send notifications. Copy log in the app's menu (Cmd+,) shows why.",
+      "overviewHeading": "On this device"
     },
     "bring": {
       "title": "Bring!",
@@ -3325,7 +3329,12 @@
       "title": "Games",
       "description": "The games built into Tiedenwerk",
       "intro": "The Games button in the navigation opens the games shelf. Every game is built into Tiedenwerk and runs right on this device.",
-      "libraryHeading": "Built-in games"
+      "libraryHeading": "Which games are on the shelf",
+      "libraryHint": "For the whole family, on every screen. A game switched off leaves the shelf and can't be opened from a link either.",
+      "hiddenGame": "Hidden",
+      "showGame": "Show {name}",
+      "saveFailed": "That didn't work. Please try again.",
+      "allOffHint": "With every game off, Games leaves the navigation. To turn the games shelf off completely, use Settings → Plugins."
     },
     "videos": {
       "title": "Videos",
@@ -4407,7 +4416,7 @@
       "integrations_tokens": "existing tokens, revoke, API keys, access",
       "stonks_add-symbol": "add symbol, ticker, stock, share, ETF, search",
       "stonks_watchlist": "watchlist, stocks, shares, remove, nickname",
-      "games_library": "games, library, built-in, jigsaw, minesweeper, sudoku, word game, trivia, solitaire",
+      "games_library": "games, library, built-in, choose, hide, show, kids, jigsaw, minesweeper, sudoku, word game, trivia, solitaire",
       "videos_services": "services, youtube, netflix, prime video, hulu, disney+, streaming, add service, edit, delete, custom, link, address",
       "pocket-money_currency": "currency, euro, dollar, pound, money",
       "google_auto-sync": "automatic sync, sync interval, Google sync, how often",
@@ -4421,7 +4430,9 @@
       "creatures_prices": "shop prices, price, cost, points, hats, glasses, backgrounds, items, creature shop",
       "creatures_inbox": "reward requests, waiting, approve, deny, inbox, redeem",
       "creatures_rewards": "rewards, points, task points, redeem, prizes, treats",
-      "theme_festivals": "festivals, Christmas, Advent, St Nicholas, Nikolaus, St Martin, lanterns, sleigh, Santa, decorations, holidays, seasonal, New Year's Eve, fireworks, confetti"
+      "theme_festivals": "festivals, Christmas, Advent, St Nicholas, Nikolaus, St Martin, lanterns, sleigh, Santa, decorations, holidays, seasonal, New Year's Eve, fireworks, confetti",
+      "navigation_notification-bell": "bell, notifications, unread, dot, count, badge, hide, navigation bar",
+      "notifications_overview": "overview, list, look up, unread, mark all read, bell, this device"
     }
   },
   "calendar": {
@@ -6893,7 +6904,12 @@
       "best": "Best",
       "won": "You win!",
       "how": "How to play: tap the stock to turn cards onto the waste. Build the piles down in alternating colours — red on black, black on red — and each foundation up by suit from Ace to King. Tap a card to pick it up, tap where it goes to put it down, or just drag it. Double-tap a card to send it home when it fits. Only a King can fill an empty pile."
-    }
+    },
+    "noneShown": "No games on the shelf right now",
+    "noneShownHint": "Every game is switched off in Settings.",
+    "chooseGames": "Choose games",
+    "hiddenTitle": "This game is hidden",
+    "hiddenHint": "It was switched off in Settings under Games. The other games are on the shelf."
   },
   "videos": {
     "title": "Videos",

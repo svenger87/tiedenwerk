@@ -1525,7 +1525,10 @@
       "reset": "Standard-Reihenfolge wiederherstellen",
       "perDeviceHint": "Auf diesem Gerät gespeichert. Neue Bereiche (z. B. ein frisch aktiviertes Plugin) erscheinen am Ende, bis du sie verschiebst.",
       "dragToReorder": "Zum Sortieren ziehen",
-      "homeAlwaysFirst": "Immer zuerst"
+      "homeAlwaysFirst": "Immer zuerst",
+      "notificationBell": "Glocke in der Navigation",
+      "notificationBellHint": "Zeigt in der Leiste, wie viele Benachrichtigungen ungelesen sind. Ohne Glocke kommen Hinweise und Alarme von Rauch- und Wassermeldern trotzdem an, nur Glocke und Zahl fehlen.",
+      "notificationBellLink": "Benachrichtigungen nachlesen"
     },
     "theme": {
       "title": "Design",
@@ -1907,7 +1910,8 @@
       "desktopMacUnsupportedDescription": "macOS erlaubt dieser Version von Tiedenwerk keine Benachrichtigungen. Bis eine Version das kann, öffne Tiedenwerk auf diesem Mac in Safari oder Chrome und schalte die Benachrichtigungen dort ein: Sie kommen dann ebenfalls als Mitteilungen des Macs an.",
       "desktopMacDenied": "macOS hat Benachrichtigungen nicht erlaubt. Erlaube sie unter Systemeinstellungen → Mitteilungen → Tiedenwerk und schalte sie dann hier wieder ein.",
       "desktopMacPending": "macOS fragt, ob Tiedenwerk Mitteilungen senden darf: Wähle in der Meldung „Erlauben“.",
-      "desktopMacError": "macOS hat nicht gesagt, ob Tiedenwerk Mitteilungen senden darf. „Protokoll kopieren“ im Menü der App (Cmd+,) zeigt, warum."
+      "desktopMacError": "macOS hat nicht gesagt, ob Tiedenwerk Mitteilungen senden darf. „Protokoll kopieren“ im Menü der App (Cmd+,) zeigt, warum.",
+      "overviewHeading": "Auf diesem Gerät"
     },
     "bring": {
       "title": "Bring!",
@@ -3325,7 +3329,12 @@
       "title": "Spiele",
       "description": "Die in Tiedenwerk eingebauten Spiele",
       "intro": "Die Spiele-Schaltfläche in der Navigation öffnet das Spiele-Regal. Jedes Spiel ist in Tiedenwerk eingebaut und läuft direkt auf diesem Gerät.",
-      "libraryHeading": "Eingebaute Spiele"
+      "libraryHeading": "Welche Spiele im Regal stehen",
+      "libraryHint": "Gilt für die ganze Familie, auf jedem Bildschirm. Ein ausgeschaltetes Spiel verschwindet aus dem Regal und lässt sich auch über einen Link nicht mehr öffnen.",
+      "hiddenGame": "Ausgeblendet",
+      "showGame": "{name} anzeigen",
+      "saveFailed": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
+      "allOffHint": "Sind alle Spiele aus, verschwindet „Spiele“ aus der Navigation. Ganz abschalten lässt sich das Spiele-Regal unter Einstellungen → Plugins."
     },
     "videos": {
       "title": "Videos",
@@ -4407,7 +4416,7 @@
       "integrations_tokens": "vorhandene Tokens, widerrufen, API-Schlüssel, Zugriff",
       "stonks_add-symbol": "Symbol hinzufügen, Ticker, Aktie, ETF, suchen",
       "stonks_watchlist": "Watchlist, Beobachtungsliste, Aktien, entfernen, Spitzname",
-      "games_library": "Spiele, Bibliothek, eingebaut, Puzzle, Minesweeper, Sudoku, Wortraten, Quiz, Solitär",
+      "games_library": "Spiele, Bibliothek, eingebaut, auswählen, ausblenden, anzeigen, Kinder, Puzzle, Minesweeper, Sudoku, Wortraten, Quiz, Solitär",
       "videos_services": "Dienste, YouTube, Netflix, Prime Video, Hulu, Disney+, Streaming, Dienst hinzufügen, bearbeiten, löschen, eigene Dienste, Link, Adresse",
       "pocket-money_currency": "Währung, Euro, Dollar, Pfund, Geld",
       "google_auto-sync": "automatische Synchronisierung, Intervall, Google synchronisieren, wie oft",
@@ -4421,7 +4430,9 @@
       "creatures_prices": "Ladenpreise, Preis, Kosten, Punkte, Hüte, Brillen, Hintergründe, Kreaturen-Laden",
       "creatures_inbox": "Belohnungswünsche, warten, erlauben, ablehnen, Freigabe, einlösen",
       "creatures_rewards": "Belohnungen, Punkte, Aufgabenpunkte, einlösen, Preise, Prämien",
-      "theme_festivals": "Feste, Weihnachten, Advent, Nikolaus, Sankt Martin, Martinstag, Laternen, Schlitten, Weihnachtsmann, Schmuck, Dekoration, festlich, Silvester, Feuerwerk, Konfetti"
+      "theme_festivals": "Feste, Weihnachten, Advent, Nikolaus, Sankt Martin, Martinstag, Laternen, Schlitten, Weihnachtsmann, Schmuck, Dekoration, festlich, Silvester, Feuerwerk, Konfetti",
+      "navigation_notification-bell": "Glocke, Benachrichtigungen, ungelesen, Punkt, Zahl, Badge, ausblenden, Navigationsleiste",
+      "notifications_overview": "Übersicht, Liste, nachlesen, ungelesen, alle gelesen, Glocke, dieses Gerät"
     }
   },
   "calendar": {
@@ -6893,7 +6904,12 @@
       "best": "Rekord",
       "won": "Gewonnen!",
       "how": "So geht's: Tippe auf den Stapel, um Karten auf den Ablagestapel zu ziehen. Baue die Reihen abwechselnd nach Farben abwärts — Rot auf Schwarz, Schwarz auf Rot — und jede Grundreihe nach Farbe vom Ass zum König aufwärts. Tippe eine Karte an, um sie aufzunehmen, und tippe auf ihr Ziel, um sie abzulegen — oder ziehe sie einfach. Tippe eine Karte doppelt an, um sie nach Hause zu schicken, wenn sie passt. Nur ein König kann einen leeren Platz füllen."
-    }
+    },
+    "noneShown": "Gerade steht kein Spiel im Regal",
+    "noneShownHint": "Alle Spiele sind in den Einstellungen ausgeschaltet.",
+    "chooseGames": "Spiele auswählen",
+    "hiddenTitle": "Dieses Spiel ist ausgeblendet",
+    "hiddenHint": "Es wurde in den Einstellungen unter Spiele ausgeschaltet. Die anderen Spiele findest du im Regal."
   },
   "videos": {
     "title": "Videos",

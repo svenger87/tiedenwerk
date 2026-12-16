@@ -49,6 +49,10 @@ export const SETTINGS_KEYS = {
   newsSources: "news_sources",
   newsCustomFeeds: "news_custom_feeds",
   enabledPlugins: "enabled_plugins",
+  // Per family, JSON array of game ids (plugins/games/catalog.ts) left off
+  // the games shelf (#282); absent or [] means every game is shown. Behind
+  // the settings PIN: it is a parent's choice (plugins/games/visibility.ts).
+  hiddenGames: "hidden_games",
   // The streaming services the Videos plugin lists (lib/videos.ts);
   videosServices: "videos_services",
   // The family's handwritten note (lib/note.ts): { strokes, pinned, updatedAt }.

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Bell, ShoppingCart, Moon, Send, Loader2, AlertCircle, CheckCircle2, ListTodo, CalendarClock, Cake, ChefHat, Gift } from "lucide-react";
+import { Bell, CheckCheck, ShoppingCart, Moon, Send, Loader2, AlertCircle, CheckCircle2, ListTodo, CalendarClock, Cake, ChefHat, Gift } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -32,6 +32,8 @@ import {
 import { useFamilyStore } from "@/stores/family-store";
 import { HTTPS_GUIDE_URL } from "@/lib/https-guide";
 import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
+import { useDeviceNotifications, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
+import { NotificationOverviewList } from "@/components/notifications/notification-list";
 
 export default function NotificationSettingsPage() {
   const t = useTranslations("settings.notifications");
@@ -133,6 +135,10 @@ export default function NotificationSettingsPage() {
             docsLabel={t("vapidDocsLabel")}
           />
         )}
+
+        {/* This device's notifications, the bell's list (#282): where they are
+            read on a device that left the bell out of its navigation. */}
+        <NotificationOverviewSection />
 
         {/* Push Subscription Status */}
         <motion.div id="push" data-setting="push"
@@ -664,5 +670,41 @@ export default function NotificationSettingsPage() {
         </motion.div>
       </div>
     </main>
+  );
+}
+
+/**
+ * The notifications this device got in the last 14 days, the same list the
+ * bell opens. A device that switched the bell off under Settings → Navigation
+ * reads them here; every other device can too.
+ */
+function NotificationOverviewSection() {
+  const t = useTranslations("settings.notifications");
+  const tArea = useTranslations("notificationArea");
+  const { unread } = useDeviceNotifications();
+  const mark = useMarkNotificationsRead();
+  return (
+    <motion.div id="overview" data-setting="overview"
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.05 }}
+      className="mb-6"
+    >
+      <div className="mb-3 flex items-center justify-between gap-3 px-1">
+        <h2 className="text-sm font-medium text-muted-foreground">{t("overviewHeading")}</h2>
+        {unread > 0 && (
+          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => mark.mutate(null)} data-testid="notifications-mark-all">
+            <CheckCheck className="size-4" aria-hidden="true" />
+            {tArea("markAllRead")}
+          </Button>
+        )}
+      </div>
+      <Card className="gap-0 p-2" data-testid="notification-overview">
+        <p className="px-3 pt-1 pb-2 text-sm text-muted-foreground">{tArea("description")}</p>
+        <div className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto">
+          <NotificationOverviewList />
+        </div>
+      </Card>
+    </motion.div>
   );
 }

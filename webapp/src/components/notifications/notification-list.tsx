@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { BellOff } from "lucide-react";
 import { safeDesktopPath } from "@/lib/notifications/desktop";
+import { useDeviceNotifications, useDeviceNotificationsOn, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
 import type { AreaNotification } from "@/lib/notifications/area";
 
 /** "5 minutes ago", "yesterday"; the full date and time in the tooltip. */
@@ -87,5 +88,36 @@ export function NotificationsOff({ wall = false }: { wall?: boolean }) {
         </Link>
       </p>
     </div>
+  );
+}
+
+/**
+ * This device's notifications as a list: the bell's sheet, and Settings →
+ * Notifications, where they are read on a device that left the bell out of
+ * its navigation (#282). Opening one marks it read; `onOpened` lets the
+ * sheet close behind it.
+ */
+export function NotificationOverviewList({ onOpened }: { onOpened?: () => void }) {
+  const t = useTranslations("notificationArea");
+  const { rows, isLoading } = useDeviceNotifications();
+  const on = useDeviceNotificationsOn();
+  const mark = useMarkNotificationsRead();
+  return (
+    <>
+      {on.data === false && <NotificationsOff />}
+      {rows.length === 0 && !isLoading && on.data !== false && (
+        <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+      )}
+      {rows.map((item) => (
+        <NotificationRow
+          key={item.id}
+          item={item}
+          onOpen={(n) => {
+            if (!n.read_at) mark.mutate(n.id);
+            onOpened?.();
+          }}
+        />
+      ))}
+    </>
   );
 }

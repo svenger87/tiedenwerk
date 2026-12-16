@@ -1525,7 +1525,10 @@
       "reset": "重置为默认顺序",
       "perDeviceHint": "保存在此设备上。新的界面（例如刚启用的插件）会出现在末尾，直到你重新排序。",
       "dragToReorder": "拖动以重新排序",
-      "homeAlwaysFirst": "始终在最前"
+      "homeAlwaysFirst": "始终在最前",
+      "notificationBell": "导航栏中的铃铛",
+      "notificationBellHint": "在导航栏中显示未读通知的数量。关闭后，提醒以及烟雾或漏水警报仍会照常送达，只是不再显示铃铛和数字。",
+      "notificationBellLink": "查看通知"
     },
     "theme": {
       "title": "设计",
@@ -1907,7 +1910,8 @@
       "desktopMacUnsupportedDescription": "macOS 不允许此版本的 Tiedenwerk 发送通知。在能够支持的版本推出之前，请在这台 Mac 上用 Safari 或 Chrome 打开 Tiedenwerk 并在那里开启通知：它们同样会以 Mac 自己的通知送达。",
       "desktopMacDenied": "macOS 未允许通知。请在“系统设置 → 通知 → Tiedenwerk”中允许，然后在这里重新开启。",
       "desktopMacPending": "macOS 正在询问是否允许 Tiedenwerk 发送通知：请在其提示中选择“允许”。",
-      "desktopMacError": "macOS 没有告知是否允许 Tiedenwerk 发送通知。应用菜单（Cmd+,）中的“复制日志”会显示原因。"
+      "desktopMacError": "macOS 没有告知是否允许 Tiedenwerk 发送通知。应用菜单（Cmd+,）中的“复制日志”会显示原因。",
+      "overviewHeading": "此设备上"
     },
     "bring": {
       "title": "Bring!",
@@ -3325,7 +3329,12 @@
       "title": "游戏",
       "description": "Tiedenwerk 内置的游戏",
       "intro": "导航中的游戏按钮打开游戏架。每个游戏都内置在 Tiedenwerk 中，直接在此设备上运行。",
-      "libraryHeading": "内置游戏"
+      "libraryHeading": "游戏架上显示哪些游戏",
+      "libraryHint": "对全家所有屏幕生效。关闭的游戏会从游戏架上消失，通过链接也无法打开。",
+      "hiddenGame": "已隐藏",
+      "showGame": "显示{name}",
+      "saveFailed": "保存失败，请重试。",
+      "allOffHint": "所有游戏都关闭后，“游戏”会从导航栏中消失。如需完全关闭游戏架，请前往 设置 → 插件。"
     },
     "videos": {
       "title": "视频",
@@ -4401,7 +4410,7 @@
       "integrations_tokens": "现有令牌，撤销，API 密钥，访问",
       "stonks_add-symbol": "添加代码，股票代码，股票，股份，ETF，搜索",
       "stonks_watchlist": "观察列表，股票，股份，移除，昵称",
-      "games_library": "游戏，游戏库，内置，拼图，扫雷，数独，猜成语，问答，纸牌",
+      "games_library": "游戏，游戏库，内置，选择，隐藏，显示，孩子，拼图，扫雷，数独，猜成语，问答，纸牌",
       "videos": "视频，流媒体，观看，电视，netflix，youtube，hulu，disney",
       "notes": "便签，手写，画画，涂鸦，固定，白板，便利贴，样式，纸张颜色，背景",
       "notes_style": "便利贴，普通纸张，样式，外观",
@@ -4421,7 +4430,9 @@
       "creatures_rewards": "奖励，积分，任务积分，兑换，奖品，零食",
       "theme_festivals": "节日，圣诞节，将临期，圣尼古拉斯，圣马丁，灯笼，雪橇，圣诞老人，装饰，假日，季节性，除夕，烟花，五彩纸屑",
       "screensaver_trivia-language": "冷知识语言，问答语言，问题语言，语言，法语，英语",
-      "screensaver_photo-info": "照片信息，拍摄日期，时间，地点，位置，说明，元数据"
+      "screensaver_photo-info": "照片信息，拍摄日期，时间，地点，位置，说明，元数据",
+      "navigation_notification-bell": "铃铛，通知，未读，圆点，数字，角标，隐藏，导航栏",
+      "notifications_overview": "概览，列表，查看，未读，全部已读，铃铛，此设备"
     }
   },
   "calendar": {
@@ -6893,7 +6904,12 @@
       "best": "最佳",
       "won": "你赢了！",
       "how": "玩法：点牌堆把牌翻到废牌堆。桌面牌列按红黑交替向下接 — 红压黑、黑压红；基础牌区按花色从 A 到 K 向上堆。点一张牌把它拿起，再点目标位置放下，也可以直接拖动。双击一张牌，能回家时它会自动回到基础牌区。空列只能由 K 来填。"
-    }
+    },
+    "noneShown": "游戏架上暂时没有游戏",
+    "noneShownHint": "所有游戏都已在设置中关闭。",
+    "chooseGames": "选择游戏",
+    "hiddenTitle": "此游戏已隐藏",
+    "hiddenHint": "它已在设置的“游戏”中关闭。其他游戏仍在游戏架上。"
   },
   "videos": {
     "title": "视频",

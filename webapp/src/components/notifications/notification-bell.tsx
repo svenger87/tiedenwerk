@@ -6,9 +6,10 @@ import { Bell, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useOwnDeviceLayout } from "@/hooks/use-layouts";
-import { useDeviceNotifications, useDeviceNotificationsOn, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
+import { useDeviceNotifications, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
+import { useNotificationBellHidden } from "@/hooks/use-hidden-nav-items";
 import { useFamilyStore } from "@/stores/family-store";
-import { NotificationRow, NotificationsOff } from "./notification-list";
+import { NotificationOverviewList } from "./notification-list";
 
 /**
  * Whether this screen is a wall screen. The live device row first (the
@@ -25,17 +26,19 @@ export function useIsWallScreen(): boolean {
  * with an unread count, a sheet with the list, "mark all read". In the
  * navigation bar, the app's only chrome on every page: a tab on a phone, an
  * icon at the end of the bar on a wider screen. Never on a wall screen,
- * where children would poke it (§5).
+ * where children would poke it (§5), and not where this device switched it
+ * off under Settings → Navigation (#282); the same list is then read under
+ * Settings → Notifications.
  */
 export function NotificationBell({ variant }: { variant: "tab" | "icon" }) {
   const t = useTranslations("notificationArea");
   const wall = useIsWallScreen();
   const [open, setOpen] = useState(false);
-  const { rows, unread, isLoading } = useDeviceNotifications();
-  const on = useDeviceNotificationsOn();
+  const hidden = useNotificationBellHidden();
+  const { unread } = useDeviceNotifications();
   const mark = useMarkNotificationsRead();
 
-  if (wall) return null;
+  if (wall || hidden) return null;
 
   const label = unread > 0 ? t("bellAria", { count: unread }) : t("title");
   const badge = unread > 0 && (
@@ -110,20 +113,7 @@ export function NotificationBell({ variant }: { variant: "tab" | "icon" }) {
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
           <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-2">
-            {on.data === false && <NotificationsOff />}
-            {rows.length === 0 && !isLoading && on.data !== false && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
-            )}
-            {rows.map((item) => (
-              <NotificationRow
-                key={item.id}
-                item={item}
-                onOpen={(n) => {
-                  if (!n.read_at) mark.mutate(n.id);
-                  setOpen(false);
-                }}
-              />
-            ))}
+            <NotificationOverviewList onOpened={() => setOpen(false)} />
           </div>
         </SheetContent>
       </Sheet>

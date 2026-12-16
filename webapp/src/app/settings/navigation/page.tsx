@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { useVisibleNavItems } from "@/hooks/use-visible-nav-items";
 import { setNavOrder, clearNavOrder } from "@/lib/nav-order";
-import { canHideNavItem, getHiddenNavItems, setHiddenNavItems, setNavIconsOnly, setSettingsIconOnly } from "@/lib/nav-visibility";
-import { useHiddenNavItems, useNavIconsOnly, useSettingsIconOnly } from "@/hooks/use-hidden-nav-items";
+import Link from "next/link";
+import { canHideNavItem, getHiddenNavItems, setHiddenNavItems, setNavIconsOnly, setNotificationBellHidden, setSettingsIconOnly } from "@/lib/nav-visibility";
+import { useHiddenNavItems, useNavIconsOnly, useNotificationBellHidden, useSettingsIconOnly } from "@/hooks/use-hidden-nav-items";
+import { useIsWallScreen } from "@/components/notifications/notification-bell";
 import { Switch } from "@/components/ui/switch";
 import { useFamilyStore } from "@/stores/family-store";
 import { navEntryLabel } from "@/lib/constants";
@@ -24,6 +26,8 @@ export default function NavigationSettingsPage() {
   const hiddenItems = useHiddenNavItems();
   const settingsIconOnly = useSettingsIconOnly();
   const iconsOnly = useNavIconsOnly();
+  const bellHidden = useNotificationBellHidden();
+  const wall = useIsWallScreen();
   const { device } = useFamilyStore();
   const isKiosk = device?.is_kiosk ?? false;
 
@@ -141,6 +145,27 @@ export default function NavigationSettingsPage() {
           </div>
           <Switch checked={settingsIconOnly || iconsOnly} disabled={iconsOnly} onCheckedChange={setSettingsIconOnly} aria-label={t("settingsIconOnly")} />
         </Card>
+
+        {/* A wall screen has no bell at all (RFC-026 §5), so there is nothing to switch. */}
+        {!wall && (
+          <Card id="notification-bell" data-setting="notification-bell" className="flex items-center justify-between gap-4 p-4">
+            <div>
+              <p className="font-medium">{t("notificationBell")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("notificationBellHint")}{" "}
+                <Link href="/settings/notifications#overview" className="font-medium text-primary underline-offset-2 hover:underline">
+                  {t("notificationBellLink")}
+                </Link>
+              </p>
+            </div>
+            <Switch
+              checked={!bellHidden}
+              onCheckedChange={(shown) => setNotificationBellHidden(!shown)}
+              aria-label={t("notificationBell")}
+              data-testid="notification-bell-switch"
+            />
+          </Card>
+        )}
 
         <Button
           variant="outline"

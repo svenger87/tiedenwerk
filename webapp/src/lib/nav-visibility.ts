@@ -1,6 +1,7 @@
 const KEY = "tiedenwerk.hidden-nav-items";
 const SETTINGS_ICON_KEY = "tiedenwerk.settings-icon-only";
 const ICONS_ONLY_KEY = "tiedenwerk.nav-icons-only";
+const BELL_HIDDEN_KEY = "tiedenwerk.notification-bell-hidden";
 export const NAV_VISIBILITY_EVENT = "tiedenwerk:nav-visibility-change";
 
 /**
@@ -75,5 +76,22 @@ export function getNavIconsOnly(): boolean {
 
 export function setNavIconsOnly(value: boolean) {
   window.localStorage.setItem(ICONS_ONLY_KEY, String(value));
+  window.dispatchEvent(new Event(NAV_VISIBILITY_EVENT));
+}
+
+/**
+ * The notification bell left out of this device's navigation (discussion
+ * #282): no bell and no unread count in either bar. The notifications are
+ * still kept and still readable under Settings → Notifications; toasts, push
+ * and the Home Assistant safety banner are not the bell and are not affected.
+ * Per device, like the other choices on this page: one person reads their
+ * notifications on the phone and is driven mad by the count on the tablet.
+ */
+export function getNotificationBellHidden(): boolean {
+  return typeof window !== "undefined" && window.localStorage.getItem(BELL_HIDDEN_KEY) === "true";
+}
+
+export function setNotificationBellHidden(value: boolean) {
+  window.localStorage.setItem(BELL_HIDDEN_KEY, String(value));
   window.dispatchEvent(new Event(NAV_VISIBILITY_EVENT));
 }

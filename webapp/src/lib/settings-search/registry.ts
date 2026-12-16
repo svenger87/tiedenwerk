@@ -287,6 +287,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...sectionsOf(navigation, [
     { anchor: "nav-icons-only", labelKey: "settings.navigation.iconsOnly", descriptionKey: "settings.navigation.iconsOnlyHint" },
     { anchor: "settings-icon", labelKey: "settings.navigation.settingsIconOnly", descriptionKey: "settings.navigation.settingsIconOnlyHint" },
+    { anchor: "notification-bell", labelKey: "settings.navigation.notificationBell", descriptionKey: "settings.navigation.notificationBellHint" },
   ]),
   ...sectionsOf(theme, [
     { anchor: "monthly-theme", labelKey: "settings.theme.monthlyThemeHeading" },
@@ -321,6 +322,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     { anchor: "effects", labelKey: "settings.weather.effectsLabel", descriptionKey: "settings.weather.effectsHint" },
   ]),
   ...sectionsOf(notifications, [
+    { anchor: "overview", labelKey: "settings.notifications.overviewHeading" },
     { anchor: "push", labelKey: "settings.notifications.pushStatusHeading" },
     { anchor: "shopping", labelKey: "settings.notifications.shoppingHeading" },
     { anchor: "tasks", labelKey: "settings.notifications.todoHeading" },
@@ -370,7 +372,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     { anchor: "watchlist", labelKey: "settings.stonks.watchlistHeading" },
   ]),
   ...sectionsOf(games, [
-    { anchor: "library", labelKey: "settings.games.libraryHeading" },
+    { anchor: "library", labelKey: "settings.games.libraryHeading", descriptionKey: "settings.games.libraryHint" },
   ]),
   ...sectionsOf(videos, [
     { anchor: "services", labelKey: "settings.videos.servicesHeading" },

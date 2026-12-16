@@ -1,5 +1,8 @@
 import { Gamepad2 } from "lucide-react";
 import type { SurfacePlugin } from "../types";
+import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
+import { useHiddenGames } from "./use-hidden-games";
+import { GAMES } from "./catalog";
 
 /**
  * The games shelf.
@@ -15,6 +18,10 @@ import type { SurfacePlugin } from "../types";
  * Settings → Plugins. A family that already saved a choice — on or
  * off — keeps it; the default only speaks for families that never
  * touched the switch.
+ *
+ * Its "own data" is how many games the family keeps on the shelf
+ * (Settings → Games, #282): with every game switched off the Games button
+ * leaves the navigation, rather than opening an empty shelf.
  */
 export const gamesPlugin: SurfacePlugin = {
   id: "games",
@@ -30,7 +37,16 @@ export const gamesPlugin: SurfacePlugin = {
     titleKey: "title",
     descriptionKey: "description",
   },
-  isNavVisible: () => true,
-  useOwnDataCount: () => ({ count: undefined, loading: false }),
+  // Shown while the choice loads (no flicker); hidden only once it says none.
+  isNavVisible: (ctx) => ctx.ownDataCount !== 0,
+  useOwnDataCount: useShownGameCount,
   i18nNamespace: "games",
 };
+
+/** How many games are on the shelf; fetched only while Games is switched on. */
+function useShownGameCount(): { count: number | undefined; loading: boolean } {
+  const enabled = useIsPluginEnabled("games", false);
+  const { hidden, ready } = useHiddenGames({ enabled });
+  if (!enabled || !ready) return { count: undefined, loading: enabled && !ready };
+  return { count: GAMES.length - hidden.length, loading: false };
+}

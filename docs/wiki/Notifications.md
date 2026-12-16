@@ -142,6 +142,13 @@ phone between Shopping and More, on a wider screen at the end of the bar.
 Its number is how many are unread. Tap it for the list; tap one to open the
 page it's about (that marks it read), or **Mark all read**.
 
+Don't want the bell or its number? Switch off **Bell in the navigation**
+under Settings → Navigation. It's per device, so the phone can keep its bell
+while the tablet drops it. The notifications are still kept, and the same
+list (with **Mark all read**) is at the top of **Settings → Notifications**
+under *On this device*. Push messages, toasts and the smoke, leak, gas and
+CO banner are not the bell and are not affected.
+
 **On a wall screen** there's no bell, so children have nothing to poke.
 Instead:
 

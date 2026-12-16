@@ -4,16 +4,22 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Gamepad2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { GAMES } from "@/plugins/games/catalog";
+import { Button } from "@/components/ui/button";
+import { TYPE } from "@/components/type-scale";
+import { shownGames } from "@/plugins/games/visibility";
+import { useHiddenGames } from "@/plugins/games/use-hidden-games";
 import { GameArt, GAME_ART_BG } from "@/plugins/games/game-art";
 
 /**
  * The games shelf (the Games plugin's surface): one card per game
  * that ships with the app. A tap opens the game on its own page,
- * so the board's navigation stays on screen throughout.
+ * so the board's navigation stays on screen throughout. Games the family
+ * switched off under Settings → Games are not on it (#282).
  */
 export default function GamesPage() {
   const t = useTranslations("games");
+  const { hidden, ready } = useHiddenGames();
+  const games = ready ? shownGames(hidden) : [];
 
   return (
     <main id="main-content" className="min-h-page p-4 sm:p-6 relative safe-area-inset">
@@ -21,8 +27,19 @@ export default function GamesPage() {
         <PageHeader icon={Gamepad2} title={t("title")} />
         <p className="text-sm leading-relaxed text-muted-foreground">{t("intro")}</p>
 
+        {ready && games.length === 0 && (
+          // Only by a direct link: with no game left, the Games button leaves the navigation.
+          <div className="rounded-2xl border border-border/70 bg-card p-6 text-center" data-testid="games-none-shown">
+            <p className={TYPE.rowTitle}>{t("noneShown")}</p>
+            <p className={`mt-1 ${TYPE.meta}`}>{t("noneShownHint")}</p>
+            <Button asChild variant="outline" className="mt-4">
+              <Link href="/settings/games#library">{t("chooseGames")}</Link>
+            </Button>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {GAMES.map((game) => (
+          {games.map((game) => (
             <Link
               key={game.id}
               href={game.href}
