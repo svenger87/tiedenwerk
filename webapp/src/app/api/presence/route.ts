@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/require-session";
 import { presenceSensorToken, tokensMatch } from "@/lib/api-keys";
 import { hasSessionCookie } from "@/lib/session-cookie";
 import { presenceAuthPath, presenceDeviceForSession } from "@/lib/presence-auth";
+import { PRESENCE_STALE_MS } from "@/lib/idle-state";
 
 // In-memory presence state (per device)
 interface PresenceState {
@@ -45,8 +46,11 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // Check if state is stale (older than 10 seconds - sensor should report every ~1s)
-  const isStale = Date.now() - state.lastSeen > 10000;
+  // Stale once the sensor has missed a few reports. They come every 15 s
+  // (REPORT_EVERY in the sensor scripts and radar.rs), not every second as
+  // when this said 10 s: that read every sensor as gone for five seconds of
+  // each fifteen, and the screensaver never started (#888).
+  const isStale = Date.now() - state.lastSeen > PRESENCE_STALE_MS;
 
   return NextResponse.json({
     detected: state.detected,

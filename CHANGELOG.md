@@ -111,6 +111,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The screensaver starts on its own again on a screen with a presence sensor (#888).** Since the sensor scripts and the desktop app began sending their reading every 15 seconds instead of several times a second, the board treated a reading older than 10 seconds as "no sensor" — so for five seconds of every fifteen it switched to its idle timer, and every switch started both waits from the beginning. Neither the 30 seconds after the sensor saw nobody nor the idle timeout ever ran out, and the screensaver never came. A reading now counts for 45 seconds, and both waits count from the last time somebody was seen or touched the screen, so a missed reading no longer restarts them. A touch on the screensaver now wakes it on a screen with a sensor too. The preview in Settings was not affected.
+
 - A recurring task that first falls due tomorrow no longer counts towards today’s tasks.
 
 - **Aktien on a small phone:** the six chart ranges (1T … Max) no longer run past the edge of a 320 px screen. They now share the card's width, and a long price line wraps instead of widening the page.

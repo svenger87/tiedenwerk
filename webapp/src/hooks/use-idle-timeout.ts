@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { wakesScreen } from "@/lib/screensaver-gate";
+import { idleState } from "@/lib/idle-state";
 
 interface UseIdleTimeoutOptions {
   /** Idle timeout in milliseconds (default: 2 minutes) */
@@ -16,7 +17,8 @@ interface UseIdleTimeoutOptions {
 
 /**
  * Hook to detect user idle state for screensaver functionality
- * Supports both touch/mouse activity detection and presence sensor detection
+ * Supports both touch/mouse activity detection and presence sensor detection.
+ * When it counts as idle is lib/idle-state.ts.
  */
 export function useIdleTimeout({
   timeout = 120000,
@@ -25,10 +27,19 @@ export function useIdleTimeout({
   presenceTimeout = 30000,
 }: UseIdleTimeoutOptions = {}) {
   const [isIdle, setIsIdle] = useState(false);
-  const noPresenceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // The last sign of somebody (lib/idle-state.ts): a touch, click or key, or
+  // the sensor seeing somebody. Both waits count from it, so a sensor that
+  // goes stale between reports and comes back does not start them again.
+  // On the monotonic clock: a wall clock jumps (a Pi has no RTC and sets its
+  // clock from the network after boot), and a test may pin it.
+  const lastSomebody = useRef<number | null>(null);
+  // Re-reads the state now; set by the effect below for the activity
+  // listeners, which outlive a change of options.
+  const evaluate = useRef<() => void>(() => {});
 
   const resetTimer = useCallback(() => {
-    setIsIdle(false);
+    lastSomebody.current = performance.now();
+    evaluate.current();
   }, []);
 
   // What follows from the settings and the sensor alone is set during render:
@@ -42,62 +53,56 @@ export function useIdleTimeout({
     setIsIdle(false);
   }
 
-  // Handle presence-based idle detection
+  // One countdown, to whichever wait applies now: the sensor's while it
+  // reports, the idle timeout otherwise. A change of either (the sensor going
+  // stale, a report, a setting) only re-reads it from `lastSomebody`.
+  //
+  // "Screensaver: off" arrives as a non-finite timeout, and setTimeout does
+  // NOT treat that as "never": the delay goes through ToInt32, and
+  // ToInt32(Infinity) is 0, which once showed the screensaver at once and
+  // left the display stuck behind it. idleState returns no recheck for it,
+  // so no timer is set at all.
   useEffect(() => {
-    if (!presenceEnabled) return;
-
-    if (presenceDetected) {
-      // Presence detected - awake (above); no countdown to sleep
-      if (noPresenceTimerRef.current) {
-        clearTimeout(noPresenceTimerRef.current);
-        noPresenceTimerRef.current = null;
-      }
-    } else {
-      // No presence - go idle after the timeout (at once without one: above)
-      if (presenceTimeout > 0 && !noPresenceTimerRef.current && !isIdle) {
-        noPresenceTimerRef.current = setTimeout(() => {
-          setIsIdle(true);
-          noPresenceTimerRef.current = null;
-        }, presenceTimeout);
-      }
-    }
-
-    return () => {
-      if (noPresenceTimerRef.current) {
-        clearTimeout(noPresenceTimerRef.current);
-        noPresenceTimerRef.current = null;
-      }
+    lastSomebody.current ??= performance.now();
+    const sensorSeesSomebody = presenceEnabled && presenceDetected;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      clearTimeout(timer);
+      const now = performance.now();
+      if (sensorSeesSomebody) lastSomebody.current = now;
+      const state = idleState({
+        now,
+        lastSomebody: lastSomebody.current ?? now,
+        sensorLive: presenceEnabled,
+        detected: presenceDetected,
+        timeout,
+        presenceTimeout,
+      });
+      setIsIdle(state.idle);
+      if (state.recheckIn !== null) timer = setTimeout(run, state.recheckIn);
     };
-  }, [presenceDetected, presenceEnabled, presenceTimeout, isIdle]);
+    evaluate.current = run;
+    // Read on the next task, not in the effect itself: the cases that must
+    // apply at once are set during render above.
+    timer = setTimeout(run, 0);
+    return () => {
+      clearTimeout(timer);
+      evaluate.current = () => {};
+      // Seen until now: the sensor said somebody was there up to this change.
+      if (sensorSeesSomebody) lastSomebody.current = performance.now();
+    };
+  }, [presenceDetected, presenceEnabled, presenceTimeout, timeout]);
 
-  // Handle touch/mouse activity (only when presence sensor is NOT enabled)
+  // Touches, clicks and keys. They count with a sensor too: somebody at the
+  // screen is somebody there, and a tap on the screensaver's "touch to
+  // unlock" now does that while the sensor still says nobody.
   useEffect(() => {
-    if (presenceEnabled) return; // Skip if using presence sensor
-
-    // "Screensaver: off" arrives here as a non-finite timeout, and
-    // setTimeout does NOT treat that as "never". The delay goes through
-    // ToInt32, and ToInt32(Infinity) is 0 — so the screensaver appeared
-    // at once, and every touch re-armed it with the same 0ms delay, which
-    // left the display stuck behind it with no way out except changing
-    // the setting from another device.
-    //
-    // The presence branch above already guards its degenerate value; this
-    // one never did.
-    if (!Number.isFinite(timeout) || timeout <= 0) return; // awake, above
-
-    let timer: NodeJS.Timeout;
-
     const handleActivity = (e: Event) => {
       // Not while a modal is open, nor from a data-no-wake element (wakesScreen).
       if (!wakesScreen(e)) return;
-
-      setIsIdle(false);
-      clearTimeout(timer);
-      timer = setTimeout(() => setIsIdle(true), timeout);
+      lastSomebody.current = performance.now();
+      evaluate.current();
     };
-
-    // Initial timer
-    timer = setTimeout(() => setIsIdle(true), timeout);
 
     // Activity listeners
     const events = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"];
@@ -121,13 +126,12 @@ export function useIdleTimeout({
 
     return () => {
       disposed = true;
-      clearTimeout(timer);
       events.forEach((event) => {
         window.removeEventListener(event, handleActivity);
       });
       window.removeEventListener("blur", handleBlur);
     };
-  }, [timeout, presenceEnabled]);
+  }, []);
 
   return { isIdle, resetTimer };
 }
