@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Gamepad2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -12,6 +13,9 @@ import { GAMES } from "@/plugins/games/catalog";
 import { useHiddenGames, useUpdateHiddenGames } from "@/plugins/games/use-hidden-games";
 import { withGameShown } from "@/plugins/games/visibility";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { queryKeys } from "@/hooks/use-queries";
+import { useFamilyStore } from "@/stores/family-store";
+import type { GameId } from "@/plugins/games/catalog";
 
 /**
  * Settings → Games: the shelf list, and which games are on it (#282).
@@ -25,6 +29,31 @@ export default function GamesSettingsPage() {
   const tg = useTranslations("games");
   const { hidden, ready } = useHiddenGames();
   const update = useUpdateHiddenGames();
+  const queryClient = useQueryClient();
+  const familyId = useFamilyStore((s) => s.family?.id ?? "");
+
+  // The switch is free again as soon as the PUT answers, but the refetch the
+  // save starts lands later: a second switch flipped in between would build
+  // its list from the old one and quietly put the first game back. So the
+  // list sent is written into the cache at once (and a refetch already on
+  // its way is cancelled), and the next switch builds on it.
+  const setShown = async (id: GameId, shown: boolean) => {
+    const key = queryKeys.settings(familyId, SETTINGS_KEYS.hiddenGames);
+    const next = withGameShown(hidden, id, shown);
+    const before = queryClient.getQueryData(key);
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData(key, next);
+    update.mutate(
+      { key: SETTINGS_KEYS.hiddenGames, value: next },
+      {
+        onError: (e) => {
+          queryClient.setQueryData(key, before);
+          void queryClient.invalidateQueries({ queryKey: key });
+          if (e.message !== "pin_required") toast.error(t("saveFailed"));
+        },
+      },
+    );
+  };
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -72,12 +101,7 @@ export default function GamesSettingsPage() {
                   checked={shown}
                   disabled={!ready || update.isPending}
                   aria-label={t("showGame", { name })}
-                  onCheckedChange={(next) =>
-                    update.mutate(
-                      { key: SETTINGS_KEYS.hiddenGames, value: withGameShown(hidden, game.id, next) },
-                      { onError: (e) => { if (e.message !== "pin_required") toast.error(t("saveFailed")); } },
-                    )
-                  }
+                  onCheckedChange={(next) => void setShown(game.id, next)}
                 />
               </div>
             );

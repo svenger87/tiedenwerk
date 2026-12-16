@@ -6909,7 +6909,10 @@
     "noneShownHint": "Every game is switched off in Settings.",
     "chooseGames": "Choose games",
     "hiddenTitle": "This game is hidden",
-    "hiddenHint": "It was switched off in Settings under Games. The other games are on the shelf."
+    "hiddenHint": "It was switched off in Settings under Games. The other games are on the shelf.",
+    "offTitle": "Games are switched off",
+    "offHint": "They were switched off in Settings under Plugins.",
+    "backHome": "Back to Home"
   },
   "videos": {
     "title": "Videos",

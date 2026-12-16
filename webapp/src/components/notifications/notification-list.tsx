@@ -106,7 +106,7 @@ export function NotificationOverviewList({ onOpened }: { onOpened?: () => void }
     <>
       {on.data === false && <NotificationsOff />}
       {rows.length === 0 && !isLoading && on.data !== false && (
-        <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        <p className="px-3 py-6 text-center text-sm text-muted-foreground" data-testid="notifications-empty">{t("empty")}</p>
       )}
       {rows.map((item) => (
         <NotificationRow

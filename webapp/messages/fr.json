@@ -6909,7 +6909,10 @@
     "noneShownHint": "Tous les jeux sont désactivés dans les réglages.",
     "chooseGames": "Choisir les jeux",
     "hiddenTitle": "Ce jeu est masqué",
-    "hiddenHint": "Il a été désactivé dans les réglages, sous Jeux. Les autres jeux sont sur l'étagère."
+    "hiddenHint": "Il a été désactivé dans les réglages, sous Jeux. Les autres jeux sont sur l'étagère.",
+    "offTitle": "Les jeux sont désactivés",
+    "offHint": "Ils ont été désactivés dans les réglages, sous Plugins.",
+    "backHome": "Retour à l'accueil"
   },
   "videos": {
     "title": "Vidéos",

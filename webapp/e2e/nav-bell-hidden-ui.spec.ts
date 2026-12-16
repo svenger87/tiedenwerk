@@ -51,6 +51,21 @@ for (const size of [
     await expect(bell).toHaveCount(0);
     await expect(page.getByTestId("notification-bell-count")).toHaveCount(0);
 
+    // A full page load never draws it, not even for a frame: watched from
+    // before the first script runs.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __bellSeen: boolean };
+      w.__bellSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="notification-bell"]')) w.__bellSeen = true;
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.waitForTimeout(2_500);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator('nav a[href="/"]').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    expect(await page.evaluate(() => (window as unknown as { __bellSeen: boolean }).__bellSeen)).toBe(false);
+
     // And on every other page: the nav is drawn, the bell is not.
     await page.waitForTimeout(2_500); // WebKit: let the app's own re-navigation land first
     await gotoAfterJoin(page, "/todos");
@@ -62,7 +77,10 @@ for (const size of [
     await gotoAfterJoin(page, "/settings/notifications");
     const overview = page.getByTestId("notification-overview");
     await expect(overview).toBeVisible({ timeout: 30_000 });
-    await expect(overview.locator('[data-testid="notification-row"], [data-testid="notifications-off"], p')).not.toHaveCount(0);
+    // One of the list's own three states: rows, "off on this device", or the empty line.
+    await expect(
+      overview.locator('[data-testid="notification-row"], [data-testid="notifications-off"], [data-testid="notifications-empty"]').first(),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(bell).toHaveCount(0);
 
     // Back on: the bell returns.

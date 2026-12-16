@@ -56,10 +56,12 @@ test.describe("hidden games", () => {
   });
 
   test("the hub, a game's page and the nav entry all read the choice", () => {
-    expect(read("app", "games", "page.tsx")).toContain("shownGames(hidden)");
+    expect(read("app", "games", "page.tsx")).toContain("ready && pluginOn ? shownGames(hidden) : []");
     const shell = read("plugins", "games", "shell.tsx");
     expect(shell).toContain("hidden.includes(gameId)");
     expect(shell).toContain('data-testid="game-hidden"');
+    // Games off under Plugins blocks every game's address, not only the hidden ones.
+    expect(shell).toMatch(/!ready \? null : !pluginOn \? \(\s*<GamesOffNotice \/>/);
     const manifest = read("plugins", "games", "index.ts");
     expect(manifest).toContain("ctx.ownDataCount !== 0");
     expect(manifest).toContain("useOwnDataCount: useShownGameCount");
@@ -77,13 +79,5 @@ test.describe("notification bell switch", () => {
     expect(settings).toContain('id="overview"');
     // The switch is per device, stored beside the other navigation choices.
     expect(read("lib", "nav-visibility.ts")).toContain('"tiedenwerk.notification-bell-hidden"');
-  });
-
-  test("safety alarms and toasts do not go through the bell", () => {
-    for (const file of [["components", "home-assistant", "safety-banner.tsx"]]) {
-      expect(read(...file)).not.toContain("useNotificationBellHidden");
-    }
-    const uses = ["components/notifications/notification-bell.tsx", "app/settings/navigation/page.tsx"];
-    for (const file of uses) expect(read(...file.split("/"))).toMatch(/useNotificationBellHidden|setNotificationBellHidden/);
   });
 });

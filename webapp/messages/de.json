@@ -6909,7 +6909,10 @@
     "noneShownHint": "Alle Spiele sind in den Einstellungen ausgeschaltet.",
     "chooseGames": "Spiele auswählen",
     "hiddenTitle": "Dieses Spiel ist ausgeblendet",
-    "hiddenHint": "Es wurde in den Einstellungen unter Spiele ausgeschaltet. Die anderen Spiele findest du im Regal."
+    "hiddenHint": "Es wurde in den Einstellungen unter Spiele ausgeschaltet. Die anderen Spiele findest du im Regal.",
+    "offTitle": "Spiele sind ausgeschaltet",
+    "offHint": "Sie wurden in den Einstellungen unter Plugins ausgeschaltet.",
+    "backHome": "Zur Startseite"
   },
   "videos": {
     "title": "Videos",

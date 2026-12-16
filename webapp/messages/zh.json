@@ -6909,7 +6909,10 @@
     "noneShownHint": "所有游戏都已在设置中关闭。",
     "chooseGames": "选择游戏",
     "hiddenTitle": "此游戏已隐藏",
-    "hiddenHint": "它已在设置的“游戏”中关闭。其他游戏仍在游戏架上。"
+    "hiddenHint": "它已在设置的“游戏”中关闭。其他游戏仍在游戏架上。",
+    "offTitle": "游戏已关闭",
+    "offHint": "它们已在设置的“插件”中关闭。",
+    "backHome": "返回首页"
   },
   "videos": {
     "title": "视频",

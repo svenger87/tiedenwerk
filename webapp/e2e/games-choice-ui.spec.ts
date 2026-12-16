@@ -113,13 +113,45 @@ test("only the puzzle: five games switched off in Settings leave the shelf, and 
   await gotoAfterJoin(page, "/games/jigsaw");
   await expect(page.locator("main h1")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("game-hidden")).toHaveCount(0);
+  await expect(page.locator("main .kb-game").first()).toBeVisible({ timeout: 30_000 });
+});
+
+test("two switches flipped quickly both stick, even while the reread is slow", async ({ page }) => {
+  test.setTimeout(120_000);
+  // A slow board: every read of the choice takes 4 s, so the reread after the
+  // first save is still on its way when the second switch is flipped.
+  let reads = 0;
+  await page.route(/\/rest\/v1\/settings\?.*key=eq\.hidden_games/, async (route) => {
+    reads++;
+    await new Promise((r) => setTimeout(r, 4_000));
+    await route.continue().catch(() => {});
+  });
+  await gotoAfterJoin(page, "/settings/games");
+  const library = page.locator("#library");
+  const sudoku = library.locator('[data-game="sudoku"]').getByRole("switch");
+  const words = library.locator('[data-game="words"]').getByRole("switch");
+  await expect(sudoku).toBeEnabled({ timeout: 30_000 });
+  const saved = page.waitForResponse((r) => r.url().includes("/api/settings") && r.request().method() === "PUT");
+  await sudoku.click();
+  await saved;
+  // Straight after the first save answered, before its reread is back.
+  await words.click();
+  await expect.poll(() => getSetting(page, "hidden_games"), { timeout: 20_000 }).toEqual(["sudoku", "words"]);
+  // And it stays so once the slow rereads have landed.
+  await page.waitForTimeout(5_000);
+  expect(await getSetting(page, "hidden_games")).toEqual(["sudoku", "words"]);
+  await expect(sudoku).not.toBeChecked();
+  await expect(words).not.toBeChecked();
+  expect(reads).toBeGreaterThan(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("with every game off, Games leaves the navigation and the shelf says why", async ({ page }) => {
   test.setTimeout(120_000);
   await gotoAfterJoin(page, "/");
   const gamesLink = page.locator('nav a[href="/games"]');
-  await expect(gamesLink.filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
+  // A cold dev server compiles Home first; the plugin flags come after.
+  await expect(gamesLink.filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
 
   await putSetting(page, "hidden_games", ALL);
   await settle(page);
@@ -130,6 +162,21 @@ test("with every game off, Games leaves the navigation and the shelf says why", 
   await settle(page);
   await gotoAfterJoin(page, "/games");
   await expect(page.getByTestId("games-none-shown")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('main a[href^="/games/"]')).toHaveCount(0);
+});
+
+test("with Games switched off under Plugins, no game opens by its address either", async ({ page }) => {
+  test.setTimeout(120_000);
+  const plugins = (savedPlugins && typeof savedPlugins === "object" ? savedPlugins : {}) as Record<string, boolean>;
+  await putSetting(page, "enabled_plugins", { ...plugins, games: false });
+  await gotoAfterJoin(page, "/games/sudoku");
+  const off = page.getByTestId("games-off");
+  await expect(off).toBeVisible({ timeout: 30_000 });
+  await expect(off).toContainText(/Spiele sind ausgeschaltet|Games are switched off|Les jeux sont désactivés|游戏已关闭/);
+  await expect(page.locator("main .kb-game")).toHaveCount(0);
+  await settle(page);
+  await gotoAfterJoin(page, "/games");
+  await expect(page.getByTestId("games-off")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('main a[href^="/games/"]')).toHaveCount(0);
 });
 

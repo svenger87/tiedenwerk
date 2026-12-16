@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   effectiveHiddenNavItems,
   getHiddenNavItems,
@@ -57,6 +57,22 @@ export function useNavIconsOnly(): boolean {
   return useNavFlag(getNavIconsOnly);
 }
 
+function subscribeNavFlags(onChange: () => void): () => void {
+  window.addEventListener(NAV_VISIBILITY_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(NAV_VISIBILITY_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/**
+ * Read during render rather than after paint (useNavFlag's effect): the bell
+ * and its unread count are exactly what this switch exists to keep off the
+ * screen, so they must not be drawn for a frame on every page load first.
+ * The server snapshot is "shown"; the browser's own answer replaces it while
+ * hydrating.
+ */
 export function useNotificationBellHidden(): boolean {
-  return useNavFlag(getNotificationBellHidden);
+  return useSyncExternalStore(subscribeNavFlags, getNotificationBellHidden, () => false);
 }
