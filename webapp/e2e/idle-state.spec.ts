@@ -36,17 +36,33 @@ test("a sensor that sees somebody keeps the screen awake; nobody, it waits the p
   expect(idleState({ ...base, sensorLive: true, presenceTimeout: 0 })).toEqual({ idle: true, recheckIn: null });
 });
 
+test("once idle, a quiet sensor, a failed poll or a server restart leaves it idle; a new sign of somebody ends it", () => {
+  const idleSince = base.now + 30_000;
+  const later = { ...base, now: base.now + 40_000, idleSince };
+  // Fell back to the idle timeout (no live sensor), which has 80 s to go: still idle.
+  expect(idleState({ ...later, sensorLive: false })).toEqual({ idle: true, recheckIn: null });
+  expect(idleState({ ...later, sensorLive: true, detected: false })).toEqual({ idle: true, recheckIn: null });
+  // Somebody seen, or a touch after it went idle: awake.
+  expect(idleState({ ...later, sensorLive: true, detected: true }).idle).toBe(false);
+  expect(idleState({ ...later, lastSomebody: later.now }).idle).toBe(false);
+  // "Screensaver: off" wakes it too.
+  expect(idleState({ ...later, timeout: Infinity }).idle).toBe(false);
+});
+
 /**
  * A sensor that reports "nobody" every `every` ms, polled every 3 s like
  * usePresence, against the screen's idle decision. Returns the ms from the
  * first "nobody" to idle, or null if it never got there in `horizon`.
  */
-function simulate({ every, staleMs, horizon = 600_000 }: { every: number; staleMs: number; horizon?: number }) {
-  const lastSomebody = 0; // the sensor's last "somebody", just before the first "nobody"
+function simulate({ every, staleMs, detected = false, horizon = 600_000 }: { every: number; staleMs: number; detected?: boolean; horizon?: number }) {
+  // The last sign of somebody, as the hook keeps it: just before the first
+  // report, and at every poll that hears "somebody" from a live sensor.
+  let lastSomebody = 0;
   for (let now = 0; now <= horizon; now += 3_000) {
     const lastReport = Math.floor(now / every) * every;
     const sensorLive = now - lastReport <= staleMs;
-    const state = idleState({ ...base, now, lastSomebody, sensorLive, detected: false, timeout: 120_000, presenceTimeout: 30_000 });
+    if (sensorLive && detected) lastSomebody = now;
+    const state = idleState({ ...base, now, lastSomebody, sensorLive, detected, timeout: 120_000, presenceTimeout: 30_000 });
     if (state.idle) return now;
   }
   return null;
@@ -57,6 +73,11 @@ test("a sensor reporting every 15 s, read with the old 10 s staleness, still rea
   // and the idle timer no longer restart the wait: it ends at 30 s.
   expect(simulate({ every: 15_000, staleMs: 10_000 })).toBe(30_000);
   expect(simulate({ every: 15_000, staleMs: PRESENCE_STALE_MS })).toBe(30_000);
+});
+
+test("somebody reported every 15 s, with the old 10 s staleness, is never put to sleep", () => {
+  expect(simulate({ every: 15_000, staleMs: 10_000, detected: true })).toBeNull();
+  expect(simulate({ every: 15_000, staleMs: PRESENCE_STALE_MS, detected: true })).toBeNull();
 });
 
 /** Each presence sender's resend interval, in seconds, read from its source. */

@@ -14,6 +14,12 @@
  * the last sign of somebody, which is the last touch, click or key, or the
  * last time the sensor said somebody was there. Whichever wait applies is
  * counted from that moment, not from when the wait was last set up.
+ *
+ * And once idle, a screen stays idle until there is a new sign of somebody.
+ * The sensor going quiet, one failed poll or a server restart (presence is
+ * kept in memory) says nothing about the room, so it must not take the
+ * screensaver down and show the dashboard to nobody until the idle timeout
+ * runs out again.
  */
 
 /** How old a sensor's last report may be before the screen stops trusting it. */
@@ -31,6 +37,8 @@ export interface IdleInput {
   timeout: number;
   /** The wait after the sensor stops seeing somebody, in ms; 0 or less is at once. */
   presenceTimeout: number;
+  /** When (same clock) the screen went idle, while it is; null while it is awake. */
+  idleSince?: number | null;
 }
 
 export interface IdleState {
@@ -39,15 +47,18 @@ export interface IdleState {
   recheckIn: number | null;
 }
 
-export function idleState({ now, lastSomebody, sensorLive, detected, timeout, presenceTimeout }: IdleInput): IdleState {
+export function idleState({ now, lastSomebody, sensorLive, detected, timeout, presenceTimeout, idleSince = null }: IdleInput): IdleState {
   let wait: number;
   if (sensorLive) {
     if (detected) return { idle: false, recheckIn: null };
     wait = Math.max(0, presenceTimeout);
   } else {
+    // "Screensaver: off" wakes the screen, idle or not.
     if (!Number.isFinite(timeout) || timeout <= 0) return { idle: false, recheckIn: null };
     wait = timeout;
   }
+  // Idle already, and nobody since: it stays so, whichever wait applies now.
+  if (idleSince !== null && lastSomebody <= idleSince) return { idle: true, recheckIn: null };
   const left = wait - (now - lastSomebody);
   return left <= 0 ? { idle: true, recheckIn: null } : { idle: false, recheckIn: left };
 }

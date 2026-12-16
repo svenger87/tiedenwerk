@@ -117,8 +117,10 @@ test("a presence sensor reporting nobody there, the way the sensors report, star
     }
   }
   expect(up, "the screensaver came up after the sensor reported nobody for 30 s").toBe(true);
+  // From the POST, not from when the screen heard it (its next 3 s poll): a
+  // loose bound in the safe direction, 26-29 s after the screen knew.
   const after = Math.round((Date.now() - absentAt) / 1000);
-  expect(after, "seconds from the first report of nobody to the screensaver").toBeGreaterThanOrEqual(29);
+  expect(after, "seconds from POSTing the first \"nobody\" to the screensaver (the screen hears it up to 3 s later)").toBeGreaterThanOrEqual(29);
   // Somebody comes back: the next report wakes the screen.
   await report(true);
   await expect(saverUp(page)).toHaveCount(0, { timeout: 10_000 });

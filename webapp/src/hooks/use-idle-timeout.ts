@@ -33,12 +33,16 @@ export function useIdleTimeout({
   // On the monotonic clock: a wall clock jumps (a Pi has no RTC and sets its
   // clock from the network after boot), and a test may pin it.
   const lastSomebody = useRef<number | null>(null);
+  // When the screen went idle (same clock), while it is: it stays idle until
+  // a new sign of somebody, not merely because the sensor went quiet.
+  const idleSince = useRef<number | null>(null);
   // Re-reads the state now; set by the effect below for the activity
   // listeners, which outlive a change of options.
   const evaluate = useRef<() => void>(() => {});
 
   const resetTimer = useCallback(() => {
     lastSomebody.current = performance.now();
+    idleSince.current = null;
     evaluate.current();
   }, []);
 
@@ -77,7 +81,9 @@ export function useIdleTimeout({
         detected: presenceDetected,
         timeout,
         presenceTimeout,
+        idleSince: idleSince.current,
       });
+      idleSince.current = state.idle ? (idleSince.current ?? now) : null;
       setIsIdle(state.idle);
       if (state.recheckIn !== null) timer = setTimeout(run, state.recheckIn);
     };
@@ -100,7 +106,9 @@ export function useIdleTimeout({
     const handleActivity = (e: Event) => {
       // Not while a modal is open, nor from a data-no-wake element (wakesScreen).
       if (!wakesScreen(e)) return;
+      // A sign of somebody: it ends an idle spell, even in the same millisecond.
       lastSomebody.current = performance.now();
+      idleSince.current = null;
       evaluate.current();
     };
 
