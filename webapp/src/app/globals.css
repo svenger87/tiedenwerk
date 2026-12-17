@@ -1564,7 +1564,6 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
 }
 @media (min-width: 900px) and (forced-colors: none) {
   .palette-tiedenwerk .home-signature {
-    --lines: url("/brand/contours-linen.svg");
     display: block;
     pointer-events: none;
     position: absolute;
@@ -1575,18 +1574,9 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
   }
   .dark.palette-tiedenwerk .home-signature {
     background-image: url("/brand/horizontal-dark.svg");
-    --lines: url("/brand/contours-moor.svg");
   }
   .hero-block[data-home-layout="classic"] > .contents > div {
     z-index: 1;
-  }
-  .home-signature::before {
-    content: "";
-    position: absolute;
-    inset: 4rem 0 0;
-    background: var(--lines) repeat;
-    mask-image: linear-gradient(90deg, black, transparent 34% 66%, black);
-    opacity: .46;
   }
 }
 .palette-tiedenwerk .elev-md {

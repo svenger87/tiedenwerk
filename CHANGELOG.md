@@ -53,6 +53,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Home no longer draws contour lines behind the clock.** The wavy line pattern added with the redesign is gone from the Home screen; the Tiedenwerk logo stays.
+
 - **Calendar and household pages.** The day view shows events on a timeline with day navigation and free slots. Tasks opens by person and still offers the date view. The school week sits beside the packing list on wide screens. Meals opens on the weekly menu, pinned notes have their own section, and Settings puts search first.
 - **Birthdays and Rewards.** Select a month to see all its birthdays in day order and open anyone’s details. Rewards shows the shop inline on wider screens and keeps a compact preview on phones.
 - **Connected devices.** Home Automation centers the room grid and dashboards. Energy and Stocks put charts first, and Cameras lets you retry failed streams together.
