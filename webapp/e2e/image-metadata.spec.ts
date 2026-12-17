@@ -494,6 +494,33 @@ test.describe("release notes from the changelog", () => {
     expect(notes("v1.18.0-rc.3", changelog.replace(/## \[Unreleased\][\s\S]*?(?=## \[1\.18)/, "## [Unreleased]\n\n"))).toBe("exit 1");
   });
 
+  test("a section over the limit keeps every headline and links the full changelog", () => {
+    const run = (tag: string, text: string, max: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "notes-"));
+      try {
+        writeFileSync(join(dir, "CHANGELOG.md"), text);
+        return execFileSync("bash", [script, tag, join(dir, "CHANGELOG.md")], {
+          encoding: "utf8",
+          env: { ...process.env, RELEASE_NOTES_MAX: max, REPO: "o/r" },
+        });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const long = changelog.replace(
+      "- **Unreleased fix.** For the next candidates.",
+      "- **Unreleased fix.** " + "x".repeat(400) + "\n- plain entry\n\n### Security\n\n- **Kept heading.** " + "y".repeat(400),
+    );
+    const out = run("v1.18.0-rc.3", long, "300");
+    expect(out.length).toBeLessThanOrEqual(301);
+    expect(out).toContain("https://github.com/o/r/blob/v1.18.0-rc.3/CHANGELOG.md");
+    expect(out).toContain("- **Unreleased fix.**\n- plain entry\n");
+    expect(out).toContain("### Security\n\n- **Kept heading.**\n");
+    expect(out).not.toContain("xxx");
+    // Under the limit nothing changes.
+    expect(run("v1.18.0-rc.3", long, "120000")).toContain("x".repeat(400));
+  });
+
   test("the workflow's release job runs publish-release.sh for every tag", () => {
     const job = workflow.jobs.release;
     expect(job, "a release job").toBeTruthy();

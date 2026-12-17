@@ -115,6 +115,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Release candidates publish again when the changelog is long.** GitHub refuses release notes over 125 000 characters; a longer section now goes out as headlines with a link to the full changelog.
 - **The screensaver starts on its own again on a screen with a presence sensor (#888).** Since the sensor scripts and the desktop app began sending their reading every 15 seconds instead of several times a second, the board treated a reading older than 10 seconds as "no sensor" — so for five seconds of every fifteen it switched to its idle timer, and every switch started both waits from the beginning. Neither the 30 seconds after the sensor saw nobody nor the idle timeout ever ran out, and the screensaver never came. A reading now counts for 45 seconds, and both waits count from the last time somebody was seen or touched the screen, so a missed reading no longer restarts them. Once the screensaver is up it stays up until somebody is seen or touches the screen, so a sensor that goes quiet, a missed reading or a server restart no longer brings the dashboard back for nobody. A touch on the screensaver now wakes it on a screen with a sensor too. In Settings → Screensaver the sensor status no longer flickers to "connection lost" every 15 seconds; a sensor that has really stopped is shown as lost after 45 seconds instead of 10. The preview in Settings was not affected.
 
 - A recurring task that first falls due tomorrow no longer counts towards today’s tasks.
