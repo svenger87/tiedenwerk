@@ -286,6 +286,9 @@ fn open_sheet_now(app: &AppHandle, url: Url) {
         return;
     };
     close_sheet_view(app);
+    // The containers there before this sheet, to tell a leaked one by (orphans).
+    #[cfg(windows)]
+    let before = window.hwnd().ok().map(|top| (top.0 as isize, orphans::containers(top.0 as isize)));
     let host = url.host_str().unwrap_or_default().to_owned();
     let (load_app, popup_app, download_app) = (app.clone(), app.clone(), app.clone());
     let builder = crate::wall::guard(
@@ -326,6 +329,10 @@ fn open_sheet_now(app: &AppHandle, url: Url) {
         Ok(sheet) => sheet,
         Err(error) => {
             shell::trace("sheet-failed", json!({ "why": error.to_string() }));
+            #[cfg(windows)]
+            if let Some((top, before)) = before {
+                orphans::remove_leaked(app, top, before);
+            }
             return;
         }
     };
@@ -334,6 +341,73 @@ fn open_sheet_now(app: &AppHandle, url: Url) {
     watch_input(&sheet);
     shell::trace("sheet", json!({ "url": url.as_str() }));
     shell::set_overlay(app, shell::Overlay::Sheet { host });
+}
+
+/// Containers a failed sheet left behind, by what is new since before it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn leaked(before: &[isize], after: &[isize]) -> Vec<isize> {
+    after.iter().copied().filter(|hwnd| !before.contains(hwnd)).collect()
+}
+
+/// A sheet that failed must not leave a window behind. wry 0.58 creates a
+/// webview's container (a visible child window of class `WRY_WEBVIEW`, put on
+/// top) before it asks WebView2 for the webview, and when WebView2 fails it
+/// returns the error without destroying the container. That empty window sits
+/// where the sheet would have been, under the bar's 64 px to the bottom, and
+/// takes every tap: on 2026-12-18 a link failed with HRESULT 0x80010108 and
+/// the kitchen screen answered only along its top edge, stuck on its
+/// screensaver, until the app was restarted the next day.
+#[cfg(windows)]
+mod orphans {
+    use super::{leaked, shell};
+    use serde_json::json;
+    use tauri::AppHandle;
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, EnumChildWindows, GetClassNameW, GetParent};
+
+    const CONTAINER_CLASS: &str = "WRY_WEBVIEW";
+
+    /// The webview containers directly in the window `top`.
+    pub(super) fn containers(top: isize) -> Vec<isize> {
+        struct Search {
+            top: isize,
+            found: Vec<isize>,
+        }
+        unsafe extern "system" fn each(hwnd: HWND, data: LPARAM) -> BOOL {
+            // SAFETY: `data` is the `Search` below, alive for the whole enumeration.
+            let search = unsafe { &mut *(data as *mut Search) };
+            // SAFETY: plain queries on a window handle the system just gave us.
+            if unsafe { GetParent(hwnd) } as isize == search.top && is_container(hwnd) {
+                search.found.push(hwnd as isize);
+            }
+            1
+        }
+        let mut search = Search { top, found: Vec::new() };
+        // SAFETY: the callback only reads window classes and writes to `search`.
+        unsafe { EnumChildWindows(top as HWND, Some(each), &mut search as *mut Search as LPARAM) };
+        search.found
+    }
+
+    fn is_container(hwnd: HWND) -> bool {
+        let mut name = [0u16; 32];
+        // SAFETY: the buffer and its length match.
+        let len = unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) };
+        len > 0 && String::from_utf16_lossy(&name[..len as usize]) == CONTAINER_CLASS
+    }
+
+    /// Destroys the containers that are new since `before`. On the event
+    /// loop's thread: the container was made there, and only its own thread
+    /// may destroy a window.
+    pub(super) fn remove_leaked(app: &AppHandle, top: isize, before: Vec<isize>) {
+        let _ = app.run_on_main_thread(move || {
+            for hwnd in leaked(&before, &containers(top)) {
+                // SAFETY: a child window of ours that no webview owns.
+                let removed = unsafe { DestroyWindow(hwnd as HWND) } != 0;
+                shell::trace("sheet-orphan", json!({ "removed": removed }));
+            }
+        });
+    }
 }
 
 fn close_sheet_view(app: &AppHandle) -> bool {
@@ -385,6 +459,15 @@ mod tests {
         // Either one unknown (macOS): the sheet stays until its X.
         assert!(!sheet_should_close(None, Some(false)));
         assert!(!sheet_should_close(Some(long), None));
+    }
+
+    #[test]
+    fn a_failed_sheet_removes_only_the_containers_it_made() {
+        // The board's own container (1) and an older sheet's (2) stay.
+        assert_eq!(leaked(&[1, 2], &[1, 2, 7]), vec![7]);
+        assert!(leaked(&[1, 2], &[1, 2]).is_empty());
+        // The old sheet was closed meanwhile: nothing new, nothing to remove.
+        assert!(leaked(&[1, 2], &[1]).is_empty());
     }
 
     #[test]
