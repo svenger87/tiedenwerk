@@ -127,7 +127,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Demo devices.** Lights, room temperatures, vehicle readings, media players and energy now use the entities served by the included Home Assistant simulator. The demo energy counters accumulate consistently, and very short history requests finish normally.
 - **Shopping app on phones.** The install hint appears below the board so it cannot push an appointment out from under your finger. The public demo skips this hint.
 - **Pocket money on Home.** Switching children now changes the balance. Tap the balance to open that child's account. Long names wrap on small screens.
-- **Wall displays.** The desktop menu waits for a pointer or keyboard focus before loading a plugin page in the background.
+- **Wall displays.** The desktop menu waits for a pointer or keyboard focus before loading a plugin page in the background. The dashboard grid and fixed action bars now line up with the floating menu.
 - **Touch controls.** Note and school holiday actions respond across their full tap area. Removing a holiday asks for confirmation with the name and dates. Saving disables the button until the request finishes.
 - **Reading Home.** Long appointment names stay within the agenda. A count opens the rest of the day's appointments on a small screen. Profiles appear together, and reduced motion skips the delayed entrance.
 - **Recipe pictures.** The integration accepts inline images up to 5 MiB without crashing while checking a large upload.

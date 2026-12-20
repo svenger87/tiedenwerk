@@ -323,9 +323,11 @@ INSERT INTO public.todos (family_id, person_id, title, completed, due_date, prio
 -- =========================================================================
 -- Notes (one on the wall, one in the notebook)
 -- =========================================================================
+-- The calendar formats the start in the family's time zone. A fixed time
+-- in the note would disagree when the database uses a different zone.
 INSERT INTO public.notes (family_id, content, pinned) VALUES
     ('00000000-0000-0000-0000-000000000001',
-       E'Movie night at 7:30 pm 🍿\nWho’s making popcorn?',
+       E'Family movie night 🍿\nWho’s making popcorn?',
      true),
     ('00000000-0000-0000-0000-000000000001',
        E'For the picnic\nPack the blanket, a ball and water bottles.',

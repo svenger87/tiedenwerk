@@ -97,9 +97,9 @@ body[data-font-style-cjk="zcool-kuaile"] {
        5rem from before the nav's redesign, and things floated ~35px above
        the nav on phones. */
     --mobile-nav-height: 2.8125rem;
-    /* 44px items + py-3 = 68px. Must track DesktopNav's real height or the
-       fixed bar overlaps page content (raised from 4rem with KB-22). */
-    --desktop-nav-height: 4.25rem;
+    /* Dock footprint including its bottom inset and borders. Keep in step
+       with navHeightAt so the grid and fixed action bars meet the dock. */
+    --desktop-nav-height: calc(4.25rem + 1px);
     --nav-spacing: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
     /* The top safe area: 0 in a browser tab, ~47-59px on an iPhone installed
        to the home screen (viewport-fit=cover, status bar drawn over the
@@ -257,7 +257,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
 
   /* Nav items step up to 48px at lg, so the bar grows with them. */
   @media (min-width: 1024px) {
-    :root { --desktop-nav-height: 4.5rem; --nav-home-pin: 10.5rem; }
+    :root { --desktop-nav-height: calc(4.5rem + 1px); --nav-home-pin: 10.5rem; }
   }
 
   .dark {
@@ -1631,10 +1631,11 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
   }
   .signature-dock {
     margin: 0 auto;
-    bottom: .375rem;
+    /* The lower border takes the last pixel of the half-rem inset. */
+    bottom: calc(.5rem - 1px);
     width: fit-content;
     max-width: calc(100% - 1.5rem);
-    padding-block: .375rem;
+    padding-block: .5rem;
     border: 1px solid hsl(var(--border) / .7);
     border-radius: 1.5rem;
     overflow: hidden;
