@@ -82,7 +82,9 @@ test.describe("phone with touch input", () => {
     expect(config.ok()).toBe(true);
     const { code: demoCode } = await config.json();
     await establishSession(page, code!, "home-grid-packing");
-    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: page.url() }]);
+    // A cached session only restores cookies, leaving the page at about:blank.
+    const origin = new URL(config.url()).origin;
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: origin }]);
     if (demoCode) await page.clock.install();
     await page.goto("/");
     const grid = page.locator("main .festival-grid");
