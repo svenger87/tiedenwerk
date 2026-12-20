@@ -83,19 +83,6 @@ export function AuthGuard({ children }: AuthGuardProps) {
   });
   useEffect(() => onFamilySessionRevoked(() => refetchValidate()), []);
 
-  // If we're still in a blocking-loading state after this long, the
-  // server is likely unreachable — show an explanation instead of a
-  // spinner that never resolves (PostgREST or Postgres down, …).
-  const [loadingDeadlinePassed, setLoadingDeadlinePassed] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setLoadingDeadlinePassed(true), 12000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // How many times the unreachable screen has retried by itself. Drives the
-  // backoff below and nothing else.
-  const [recheckAttempt, setRecheckAttempt] = useState(0);
-
   // Stable restore function
   const attemptRestore = useCallback(async () => {
     if (restoreAttemptedRef.current) return;
@@ -217,9 +204,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
 
   const isPublicPath = PUBLIC_PATHS.some((path) => pathname.startsWith(path));
 
-  // Everything that keeps children from rendering, in one place — the early
-  // returns below read from it, and so does the auto-recheck, which must not
-  // keep polling once the app has come back.
+  // Do not mount protected pages before their session is ready.
   const isBlocked =
     // Still hydrating Zustand from cookies, or still restoring the device
     // session from the hardware ID.
@@ -238,32 +223,63 @@ export function AuthGuard({ children }: AuthGuardProps) {
       !isPublicPath &&
       (!validateFamily.isFetched || removed || validateFamily.data === "signed-out"));
 
-  // The unreachable card used to be a dead end: a button, and nothing else.
-  // If PostgREST or Postgres goes down at 3am the wall display sat on it until
-  // somebody walked up and tapped — which is the one thing a kiosk can't
-  // count on. So re-check on a timer.
-  //
-  // Deliberately *not* window.location.reload(): if the Next.js server is
-  // the thing that's down, a reload swaps our card for the browser's own
-  // "site can't be reached" page, which has no retry of its own at all —
-  // turning a recoverable state into a permanently dead panel. Re-running
-  // the two calls that got us stuck keeps the recovery inside the app.
-  //
-  // The work is an effect event because both the mutation and the query hand
-  // back a new object whenever their own state changes: an effect that
-  // depended on them directly would re-arm its timer on every one of those
-  // renders and never actually reach the timeout.
-  const recheck = useEffectEvent(() => {
+  if (!isBlocked) return <>{children}</>;
+
+  if (removed && !demoEnded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <div className="max-w-sm w-full rounded-lg border border-border bg-card p-6 text-center space-y-3">
+          <MonitorX className="size-8 mx-auto text-muted-foreground" aria-hidden />
+          <h1 className="font-medium">{t("screenRemovedTitle")}</h1>
+          <p className="text-sm text-muted-foreground">{t("screenRemovedBody")}</p>
+          <Button
+            onClick={() => {
+              clearSession();
+              router.replace("/join");
+            }}
+          >
+            {t("screenRemovedJoin")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  function recheck() {
     // Let attemptRestore run again — its ref guard is what makes it
     // one-shot, and a hung request left it latched on the failed try.
     restoreAttemptedRef.current = false;
-    attemptRestore();
-    validateFamily.refetch();
-  });
+    void attemptRestore();
+    void validateFamily.refetch();
+  }
+
+  return <PendingSession onRecheck={recheck} />;
+}
+
+// The guard stays mounted on the welcome page and across navigations.
+// Each continuous wait gets its own deadline and retry history. Time spent
+// reading the welcome page must never trigger a false outage announcement.
+function PendingSession({ onRecheck }: { onRecheck: () => void }) {
+  const t = useTranslations("common");
+  // If we're still in a blocking-loading state after this long, the
+  // server is likely unreachable — show an explanation instead of a
+  // spinner that never resolves (PostgREST or Postgres down, …).
+  const [loadingDeadlinePassed, setLoadingDeadlinePassed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLoadingDeadlinePassed(true), 12000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // How many times the unreachable screen has retried by itself. Drives the
+  // backoff below and nothing else.
+  const [recheckAttempt, setRecheckAttempt] = useState(0);
+
+  // Keep the retry timer running through query updates, but always use
+  // the latest session. The component unmounts as soon as the wait ends.
+  const recheck = useEffectEvent(onRecheck);
 
   useEffect(() => {
-    // A removed screen is not waiting for the server: retrying changes nothing.
-    if (!loadingDeadlinePassed || !isBlocked || removed) return;
+    if (!loadingDeadlinePassed) return;
 
     // 30s, doubling to a 5 minute ceiling: quick enough to catch a stack
     // that came back a minute later, gentle enough not to hammer a server
@@ -275,107 +291,79 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [loadingDeadlinePassed, isBlocked, recheckAttempt, removed]);
+  }, [loadingDeadlinePassed, recheckAttempt]);
 
-  const blockingScreen = () => {
-    if (removed && !demoEnded) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-background p-6">
-          <div className="max-w-sm w-full rounded-lg border border-border bg-card p-6 text-center space-y-3">
-            <MonitorX className="size-8 mx-auto text-muted-foreground" aria-hidden />
-            <h1 className="font-medium">{t("screenRemovedTitle")}</h1>
-            <p className="text-sm text-muted-foreground">{t("screenRemovedBody")}</p>
-            <Button
-              onClick={() => {
-                clearSession();
-                router.replace("/join");
-              }}
-            >
-              {t("screenRemovedJoin")}
-            </Button>
-          </div>
-        </div>
-      );
-    }
-    if (loadingDeadlinePassed && !demoEnded) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-background p-6">
-          <div className="max-w-sm w-full rounded-lg border border-border bg-card p-6 text-center space-y-3">
-            <ServerOff className="size-8 mx-auto text-muted-foreground" aria-hidden />
-            <h1 className="font-medium">{t("serverUnreachableTitle")}</h1>
-            <p className="text-sm text-muted-foreground">{t("serverUnreachableBody")}</p>
-            <Button onClick={() => window.location.reload()}>
-              {t("serverUnreachableRetry")}
-            </Button>
-            {/* Say so, rather than letting the screen look inert: whoever
-                does eventually walk past should be able to tell the display
-                is still trying, and not have to guess whether tapping is
-                the only thing that will help. */}
-            <p
-              className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground/70"
-              aria-live="polite"
-            >
-              <Loader2 className="size-3 animate-spin" aria-hidden />
-              {t("serverUnreachableAutoRetry")}
-            </p>
-          </div>
-        </div>
-      );
-    }
-    // A blank screen with one 24px spinner was the entire first paint of a
-    // wall display while data loaded — no clock, no layout, no branding, and on
-    // a slow self-hosted stack it could sit there for seconds (audit KB-39).
-    // The shell that follows is the dashboard's actual shape, so the page grows
-    // into it rather than replacing it.
+  if (loadingDeadlinePassed) {
     return (
-      <div className="min-h-screen bg-background" aria-busy="true" aria-live="polite">
-        <div className="page-gradient pointer-events-none fixed inset-0 z-0" />
-        <div className="relative z-10 flex min-h-screen flex-col p-4 md:p-6 lg:p-8">
-          <span className="sr-only">{t("loading")}</span>
-
-          {/* The brand mark while loading. Out of the flow, top left, so the
-              skeleton below keeps the dashboard's exact shape and nothing
-              moves when the real page replaces it. */}
-          <div className="pointer-events-none absolute left-4 top-4 md:left-6 md:top-6 lg:left-8 lg:top-8" aria-hidden="true">
-            <BrandLogo variant="mark" alt="" className="size-10" />
-          </div>
-
-          {/* Clock block — the hero the dashboard opens on */}
-          <section className="flex flex-1 flex-col items-center justify-center">
-            <Skeleton className="h-[96px] w-[280px] rounded-2xl md:h-[130px] md:w-[420px]" />
-            <Skeleton className="mt-4 h-4 w-48" />
-            <div className="mt-10 flex items-center gap-4 md:gap-6">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="flex flex-col items-center gap-2">
-                  <Skeleton className="size-16 rounded-full" />
-                  <Skeleton className="h-3 w-12" />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Widget grid — same columns *and the same width* as the real one, so
-              nothing jumps. It carried `w-[min(96vw,2200px)]`, which measures the
-              window while this wrapper measures `100vw - 32px`; below 800px the
-              skeleton therefore ran out under the right-hand padding. Once the
-              real grid stopped doing that, the two disagreed and the cards
-              visibly shifted the moment loading finished — the jump this
-              skeleton exists to prevent. */}
-          <section className="mt-auto grid w-full max-w-[2200px] grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-4 portrait:lg:grid-cols-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-48 rounded-2xl" />
-            ))}
-          </section>
+      <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <div className="max-w-sm w-full rounded-lg border border-border bg-card p-6 text-center space-y-3">
+          <ServerOff className="size-8 mx-auto text-muted-foreground" aria-hidden />
+          <h1 className="font-medium">{t("serverUnreachableTitle")}</h1>
+          <p className="text-sm text-muted-foreground">{t("serverUnreachableBody")}</p>
+          <Button onClick={() => window.location.reload()}>
+            {t("serverUnreachableRetry")}
+          </Button>
+          {/* Say so, rather than letting the screen look inert: whoever
+              does eventually walk past should be able to tell the display
+              is still trying, and not have to guess whether tapping is
+              the only thing that will help. */}
+          <p
+            className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground/70"
+            aria-live="polite"
+          >
+            <Loader2 className="size-3 animate-spin" aria-hidden />
+            {t("serverUnreachableAutoRetry")}
+          </p>
         </div>
       </div>
     );
-  };
-
-  // Reasons are spelled out where isBlocked is built, above — it lives up
-  // there because the auto-recheck effect needs the same answer.
-  if (isBlocked) {
-    return blockingScreen();
   }
 
-  return <>{children}</>;
+  // A blank screen with one 24px spinner was the entire first paint of a
+  // wall display while data loaded — no clock, no layout, no branding, and on
+  // a slow self-hosted stack it could sit there for seconds (audit KB-39).
+  // The shell that follows is the dashboard's actual shape, so the page grows
+  // into it rather than replacing it.
+  return (
+    <div className="min-h-screen bg-background" aria-busy="true" aria-live="polite">
+      <div className="page-gradient pointer-events-none fixed inset-0 z-0" />
+      <div className="relative z-10 flex min-h-screen flex-col p-4 md:p-6 lg:p-8">
+        <span className="sr-only">{t("loading")}</span>
+
+        {/* The brand mark while loading. Out of the flow, top left, so the
+            skeleton below keeps the dashboard's exact shape and nothing
+            moves when the real page replaces it. */}
+        <div className="pointer-events-none absolute left-4 top-4 md:left-6 md:top-6 lg:left-8 lg:top-8" aria-hidden="true">
+          <BrandLogo variant="mark" alt="" className="size-10" />
+        </div>
+
+        {/* Clock block — the hero the dashboard opens on */}
+        <section className="flex flex-1 flex-col items-center justify-center">
+          <Skeleton className="h-[96px] w-[280px] rounded-2xl md:h-[130px] md:w-[420px]" />
+          <Skeleton className="mt-4 h-4 w-48" />
+          <div className="mt-10 flex items-center gap-4 md:gap-6">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex flex-col items-center gap-2">
+                <Skeleton className="size-16 rounded-full" />
+                <Skeleton className="h-3 w-12" />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Widget grid — same columns *and the same width* as the real one, so
+            nothing jumps. It carried `w-[min(96vw,2200px)]`, which measures the
+            window while this wrapper measures `100vw - 32px`; below 800px the
+            skeleton therefore ran out under the right-hand padding. Once the
+            real grid stopped doing that, the two disagreed and the cards
+            visibly shifted the moment loading finished — the jump this
+            skeleton exists to prevent. */}
+        <section className="mt-auto grid w-full max-w-[2200px] grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-4 portrait:lg:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-48 rounded-2xl" />
+          ))}
+        </section>
+      </div>
+    </div>
+  );
 }

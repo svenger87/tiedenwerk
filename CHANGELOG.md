@@ -122,6 +122,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
+- **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.
 - **Reading and moving around the board.** Screen readers announce the weekly calendar link, slider values and savings progress. Calendar labels, checked shopping items and device states are easier to read.
 - **Planning meals.** A wider grip makes it easier to move a meal. The slot under your finger or pointer receives it. Escape and dropping outside the week leave it in place.
 - **Update notice.** A first install no longer prompts for a refresh. The update notice can be closed and clears by itself, leaving the bottom of the meal plan accessible. Updates still wait for idle time and unfinished work.
