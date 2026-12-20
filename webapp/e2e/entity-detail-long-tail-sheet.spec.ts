@@ -76,13 +76,14 @@ async function stubbedHouse(
   let stateRequests = 0;
   let serviceRequests = 0;
 
-  await page.route(/\/api\/homeassistant\/states/, async (route) => {
+  // The shared poll returns the household's snapshot. Each tile selects
+  // its own entity from that response.
+  await page.route(/\/api\/homeassistant\/family-states\?/, async (route) => {
     stateRequests += 1;
-    const asked = new URL(route.request().url()).searchParams.get("entity_ids")?.split(",") ?? [];
     await route.fulfill({
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
-      body: JSON.stringify({ entities: asked.filter((id) => states.has(id)).map((id) => states.get(id)) }),
+      body: JSON.stringify({ entities: [...states.values()], fetchedAt: new Date().toISOString() }),
     });
   });
   await page.route(/\/api\/homeassistant\/history/, async (route) => {
@@ -275,7 +276,9 @@ test.describe("the long tail's detail sheets — RFC-008 §4.5", () => {
     ]);
 
     try {
-      await expect(tile(page, names.select).getByText("Eco", { exact: true })).toBeVisible({ timeout: 20_000 });
+      const mode = tile(page, names.select).getByRole("combobox");
+      await expect(mode).toBeVisible({ timeout: 20_000 });
+      await expect(mode).toHaveValue("Eco");
       expect(house.stateRequests(), "the states poll was never intercepted").toBeGreaterThan(0);
 
       // A password-mode text never reaches the screen: not the tile, not the sheet.

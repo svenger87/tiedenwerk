@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "child_process";
-import { seedCreature, type CreatureSeed } from "./helpers/creature-seed";
+import { seedCreature } from "./helpers/creature-seed";
+import { createOwnFamily, deleteOwnFamilies } from "./helpers/own-family";
 import { establishSession } from "./session";
 import { acquireWholeDatabase, dbContainer, releaseWholeDatabase } from "./whole-database";
 
@@ -11,10 +12,10 @@ import { acquireWholeDatabase, dbContainer, releaseWholeDatabase } from "./whole
  * the PIN, and the points left show on the page and on the child's profile.
  * Needs FAMILY_CODE and a running stack.
  */
-const familyCode = process.env.FAMILY_CODE;
-test.skip(!familyCode, "Set FAMILY_CODE for the local stack");
+test.skip(!process.env.FAMILY_CODE, "Set FAMILY_CODE for the local stack");
 test.describe.configure({ mode: "serial" });
-const DEVICE = "point-rewards-ui";
+const device = () => `point-rewards-ui-${test.info().project.name}`;
+const prefix = () => `e2e-${device()}-`;
 const TAG = "claude-ui";
 const PIN = "4826";
 
@@ -26,34 +27,27 @@ function psql(sql: string): string {
   ).trim();
 }
 
-let familyId = "";
+let joinCode = "";
 let childId = "";
-let childName = "";
-let accountId = "";
-let createdAccount = false;
-let hadPin = false;
-let creature: CreatureSeed | null = null;
+const childName = "Mia";
 
 test.beforeAll(async () => {
   await acquireWholeDatabase();
   try {
-    familyId = psql(`SELECT id FROM families WHERE join_code = '${familyCode}'`);
-    [childId, childName] = psql(`SELECT id || '|' || name FROM people
-      WHERE family_id = '${familyId}' AND is_child AND deleted_at IS NULL ORDER BY created_at LIMIT 1`).split("|");
+    // Both the starting balance and the settings PIN belong to this spec.
+    // A real household may already have awards, pending requests or a PIN.
+    const family = createOwnFamily(prefix());
+    const familyId = family.id;
+    joinCode = family.joinCode;
+    childId = psql(`INSERT INTO people (family_id, name, is_child)
+      VALUES ('${familyId}', '${childName}', true) RETURNING id`);
     expect(childId, "the family has a child").toMatch(/^[0-9a-f-]{36}$/);
-    accountId = psql(`SELECT id FROM pocket_money_accounts WHERE person_id = '${childId}'`);
-    if (!accountId) {
-      accountId = psql(`INSERT INTO pocket_money_accounts (family_id, person_id) VALUES ('${familyId}', '${childId}') RETURNING id`);
-      createdAccount = true;
-    }
-    // A creature growing with points (RFC-017; reward_mode on the account until then).
-    creature = seedCreature(psql, familyId, childId, { grows_with: "points" });
+    psql(`INSERT INTO pocket_money_accounts (family_id, person_id) VALUES ('${familyId}', '${childId}')`);
+    seedCreature(psql, familyId, childId, { grows_with: "points" });
     psql(`INSERT INTO todo_point_awards (family_id, person_id, todo_id, completion_key, points)
       VALUES ('${familyId}', '${childId}', NULL, '${TAG}', 120)`);
     psql(`INSERT INTO point_rewards (family_id, title, cost_points, icon) VALUES
       ('${familyId}', '${TAG} movie night', 100, '🎬'), ('${familyId}', '${TAG} zoo', 500, NULL)`);
-    hadPin = psql(`SELECT count(*) FROM integration_secrets WHERE family_id = '${familyId}' AND key = 'settings_pin'`) !== "0";
-    test.skip(hadPin, "the family already has a settings PIN this spec does not know");
     psql(`INSERT INTO integration_secrets (family_id, key, value) VALUES ('${familyId}', 'settings_pin', '{"pin":"${PIN}"}')`);
   } finally {
     releaseWholeDatabase();
@@ -63,14 +57,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await acquireWholeDatabase();
   try {
-    if (!familyId) return;
-    psql(`DELETE FROM point_redemptions WHERE family_id = '${familyId}' AND title LIKE '${TAG}%'`);
-    psql(`DELETE FROM point_rewards WHERE family_id = '${familyId}' AND title LIKE '${TAG}%'`);
-    psql(`DELETE FROM todo_point_awards WHERE family_id = '${familyId}' AND completion_key = '${TAG}'`);
-    if (createdAccount) psql(`DELETE FROM pocket_money_accounts WHERE id = '${accountId}'`);
-    creature?.restore();
-    if (!hadPin) psql(`DELETE FROM integration_secrets WHERE family_id = '${familyId}' AND key = 'settings_pin'`);
-    psql(`DELETE FROM devices WHERE hardware_id LIKE 'e2e-${DEVICE}%'`);
+    deleteOwnFamilies(prefix());
   } finally {
     releaseWholeDatabase();
   }
@@ -95,7 +82,7 @@ const APPROVE = /^(Approve|Genehmigen|Approuver)$/;
 test("a child redeems with points, the decision needs the PIN, and what is left shows everywhere", async ({ page }) => {
   // Five screens in one story; each first visit compiles under `next dev`.
   test.setTimeout(180_000);
-  await establishSession(page, familyCode!, DEVICE);
+  await establishSession(page, joinCode, device());
 
   // The child's page: 120 points, a reward they can afford and one they can't.
   await goto(page, `/pocket-money?child=${childId}`);

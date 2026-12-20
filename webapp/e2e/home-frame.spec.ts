@@ -295,18 +295,19 @@ test.describe("drawn with a household's data", () => {
         ]);
         const page = await ctx.newPage();
         // A Home Assistant that answers with the car's readings: its connection, and the two sensors.
-        let ha = 0;
+        let stateRequests = 0;
         await page.route(/\/api\/settings\?.*key=home_assistant/, (route) => {
-          ha++;
           return route.fulfill({ json: { value: { url: "http://ha.invalid", access_token: "test" } } });
         });
-        await page.route(/\/api\/homeassistant\/states/, (route) => {
-          ha++;
+        await page.route(/\/api\/homeassistant\/family-states\?/, (route) => {
+          expect(new URL(route.request().url()).searchParams.get("family_id")).toBe(fam);
+          stateRequests++;
           return route.fulfill({
             json: {
+              fetchedAt: new Date().toISOString(),
               entities: [
-              { entity_id: "sensor.car_battery", state: "66", attributes: { unit_of_measurement: "%" } },
-              { entity_id: "sensor.car_range", state: "340", attributes: { unit_of_measurement: "km" } },
+                { entity_id: "sensor.car_battery", state: "66", attributes: { unit_of_measurement: "%" } },
+                { entity_id: "sensor.car_range", state: "340", attributes: { unit_of_measurement: "km" } },
               ],
             },
           });
@@ -322,7 +323,7 @@ test.describe("drawn with a household's data", () => {
         // Nothing still loading (a refetch puts a card back in its loading state for a moment).
         await expect(page.locator("[data-testid=designed-home-grid] .animate-pulse")).toHaveCount(0, { timeout: 30_000 });
         await expect(page.locator("[data-layout-id=schedule]")).not.toBeEmpty();
-        expect(ha, "the Home Assistant stubs answered").toBeGreaterThan(0);
+        expect(stateRequests, "the Home Assistant state poll was intercepted").toBeGreaterThan(0);
 
         const boxes = await page.evaluate(measure);
         console.log(browserName, c.name, JSON.stringify(boxes.map(({ small: _s, ...rest }) => rest)));

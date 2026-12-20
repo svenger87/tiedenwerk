@@ -11,11 +11,17 @@ import { expect, test } from "@playwright/test";
 test.skip(!process.env.FAMILY_CODE, "needs a running stack");
 test.use({ serviceWorkers: "block" });
 
-test("a refused backup shows the server's reason", async ({ page, baseURL }) => {
+test.beforeEach(async ({ page, baseURL }) => {
+  // Only private installs offer backup uploads. Exercise the real import
+  // endpoints even when CI runs the UI against the public demo overlay.
+  await page.route("**/api/demo", (route) => route.fulfill({ json: { code: null } }));
   await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "http://localhost:3000" }]);
   await page.goto("/join", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: /Create/ }).first().click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Create a family space", exact: true }).click({ timeout: 30_000 });
+  await expect(page.locator('input[type="file"]')).toHaveCount(1);
+});
 
+test("a refused backup shows the server's reason", async ({ page }) => {
   const answered = page.waitForResponse((r) => r.url().includes("/api/import") && r.request().method() === "POST");
   // The picker takes a .zip (a backup since #698) or an older .json.
   await page.locator('input[type="file"][accept*="application/json"]').setInputFiles({
@@ -30,11 +36,7 @@ test("a refused backup shows the server's reason", async ({ page, baseURL }) => 
   await expect(toast).toContainText("Not a Tiedenwerk export");
 });
 
-test("a refused backup archive shows the server's reason too", async ({ page, baseURL }) => {
-  await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "http://localhost:3000" }]);
-  await page.goto("/join", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: /Create/ }).first().click({ timeout: 30_000 });
-
+test("a refused backup archive shows the server's reason too", async ({ page }) => {
   // A .zip goes to the streaming route; this one is no backup at all, and
   // whichever refusal comes first (no new families here, a sign-in, the
   // archive itself), its words reach the page.

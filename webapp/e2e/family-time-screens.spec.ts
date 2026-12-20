@@ -156,7 +156,7 @@ test.describe("the family's time on every device", () => {
         // The day panel of the 4th lists the 00:15 and the noon event, not 23:30.
         await openCalendar(p, "/calendar?date=2026-12-04", "Month");
         await expect(p.getByText("Probe noon").first()).toBeVisible({ timeout: 30_000 });
-        const panel = p.locator("h2", { hasText: "Friday, December 4" }).locator("xpath=ancestor::div[contains(@class, 'h-full')][1]");
+        const panel = p.getByRole("region", { name: "Friday, December 4", exact: true });
         await expect(panel.getByText("Probe noon").first()).toBeVisible({ timeout: 30_000 });
         for (const t of ["Probe late", "Probe early", "Probe noon"]) {
           lines.push(`panel 4th ${t}: ${(await panel.getByText(t, { exact: true }).count()) > 0 ? "listed" : "absent"}`);
@@ -243,7 +243,7 @@ test.describe("the family's time on every device", () => {
     const { context, page: la } = await viewer(browser, owner, "America/Los_Angeles", baseURL);
     try {
       await openCalendar(la, "/calendar", "Week");
-      await la.getByRole("button", { name: "Event", exact: true }).click({ timeout: 60_000 });
+      await la.getByRole("button", { name: "New event", exact: true }).click({ timeout: 60_000 });
       await la.locator("#title").fill("Probe typed");
       await la.locator('input[type="time"]').first().fill("23:30");
       await la.locator('input[type="time"]').nth(1).fill("23:45");

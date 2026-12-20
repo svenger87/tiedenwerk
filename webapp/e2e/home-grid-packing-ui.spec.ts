@@ -77,12 +77,34 @@ test.describe("phone with touch input", () => {
     serviceWorkers: "block",
   });
 
-  test("the delayed shopping install hint stays below the board and can be dismissed", async ({ page }) => {
+  test("the phone offers the right installation for a private board or public demo", async ({ page }) => {
+    const config = await page.request.get("/api/demo");
+    expect(config.ok()).toBe(true);
+    const { code: demoCode } = await config.json();
     await establishSession(page, code!, "home-grid-packing");
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: page.url() }]);
+    if (demoCode) await page.clock.install();
     await page.goto("/");
     const grid = page.locator("main .festival-grid");
     const install = page.locator('main a[href="/einkaufen"]');
     await expect(grid).toBeVisible();
+    const notice = page.getByRole("complementary", { name: "Public demo" });
+    if (demoCode) {
+      await expect(notice.getByRole("link")).toHaveAttribute("href", "https://tiedenwerk.com/install");
+      await expect(notice.getByRole("button", { name: "Share" })).toBeVisible();
+      // Check beyond the private shopping prompt's two-second timer.
+      await page.clock.fastForward(3_000);
+      await expect(install).toHaveCount(0);
+      await notice.getByRole("button", { name: "Close" }).tap();
+      await expect(notice).toHaveCount(0);
+      await page.reload();
+      await expect(grid).toBeVisible();
+      await expect(notice).toHaveCount(0);
+      await expect(install).toHaveCount(0);
+      return;
+    }
+    expect(demoCode).toBeNull();
+    await expect(notice).toHaveCount(0);
     await expect(install).toBeVisible({ timeout: 12_000 });
     await expect(install.locator("button")).toHaveCount(0);
     const bottom = await grid.evaluate((el) => el.getBoundingClientRect().bottom);

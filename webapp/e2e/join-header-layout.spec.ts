@@ -354,6 +354,7 @@ test.describe("setup wizard header", () => {
 });
 
 test("the mobile welcome puts both actions first and the forms stay centred on desktop", async ({ page }) => {
+  await page.route("**/api/demo", (r) => r.fulfill({ json: { code: null } }));
   await page.setViewportSize({ width: 320, height: 740 });
   await openJoin(page, "families", "en");
   const actions = page.getByRole("button", { name: /^(Create a family space|Join with a code)$/ });
