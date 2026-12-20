@@ -13,7 +13,6 @@ import {
   eachWeekOfInterval,
   isSameMonth,
   isSameDay,
-  getISOWeek,
   isWeekend,
 } from "date-fns";
 import { toLocalDateKey } from "@/lib/local-date";
@@ -27,6 +26,7 @@ import { birthdayKeyOfEvent } from "@/lib/birthday-list";
 import { Cake, Trash2 } from "lucide-react";
 import { EventPill } from "@/components/event-pill";
 import { useTimeFormat } from "@/hooks/use-time-format";
+import { householdWeekNumber } from "@/lib/week-number";
 import { useWeekStart } from "@/hooks/use-week-start";
 import { TaskDotMark } from "@/components/calendar/task-dot";
 import type { TaskDot } from "@/lib/calendar-markers";
@@ -165,14 +165,14 @@ export function MonthView({
       <CardContent className="p-2 sm:p-4">
       {/* Weekday Headers */}
       <div className="grid grid-cols-[1.5rem_repeat(7,1fr)] sm:grid-cols-[2rem_repeat(7,1fr)]">
-        <div className="text-center text-3xs font-medium py-2 text-muted-foreground/40">
+        <div className="text-center text-3xs font-medium py-2 text-muted-foreground">
           {t("monthView.weekHeader")}
         </div>
         {weekdayLabels.map(({ label, weekend }, idx) => (
           <div
             key={idx}
             className={`text-center ${TYPE.axis} py-2 ${
-              weekend ? "text-muted-foreground/60" : "text-muted-foreground"
+              weekend ? "bg-muted/30 text-foreground" : "text-muted-foreground"
             }`}
           >
             {label}
@@ -194,8 +194,8 @@ export function MonthView({
               className="grid grid-cols-[1.5rem_repeat(7,1fr)] sm:grid-cols-[2rem_repeat(7,1fr)] border-b border-border/20"
             >
               {/* Week number */}
-              <div className="flex items-start justify-center pt-1 sm:pt-1.5 text-3xs font-medium text-muted-foreground/40 border-r border-border/20">
-                {getISOWeek(weekStart)}
+              <div className="flex items-start justify-center pt-1 sm:pt-1.5 text-3xs font-medium text-muted-foreground border-r border-border/20">
+                {householdWeekNumber(weekStart, weekStartsOn)}
               </div>
 
               {/* Day cells */}

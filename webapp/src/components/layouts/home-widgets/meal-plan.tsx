@@ -48,7 +48,7 @@ export function MealPlanHomeWidget({ editing }: HomeWidgetProps) {
     return editing ? (
       <div className={HOME_ROW}>{body}</div>
     ) : (
-      <Link href={`/meals?meal=${entry.id}`} className={`${HOME_ROW} transition-colors hover:bg-accent/50`} data-home-meal-row>
+      <Link href={`/meals?meal=${entry.id}`} prefetch={false} className={`${HOME_ROW} transition-colors hover:bg-accent/50`} data-home-meal-row>
         {body}
       </Link>
     );

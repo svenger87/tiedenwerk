@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { householdWeekNumber } from "../src/lib/week-number";
 
 /**
  * Which columns are the weekend moves with the week start; their position does
@@ -35,7 +36,8 @@ test("the weekday header shades the same days the grid does", () => {
   // The labels are built from the week's first day, so each one carries its
   // own `isWeekend` rather than being shaded by its place in the row.
   expect(monthView).toMatch(/weekend:\s*isWeekend\(day\)/);
-  expect(monthView).toMatch(/weekend\s*\?\s*"text-muted-foreground\/60"/);
+  expect(monthView).toMatch(/weekend\s*\?\s*"bg-muted\/30 text-foreground"/);
+  expect(monthView).toMatch(/isWeekend\(day\)[^\n]*bg-muted\/30/);
 });
 
 test("the weekday labels recompute when the week start changes", () => {
@@ -58,4 +60,17 @@ test("the week view shades its weekend too, and by date", () => {
     weekView,
     "week-view.tsx should tint the weekend columns the way the month grid does",
   ).toMatch(/isWeekend\(day\)[^\n]*bg-muted\/30/);
+});
+
+test("the week badge follows the household grid, even on Sundays and at New Year", () => {
+  const sunday = new Date(2026, 11, 20, 12);
+  expect(householdWeekNumber(sunday, 1)).toBe(51);
+  expect(householdWeekNumber(sunday, 0)).toBe(52);
+  // Jan 1, 2027 belongs to the last ISO week of 2026.
+  for (let day = 0; day < 7; day++) {
+    expect(householdWeekNumber(new Date(2026, 11, 28 + day, 12), 1)).toBe(53);
+    expect(householdWeekNumber(new Date(2026, 11, 27 + day, 12), 0)).toBe(1);
+  }
+  expect(householdWeekNumber(new Date(2027, 0, 3, 12), 0)).toBe(2);
+  expect(householdWeekNumber(new Date(2027, 0, 4, 12), 1)).toBe(1);
 });

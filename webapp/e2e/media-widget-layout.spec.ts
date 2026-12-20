@@ -39,6 +39,7 @@ const entity = (state: string, supported: number) => ({
       state,
       attributes: {
         friendly_name: "Test Speaker",
+        volume_level: 0.34,
         media_title: "A Song",
         media_artist: "An Artist",
         supported_features: supported,
@@ -175,6 +176,18 @@ test.describe("the media widget", () => {
     await expect(page.getByRole("region", { name: "Media" })).toHaveCount(1);
   });
 
+  test("the volume thumb has a name and a percentage when volume control is available", async ({ page }) => {
+    await establishSession(page, FAMILY_CODE, DEVICE_NAME);
+    await page.route((u) => u.pathname === "/api/homeassistant/family-states", (r) =>
+      r.fulfill({ json: entity("playing", 16385 | 4) }),
+    );
+    await page.goto("/media");
+    const slider = page.getByRole("slider", { name: "Volume" });
+    await expect(slider).toBeVisible();
+    await expect(slider).toHaveAttribute("aria-valuenow", "34");
+    await expect(slider).toHaveAttribute("aria-valuetext", "34%");
+  });
+
   test("draws only the controls the device claims", async ({ page }) => {
     await establishSession(page, FAMILY_CODE, DEVICE_NAME);
     // PLAY|PAUSE only: transport, but no next, no volume, no sources.
@@ -186,12 +199,6 @@ test.describe("the media widget", () => {
 
     await expect(page.getByRole("button", { name: "Play or pause" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Next track" })).toHaveCount(0);
-    // Not `getByRole("slider", ...)`: player-card.tsx puts the accessible
-    // name on the wrapping `role="group"` div, not on the Radix thumb itself
-    // (a bare Slider carries no accessible name of its own, and nothing here
-    // passes Radix the prop that would give the thumb one) — so a slider
-    // query named "Volume" matches zero elements whether or not the control
-    // renders, and the assertion below would never fail either way.
-    await expect(page.getByRole("group", { name: "Volume" })).toHaveCount(0);
+    await expect(page.getByRole("slider")).toHaveCount(0);
   });
 });

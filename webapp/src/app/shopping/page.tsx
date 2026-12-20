@@ -5,7 +5,7 @@ import { useBrowserValue } from "@/hooks/use-browser-value";
 import Link from "next/link";
 import { toast } from "sonner";
 import { BarcodeScannerDialog } from "@/components/shopping/barcode-scanner-dialog";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { useTranslations, useLocale } from "next-intl";
 import { LOCALES } from "@/i18n/locales";
 import { useFamilyStore } from "@/stores/family-store";
@@ -36,12 +36,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { CatalogSearchResult } from "@/hooks/use-item-catalog";
+import { useShoppingEntry } from "@/components/shopping/use-shopping-entry";
 import type { OfflineShoppingItem } from "@/hooks/use-offline-shopping";
 import {
   useKeyboardShortcuts,
   useSwipeNavigation,
-  useCatalogSearch,
   useSaveToCatalog,
   useOfflineShopping,
   usePeople,
@@ -87,9 +86,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
-
-/** No catalogue search yet: one empty list, the same on every render. */
-const NO_CATALOG_RESULTS: CatalogSearchResult[] = [];
 
 /*
   The kitchen wall (1080×1920, portrait): two columns of categories, item text
@@ -150,13 +146,13 @@ export default function ShoppingPage() {
   const speechSupported = useBrowserValue(() => getSpeechRecognitionCtor() !== null, false);
   const recognitionRef = useRef<MinimalSpeechRecognition | null>(null);
 
-  const [inputValue, setInputValue] = useState("");
   const [showChecked, setShowChecked] = useState(true);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
   const [imageItem, setImageItem] = useState<OfflineShoppingItem | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+
+  const entry = useShoppingEntry(actions);
+  const { inputRef } = entry;
 
   const handleVoiceInput = () => {
     const Ctor = getSpeechRecognitionCtor();
@@ -172,7 +168,7 @@ export default function ShoppingPage() {
     recognition.onresult = (event) => {
       const transcript = event.results?.[0]?.[0]?.transcript ?? "";
       if (transcript) {
-        setInputValue(transcript);
+        entry.change(transcript);
         setTimeout(() => inputRef.current?.focus(), 50);
       }
     };
@@ -181,37 +177,6 @@ export default function ShoppingPage() {
     recognitionRef.current = recognition;
     setIsListening(true);
     recognition.start();
-  };
-
-  const { data: catalogData, isLoading: catalogLoading } = useCatalogSearch(inputValue, {
-    enabled: inputValue.length >= 2,
-  });
-  const catalogResults = catalogData ?? NO_CATALOG_RESULTS;
-
-  // Show suggestions when results arrive, and again as the input changes
-  // while there are some (set during render, as the results come in).
-  const [resultsSeen, setResultsSeen] = useState({ data: catalogData, input: inputValue });
-  if (catalogData !== resultsSeen.data || inputValue !== resultsSeen.input) {
-    setResultsSeen({ data: catalogData, input: inputValue });
-    if (catalogResults.length > 0 && inputValue.length >= 2) setShowSuggestions(true);
-  }
-
-  // Clear the line and focus it again, for the next item.
-  const resetInput = () => {
-    setInputValue("");
-    setShowSuggestions(false);
-    setTimeout(() => inputRef.current?.focus(), 50);
-  };
-
-  const handleAdd = async () => {
-    setShowSuggestions(false);
-    if (await actions.addText(inputValue, catalogResults)) resetInput();
-  };
-
-  const handlePickSuggestion = async (suggestion: CatalogSearchResult) => {
-    setShowSuggestions(false);
-    // An amount or note typed with it ("2 Milch fettarm") still counts.
-    if (await actions.addSuggestion(suggestion, inputValue)) resetInput();
   };
 
   const handleSave = async (item: OfflineShoppingItem, patch: ItemPatch) => {
@@ -366,19 +331,11 @@ export default function ShoppingPage() {
                 ref={inputRef}
                 placeholder={t("inputPlaceholder")}
                 aria-label={t("inputLabel")}
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleAdd();
-                  if (e.key === "Escape") setShowSuggestions(false);
-                }}
-                onFocus={() => catalogResults.length > 0 && setShowSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-                autoComplete="off"
+                {...entry.field}
                 className="h-11 min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 [@media(min-width:1000px)_and_(orientation:portrait)]:h-14"
                 data-testid="shopping-add-input"
               />
-              {catalogLoading && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />}
+              {entry.loading && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />}
               <Button
                 type="button"
                 variant="ghost"
@@ -408,8 +365,8 @@ export default function ShoppingPage() {
                 aria-label={t("addItemAria")}
                 className="size-11 shrink-0"
                 size="icon"
-                onClick={() => void handleAdd()}
-                disabled={!inputValue.trim() || createItem.isPending}
+                onClick={() => void entry.submit()}
+                disabled={!entry.value.trim() || createItem.isPending}
               >
                 {createItem.isPending ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
               </Button>
@@ -418,68 +375,64 @@ export default function ShoppingPage() {
 
           {/* The whole width of the add line, not the field's: on a phone the
               field alone left the suggestions 164 px and cut every name. */}
-          <AnimatePresence>
-            {showSuggestions && catalogResults.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="absolute left-0 right-0 top-full z-[100] mt-1 max-h-80 overflow-y-auto rounded-xl border bg-popover elev-md"
-              >
-                {catalogResults.map((result, index) => {
-                  const cat = CATEGORIES[result.category || "sonstiges"];
-                  const Icon = cat?.icon || Package;
-                  // Quick Add is only for new items (source=custom AND no id).
-                  const isQuickAdd = result.source === "custom" && !result.id;
-                  return (
-                    <button
-                      key={result.id || `${result.source}-${index}`}
-                      type="button"
-                      className={cn(
-                        "flex w-full items-center gap-3 border-b border-border/50 px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-accent",
-                        isQuickAdd && "bg-primary/5"
-                      )}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        void handlePickSuggestion(result);
-                      }}
-                    >
-                      {isQuickAdd ? (
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded bg-primary/10">
-                          <Plus className="size-4 text-primary" />
-                        </span>
-                      ) : result.thumbnail_url ? (
-                        <span className="relative size-8 shrink-0 overflow-hidden rounded bg-muted/20">
-                          <img
-                            src={result.thumbnail_url}
-                            alt=""
-                            className="absolute inset-0 size-full object-cover object-center"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = "none";
-                            }}
-                          />
-                        </span>
-                      ) : (
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded" style={{ backgroundColor: `${cat?.color || "#6b7280"}20` }}>
-                          <Icon className="size-4" style={{ color: cat?.color || "#6b7280" }} />
-                        </span>
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span className={cn("block font-medium [overflow-wrap:anywhere]", isQuickAdd && "text-primary")}>
-                          {isQuickAdd ? t("quickAdd", { name: result.name }) : result.name}
-                        </span>
-                        <span className={cn("block", TYPE.meta)}>
-                          {isQuickAdd
-                            ? t("quickAddDescription")
-                            : (cat ? tCategories(cat.labelKey) : t("categoryFallback")) + (result.source === "bring" ? t("bringSourceSuffix") : "")}
-                        </span>
+          {entry.visible && (
+            <motion.div
+              {...entry.list}
+              aria-label={t("inputLabel")}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="absolute left-0 right-0 top-full z-[100] mt-1 max-h-80 overflow-y-auto rounded-xl border bg-popover elev-md"
+            >
+              {entry.results.map((result, index) => {
+                const cat = CATEGORIES[result.category || "sonstiges"];
+                const Icon = cat?.icon || Package;
+                // Quick Add is only for new items (source=custom AND no id).
+                const isQuickAdd = result.source === "custom" && !result.id;
+                return (
+                  <button
+                    key={result.id || `${result.source}-${index}`}
+                    type="button"
+                    className={cn(
+                      "flex w-full items-center gap-3 border-b border-border/50 px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-accent aria-selected:bg-accent",
+                      isQuickAdd && "bg-primary/5"
+                    )}
+                    {...entry.option(result, index)}
+                  >
+                    {isQuickAdd ? (
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded bg-primary/10">
+                        <Plus className="size-4 text-primary" />
                       </span>
-                    </button>
-                  );
-                })}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                    ) : result.thumbnail_url ? (
+                      <span className="relative size-8 shrink-0 overflow-hidden rounded bg-muted/20">
+                        <img
+                          src={result.thumbnail_url}
+                          alt=""
+                          className="absolute inset-0 size-full object-cover object-center"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = "none";
+                          }}
+                        />
+                      </span>
+                    ) : (
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded" style={{ backgroundColor: `${cat?.color || "#6b7280"}20` }}>
+                        <Icon className="size-4" style={{ color: cat?.color || "#6b7280" }} />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block font-medium [overflow-wrap:anywhere]", isQuickAdd && "text-primary")}>
+                        {isQuickAdd ? t("quickAdd", { name: result.name }) : result.name}
+                      </span>
+                      <span className={cn("block", TYPE.meta)}>
+                        {isQuickAdd
+                          ? t("quickAddDescription")
+                          : (cat ? tCategories(cat.labelKey) : t("categoryFallback")) + (result.source === "bring" ? t("bringSourceSuffix") : "")}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
         </div>
 
         {/* The list is the page: it scrolls with it, no box with its own scrollbar. */}
@@ -526,7 +479,7 @@ export default function ShoppingPage() {
                     data-testid="shopping-category"
                     data-category={key}
                   >
-                    <Card className={cn(open === 0 && "opacity-60")}>
+                    <Card className={cn(open === 0 && "bg-muted/20")}>
                       <CardContent className="p-0">
                         <div className="flex items-center gap-2 border-b border-border/60 px-4 py-3">
                           <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: category.color }} aria-hidden="true" />
@@ -583,7 +536,7 @@ export default function ShoppingPage() {
                                   aria-label={t("editItemAria", { name: item.name })}
                                   className={cn(
                                     "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg py-1.5 pr-2 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                    item.checked && "opacity-55"
+                                    item.checked && "text-muted-foreground"
                                   )}
                                   data-testid="shopping-item-open"
                                 >

@@ -18,7 +18,7 @@ const badgeVariants = cva(
         success:
           "rounded-full border-transparent bg-success/[0.14] text-success",
         warning:
-          "rounded-full border-transparent bg-warning/[0.16] text-warning",
+          "rounded-full border-transparent bg-warning/[0.16] text-warning-strong",
         error:
           "rounded-full border-transparent bg-destructive/[0.14] text-destructive",
         neutral:

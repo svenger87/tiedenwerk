@@ -63,9 +63,9 @@ INSERT INTO public.people (id, family_id, name, color, is_child, birth_date) VAL
     ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Alex',   '#4A8FD6', false, NULL),
     ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000001', 'Sam',    '#D667A0', false, NULL),
     ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-000000000001', 'Riley',  '#A968C4', true,
-     (CURRENT_DATE - INTERVAL '12 years')::date),
+     ((CURRENT_DATE + 18) - INTERVAL '13 years')::date),
     ('00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-000000000001', 'Jordan', '#3FA56B', true,
-     (CURRENT_DATE - INTERVAL '9 years')::date),
+     ((CURRENT_DATE + 87) - INTERVAL '10 years')::date),
     ('00000000-0000-0000-0000-0000000000a5', '00000000-0000-0000-0000-000000000001', 'Casey',  '#D98A2B', false, NULL);
 
 -- =========================================================================
@@ -99,6 +99,12 @@ INSERT INTO public.calendars (id, family_id, person_id, name, color, sync_enable
 -- =========================================================================
 INSERT INTO public.events (calendar_id, title, description, location, start_at, end_at, all_day, person_id) VALUES
     -- Today
+    ('00000000-0000-0000-0000-0000000000b4', 'Football practice', 'Pack a water bottle', 'Sports field',
+     (CURRENT_DATE + TIME '11:30')::timestamptz, (CURRENT_DATE + TIME '12:30')::timestamptz, false,
+     '00000000-0000-0000-0000-0000000000a3'),
+    ('00000000-0000-0000-0000-0000000000b2', 'Pick up groceries', 'Check the shared list', '',
+     (CURRENT_DATE + TIME '14:00')::timestamptz, (CURRENT_DATE + TIME '14:30')::timestamptz, false,
+     '00000000-0000-0000-0000-0000000000a1'),
     ('00000000-0000-0000-0000-0000000000b1', 'Family movie night',         'Bring popcorn',       'Living room',
      (CURRENT_DATE + TIME '19:30')::timestamptz, (CURRENT_DATE + TIME '21:30')::timestamptz, false, NULL),
 
@@ -153,7 +159,7 @@ INSERT INTO public.events (calendar_id, title, description, location, start_at, 
 -- =========================================================================
 INSERT INTO public.birthdays (family_id, name, date, notify_days_before, person_id) VALUES
     ('00000000-0000-0000-0000-000000000001', 'Riley',
-     (CURRENT_DATE + 18 - (EXTRACT(YEAR FROM CURRENT_DATE)::int - 2014) * INTERVAL '1 year')::date,
+     (SELECT birth_date FROM public.people WHERE id = '00000000-0000-0000-0000-0000000000a3'),
      7, '00000000-0000-0000-0000-0000000000a3'),
     ('00000000-0000-0000-0000-000000000001', 'Grandma Eve',
      (CURRENT_DATE + 5 - (EXTRACT(YEAR FROM CURRENT_DATE)::int - 1948) * INTERVAL '1 year')::date,
@@ -162,7 +168,7 @@ INSERT INTO public.birthdays (family_id, name, date, notify_days_before, person_
      (CURRENT_DATE + 32 - (EXTRACT(YEAR FROM CURRENT_DATE)::int - 1976) * INTERVAL '1 year')::date,
      14, NULL),
     ('00000000-0000-0000-0000-000000000001', 'Jordan',
-     (CURRENT_DATE + 87 - (EXTRACT(YEAR FROM CURRENT_DATE)::int - 2017) * INTERVAL '1 year')::date,
+     (SELECT birth_date FROM public.people WHERE id = '00000000-0000-0000-0000-0000000000a4'),
      7, '00000000-0000-0000-0000-0000000000a4'),
     ('00000000-0000-0000-0000-000000000001', 'Casey',
      (CURRENT_DATE + 51 - (EXTRACT(YEAR FROM CURRENT_DATE)::int - 2020) * INTERVAL '1 year')::date,
@@ -315,17 +321,17 @@ INSERT INTO public.todos (family_id, person_id, title, completed, due_date, prio
     ('00000000-0000-0000-0000-000000000001', NULL,                                    'Clean out the fridge',           true,  CURRENT_DATE - 1,  'medium', 'weekly');
 
 -- =========================================================================
--- Notes (a couple pinned, a couple normal)
+-- Notes (one on the wall, one in the notebook)
 -- =========================================================================
 INSERT INTO public.notes (family_id, content, pinned) VALUES
     ('00000000-0000-0000-0000-000000000001',
-     E'# WiFi guests\n**SSID:** TiedenwerkDemo\n**Password:** see fridge magnet',
+       E'Movie night at 7:30 pm 🍿\nWho’s making popcorn?',
      true),
     ('00000000-0000-0000-0000-000000000001',
-     E'# Babysitter notes\n- Riley''s asthma inhaler in bathroom cabinet (top shelf)\n- Bedtimes: Riley 21:00, Jordan 20:00\n- Emergency: 112',
-     true),
+       E'For the picnic\nPack the blanket, a ball and water bottles.',
+       false),
     ('00000000-0000-0000-0000-000000000001',
-     'Window cleaner comes Wednesday at 10. Leave the side gate unlocked.',
+       'Window cleaner comes Wednesday at 10. Please clear the windowsills.',
      false),
     ('00000000-0000-0000-0000-000000000001',
      E'Returns to drop off:\n- Amazon parcel (printer cable, wrong type)\n- Library book "The Anthropocene Reviewed"',
@@ -403,51 +409,51 @@ INSERT INTO public.settings (family_id, key, value) VALUES
             "id": "home", "name": "Home", "type": "custom", "position": 0,
             "created_at": "2026-01-01T00:00:00Z",
             "cards": [
-                {"id":"c1","entity_id":"light.wohnzimmer","display_name":"Living room","card_type":"light","size":"medium"},
-                {"id":"c2","entity_id":"light.flur","display_name":"Hallway","card_type":"light","size":"medium"},
-                {"id":"c3","entity_id":"light.esstisch","display_name":"Dining","card_type":"light","size":"medium"},
-                {"id":"c4","entity_id":"climate.model_y_klima","display_name":"Tesla climate","card_type":"climate","size":"medium"},
-                {"id":"c5","entity_id":"vacuum.roborock_s7_maxv","display_name":"Robot vacuum","card_type":"vacuum","size":"medium"}
+                {"id":"c1","entity_id":"light.ceiling_lamp","display_name":"Living room","card_type":"light","size":"medium"},
+                {"id":"c2","entity_id":"light.night_light","display_name":"Hallway","card_type":"light","size":"medium"},
+                {"id":"c3","entity_id":"light.pendant_lamp","display_name":"Dining","card_type":"light","size":"medium"},
+                {"id":"c4","entity_id":"climate.e_auto_klima","display_name":"Tesla climate","card_type":"climate","size":"medium"},
+                {"id":"c5","entity_id":"vacuum.saugroboter","display_name":"Robot vacuum","card_type":"vacuum","size":"medium"}
             ]
         }],
         "energy_config": {
-            "solar_power": "sensor.solarflow_800_pro_solar_input_power",
-            "battery_charge_power": "sensor.solarflow_800_pro_pack_input_power",
-            "battery_discharge_power": "sensor.solarflow_800_pro_output_pack_power",
-            "grid_import_power": "sensor.grid_import_power",
-            "grid_export_power": "sensor.grid_export_power",
-            "battery_soc": "sensor.solarflow_800_pro_electric_level",
-            "solar_energy_today": "sensor.solarflow_800_pro_aggr_solar",
-            "battery_energy_in": "sensor.solarflow_800_pro_aggr_charge",
-            "battery_energy_out": "sensor.solarflow_800_pro_aggr_discharge",
-            "grid_import": "sensor.grid_import_energy",
-            "grid_export": "sensor.grid_export_energy",
+            "solar_power": "sensor.batteriespeicher_solarleistung",
+            "battery_charge_power": "sensor.batteriespeicher_ladeleistung",
+            "battery_discharge_power": "sensor.batteriespeicher_entladeleistung",
+            "grid_import_power": "sensor.stromzaehler_bezugsleistung",
+            "grid_export_power": "sensor.stromzaehler_einspeiseleistung",
+            "battery_soc": "sensor.batteriespeicher_ladezustand",
+            "solar_energy_today": "sensor.batteriespeicher_solarertrag_heute",
+            "battery_energy_in": "sensor.batteriespeicher_energie_geladen",
+            "battery_energy_out": "sensor.batteriespeicher_energie_entladen",
+            "grid_import": "sensor.stromzaehler_bezug_energie",
+            "grid_export": "sensor.stromzaehler_einspeisung_energie",
             "cost_per_kwh_import": 0.32,
             "cost_per_kwh_export": 0.08
         },
         "tesla_config": {
-            "battery_level": "sensor.model_y_batteriestand",
-            "battery_range": "sensor.model_y_batteriereichweite",
-            "charging_state": "sensor.model_y_ladestatus",
-            "charge_limit": "number.model_y_ladelimit",
-            "time_to_full_charge": "sensor.model_y_zeit_zum_vollstandigen_aufladen",
-            "charger_power": "sensor.model_y_ladegerat_leistung",
-            "charge_energy_added": "sensor.model_y_ladeenergie_hinzugefugt",
-            "inside_temperature": "sensor.model_y_innentemperatur",
-            "outside_temperature": "sensor.model_y_aussentemperatur",
-            "climate_state": "climate.model_y_klima",
-            "locked": "lock.model_y_schloss",
-            "windows": "cover.model_y_fenster",
-            "doors": "binary_sensor.model_y_fahrertur_vorne",
-            "trunk": "cover.model_y_kofferraum",
-            "frunk": "cover.model_y_front_kofferraum",
-            "tire_pressure_fl": "sensor.reifendruck_vorne_links",
-            "tire_pressure_fr": "sensor.reifendruck_vorne_rechts",
-            "tire_pressure_rl": "sensor.reifendruck_hinten_links",
-            "tire_pressure_rr": "sensor.reifendruck_hinten_rechts",
-            "odometer": "sensor.kilometerzahler",
-            "location": "device_tracker.model_y_standort",
-            "state": "binary_sensor.model_y_status",
+            "battery_level": "sensor.e_auto_akkustand",
+            "battery_range": "sensor.e_auto_reichweite",
+            "charging_state": "sensor.e_auto_ladestatus",
+            "charge_limit": "number.e_auto_ladelimit",
+            "time_to_full_charge": "sensor.e_auto_restladezeit",
+            "charger_power": "sensor.e_auto_ladeleistung",
+            "charge_energy_added": "sensor.e_auto_ladeenergie",
+            "inside_temperature": "sensor.e_auto_innentemperatur",
+            "outside_temperature": "sensor.e_auto_aussentemperatur",
+            "climate_state": "climate.e_auto_klima",
+            "locked": "lock.e_auto_schloss",
+            "windows": "cover.e_auto_fenster",
+            "doors": "binary_sensor.e_auto_tueren",
+            "trunk": "cover.e_auto_kofferraum",
+            "frunk": "cover.e_auto_frunk",
+            "tire_pressure_fl": "sensor.e_auto_reifendruck_vorne_links",
+            "tire_pressure_fr": "sensor.e_auto_reifendruck_vorne_rechts",
+            "tire_pressure_rl": "sensor.e_auto_reifendruck_hinten_links",
+            "tire_pressure_rr": "sensor.e_auto_reifendruck_hinten_rechts",
+            "odometer": "sensor.e_auto_kilometerstand",
+            "location": "device_tracker.e_auto_standort",
+            "state": "binary_sensor.e_auto_status",
             "show_on_dashboard": true
         }
     }$$::jsonb),
@@ -486,29 +492,29 @@ ON CONFLICT (family_id, key)
 INSERT INTO public.vehicles (family_id, vendor, position, nickname, color, config) VALUES
     ('00000000-0000-0000-0000-000000000001', 'tesla', 0, 'Model Y', '#cc0000',
      '{
-        "battery_level": "sensor.batterieladestand",
-        "battery_range": "sensor.reichweite",
-        "charging_rate": "sensor.ladegeschwindigkeit",
-        "charging_state": "sensor.ladestatus",
-        "charge_limit": "sensor.ladelimit",
-        "time_charge_complete": "sensor.zeit_bis_voll_geladen",
-        "charger_power": "sensor.ladegerat_leistung",
-        "charge_energy_added": "sensor.energie_geladen",
-        "inside_temp": "sensor.innentemperatur",
-        "outside_temp": "sensor.aussentemperatur",
-        "climate_state": "climate.model_y_klimaanlage",
-        "locked": "lock.model_y_turen",
-        "windows": "cover.model_y_fenster",
-        "doors": "binary_sensor.model_y_fahrertur_vorne",
-        "trunk": "cover.model_y_kofferraum",
-        "frunk": "cover.model_y_front_kofferraum",
-        "tire_pressure_fl": "sensor.reifendruck_vorne_links",
-        "tire_pressure_fr": "sensor.reifendruck_vorne_rechts",
-        "tire_pressure_rl": "sensor.reifendruck_hinten_links",
-        "tire_pressure_rr": "sensor.reifendruck_hinten_rechts",
-        "odometer": "sensor.kilometerzahler",
-        "location": "device_tracker.model_y_standort",
-        "state": "binary_sensor.model_y_status"
+        "battery_level": "sensor.e_auto_akkustand",
+        "battery_range": "sensor.e_auto_reichweite",
+        "charging_rate": "sensor.e_auto_laderate",
+        "charging_state": "sensor.e_auto_ladestatus",
+        "charge_limit": "number.e_auto_ladelimit",
+        "time_to_full_charge": "sensor.e_auto_restladezeit",
+        "charger_power": "sensor.e_auto_ladeleistung",
+        "charge_energy_added": "sensor.e_auto_ladeenergie",
+        "inside_temperature": "sensor.e_auto_innentemperatur",
+        "outside_temperature": "sensor.e_auto_aussentemperatur",
+        "climate_state": "climate.e_auto_klima",
+        "locked": "lock.e_auto_schloss",
+        "windows": "cover.e_auto_fenster",
+        "doors": "binary_sensor.e_auto_tueren",
+        "trunk": "cover.e_auto_kofferraum",
+        "frunk": "cover.e_auto_frunk",
+        "tire_pressure_fl": "sensor.e_auto_reifendruck_vorne_links",
+        "tire_pressure_fr": "sensor.e_auto_reifendruck_vorne_rechts",
+        "tire_pressure_rl": "sensor.e_auto_reifendruck_hinten_links",
+        "tire_pressure_rr": "sensor.e_auto_reifendruck_hinten_rechts",
+        "odometer": "sensor.e_auto_kilometerstand",
+        "location": "device_tracker.e_auto_standort",
+        "state": "binary_sensor.e_auto_status"
      }'::jsonb);
 
 -- =========================================================================
@@ -621,6 +627,34 @@ BEGIN
         ('00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-000000000001', 'penguin', 'classic', 2, 2, 'money', true)
     ON CONFLICT (person_id) DO NOTHING;
   END IF;
+
+  -- Let visitors try both a reward they can request now and one they
+  -- can work towards. Complete real tasks so the normal trigger awards
+  -- the points and reopening a task reverses the award.
+  IF to_regclass('public.point_rewards') IS NOT NULL THEN
+    INSERT INTO public.todos (family_id, person_id, title, due_date, recurrence, points) VALUES
+      ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a3', 'Set the table', CURRENT_DATE, 'once', 30),
+      ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a4', 'Feed the cat', CURRENT_DATE, 'once', 20);
+    UPDATE public.todos SET completed = true
+      WHERE family_id = '00000000-0000-0000-0000-000000000001' AND title IN ('Set the table', 'Feed the cat');
+    UPDATE public.todos SET points = 10
+      WHERE family_id = '00000000-0000-0000-0000-000000000001' AND title IN ('Math homework — Chapter 7', 'Practice piano (30 min)');
+    INSERT INTO public.point_rewards (family_id, title, cost_points, icon) VALUES
+      ('00000000-0000-0000-0000-000000000001', 'Pick the film tonight', 30, '🍿'),
+      ('00000000-0000-0000-0000-000000000001', 'Choose dessert', 20, '🍨'),
+      ('00000000-0000-0000-0000-000000000001', 'Family bowling trip', 60, '🎳');
+  END IF;
+
+  IF to_regclass('public.pocket_money_goals') IS NOT NULL THEN
+    INSERT INTO public.pocket_money_goals (account_id, name, target_amount_cents, is_primary)
+    SELECT account.id, goal.name, goal.target_cents, true
+    FROM public.pocket_money_accounts account
+    JOIN (VALUES
+      ('00000000-0000-0000-0000-0000000000a3'::uuid, 'Skateboard', 5000),
+      ('00000000-0000-0000-0000-0000000000a4'::uuid, 'Football', 1800)
+    ) AS goal(person_id, name, target_cents) ON account.person_id = goal.person_id
+    WHERE account.family_id = '00000000-0000-0000-0000-000000000001';
+  END IF;
 END $seed$;
 
 -- =========================================================================
@@ -699,11 +733,11 @@ BEGIN
     -- demo that seeds only the new column would not exercise that path.
     INSERT INTO public.catalogue_items
       (family_id, kind, entity_id, builtin_key, name, room, room_id, position) VALUES
-      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'light.flur',              NULL, 'Hall light',        'Hallway',     '00000000-0000-0000-0000-0000000000f1', 0),
-      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'light.wohnzimmer',        NULL, 'Living room light', 'Living room', '00000000-0000-0000-0000-0000000000f2', 1),
-      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'light.esstisch',          NULL, 'Dining table',      'Kitchen',     '00000000-0000-0000-0000-0000000000f3', 2),
-      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'sensor.innentemperatur',  NULL, 'Indoor temperature','Living room', '00000000-0000-0000-0000-0000000000f2', 3),
-      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'sensor.aussentemperatur', NULL, 'Outside temperature','Garage',     '00000000-0000-0000-0000-0000000000f4', 4),
+      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'light.night_light',              NULL, 'Hall light',        'Hallway',     '00000000-0000-0000-0000-0000000000f1', 0),
+      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'light.ceiling_lamp',        NULL, 'Living room light', 'Living room', '00000000-0000-0000-0000-0000000000f2', 1),
+      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'light.pendant_lamp',          NULL, 'Dining table',      'Kitchen',     '00000000-0000-0000-0000-0000000000f3', 2),
+      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'sensor.indoor_temperature',  NULL, 'Indoor temperature','Living room', '00000000-0000-0000-0000-0000000000f2', 3),
+      ('00000000-0000-0000-0000-000000000001', 'ha_entity', 'sensor.outdoor_temperature', NULL, 'Outside temperature','Garage',     '00000000-0000-0000-0000-0000000000f4', 4),
       -- A row with no entity behind it: the catalogue holds things that are
       -- not smart devices, and the screen must render one without inventing
       -- a state for it.
@@ -715,9 +749,9 @@ BEGIN
   IF to_regclass('public.media_players') IS NOT NULL THEN
     INSERT INTO public.media_players (family_id, position, driver, nickname, config) VALUES
       ('00000000-0000-0000-0000-000000000001', 0, 'home_assistant', 'Kitchen speaker',
-       '{"entity_id":"media_player.kuche"}'::jsonb),
+       '{"entity_id":"media_player.kitchen_radio"}'::jsonb),
       ('00000000-0000-0000-0000-000000000001', 1, 'home_assistant', 'Living room TV',
-       '{"entity_id":"media_player.wohnzimmer_tv"}'::jsonb);
+       '{"entity_id":"media_player.living_room_tv"}'::jsonb);
   END IF;
 
   -- School holidays: without one the timetable demo cannot show the thing

@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { HomeAssistantUrlHint } from "@/components/settings/home-assistant-url-hint";
 import { SecretField } from "@/components/settings/secret-field";
 import { House, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -32,34 +33,47 @@ export default function SetupHomeAssistantPage() {
   const save = useSaveHomeAssistantSettings();
 
   const revision = useRef(0);
+  useEffect(() => () => { revision.current += 1; }, []);
   const invalidateTest = () => {
     revision.current += 1;
     setTestResult(null);
   };
 
+  const credentials = { url: url.trim().replace(/\/+$/, ""), access_token: token.trim() };
+  const complete = !!credentials.url && !!credentials.access_token;
+
   const handleTest = async () => {
     const started = revision.current;
     setTestResult(null);
-    const cleanUrl = url.replace(/\/+$/, "");
     try {
-      const res = await test.mutateAsync({ url: cleanUrl, access_token: token });
+      const res = await test.mutateAsync(credentials);
+      if (started !== revision.current) return false;
       const locationName: string = res?.config?.location_name ?? "Home Assistant";
-      if (started === revision.current) setTestResult({ ok: true, locationName });
+      setTestResult({ ok: true, locationName });
+      return true;
     } catch (err) {
-      if (started !== revision.current) return;
-      console.error("setup/homeassistant: test failed:", err);
-      setTestResult({ ok: false, message: t(errorMessageKey(err, { statuses: { 401: "invalidToken" }, fallback: "fail" })) });
+      if (started === revision.current) {
+        setTestResult({ ok: false, message: t(errorMessageKey(err, { statuses: { 401: "invalidToken" }, fallback: "fail" })) });
+      }
+      return false;
     }
   };
 
   const handleNext = async () => {
-    if (!url || !token) return;
-    const cleanUrl = url.replace(/\/+$/, "");
+    if (!url.trim() && !token.trim()) return;
+    if (!complete) {
+      setTestResult({ ok: false, message: t("incomplete") });
+      throw new Error("Incomplete Home Assistant details");
+    }
+    // The footer advances only after a successful save. Editing either field
+    // invalidates a previous test, including one still in flight.
+    if (!testResult?.ok && !(await handleTest())) {
+      throw new Error("Home Assistant connection not confirmed");
+    }
     try {
-      await save.mutateAsync({ url: cleanUrl, access_token: token });
+      await save.mutateAsync(credentials);
     } catch (err) {
-      console.error("setup/homeassistant: save failed:", err);
-      toast.error(t("fail"));
+      toast.error(t("saveFailed"));
       throw err;
     }
   };
@@ -70,12 +84,13 @@ export default function SetupHomeAssistantPage() {
       <Card><CardContent className="p-4 sm:p-6 md:p-8">
         <WizardHeading icon={House} title={t("title")} description={t("description")} />
 
-        <div className="flex flex-col gap-4">
+        <fieldset disabled={save.isPending} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="ha-url">{t("urlLabel")}</Label>
             <Input
               id="ha-url"
               type="url"
+              aria-describedby="ha-url-hint"
               placeholder={t("urlPlaceholder")}
               value={url}
               onChange={(e) => {
@@ -83,6 +98,7 @@ export default function SetupHomeAssistantPage() {
                 invalidateTest();
               }}
             />
+            <HomeAssistantUrlHint url={url} />
           </div>
 
           <SecretField
@@ -102,7 +118,7 @@ export default function SetupHomeAssistantPage() {
           <Button
             variant="outline"
             onClick={handleTest}
-            disabled={!url || !token || test.isPending}
+            disabled={!complete || test.isPending}
             className="h-auto min-h-11 w-full whitespace-normal sm:w-auto sm:self-start"
           >
             {test.isPending ? t("testing") : t("test")}
@@ -120,13 +136,13 @@ export default function SetupHomeAssistantPage() {
               {testResult.message}
             </div>
           )}
-        </div>
+        </fieldset>
       </CardContent></Card>
 
       <WizardStepFooter
         step="homeassistant"
         onNextClick={handleNext}
-        disabled={save.isPending}
+        disabled={test.isPending || save.isPending}
       />
     </>
   );

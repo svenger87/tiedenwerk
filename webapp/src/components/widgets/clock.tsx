@@ -2,8 +2,10 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useClock } from "@/hooks/use-clock";
+import { useWeekStart } from "@/hooks/use-week-start";
+import { householdWeekNumber } from "@/lib/week-number";
 import { motion } from "framer-motion";
-import { format, getWeek, getDayOfYear, differenceInDays, startOfYear, endOfYear } from "date-fns";
+import { format, getDayOfYear, differenceInDays, startOfYear, endOfYear } from "date-fns";
 import { useTranslations } from "next-intl";
 import {
   Popover,
@@ -110,7 +112,8 @@ function ClockTimeFace({ showSeconds = false, size = "xl", now }: ClockTimeProps
   // Locale-aware: a French install shouldn't be handed an English "PM".
   const meridiem = use24Hour ? null : format(date, "a", { locale: dateLocale });
 
-  const weekNumber = getWeek(date, { locale: dateLocale });
+  const { weekStartsOn } = useWeekStart();
+  const weekNumber = householdWeekNumber(date, weekStartsOn);
   const dayOfYear = getDayOfYear(date);
   const daysInYear = differenceInDays(endOfYear(date), startOfYear(date)) + 1;
   const daysRemaining = daysInYear - dayOfYear;
@@ -135,29 +138,30 @@ function ClockTimeFace({ showSeconds = false, size = "xl", now }: ClockTimeProps
           <time
             dateTime={instant.toISOString()}
             className="flex items-baseline clock-glow"
+            data-clock-extra={meridiem && showSeconds ? "both" : meridiem || showSeconds ? "one" : undefined}
           >
             <span
-              className={`${size === "xl" ? "" : "font-display font-extralight"} ${sizeClasses[size]} clock-display tabular-nums tracking-tight`}
+              className={`${size === "xl" ? "" : "font-display font-extralight"} ${sizeClasses[size]} clock-main clock-display tabular-nums tracking-tight`}
             >
               {hours}
             </span>
             <span
-              className={`${size === "xl" ? "" : "font-display font-extralight"} ${sizeClasses[size]} text-muted-foreground/40 mx-1 clock-colon`}
+              className={`${size === "xl" ? "" : "font-display font-extralight"} ${sizeClasses[size]} clock-main text-muted-foreground mx-1 clock-colon`}
             >
               :
             </span>
             <span
-              className={`${size === "xl" ? "" : "font-display font-extralight"} ${sizeClasses[size]} clock-display tabular-nums tracking-tight`}
+              className={`${size === "xl" ? "" : "font-display font-extralight"} ${sizeClasses[size]} clock-main clock-display tabular-nums tracking-tight`}
             >
               {minutes}
             </span>
             {showSeconds && (
               <>
-                <span className={`font-display font-extralight text-muted-foreground/40 mx-1 clock-colon${size === "box" ? ` ${secondsSizeClasses.box}` : ""}`}>
+                <span className={`font-display font-extralight text-muted-foreground mx-1 clock-colon clock-seconds ${secondsSizeClasses[size]}`}>
                   :
                 </span>
                 <span
-                  className={`font-display font-light ${secondsSizeClasses[size]} clock-display text-muted-foreground/60`}
+                  className={`font-display font-light ${secondsSizeClasses[size]} clock-display text-muted-foreground clock-seconds`}
                 >
                   {seconds}
                 </span>
@@ -168,7 +172,7 @@ function ClockTimeFace({ showSeconds = false, size = "xl", now }: ClockTimeProps
               // the digits: on the xl wall-display clock a full-height
               // "PM" would compete with the time itself.
               <span
-                className={`font-display font-light ${secondsSizeClasses[size]} clock-display text-muted-foreground/60 ml-2 self-center uppercase`}
+                className={`font-display font-light ${secondsSizeClasses[size]} clock-display text-muted-foreground ml-2 self-center uppercase clock-period`}
               >
                 {meridiem}
               </span>

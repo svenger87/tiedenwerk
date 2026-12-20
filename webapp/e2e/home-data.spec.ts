@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { addDays, endOfDay, startOfDay } from "date-fns";
+import { agendaStart } from "../src/lib/all-day";
 import { DEFAULT_WIDGET_VISIBILITY } from "../src/types/widgets";
 import {
   HOME_EVENT_DAYS,
   NO_HOME_DATA,
   eventsOverlapping,
+  todayStripEvents,
   homeDataNeeds,
   homeEventDays,
   homeEventWindow,
@@ -86,19 +88,36 @@ test("the built-in Home needs every shared query; a hidden widget's query stays 
   expect(homeDataNeeds([])).toEqual(NO_HOME_DATA);
 });
 
+test("both strips keep all-day dates after the timed events, in the family's zone", () => {
+  const today = new Date(2026, 11, 20).getTime();
+  const now = Date.parse("2026-12-20T08:30:00Z");
+  const rows = [
+    { id: "school break", all_day: true, starts_on: "2026-12-19", ends_on: "2026-12-20", start_at: "2026-12-18T23:00:00Z", end_at: "2026-12-20T00:00:00Z" },
+    { id: "yesterday", all_day: true, starts_on: "2026-12-19", ends_on: "2026-12-19", start_at: "2026-12-19T00:00:00Z" },
+    { id: "birthday", all_day: true, starts_on: "2026-12-20", ends_on: "2026-12-20", start_at: "2026-12-19T23:00:00Z" },
+    { id: "late", start_at: "2026-12-20T22:59:00Z" },
+    { id: "tomorrow", start_at: "2026-12-20T23:00:00Z" },
+    { id: "ended", start_at: "2026-12-20T08:00:00Z", end_at: "2026-12-20T08:30:00Z" },
+    { id: "ongoing", start_at: "2026-12-20T08:00:00Z", end_at: "2026-12-20T09:00:00Z" },
+    { id: "bins", start_at: "2026-12-20T10:00:00Z", calendar: { is_waste_collection: true } },
+  ];
+  const remaining = todayStripEvents(rows, today, "Europe/Berlin", now);
+  expect(remaining.map((e) => e.id)).toEqual(["ongoing", "late", "school break", "birthday"]);
+  expect(todayStripEvents(rows, today, "Europe/Berlin", Date.parse("2026-12-20T22:59:59Z")).map((e) => e.id))
+    .toEqual(["school break", "birthday"]);
+  expect(todayStripEvents(undefined, today, "Europe/Berlin", now)).toEqual([]);
+  expect(agendaStart(rows[0], "Europe/Berlin", new Date(today))).toEqual(new Date(today));
+  expect(agendaStart(rows[3], "Europe/Berlin", new Date(today))).toEqual(new Date(2026, 11, 20, 23, 59));
+});
+
 test("no Home widget asks for an events window of its own", () => {
-  // Waiting for step 3/4 of RFC-022, which takes the clock block apart: the
-  // today strip and the family members still ask for their own day and week.
-  // Each is one more events request on load and on every change; when they
-  // move to useHomeEvents, take them off this list.
-  const notYet = new Set(["today-strip.tsx", "family-members.tsx"]);
   const dir = "src/components/widgets";
   const ownWindow = readdirSync(dir)
-    .filter((f) => f.endsWith(".tsx") && !notYet.has(f))
+    .filter((f) => f.endsWith(".tsx"))
     .filter((f) => /\buseEvents\(/.test(readFileSync(`${dir}/${f}`, "utf8")));
   expect(ownWindow).toEqual([]);
-  for (const f of ["upcoming-events.tsx", "waste-collection-widget.tsx", "week-overview-widget.tsx"]) {
-    expect(readFileSync(`${dir}/${f}`, "utf8"), f).toContain("useHomeEvents()");
+  for (const f of ["upcoming-events.tsx", "waste-collection-widget.tsx", "week-overview-widget.tsx", "today-strip.tsx", "family-members.tsx"]) {
+    expect(readFileSync(`${dir}/${f}`, "utf8"), f).toContain("useHomeEvents(");
   }
 });
 

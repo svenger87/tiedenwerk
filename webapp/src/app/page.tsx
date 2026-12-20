@@ -3,6 +3,7 @@
 import { useHomeGrid } from "@/hooks/use-home-grid";
 import { Fragment } from "react";
 import { useTranslations } from "next-intl";
+import { DemoHomeActions } from "@/components/public-demo";
 import { HomeClockBlock } from "@/components/widgets/home-clock-block";
 import { Weather } from "@/components/widgets/weather";
 import { WeatherEffects } from "@/components/weather-effects";
@@ -214,9 +215,8 @@ function BuiltInHome() {
         {/* A notification that just arrived for this wall screen (RFC-026 §5.1); nothing elsewhere. */}
         <div className="empty:hidden mb-4"><NotificationArrivalBanner /></div>
         <GettingStartedChecklist />
-        <ShoppingInstallPrompt />
         {/* The family's pinned handwritten note: on the classic Home it
-            stands in the header, in the empty space to the left of the
+            stands in its own column in the header, to the left of the
             clock, handed to the clock block as a prop; the compact Home
             has no such space, so there it keeps a card of its own under
             the clock block. The card is handed over only while a note
@@ -230,6 +230,8 @@ function BuiltInHome() {
           note={homeLayout === "compact" || !hasPinnedNote ? undefined : <PinnedNoteCard placement="header" />}
         />
         {homeLayout === "compact" && <PinnedNoteCard placement="card" />}
+
+        <DemoHomeActions />
 
         {/* Widget grid — 2 columns on a portrait kiosk, up to 6 on a wide one.
             `max-w-7xl` capped this at 1280px regardless of panel size: on a
@@ -257,7 +259,7 @@ function BuiltInHome() {
             the screens being talked to (RFC-005 §6). */}
         {w.messages && <MessageTakeover />}
 
-        <section className="festival-grid relative z-[1] mt-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 portrait:lg:grid-cols-2 2xl:grid-cols-5 min-[2000px]:grid-cols-6 auto-rows-min items-start [&>.h-full]:h-auto gap-4 md:gap-6 w-full max-w-[2200px] mx-auto" ref={gridRef} aria-label={t("ariaWidgets")}>
+        <section className="festival-grid relative z-[1] mt-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 portrait:lg:grid-cols-2 2xl:grid-cols-5 min-[2000px]:grid-cols-6 auto-rows-min items-start [&>.h-full]:h-auto gap-4 md:gap-6 w-full max-w-[2200px] mx-auto" ref={gridRef} aria-label={t("ariaWidgets")}>
           <FloatingLightsFab />
           {/* First, and across the whole width: this is what the family has to
               act on, and it renders nothing at all when there is nothing — so
@@ -267,6 +269,9 @@ function BuiltInHome() {
           <AttentionWidget />
           {widgetKeys.filter((key) => w[key]).map((key) => <Fragment key={key}>{widgetCards[key]}</Fragment>)}
         </section>
+        {/* On phones the optional install tip can appear a few seconds later.
+            It must not move the clock or a control someone is about to tap. */}
+        <ShoppingInstallPrompt />
       </div>
     </main>
   );

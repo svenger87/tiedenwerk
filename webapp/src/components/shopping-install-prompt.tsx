@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePublicDemo } from "@/components/public-demo";
+import { useEntrance } from "@/hooks/use-entrance";
 import { useIsStandalone } from "@/hooks";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShoppingCart, X, Smartphone, ExternalLink, Compass } from "lucide-react";
@@ -50,14 +52,18 @@ export function isPhoneScreen(): boolean {
  * stays everywhere.
  */
 export function ShoppingInstallPrompt() {
+  const publicDemo = usePublicDemo();
   const isPhone = useBrowserValue(isPhoneScreen, false);
   const isKioskDevice = useFamilyStore((s) => !!s.device?.is_kiosk);
-  if (!isPhone || isKioskDevice) return null;
+  // A phone visiting the public demo should never be prompted to install
+  // a stranger's shared shopping list on its home screen.
+  if (!isPhone || isKioskDevice || publicDemo) return null;
   return <PhoneInstallPrompt />;
 }
 
 function PhoneInstallPrompt() {
   const t = useTranslations("components.shoppingPrompt");
+  const entrance = useEntrance({ duration: 0.18 });
   const [showPrompt, setShowPrompt] = useState(false);
   const isIOS = useBrowserValue(() => /iPad|iPhone|iPod/.test(navigator.userAgent), false);
   // Shared with /einkaufen, which hides its out-of-scope "back" link on the
@@ -65,7 +71,10 @@ function PhoneInstallPrompt() {
   const isStandalone = useIsStandalone();
   // Dismissed before, on this device: checked in both cookie and localStorage (migration).
   const dismissedBefore = useBrowserValue(
-    () => getCookie(DISMISSED_COOKIE_NAME) === "true" || localStorage.getItem(DISMISSED_COOKIE_NAME) === "true",
+    () => {
+      if (getCookie(DISMISSED_COOKIE_NAME) === "true") return true;
+      try { return localStorage.getItem(DISMISSED_COOKIE_NAME) === "true"; } catch { return false; }
+    },
     false,
   );
   const hintDismissedBefore = useBrowserValue(() => getCookie(STANDALONE_HINT_DISMISSED_COOKIE) === "true", false);
@@ -76,10 +85,8 @@ function PhoneInstallPrompt() {
 
   useEffect(() => {
     if (dismissedBefore) {
-      const hasDismissedCookie = getCookie(DISMISSED_COOKIE_NAME) === "true";
-      const hasDismissedLocal = localStorage.getItem(DISMISSED_COOKIE_NAME) === "true";
-      // Migrate to cookie if only in localStorage
-      if (hasDismissedLocal && !hasDismissedCookie) {
+      // Migrate to a cookie if the old localStorage value was the only one.
+      if (getCookie(DISMISSED_COOKIE_NAME) !== "true") {
         setCookie(DISMISSED_COOKIE_NAME, "true");
       }
       return;
@@ -100,7 +107,7 @@ function PhoneInstallPrompt() {
     setDismissed(true);
     // Store in both cookie (cross-PWA) and localStorage (backwards compat)
     setCookie(DISMISSED_COOKIE_NAME, "true");
-    localStorage.setItem(DISMISSED_COOKIE_NAME, "true");
+    try { localStorage.setItem(DISMISSED_COOKIE_NAME, "true"); } catch { /* The cookie still works. */ }
   };
 
   const handleHintDismiss = () => {
@@ -117,8 +124,7 @@ function PhoneInstallPrompt() {
   if (isStandalone && isIOS && !hintDismissed) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        {...entrance}
         className="mb-6"
       >
         <Card className="p-4 border-info/30 bg-info/5">
@@ -134,7 +140,7 @@ function PhoneInstallPrompt() {
             </div>
             <button
               onClick={handleHintDismiss}
-              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-all shrink-0"
+              className="inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-all shrink-0"
               aria-label={t("dismissAria")}
             >
               <X className="size-5" />
@@ -155,9 +161,7 @@ function PhoneInstallPrompt() {
     <AnimatePresence>
       {showPrompt && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 20 }}
+          {...entrance}
           className="mb-6"
         >
           <Card className="p-4 border-success/30 bg-success/5">
@@ -184,8 +188,8 @@ function PhoneInstallPrompt() {
                     the page properly means the install candidate is evaluated
                     against manifest-shopping.json from the start.
                   */}
-                  <a href="/einkaufen" onClick={markEinkaufenEntry}>
-                    <Button variant="outline" size="sm" className="border-success/30 hover:bg-success/10">
+                  <Button asChild variant="outline" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal border-success/30 text-center hover:bg-success/10">
+                    <a href="/einkaufen" onClick={markEinkaufenEntry}>
                       {isIOS ? (
                         <>
                           <ExternalLink className="size-4 mr-2" />
@@ -197,13 +201,13 @@ function PhoneInstallPrompt() {
                           {t("androidOpen")}
                         </>
                       )}
-                    </Button>
-                  </a>
+                    </a>
+                  </Button>
                 </div>
               </div>
               <button
                 onClick={handleDismiss}
-                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-all shrink-0"
+                className="inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-all shrink-0"
                 aria-label={t("dismissAria")}
               >
                 <X className="size-5" />

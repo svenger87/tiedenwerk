@@ -39,6 +39,9 @@ export function useServiceWorker() {
       return;
     }
 
+    let disposed = false;
+    let stopWatching: (() => void) | undefined;
+
     const registerSW = async () => {
       // No service worker is a normal way for this app to run: plain http on
       // a LAN address, a self-signed certificate, a privacy mode, a test
@@ -52,6 +55,7 @@ export function useServiceWorker() {
         noteServiceWorkerUnavailable(error);
         return;
       }
+      if (disposed) return;
       if (!reg) {
         noteServiceWorkerUnavailable("register() returned no registration");
         return;
@@ -64,33 +68,40 @@ export function useServiceWorker() {
         setIsRegistered(true);
         console.log("[PWA] Service worker registered");
 
-        // A worker can already be waiting when the page loads — the
-        // update was found during a previous visit and never applied.
-        // `updatefound` won't fire again for it, so without this the
-        // prompt never appears and the instance sits on the old build.
-        if (reg.waiting && container.controller) {
-          setIsUpdateAvailable(true);
-        }
-
-        // Check for updates
         const watched = reg;
-        watched.addEventListener("updatefound", () => {
-          const newWorker = watched.installing;
-          if (newWorker) {
-            newWorker.addEventListener("statechange", () => {
-              if (newWorker.state === "installed" && container.controller) {
-                setIsUpdateAvailable(true);
-                console.log("[PWA] New version available");
-              }
-            });
-          }
-        });
+        let installing: ServiceWorker | null = null;
+        const checkWaiting = () => {
+          // A first install can claim the page before its "installed" event
+          // reaches WebKit. Only a distinct waiting worker is an update.
+          const waiting = watched.waiting;
+          setIsUpdateAvailable(Boolean(waiting && container.controller && waiting !== container.controller));
+        };
+        const watchInstall = () => {
+          installing?.removeEventListener("statechange", checkWaiting);
+          installing = watched.installing;
+          installing?.addEventListener("statechange", checkWaiting);
+          // Covers both a previous visit's waiting update and a registration
+          // whose updatefound event fired before register() resolved.
+          checkWaiting();
+        };
+        watched.addEventListener("updatefound", watchInstall);
+        container.addEventListener("controllerchange", checkWaiting);
+        watchInstall();
+        stopWatching = () => {
+          installing?.removeEventListener("statechange", checkWaiting);
+          watched.removeEventListener("updatefound", watchInstall);
+          container.removeEventListener("controllerchange", checkWaiting);
+        };
       } catch (error) {
         console.error("[PWA] Service worker setup failed:", error);
       }
     };
 
     void registerSW();
+    return () => {
+      disposed = true;
+      stopWatching?.();
+    };
   }, []);
 
   const updateServiceWorker = useCallback(() => {

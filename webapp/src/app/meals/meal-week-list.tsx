@@ -7,7 +7,6 @@ import { Plus } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
-  closestCenter,
   type useSensors,
   type DragStartEvent,
   type DragEndEvent,
@@ -18,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import type { useMealPlan } from "@/hooks";
 import { MEAL_ORDER, suggestedMealType } from "@/lib/meal-plan";
 import type { MealPlanEntryWithRecipe, MealType, Person } from "@/types/database";
+import { mealCollision } from "./use-meal-drag";
 import { MEAL_TYPE_ICONS } from "./meal-options";
 import { ListMealGroup } from "./meal-slot";
 import { MealEntryCard, type MealCardAction } from "./meal-entry-card";
@@ -30,6 +30,7 @@ export function MealWeekList({
   sensors,
   handleDragStart,
   handleDragEnd,
+  handleDragCancel,
   weekDates,
   today,
   intlLocale,
@@ -44,6 +45,7 @@ export function MealWeekList({
   sensors: ReturnType<typeof useSensors>;
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
+  handleDragCancel: () => void;
   weekDates: string[];
   today: string;
   intlLocale: string;
@@ -70,7 +72,7 @@ export function MealWeekList({
   }, [hasToday, mealPlanData, weekDates, today]);
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={mealCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3" data-meal-view="list">
         {weekDates.map((date) => {
           const dayEntries = mealPlanData?.entries.filter((e) => e.date === date) || [];

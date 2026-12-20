@@ -256,7 +256,7 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
                 checked={f.pinned}
                 onCheckedChange={(v) => set("pinned", v)}
                 aria-describedby={ids.pinHint}
-                className="mt-1 shrink-0"
+                className="hit-44 mt-1 shrink-0"
               />
             </div>
 
@@ -271,7 +271,7 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
             {editing && (
               <Button
                 variant="ghost"
-                className="mr-auto min-h-11 min-w-11 gap-2 px-2 text-destructive hover:text-destructive"
+                className="hit-44 mr-auto min-h-11 min-w-11 gap-2 px-2 text-destructive hover:text-destructive"
                 aria-label={t("deleteAria")}
                 onClick={() => actions.askDelete(editing, close)}
               >
@@ -279,10 +279,10 @@ export function NoteSheet({ sheet, actions }: { sheet: NoteSheetState; actions: 
                 <span className="hidden sm:inline">{t("deleteAria")}</span>
               </Button>
             )}
-            <Button variant="outline" className="min-h-11" onClick={requestClose}>
+            <Button variant="outline" className="hit-44 min-h-11" onClick={requestClose}>
               {tCommon("cancel")}
             </Button>
-            <Button className="min-h-11" data-testid="note-sheet-save" onClick={() => void save()} disabled={!payload || pending}>
+            <Button className="hit-44 min-h-11" data-testid="note-sheet-save" onClick={() => void save()} disabled={!payload || pending}>
               {pending && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />}
               {tCommon("save")}
             </Button>

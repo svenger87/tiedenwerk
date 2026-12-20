@@ -252,6 +252,8 @@ function CommitSlider({
         <span className="font-medium">{format(clamped)}</span>
       </div>
       <Slider
+        aria-label={label}
+        aria-valuetext={format(clamped)}
         value={[clamped]}
         min={min}
         max={max}

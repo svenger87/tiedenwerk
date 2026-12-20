@@ -1,7 +1,7 @@
 "use client";
 
 import { TYPE } from "@/components/type-scale";
-import { getISOWeek } from "date-fns";
+import { householdWeekNumber } from "@/lib/week-number";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,8 @@ export function MealWeekHeader({
   goToCurrentWeek: () => void;
 }) {
   const t = useTranslations("meals");
-  const week = getISOWeek(new Date(weekStart + "T12:00:00"));
+  const firstDay = new Date(weekStart + "T12:00:00");
+  const week = householdWeekNumber(firstDay, firstDay.getDay() === 0 ? 0 : 1);
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2" data-meal-week-toolbar>
       <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={goToPrevWeek} aria-label={t("prevWeekAria")}>

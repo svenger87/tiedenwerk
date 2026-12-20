@@ -1,73 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { startOfDay, endOfDay } from "date-fns";
+import { useEntrance } from "@/hooks/use-entrance";
 import { useTranslations } from "next-intl";
-import { AlertCircle } from "lucide-react";
-import { useEvents, usePeople } from "@/hooks";
-import { TodayStripPill } from "@/components/today-strip-pill";
-import { useTimeFormat } from "@/hooks/use-time-format";
-import { useFamilyDisplayZone } from "@/hooks/use-family-time";
-import { fromFamilyWall, toFamilyWall } from "@/lib/family-wall-time";
+import { AlertCircle, ChevronDown } from "lucide-react";
+import { usePeople } from "@/hooks";
+import { useHomeEvents } from "@/hooks/use-home-data";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
+import { MINUTE_MS } from "@/lib/minute-clock";
+import { pillsThatFit } from "@/components/layouts/home-widgets/pills-fit";
+import { TodayStripPill, useTodayStripPills } from "@/components/today-strip-pill";
 
 export function TodayStrip() {
-  const { formatTime } = useTimeFormat();
   const t = useTranslations("todayStrip");
-
-  // Recompute "today" every minute so a kiosk display stays correct past
-  // midnight -- the family's today (#700), asked for as the instants it spans.
-  const zone = useFamilyDisplayZone();
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const today = useMemo(() => toFamilyWall(now, zone), [now, zone]);
-  const startISO = useMemo(() => fromFamilyWall(startOfDay(today), zone).toISOString(), [today, zone]);
-  const endISO = useMemo(() => fromFamilyWall(endOfDay(today), zone).toISOString(), [today, zone]);
-
-  const { data: events, isError, isLoading } = useEvents(startISO, endISO);
+  const { data: events, isError, isLoading, today, zone } = useHomeEvents();
   const { data: people } = usePeople();
-
-  // Filter to only today's non-waste events that haven't ended
-  const todayEvents = useMemo(
-    () =>
-      (events || [])
-        .filter((e) => !e.calendar?.is_waste_collection)
-        .filter((e) => {
-          // Instants: whether it has ended is the same in every zone.
-          return Date.parse(e.end_at ?? e.start_at) > now.getTime();
-        }),
-    [events, now]
-  );
-
-  const colorFor = (e: (typeof todayEvents)[number]) => {
-    const personId = e.person_id || e.calendar?.person_id;
-    const person = personId ? people?.find((p) => p.id === personId) : undefined;
-    return person?.color || e.calendar?.color || "hsl(var(--primary))";
-  };
-
-  const timedToday = useMemo(
-    () =>
-      todayEvents
-        .filter((e) => !e.all_day)
-        .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)),
-    [todayEvents]
-  );
+  const minute = useMinuteClock() * MINUTE_MS;
+  const entrance = useEntrance({ y: 6, duration: 0.18 });
+  const pills = useTodayStripPills({ events, people, today, zone }, minute);
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, delay: 0.4 }}
-      // The strip scrolls horizontally with the scrollbar hidden, so on a busy
-      // day the pills past the edge were unreachable-looking — DesktopNav has
-      // fade indicators for exactly this and the strip had none (audit KB-36).
-      // The duplication with the Termine widget is deliberate and left alone:
-      // the strip is a glance, the widget is a list.
-      className="scrollbar-hide relative flex w-full items-center [justify-content:safe_center] gap-3 overflow-x-auto px-1 py-1 [mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)]"
+      {...entrance}
+      role="group"
+      className="relative flex w-full items-center justify-center py-1"
       // Not role="status": this is standing content, not an async status
       // message, and announcing the whole strip on every event edit is noise.
       aria-label={t("ariaLabel")}
@@ -82,23 +39,77 @@ export function TodayStrip() {
           {t("loadFailed")}
         </span>
       ) : isLoading ? (
-        <span className="mx-auto text-sm italic text-muted-foreground/70">
+        <span className="mx-auto text-sm italic text-muted-foreground">
           {t("loading")}
         </span>
-      ) : timedToday.length > 0 ? (
-        timedToday.map((e) => (
-          <TodayStripPill
-            key={e.id}
-            time={formatTime(toFamilyWall(e.start_at, zone))}
-            title={e.title}
-            color={colorFor(e)}
-          />
-        ))
+      ) : pills.length > 0 ? (
+        <DayEntries key={today} pills={pills} />
       ) : (
-        <span className="mx-auto text-sm italic text-muted-foreground/70">
+        <span className="mx-auto text-sm italic text-muted-foreground">
           {t("emptyState")}
         </span>
       )}
     </motion.div>
+  );
+}
+
+const MORE = "inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center gap-1 rounded-xl bg-primary/10 px-3 text-sm font-semibold text-primary";
+
+function DayEntries({ pills }: { pills: ReturnType<typeof useTodayStripPills> }) {
+  const t = useTranslations("todayStrip");
+  const extraId = useId();
+  const measure = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+
+  // The next appointment stays in view, even when its title needs ellipsis.
+  // Reserve a real touch target instead of cutting through the next entry.
+  useLayoutEffect(() => {
+    const row = measure.current;
+    if (!row) return;
+    const entries = Array.from(row.children) as HTMLElement[];
+    const more = entries.pop()!;
+    const fit = () => {
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const widths = entries.map((el) => el.offsetWidth);
+      setShown(Math.max(1, pillsThatFit(widths, more.offsetWidth, row.clientWidth, 1, gap)));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    observer.observe(more);
+    for (const entry of entries) observer.observe(entry);
+    return () => observer.disconnect();
+  }, [pills]);
+
+  const extra = pills.slice(shown);
+  const item = (p: (typeof pills)[number]) => (
+    <TodayStripPill key={p.id} eventId={p.id} time={p.time} title={p.title} color={p.color} className="min-w-0 shrink" />
+  );
+  return (
+    <div className="relative w-full min-w-0">
+      <div className="flex items-center justify-center gap-2 sm:gap-3">
+        {pills.slice(0, shown).map(item)}
+        {extra.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={extraId}
+            aria-label={expanded ? t("collapse") : t("showMore", { count: extra.length })}
+            onClick={() => setExpanded(!expanded)}
+            className={`${MORE} transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-ring`}
+          >
+            +{extra.length} <ChevronDown className={expanded ? "size-4 rotate-180" : "size-4"} aria-hidden />
+          </button>
+        )}
+      </div>
+      <div id={extraId} hidden={!expanded || !extra.length}>
+        <div className="mt-2 flex flex-wrap justify-center gap-2 sm:gap-3">{expanded && extra.map(item)}</div>
+      </div>
+      <div ref={measure} aria-hidden className="pointer-events-none invisible absolute inset-x-0 top-0 flex h-0 gap-2 overflow-hidden sm:gap-3">
+        {pills.map((p) => <TodayStripPill key={p.id} time={p.time} title={p.title} color={p.color} />)}
+        <span className={MORE}>+{pills.length} <ChevronDown className="size-4" /></span>
+      </div>
+    </div>
   );
 }

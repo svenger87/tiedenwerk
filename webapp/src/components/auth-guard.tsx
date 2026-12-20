@@ -33,8 +33,12 @@ const PUBLIC_PATHS = process.env.NODE_ENV === "production" ? ["/join"] : ["/join
 export function safeNextPath(next: string | null | undefined): string {
   if (!next) return "/";
   if (!next.startsWith("/") || next.startsWith("//")) return "/";
-  if (next.startsWith("/join")) return "/";
-  return next;
+  // A browser normalises backslashes, controls and dot segments before
+  // navigation. Check the destination as it will actually be resolved.
+  if (next.includes("\\") || /[\t\r\n]/.test(next)) return "/";
+  const url = new URL(next, "https://tiedenwerk.invalid");
+  if (url.pathname.startsWith("//") || url.pathname.startsWith("/join")) return "/";
+  return url.pathname + url.search + url.hash;
 }
 const HEARTBEAT_INTERVAL = 60000; // Update last_seen every 60 seconds
 

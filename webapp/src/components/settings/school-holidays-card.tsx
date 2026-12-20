@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { CalendarOff, Pencil, Plus, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -70,8 +71,9 @@ export function SchoolHolidaysCard() {
     setHolidayDialogOpen(true);
   };
 
+  const saving = createHoliday.isPending || updateHoliday.isPending;
   const handleSaveHoliday = async () => {
-    if (!holidayForm.name.trim() || !holidayRangeValid) return;
+    if (saving || !holidayForm.name.trim() || !holidayRangeValid) return;
     const payload = {
       name: holidayForm.name.trim(),
       starts_on: holidayForm.startsOn,
@@ -134,21 +136,35 @@ export function SchoolHolidaysCard() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-11 text-muted-foreground hover:text-foreground"
+                    className="hit-44 size-11 text-muted-foreground hover:text-foreground"
                     onClick={() => openEditHolidayDialog(holiday)}
                     aria-label={t("editHolidayAria", { name: holiday.name })}
                   >
                     <Pencil className="size-3.5" />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-11 text-destructive hover:text-destructive"
-                    onClick={() => handleDeleteHoliday(holiday.id)}
-                    aria-label={t("deleteHolidayAria", { name: holiday.name })}
+                  <ConfirmDialog
+                    destructive
+                    title={t("deleteHolidayTitle")}
+                    description={
+                      <p className="[overflow-wrap:anywhere]">
+                        {t("deleteHolidayBody", {
+                          name: holiday.name,
+                          range: formatHolidayRange(holiday.starts_on, holiday.ends_on, intlLocale),
+                        })}
+                      </p>
+                    }
+                    onConfirm={() => void handleDeleteHoliday(holiday.id)}
                   >
-                    <X className="size-3.5" />
-                  </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="hit-44 size-11 text-destructive hover:text-destructive"
+                      aria-label={t("deleteHolidayAria", { name: holiday.name })}
+                      disabled={deleteHoliday.isPending}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </ConfirmDialog>
                 </div>
               </div>
             ))}
@@ -206,7 +222,7 @@ export function SchoolHolidaysCard() {
             </Button>
             <Button
               onClick={handleSaveHoliday}
-              disabled={!holidayForm.name.trim() || !holidayRangeValid}
+              disabled={saving || !holidayForm.name.trim() || !holidayRangeValid}
             >
               {editingHoliday ? t("saveSubmitButton") : t("addSubmitButton")}
             </Button>

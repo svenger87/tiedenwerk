@@ -91,7 +91,7 @@ export function GettingStartedChecklist() {
 
       {!collapsed && (
         <div className="mt-3">
-          <Progress value={(doneCount / total) * 100} className="h-1.5 mb-3" />
+          <Progress value={(doneCount / total) * 100} aria-label={t("title")} aria-valuetext={t("progress", { done: doneCount, total })} className="h-1.5 mb-3" />
           <div className="space-y-0.5">
             {items.map((i) => (
               <Link

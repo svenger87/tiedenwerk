@@ -220,3 +220,15 @@ test.describe("nothing an install runs, mounts or builds from has left webapp/do
     expect(missing).toEqual([]);
   });
 });
+
+test("the public demo's devices all exist on the Home Assistant it ships", () => {
+  const seed = readFileSync(join(DOCKER, "seed-demo.sql"), "utf8");
+  const entities = JSON.parse(readFileSync(join(REPO, "docs/wiki/screenshots/mocks/ha/entities.json"), "utf8")) as {
+    entity_id: string;
+    state: string;
+  }[];
+  const available = new Set(entities.filter((e) => !["unknown", "unavailable"].includes(e.state)).map((e) => e.entity_id));
+  const references = new Set(seed.match(/\b(?:binary_sensor|climate|cover|device_tracker|light|lock|media_player|number|sensor|vacuum)\.[a-z0-9_]+/g));
+  expect(references.size).toBeGreaterThan(30);
+  expect([...references].filter((id) => !available.has(id))).toEqual([]);
+});

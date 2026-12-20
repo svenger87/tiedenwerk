@@ -97,6 +97,7 @@ export function WeekOverviewHomeWidget({ box }: HomeWidgetProps) {
           <Link
             key={day.date.toISOString()}
             href={`/calendar?date=${format(day.date, "yyyy-MM-dd")}`}
+            prefetch={false}
             className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-[0.2em] rounded-lg px-[0.1em] py-[0.2em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
               day.isToday ? "bg-primary/15 ring-1 ring-primary/30" : "hover:bg-accent/50"
             }`}

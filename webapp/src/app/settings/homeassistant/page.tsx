@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,9 +12,6 @@ import {
   Key,
   Loader2,
   LayoutGrid,
-  Plus,
-  Trash2,
-  Settings2,
   Zap,
   RefreshCw,
   LayoutDashboard,
@@ -29,10 +25,10 @@ import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { safetyAlertsOn } from "@/lib/ha/domains";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
+import { HomeAssistantUrlHint } from "@/components/settings/home-assistant-url-hint";
 import { SecretField } from "@/components/settings/secret-field";
 import {
   Dialog,
@@ -41,46 +37,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   useHomeAssistantStatus,
   useHomeAssistantConfig,
   useHomeAssistantConnectionCheck,
   useTestHomeAssistantConnection,
   useSaveHomeAssistantSettings,
   useDisconnectHomeAssistant,
-  useDashboards,
-  useRemoveCardFromDashboard,
-  useAddCardToDashboard,
 } from "@/hooks";
-import { EntityBrowser } from "@/components/home-assistant/entity-browser";
 import { PageHeader } from "@/components/page-header";
 import { IntegrationConfigHint } from "@/components/integration-config-hint";
 import { IntegrationStatusBanner } from "@/components/integration-status-banner";
 import Link from "next/link";
-import { humanizeDomain } from "@/lib/ha-entity-display";
-import type { DashboardCard, HAEntity } from "@/types/home-assistant";
 import { errorMessageKey } from "@/lib/user-error";
 
-function HomeAssistantSettingsContent() {
+export default function HomeAssistantSettingsPage() {
   const t = useTranslations("settings.homeassistant");
-  const tDomains = useTranslations("homeAutomation.domainLabels");
-  const searchParams = useSearchParams();
-  const initialDashboardId = searchParams.get("dashboard");
+  const common = useTranslations("common");
   const queryClient = useQueryClient();
 
-  const { data: settings, isLoading: loadingSettings } = useHomeAssistantStatus();
-  const { data: dashboards = [], isLoading: loadingDashboards } = useDashboards();
+  const status = useHomeAssistantStatus();
+  const { data: settings, isLoading: loadingSettings } = status;
   const saveSettings = useSaveHomeAssistantSettings();
   const testConnection = useTestHomeAssistantConnection();
   const disconnectMutation = useDisconnectHomeAssistant();
-  const removeCard = useRemoveCardFromDashboard();
-  const addCard = useAddCardToDashboard();
   // The live smoke, leak, gas and CO banner on every screen: on unless saved as off.
   const { data: safetySetting } = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null);
   const updateSetting = useUpdateSetting();
@@ -89,48 +68,46 @@ function HomeAssistantSettingsContent() {
   const [url, setUrl] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [connectDialogOpen, setConnectDialogOpen] = useState(false);
-  const [entityBrowserOpen, setEntityBrowserOpen] = useState(false);
   const [connectError, setConnectError] = useState("");
   const [testSuccess, setTestSuccess] = useState(false);
-  const [pickedDashboardId, setSelectedDashboardId] = useState<string | null>(initialDashboardId);
+  const connectionAttempt = useRef(0);
   const [resyncing, setResyncing] = useState(false);
 
   const isConnected = !!settings?.url && !!settings?.access_token;
-
-  // The dashboard picked here, else the first custom one once they load.
-  const selectedDashboardId = pickedDashboardId || (dashboards.find((d) => d.type === "custom")?.id ?? null);
-
-  // Get current dashboard and its cards
-  const currentDashboard = dashboards.find((d) => d.id === selectedDashboardId);
-  const dashboardCards = currentDashboard?.cards || [];
-
-  // Filter to only custom dashboards for the selector
-  const customDashboards = dashboards.filter((d) => d.type === "custom");
 
   // Get config to verify connection is working
   const { data: config } = useHomeAssistantConfig(isConnected);
 
   // Live probe: a saved token that HA rejects (401) means the user must
   // reconnect — distinct from HA being unreachable.
-  const { data: connectionState } = useHomeAssistantConnectionCheck(isConnected);
+  const { data: connectionState, refetch: checkConnection } = useHomeAssistantConnectionCheck(isConnected);
   const needsReauth = isConnected && connectionState === "unauthorized";
 
   // Show loading state
-  if (loadingSettings || loadingDashboards) {
+  if (loadingSettings || (status.isError && !settings)) {
     return (
       <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
         <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
           <PageHeader
             icon={Home}
             title={t("title")}
-            subtitle={t("subtitleLoading")}
+            subtitle={t(loadingSettings ? "subtitleLoading" : "subtitle")}
           />
           <Card>
             <div className="p-4 sm:p-6">
-              <div className="flex items-center gap-3">
-                <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                <span className="text-muted-foreground">{t("loadingHint")}</span>
-              </div>
+              {loadingSettings ? (
+                <div role="status" className="flex items-center gap-3">
+                  <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                  <span className="text-muted-foreground">{t("loadingHint")}</span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p role="alert">{t("settingsFailed")}</p>
+                  <Button onClick={() => void status.refetch()} disabled={status.isFetching}>
+                    {common("serverUnreachableRetry")}
+                  </Button>
+                </div>
+              )}
             </div>
           </Card>
         </div>
@@ -138,33 +115,41 @@ function HomeAssistantSettingsContent() {
     );
   }
 
+  const closeConnect = () => {
+    connectionAttempt.current += 1;
+    setConnectDialogOpen(false);
+    setUrl("");
+    setAccessToken("");
+    setConnectError("");
+    setTestSuccess(false);
+  };
+
   const handleConnect = async () => {
-    if (!url || !accessToken) return;
+    if (!url.trim() || !accessToken.trim()) return;
 
     setConnectError("");
     setTestSuccess(false);
 
+    const attempt = ++connectionAttempt.current;
     // Clean up URL (remove trailing slash)
-    const cleanUrl = url.replace(/\/+$/, "");
+    const cleanUrl = url.trim().replace(/\/+$/, "");
 
     try {
       // Test connection first
-      await testConnection.mutateAsync({ url: cleanUrl, access_token: accessToken });
+      await testConnection.mutateAsync({ url: cleanUrl, access_token: accessToken.trim() });
+      if (attempt !== connectionAttempt.current) return;
       setTestSuccess(true);
 
-      // Save settings with empty dashboards array (will be created on first use)
+      // Reauthorising a household only changes its credentials.
       await saveSettings.mutateAsync({
         url: cleanUrl,
-        access_token: accessToken,
-        dashboards: [],
+        access_token: accessToken.trim(),
       });
 
-      setConnectDialogOpen(false);
-      setUrl("");
-      setAccessToken("");
-      setTestSuccess(false);
+      if (attempt === connectionAttempt.current) closeConnect();
     } catch (error) {
-      console.error("Home Assistant connect failed", error);
+      if (attempt !== connectionAttempt.current) return;
+      setTestSuccess(false);
       setConnectError(t(errorMessageKey(error, { statuses: { 401: "invalidToken" }, fallback: "connectionFailed" })));
     }
   };
@@ -180,87 +165,21 @@ function HomeAssistantSettingsContent() {
   const handleResync = async () => {
     setResyncing(true);
     try {
-      await queryClient.invalidateQueries({ queryKey: ["home-assistant-status"] });
-      await queryClient.refetchQueries({ queryKey: ["home-assistant-config"] });
+      const result = await checkConnection();
+      if (result.isError || result.data !== "ok") {
+        toast.error(t(result.data === "unauthorized" ? "invalidToken" : "connectionFailed"));
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["home-assistant-status", familyId] }, { throwOnError: true }),
+        queryClient.refetchQueries({ queryKey: ["home-assistant-config", familyId] }, { throwOnError: true }),
+        invalidateHaStates(queryClient, familyId),
+      ]);
       toast.success(t("savedToast"));
+    } catch {
+      toast.error(t("connectionFailed"));
     } finally {
       setResyncing(false);
-    }
-  };
-
-  const handleRemoveCard = async (cardId: string) => {
-    if (!selectedDashboardId) return;
-    try {
-      await removeCard.mutateAsync({ dashboardId: selectedDashboardId, cardId });
-    } catch {
-      toast.error(t("removeCardFailed"));
-    }
-  };
-
-  // Helper function to determine card type from domain
-  const getCardType = (domain: string): DashboardCard["card_type"] => {
-    switch (domain) {
-      case "light":
-        return "light";
-      case "switch":
-      case "input_boolean":
-        return "switch";
-      case "vacuum":
-        return "vacuum";
-      case "climate":
-        return "climate";
-      case "cover":
-        return "cover";
-      case "fan":
-        return "fan";
-      case "media_player":
-        return "media_player";
-      case "camera":
-        return "camera";
-      case "lock":
-        return "lock";
-      case "alarm_control_panel":
-        return "alarm_control_panel";
-      case "scene":
-        return "scene";
-      case "script":
-        return "script";
-      case "automation":
-        return "automation";
-      case "person":
-      case "device_tracker":
-        return "person";
-      case "weather":
-        return "weather";
-      case "sensor":
-      case "binary_sensor":
-        return "sensor";
-      default:
-        return "generic";
-    }
-  };
-
-  const handleAddCard = async (entity: HAEntity) => {
-    if (!selectedDashboardId) return;
-    await addCard.mutateAsync({
-      dashboardId: selectedDashboardId,
-      card: {
-        entity_id: entity.entity_id,
-        display_name: entity.name,
-        card_type: getCardType(entity.domain),
-        size: "medium",
-      },
-    });
-  };
-
-  const domainLabel = (domain: string): string => {
-    try {
-      return tDomains(domain);
-    } catch {
-      // `domainLabels` names 21 domains out of the hundreds Home Assistant
-      // has. One nobody translated is still a word: `air_quality` reads as
-      // "Air quality", not as a raw id (RFC-008 §5).
-      return humanizeDomain(domain);
     }
   };
 
@@ -318,21 +237,21 @@ function HomeAssistantSettingsContent() {
         />
 
         {isConnected && !needsReauth && (
-          <Link href="/home-automation">
-            <Button variant="outline" size="sm">
+          <Button asChild variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal">
+            <Link href="/home-automation">
               <LayoutGrid className="size-4 mr-2" />
               {t("openDashboard")}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         )}
 
         {/* Connect form (URL + token), opened from the banner CTA */}
-        <Dialog open={connectDialogOpen} onOpenChange={setConnectDialogOpen}>
-          <DialogContent>
+        <Dialog open={connectDialogOpen} onOpenChange={(open) => { if (!open) closeConnect(); }}>
+          <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle>{t("connectDialogTitle")}</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col gap-4 mt-4">
+            <fieldset disabled={testConnection.isPending || saveSettings.isPending} className="flex min-w-0 flex-col gap-4 mt-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="url">
                   <Server className="size-4 inline mr-2" />
@@ -341,20 +260,19 @@ function HomeAssistantSettingsContent() {
                 <Input
                   id="url"
                   type="url"
+                  aria-describedby="ha-url-hint"
                   placeholder={t("urlPlaceholder")}
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => { setUrl(e.target.value); setConnectError(""); }}
                 />
-                <p className="text-xs text-muted-foreground">
-                  {t("urlHint")}
-                </p>
+                <HomeAssistantUrlHint url={url} />
               </div>
               <SecretField
                 id="access-token"
                 label={t("tokenLabel")}
                 icon={Key}
                 value={accessToken}
-                onChange={setAccessToken}
+                onChange={(value) => { setAccessToken(value); setConnectError(""); }}
                 placeholder={t("tokenPlaceholder")}
                 hint={t("tokenHint")}
                 showLabel={t("showToken")}
@@ -362,7 +280,7 @@ function HomeAssistantSettingsContent() {
               />
 
               {connectError && (
-                <div className="flex items-center gap-2 text-destructive text-sm">
+                <div role="alert" className="flex items-center gap-2 text-destructive text-sm">
                   <AlertCircle className="size-4" />
                   {connectError}
                 </div>
@@ -377,7 +295,7 @@ function HomeAssistantSettingsContent() {
 
               <Button
                 onClick={handleConnect}
-                disabled={!url || !accessToken || testConnection.isPending || saveSettings.isPending}
+                disabled={!url.trim() || !accessToken.trim() || testConnection.isPending || saveSettings.isPending}
                 className="h-auto min-h-11 w-full whitespace-normal"
               >
                 {testConnection.isPending || saveSettings.isPending ? (
@@ -392,111 +310,26 @@ function HomeAssistantSettingsContent() {
                   </>
                 )}
               </Button>
-            </div>
+            </fieldset>
           </DialogContent>
         </Dialog>
 
-        {/* Dashboard Cards Configuration */}
-        {isConnected && customDashboards.length > 0 && (
+        {/* Keep the old search anchor. Home Automation reads the shared catalogue. */}
+        {isConnected && (
           <Card id="dashboard-cards" data-setting="dashboard-cards">
-            <div className="p-4 sm:p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <LayoutGrid className="size-5 text-primary" />
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
+              <div className="flex flex-[1_1_16rem] items-center gap-3">
+                <div className="rounded-lg bg-primary/10 p-2">
+                  <LayoutGrid className="size-5 text-primary" aria-hidden="true" />
+                </div>
+                <div>
                   <h2 className="font-medium">{t("cardsHeading")}</h2>
+                  <p className="text-sm text-muted-foreground">{t("catalogueDescription")}</p>
                 </div>
               </div>
-
-              {/* Dashboard Selector */}
-              {customDashboards.length > 1 && (
-                <div className="mb-4">
-                  <Label className="text-xs text-muted-foreground mb-2 block">{t("dashboardSelectorLabel")}</Label>
-                  <Select
-                    value={selectedDashboardId || ""}
-                    onValueChange={setSelectedDashboardId}
-                  >
-                    <SelectTrigger className="h-auto min-h-11 w-full whitespace-normal text-left [&>span]:line-clamp-none" aria-label={t("dashboardSelectorLabel")}>
-                      <SelectValue placeholder={t("dashboardSelectPlaceholder")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {customDashboards.map((dashboard) => (
-                        <SelectItem key={dashboard.id} value={dashboard.id}>
-                          {dashboard.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {/* Add Card Button. Wraps: name, count and button are wider
-                  than a 320px phone leaves inside the card. */}
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
-                    {currentDashboard?.name}
-                  </span>
-                  <Badge variant="outline">{t("cardsCount", { count: dashboardCards.length })}</Badge>
-                </div>
-                <Dialog open={entityBrowserOpen} onOpenChange={setEntityBrowserOpen}>
-                  <Button size="sm" onClick={() => setEntityBrowserOpen(true)}>
-                    <Plus className="size-4 mr-2" />
-                    {t("addCardButton")}
-                  </Button>
-                  <DialogContent className="max-w-3xl max-h-[min(80vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] overflow-hidden flex flex-col">
-                    <DialogHeader>
-                      <DialogTitle>
-                        {t("addCardDialogTitle", { name: currentDashboard?.name ?? "" })}
-                      </DialogTitle>
-                    </DialogHeader>
-                    <EntityBrowserWithCallback
-                      onClose={() => setEntityBrowserOpen(false)}
-                      existingEntityIds={dashboardCards.map((c) => c.entity_id)}
-                      onAddEntity={handleAddCard}
-                    />
-                  </DialogContent>
-                </Dialog>
-              </div>
-
-              {dashboardCards.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <Settings2 className="size-10 mx-auto mb-3 opacity-50" />
-                  <p>{t("emptyCardsTitle")}</p>
-                  <p className="text-sm">
-                    {t("emptyCardsDescription")}
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {dashboardCards.map((card) => (
-                    <div
-                      key={card.id}
-                      className="flex items-center gap-2 p-3 rounded-xl border bg-card"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium [overflow-wrap:anywhere]">
-                          {card.display_name || card.entity_id}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {domainLabel(card.entity_id.split(".")[0])}
-                        </p>
-                      </div>
-                      <Badge variant="outline" className="text-xs">
-                        {card.size}
-                      </Badge>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-11 shrink-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => handleRemoveCard(card.id)}
-                        aria-label={t("removeCardAria", { name: card.display_name || card.entity_id })}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <Button asChild className="h-auto min-h-11 whitespace-normal">
+                <Link href="/settings/catalogue">{t("catalogueAction")}</Link>
+              </Button>
             </div>
           </Card>
         )}
@@ -507,7 +340,7 @@ function HomeAssistantSettingsContent() {
             <div className="p-4 sm:p-6">
               {/* Wraps: the two buttons don't fit beside the heading on a phone. */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-[1_1_16rem] items-center gap-3">
                   <div className="p-2 rounded-lg bg-warning/10">
                     <Zap className="size-5 text-warning" />
                   </div>
@@ -518,17 +351,17 @@ function HomeAssistantSettingsContent() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Link href="/energy">
-                    <Button variant="outline" size="sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button asChild variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal">
+                    <Link href="/energy">
                       {t("energyDashboardButton")}
-                    </Button>
-                  </Link>
-                  <Link href="/settings/homeassistant/energy">
-                    <Button variant="outline" size="sm">
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal">
+                    <Link href="/settings/homeassistant/energy">
                       {t("energyConfigureButton")}
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -539,8 +372,8 @@ function HomeAssistantSettingsContent() {
         {isConnected && (
           <Card>
             <div className="p-4 sm:p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-[1_1_16rem] items-center gap-3">
                   <div className="p-2 rounded-lg bg-primary/10">
                     <Home className="size-5 text-primary" />
                   </div>
@@ -551,11 +384,11 @@ function HomeAssistantSettingsContent() {
                     </p>
                   </div>
                 </div>
-                <Link href="/settings/homeassistant/rooms">
-                  <Button variant="outline" size="sm">
+                <Button asChild variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal">
+                  <Link href="/settings/homeassistant/rooms">
                     {t("roomsManageButton")}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </Card>
@@ -565,8 +398,8 @@ function HomeAssistantSettingsContent() {
         {isConnected && (
           <Card>
             <div className="p-4 sm:p-6">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-[1_1_16rem] items-center gap-3">
                   <div className="p-2 rounded-lg bg-primary/10">
                     <LayoutDashboard className="size-5 text-primary" />
                   </div>
@@ -577,11 +410,11 @@ function HomeAssistantSettingsContent() {
                     </p>
                   </div>
                 </div>
-                <Link href="/settings/homeassistant/dashboards">
-                  <Button variant="outline" size="sm">
+                <Button asChild variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal">
+                  <Link href="/settings/homeassistant/dashboards">
                     {t("embedManageButton")}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </Card>
@@ -696,55 +529,6 @@ function HomeAssistantSettingsContent() {
             </div>
           </>
         )}
-      </div>
-    </main>
-  );
-}
-
-// EntityBrowser wrapper that adds the onAddEntity callback
-interface EntityBrowserWithCallbackProps {
-  onClose: () => void;
-  existingEntityIds: string[];
-  onAddEntity: (entity: HAEntity) => Promise<void>;
-}
-
-function EntityBrowserWithCallback({ onClose, existingEntityIds, onAddEntity }: EntityBrowserWithCallbackProps) {
-  return (
-    <EntityBrowser
-      onClose={onClose}
-      existingEntityIds={existingEntityIds}
-      onAddEntity={onAddEntity}
-    />
-  );
-}
-
-// Main export wrapped in Suspense for useSearchParams
-export default function HomeAssistantSettingsPage() {
-  return (
-    <Suspense fallback={<HomeAssistantSettingsFallback />}>
-      <HomeAssistantSettingsContent />
-    </Suspense>
-  );
-}
-
-function HomeAssistantSettingsFallback() {
-  const t = useTranslations("settings.homeassistant");
-  return (
-    <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
-        <PageHeader
-          icon={Home}
-          title={t("title")}
-          subtitle={t("subtitleLoading")}
-        />
-        <Card>
-          <div className="p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              <span className="text-muted-foreground">{t("loadingHint")}</span>
-            </div>
-          </div>
-        </Card>
       </div>
     </main>
   );

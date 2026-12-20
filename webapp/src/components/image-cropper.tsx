@@ -146,6 +146,8 @@ export function ImageCropper({
           <div className="flex items-center gap-3">
             <ZoomOut className="size-4 text-muted-foreground" />
             <Slider
+              aria-label={t("zoom")}
+              aria-valuetext={`${Math.round(zoom * 100)}%`}
               value={[zoom]}
               min={1}
               max={3}

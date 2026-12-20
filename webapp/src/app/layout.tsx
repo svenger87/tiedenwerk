@@ -5,6 +5,8 @@ import { localeEntry } from "@/i18n/locales";
 import "./globals.css";
 import "./brand.css";
 import { Providers } from "./providers";
+import { PublicDemoProvider } from "@/components/public-demo";
+import { isDemoMode } from "@/lib/demo-news";
 import { getMonthTheme } from "@/lib/utils";
 import { ChunkErrorRecovery } from "@/components/chunk-error-recovery";
 import {
@@ -110,7 +112,9 @@ export default async function RootLayout({
         </a>
         <ChunkErrorRecovery />
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <Providers>{children}</Providers>
+          <PublicDemoProvider enabled={isDemoMode()}>
+            <Providers>{children}</Providers>
+          </PublicDemoProvider>
         </NextIntlClientProvider>
       </body>
     </html>

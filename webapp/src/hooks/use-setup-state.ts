@@ -45,7 +45,13 @@ export function useMarkSetupCompleted() {
       return r.json() as Promise<{ ok: true }>;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["setup-state"] });
+      // Joining on the same screen also consults the persisted family.
+      // Never overwrite a new session if this request finished after sign-out.
+      const current = useFamilyStore.getState();
+      if (current.family && current.family.id === family?.id && !current.family.setup_completed) {
+        current.setFamily({ ...current.family, setup_completed: true });
+      }
+      qc.invalidateQueries({ queryKey: ["setup-state", family?.id] });
     },
   });
 }

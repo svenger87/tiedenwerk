@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WidgetStatus, WidgetCard, widgetHeaderLink } from "@/components/widget-card";
 import { PersonAvatar } from "@/components/person-avatar";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { useBirthdays, usePeople, useToday } from "@/hooks";
@@ -95,7 +95,7 @@ export function BirthdayWidget({
   maxItems = 3,
   className = "",
 }: BirthdayWidgetProps) {
-  const entrance = useEntrance({ y: 20, delay: 0.5, duration: 0.5 });
+  const entrance = useEntrance({ y: 8, delay: 0.09, duration: 0.24 });
   const t = useTranslations("birthdayWidget");
   const intlLocale = useIntlLocale();
   const { data: birthdays, isLoading: loadingBirthdays, isError } = useBirthdays();
@@ -132,19 +132,6 @@ export function BirthdayWidget({
     );
   }
 
-  const container = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 },
-    },
-  };
-
-  const item = {
-    hidden: { opacity: 0, x: -10 },
-    show: { opacity: 1, x: 0 },
-  };
-
   const headerRight = (
     <Link
       href="/birthdays"
@@ -161,21 +148,15 @@ export function BirthdayWidget({
       className={className}
     >
       <WidgetCard icon={Cake} title={t("title")} headerRight={headerRight}>
-        <motion.div
-          variants={container}
-          initial="hidden"
-          animate="show"
-          className="flex flex-col gap-3"
-        >
+        <div className="flex flex-col gap-3">
           {upcomingBirthdays.map((birthday) => {
             const daysUntil = birthday.daysUntil;
             const isToday = daysUntil === 0;
             const isSoon = daysUntil <= 7 && daysUntil > 0;
 
             return (
-              <motion.div
+              <div
                 key={birthday.id}
-                variants={item}
                 className={`flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2 elev-sm${isToday ? " border-l-4 border-l-primary" : ""}`}
               >
                 {birthday.imageUrl ? (
@@ -193,14 +174,14 @@ export function BirthdayWidget({
                     <Badge variant={isToday ? "default" : isSoon ? "warning" : "neutral"} className="tabular-nums">{birthdayBadge(t, daysUntil)}</Badge>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
 
           {displayBirthdays.length === 0 && (
             <WidgetStatus message={t("emptyState")} />
           )}
-        </motion.div>
+        </div>
 
         {displayBirthdays.length > maxItems && (
           <Link

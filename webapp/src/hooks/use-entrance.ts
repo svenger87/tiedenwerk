@@ -7,7 +7,7 @@ import { useMotion } from "./use-motion";
  * Animations setting (lib/motion.ts, which also follows the OS):
  *
  * - full: fades in while it rises (`y`) or grows (`scale`) into place;
- * - reduced: fades in where it stands, with the same timing;
+ * - reduced: a short fade in place, starting immediately;
  * - off: is simply there.
  *
  * MotionConfig's reducedMotion="always" makes a transform jump instead of
@@ -25,6 +25,8 @@ export function useEntrance({ y, scale, delay = 0, duration = 0.5 }: { y?: numbe
       transition,
     };
   }
-  if (level === "reduced") return { initial: { opacity: 0 }, animate: { opacity: 1 }, transition };
+  if (level === "reduced") {
+    return { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: Math.min(duration, 0.15) } };
+  }
   return { initial: false as const, animate: { opacity: 1 } };
 }

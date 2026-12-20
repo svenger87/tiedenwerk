@@ -7,6 +7,10 @@ import { useKioskMode, useMotion } from "@/hooks";
 
 export function RouteTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  // Next replaces the step inside the shared wizard layout. Giving the outer
+  // wrapper a new key as well mounts the incoming step twice (including its
+  // completion POST) and makes the language and exit controls blink.
+  const transitionKey = pathname.startsWith("/setup/") ? "/setup" : pathname;
   // This device's switch as well as the OS (lib/motion.ts); framer's own
   // useReducedMotion only sees the OS.
   const reduce = useMotion() !== "full";
@@ -20,7 +24,7 @@ export function RouteTransition({ children }: { children: ReactNode }) {
   return (
     <AnimatePresence mode="wait">
       <motion.div
-        key={pathname}
+        key={transitionKey}
         initial={{ opacity: reduce ? 1 : 0, y: yEnter }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: reduce ? 1 : 0, y: 0 }}

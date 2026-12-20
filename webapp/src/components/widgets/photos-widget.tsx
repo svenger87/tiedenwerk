@@ -144,7 +144,7 @@ export function PhotosWidget() {
   const fit = aspect === null ? "cover" : choosePhotoFit(aspect, 4 / 3);
 
   return (
-    <Link href={photoViewerHref(photo.id)} className="block h-full" aria-label={tp("openPhoto")}>
+    <Link href={photoViewerHref(photo.id)} prefetch={false} className="block h-full" aria-label={tp("openPhoto")}>
       <Card className="relative aspect-[4/3] overflow-hidden">
         <AnimatePresence mode="wait">
           <motion.img

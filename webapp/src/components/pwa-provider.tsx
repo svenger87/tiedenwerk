@@ -48,29 +48,28 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   // the same hook the screensaver is built on, just with a longer fuse.
   const { isIdle } = useIdleTimeout({ timeout: UPDATE_IDLE_DELAY_MS });
 
-  // Show update toast when new version is available
+  // A persistent toast can cover the last meal on a phone. Dismissing it
+  // only clears the notice. The idle update remains armed.
   useEffect(() => {
-    if (isUpdateAvailable) {
-      toast(t("updateTitle"), {
-        description: t("updateDescriptionAuto"),
-        duration: Infinity,
-        action: {
-          label: t("updateAction"),
-          onClick: updateServiceWorker,
-        },
-        icon: <RefreshCw className="size-4" />,
-      });
-    }
+    if (!isUpdateAvailable) return;
+    const id = toast(t("updateTitle"), {
+      id: "pwa-update",
+      description: t("updateDescriptionAuto"),
+      duration: 12000,
+      closeButton: true,
+      action: {
+        label: t("updateAction"),
+        onClick: updateServiceWorker,
+      },
+      icon: <RefreshCw className="size-4" aria-hidden="true" />,
+    });
+    return () => { toast.dismiss(id); };
   }, [isUpdateAvailable, updateServiceWorker, t]);
 
   // Apply the update unattended.
   //
-  // The toast alone made the wall display the worst case of both halves: a
-  // notice that never expires, sitting over the clock all evening, on a
-  // device where nobody is there to press "Refresh" — so the kiosk could run
-  // a stale build indefinitely. Waiting for idle keeps the polite behaviour
-  // for someone actually holding a phone: the reload only lands once they've
-  // put it down.
+  // The wall display often has nobody there to press "Refresh".
+  // Wait for idle so the update also leaves active phones alone.
   //
   // Not over work in progress: an open dialog, a half-written note or a
   // typed task title (lib/unsaved-work.ts) would be lost to the reload, so
@@ -81,12 +80,17 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
     /** True when there is nothing more to do (applied, or in the cooldown); false to look again later. */
     const tryApply = () => {
-      const lastAttempt = Number(localStorage.getItem(AUTO_UPDATE_MARKER_KEY) ?? 0);
-      if (Date.now() - lastAttempt < AUTO_UPDATE_COOLDOWN_MS) return true;
       if (hasUnsavedWork(document)) return false;
-
+      try {
+        const lastAttempt = Number(localStorage.getItem(AUTO_UPDATE_MARKER_KEY) ?? 0);
+        if (Date.now() - lastAttempt < AUTO_UPDATE_COOLDOWN_MS) return true;
+        localStorage.setItem(AUTO_UPDATE_MARKER_KEY, String(Date.now()));
+      } catch {
+        // Without persistent storage we cannot cap a reload loop. The
+        // manual refresh button still works.
+        return true;
+      }
       hasAppliedRef.current = true;
-      localStorage.setItem(AUTO_UPDATE_MARKER_KEY, String(Date.now()));
       updateServiceWorker();
       return true;
     };
@@ -102,8 +106,11 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     if (!isInstallable) return;
 
     // Check if we've already shown the prompt
-    const hasShownPrompt = localStorage.getItem("pwa-install-prompt-shown");
-    if (hasShownPrompt) return;
+    try {
+      if (localStorage.getItem("pwa-install-prompt-shown")) return;
+    } catch {
+      return;
+    }
 
     // Show after 30 seconds
     const timer = setTimeout(() => {
@@ -114,12 +121,13 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
           label: t("installAction"),
           onClick: async () => {
             await promptInstall();
-            localStorage.setItem("pwa-install-prompt-shown", "true");
           },
         },
         icon: <Download className="size-4" />,
       });
-      localStorage.setItem("pwa-install-prompt-shown", "true");
+      try {
+        localStorage.setItem("pwa-install-prompt-shown", "true");
+      } catch { /* Storage access can change while the page is open. */ }
     }, 30000);
 
     return () => clearTimeout(timer);

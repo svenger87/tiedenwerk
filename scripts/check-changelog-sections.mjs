@@ -35,7 +35,7 @@ const ORDER = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const path = join(repoRoot, "CHANGELOG.md");
-const lines = readFileSync(path, "utf8").split("\n");
+const lines = readFileSync(path, "utf8").split(/\r?\n/);
 
 // Split into `## …` sections, remembering line numbers so failures point at
 // somewhere you can actually go and look.
@@ -60,6 +60,8 @@ lines.forEach((line, i) => {
 
 const problems = [];
 const isUnreleased = (s) => /^\[Unreleased\]/i.test(s.title);
+
+if (sections.length === 0) problems.push("No release sections found in CHANGELOG.md.");
 
 for (const section of sections) {
   const where = `${section.title} (line ${section.line})`;

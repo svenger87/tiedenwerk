@@ -6,6 +6,7 @@
 // emulate the full HA spec.
 
 import http from "node:http";
+import { generateHistory } from "./history.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -126,14 +127,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   // /api/history/period[/<start>]?filter_entity_id=...&end_time=...
-  if (path.startsWith("/api/history/period") && req.method === "GET") {
+  const period = path.match(/^\/api\/history\/period(?:\/([^/]*))?$/);
+  if (period && req.method === "GET") {
     const ids = (url.searchParams.get("filter_entity_id") || "").split(",").filter(Boolean);
-    const start = new Date(url.searchParams.get("start") || decodeURIComponent(path.split("/").pop() || "") || Date.now() - 86400000);
+    const start = new Date(url.searchParams.get("start") || (period[1] && decodeURIComponent(period[1])) || Date.now() - 86400000);
     // With no end_time HA answers up to now. The screenshots pin the
     // browser's clock to another day, so "up to now" would span weeks:
     // without an end_time, answer at most the 24 hours after start.
     const end = new Date(url.searchParams.get("end_time") || Math.min(Date.now(), start.getTime() + 86400000));
-    const data = ids.map((id) => generateHistory(id, start, end));
+    const data = ids.map((id) => generateHistory(findEntity(id), start, end));
     return send(res, 200, data);
   }
 
@@ -167,10 +169,6 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Statistics endpoints (energy dashboard hits these for kWh totals)
-  if (path === "/api/history/period" && req.method === "GET") {
-    return send(res, 200, []);
-  }
-
   if (path.startsWith("/api/recorder/statistics_during_period")) {
     return send(res, 200, {});
   }
@@ -186,48 +184,6 @@ function readBody(req) {
       try { resolve(data ? JSON.parse(data) : {}); } catch { resolve({}); }
     });
   });
-}
-
-// -----------------------------------------------------------------------
-// History generator — believable curves so charts have shape
-// -----------------------------------------------------------------------
-function generateHistory(entityId, start, end) {
-  const ent = findEntity(entityId);
-  if (!ent) return [];
-  const samples = [];
-  const stepMs = (end - start) / 144; // ~10 min steps over 24 h
-  const baseStr = ent.state;
-  const isNumeric = !isNaN(parseFloat(baseStr));
-
-  for (let t = start.getTime(); t <= end.getTime(); t += stepMs) {
-    const date = new Date(t);
-    let stateValue = baseStr;
-    if (isNumeric) {
-      const baseNum = parseFloat(baseStr);
-      const hr = date.getHours() + date.getMinutes() / 60;
-      let num = baseNum;
-      if (entityId.includes("solar") || entityId.includes("pv")) {
-        // Solar — sine wave peaking at noon, zero at night
-        const angle = ((hr - 6) / 12) * Math.PI;
-        num = hr >= 6 && hr <= 18 ? baseNum * Math.sin(angle) : 0;
-      } else if (entityId.includes("battery_soc")) {
-        // Battery SoC — slow ramp +/- 30% over the day
-        num = Math.max(20, Math.min(100, baseNum + 25 * Math.sin((hr / 24) * 2 * Math.PI)));
-      } else {
-        // Default — ±10% jitter
-        num = baseNum * (0.9 + Math.random() * 0.2);
-      }
-      stateValue = num.toFixed(1);
-    }
-    samples.push({
-      entity_id: entityId,
-      state: stateValue,
-      attributes: ent.attributes,
-      last_changed: date.toISOString(),
-      last_updated: date.toISOString(),
-    });
-  }
-  return samples;
 }
 
 // -----------------------------------------------------------------------

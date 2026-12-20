@@ -32,3 +32,68 @@ test("Home repacks on resize, late content and widget removal without covering t
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(positions).toEqual([0, 216, 472, 528]);
 });
+
+test("long appointments fit the agenda and the day strip discloses complete links", async ({ page }) => {
+  await establishSession(page, code!, "home-grid-packing");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const now = Date.now();
+  const events = [1, 2, 3].map((n) => ({
+    id: `cbccab15-60ec-4cc7-9990-00000000000${n}`,
+    title: `Appointment ${n} ${"LongTitle".repeat(12)}`,
+    start_at: new Date(now - 60000 * (4 - n)).toISOString(),
+    end_at: new Date(now + 3600000).toISOString(),
+    all_day: false,
+    calendar: { color: "#125854", is_holidays: false, is_waste_collection: false },
+  }));
+  await page.route("**/rest/v1/events?**", (route) => route.fulfill({ json: events }));
+  await page.goto("/");
+  const agenda = page.locator('.festival-grid [data-radix-scroll-area-viewport]').filter({ hasText: "LongTitle" }).first();
+  await expect(agenda).toBeVisible();
+  const strip = page.locator(".hero-block [role=group]").filter({ hasText: "LongTitle" });
+  const more = strip.getByRole("button");
+  const links = strip.getByRole("link");
+  await expect(links).toHaveCount(1);
+  await expect(more).toHaveText("+2");
+  await more.click();
+  await expect(links).toHaveCount(3);
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  for (const event of events) {
+    await expect(strip.locator(`a[href="/calendar?event=${event.id}"]`)).toBeVisible();
+  }
+  await more.click();
+  await expect(links).toHaveCount(1);
+  for (const width of [320, 390, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => agenda.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(() => strip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
+test.describe("phone with touch input", () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    contextOptions: { reducedMotion: "reduce" },
+    serviceWorkers: "block",
+  });
+
+  test("the delayed shopping install hint stays below the board and can be dismissed", async ({ page }) => {
+    await establishSession(page, code!, "home-grid-packing");
+    await page.goto("/");
+    const grid = page.locator("main .festival-grid");
+    const install = page.locator('main a[href="/einkaufen"]');
+    await expect(grid).toBeVisible();
+    await expect(install).toBeVisible({ timeout: 12_000 });
+    await expect(install.locator("button")).toHaveCount(0);
+    const bottom = await grid.evaluate((el) => el.getBoundingClientRect().bottom);
+    const box = await install.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(bottom);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    const dismiss = install.locator("xpath=ancestor::div[button][1]/button");
+    await dismiss.tap();
+    await expect(install).toHaveCount(0);
+    expect((await page.context().cookies()).some((c) =>
+      c.name === "shopping-pwa-prompt-dismissed" && c.value === "true",
+    )).toBe(true);
+  });
+});

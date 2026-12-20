@@ -25,7 +25,7 @@ export function isImageAvatar(avatar?: string | null): boolean {
   return !!avatar && (avatar.startsWith("http") || avatar.startsWith("data:") || avatar.startsWith("/"));
 }
 
-function isEmojiAvatar(avatar?: string | null): boolean {
+export function isEmojiAvatar(avatar?: string | null): boolean {
   return !!avatar && !isImageAvatar(avatar);
 }
 

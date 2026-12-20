@@ -369,14 +369,11 @@ test.describe("the notes plugin's wiring", () => {
     expect(clockBlock).toContain("note?: ReactNode");
     // Beside the clock on a landscape panel; under it, in the flow, in
     // portrait, where the room beside the clock is narrower than a note.
-    expect(clockBlock).toContain("landscape:lg:absolute landscape:lg:inset-y-0 landscape:lg:left-0");
-    expect(clockBlock).toContain("landscape:lg:w-[min(38%,46rem)]");
-    // While a note is pinned beside it the clock column steps right by a
-    // fixed shift — the slot is as wide as the space the centred clock
-    // leaves, so without the step the card's edge lands on the clock's
-    // first digit. Portrait and unpinned days shift nothing.
-    expect(clockBlock).toContain('NOTE_CLOCK_SHIFT = "landscape:lg:[translate:110px_0]"');
-    expect(clockBlock).not.toContain("x: clockShift");
+    // Even long notes must reserve space for all profiles and the today strip.
+    expect(clockBlock).toContain("landscape:lg:flex-row-reverse");
+    expect(clockBlock).toContain("landscape:lg:max-w-[min(38%,46rem)]");
+    expect(clockBlock).toContain("landscape:lg:flex-1");
+    expect(clockBlock).not.toContain("landscape:lg:absolute");
     expect(card).toContain('placement: "header" | "card"');
     // The card sizes to its content under a height cap; it never
     // stretches to its slot.

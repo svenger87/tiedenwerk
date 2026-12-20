@@ -124,7 +124,11 @@ function defaultState(id) {
   }
 }
 
-const entities = [...new Set([...ids, ...ALWAYS])].sort().map((id) => {
+// The same mock also backs the public demo. Keep its known devices even
+// when the household used to regenerate the screenshots has different ones.
+const seed = readFileSync(resolve(ROOT, "../../../webapp/docker/seed-demo.sql"), "utf8");
+const seeded = [...CATALOGUE.keys()].filter((id) => seed.includes(`"${id}"`) || seed.includes(`'${id}'`));
+const entities = [...new Set([...ids, ...ALWAYS, ...seeded])].sort().map((id) => {
   const known = CATALOGUE.get(id);
   if (known) return { entity_id: id, state: known.state, attributes: { friendly_name: known.name, ...known.attrs } };
   const { state, attrs } = defaultState(id);

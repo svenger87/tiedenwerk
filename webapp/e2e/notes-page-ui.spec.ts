@@ -89,15 +89,22 @@ test("the board reads in rows, newest first, and every card is painted", async (
   const boxes = await page.getByTestId("note-card").evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
-      return { top: Math.round(r.top), left: Math.round(r.left) };
+      return { top: Math.round(r.top), left: Math.round(r.left), pinned: el.hasAttribute("data-pinned") };
     }),
   );
   for (let i = 1; i < boxes.length; i++) {
     const [a, b] = [boxes[i - 1], boxes[i]];
     expect(b.top > a.top || (b.top === a.top && b.left > a.left), `card ${i} after card ${i - 1}`).toBe(true);
   }
-  // Three columns at 1440 px: the first row holds three cards.
-  expect(boxes.filter((b) => b.top === boxes[0].top)).toHaveLength(3);
+  // Pinned and ordinary notes each have their own grid. The demo has one
+  // wall note, so the first row of the first grid can legitimately be short.
+  const unpinned = boxes.filter((b) => !b.pinned);
+  expect(unpinned.length).toBeGreaterThanOrEqual(4);
+  for (const group of [boxes.filter((b) => b.pinned), unpinned]) {
+    if (!group.length) continue;
+    const firstRow = group.filter((b) => b.top === group[0].top);
+    expect(firstRow).toHaveLength(Math.min(3, group.length));
+  }
   // Newest first among the unpinned: n4, n3, n2, n1 in that order.
   const texts = await page.getByTestId("note-card").allTextContents();
   const mine = texts.map((t) => t.match(new RegExp(`${prefix} (n\\d)`))?.[1]).filter(Boolean);

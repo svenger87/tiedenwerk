@@ -93,7 +93,13 @@ test.describe("energy page", () => {
   });
 
   async function show(wait = 300) {
-    const client = new QueryClient();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The energy card formats readings using the household settings. Supply
+    // them locally like energy-page.spec.ts so a missing setting cannot retry
+    // against a later Home Assistant test's fetch stub in the same worker.
+    client.setQueryData(["settings", FAMILY, "holiday_region"], null);
+    client.setQueryData(["settings", FAMILY, "currency"], "EUR");
+    client.setQueryDefaults(["settings"], { staleTime: Infinity });
     await dom.render(
       createElement(QueryClientProvider, { client }, createElement(NextIntlClientProvider, intl, createElement(genericHaEnergyDriver.Card))),
     );

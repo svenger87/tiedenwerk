@@ -506,16 +506,17 @@ function AccountCard({
             {t("aprLabel")} ({formatNumber(acct.apr_bps / 100, intlLocale, 1)}%)
           </Label>
           <Slider
+            aria-label={t("aprLabel")}
             // Uncontrolled with `key` so the slider has internal drag state:
             // fully controlled against server state freezes the thumb mid-drag.
             key={`apr-${acct.id}-${acct.apr_bps}`}
-            defaultValue={[acct.apr_bps]}
+            defaultValue={[acct.apr_bps / 100]}
             min={0}
-            max={5000}
-            step={100}
+            max={50}
+            step={1}
             onValueCommit={([v]) =>
               update
-                .mutateAsync({ id: acct.id, update: { apr_bps: v } })
+                .mutateAsync({ id: acct.id, update: { apr_bps: Math.round(v * 100) } })
                 // Uncontrolled: a rejected save would leave the new value showing as if it had stuck.
                 .catch(() => toast.error(t("errorGeneric")))
             }

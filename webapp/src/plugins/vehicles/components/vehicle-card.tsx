@@ -60,7 +60,16 @@ export function VehiclePicture({
       </span>
     );
   }
-  return <img src={src} alt={decorative ? "" : vehicle.nickname} className={`object-contain drop-shadow-lg ${className}`} data-vehicle-picture="image" />;
+  return (
+    <img
+      src={src}
+      loading={decorative ? "lazy" : "eager"}
+      decoding="async"
+      alt={decorative ? "" : vehicle.nickname}
+      className={`object-contain drop-shadow-lg ${className}`}
+      data-vehicle-picture="image"
+    />
+  );
 }
 
 /**

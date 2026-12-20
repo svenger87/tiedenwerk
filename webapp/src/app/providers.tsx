@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useState, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Toaster } from "sonner";
+import { useTranslations } from "next-intl";
 import { AnimatePresence } from "framer-motion";
 import { useRealtimeSync, useIdleTimeout } from "@/hooks";
 import { useReturnToDashboard } from "@/hooks/use-return-to-dashboard";
@@ -305,6 +306,7 @@ function SafetyBannerSlot() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
+  const common = useTranslations("common");
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -331,6 +333,7 @@ export function Providers({ children }: { children: ReactNode }) {
               Sonner's own 16/24px put the stack over the nav, so a toast took the tap meant for a tab or the bell. */}
           <Toaster
             position="bottom-right"
+            toastOptions={{ closeButtonAriaLabel: common("close") }}
             richColors
             offset={{ bottom: "var(--toast-bottom)" }}
             mobileOffset={{ bottom: "var(--toast-bottom)" }}

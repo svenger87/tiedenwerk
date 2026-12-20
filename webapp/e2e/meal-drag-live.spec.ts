@@ -29,7 +29,7 @@ test.setTimeout(120_000);
 // PATCH was once sent and never answered. The worker does not handle
 // /rest/v1 requests (sw.js returns before respondWith), so this keeps the
 // worker's install out of the measurement rather than working round it.
-test.use({ serviceWorkers: "block" });
+test.use({ serviceWorkers: "block", locale: "en-US" });
 
 // Wednesday 2 December 2026, midday: a week of Sunday 29 November to Saturday 5 December.
 const NOW = "2026-12-02T12:00:00Z";
@@ -61,6 +61,14 @@ test.afterAll(() => {
   if (prefix) deleteOwnFamilies(prefix);
 });
 
+async function selectGrid(page: Page) {
+  await expect(page.locator('[data-meal-view="list"]')).toBeVisible();
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Grid view" }).click();
+  await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  await expect(page.locator('[data-meal-view="grid"]')).toBeVisible();
+}
+
 async function openPlanner(page: Page, width: number, height: number): Promise<Locator> {
   await page.setViewportSize({ width, height });
   await page.clock.setFixedTime(new Date(NOW));
@@ -70,6 +78,7 @@ async function openPlanner(page: Page, width: number, height: number): Promise<L
   await expect(note).toBeVisible({ timeout: 60_000 });
   // The app replaces its own URL once after a load; let that pass first.
   await page.waitForTimeout(2500);
+  if (width >= 768) await selectGrid(page);
   return note;
 }
 
@@ -80,6 +89,9 @@ async function gripCentre(page: Page, note: Locator) {
   const grip = card.locator(".cursor-grab");
   const box = await grip.boundingBox();
   if (!box) throw new Error("no grip");
+  const inList = await grip.evaluate((el) => !!el.closest('[data-meal-view="list"]'));
+  expect(box.width).toBeGreaterThanOrEqual(inList ? 44 : 24);
+  expect(box.height).toBeGreaterThanOrEqual(44);
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const top = await page.evaluate(({ x, y }) => {
     const el = document.elementFromPoint(x, y);
@@ -120,12 +132,14 @@ test("the week grid: a meal dragged by its grip moves to that slot, and stays", 
   await page.mouse.move(column.x + column.width / 2, row.y + row.height / 2, { steps: 15 });
   await page.mouse.up();
 
+  await expect.poll(() => moves.length, "a single request moves the meal").toBe(1);
   await expect.poll(where, { timeout: 30_000 }).toBe("2026-12-03 dinner");
-  expect(moves.length, "the reschedule mutation wrote the move").toBeGreaterThan(0);
 
   // After a reload it is drawn in Thursday's dinner slot.
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(note).toBeVisible({ timeout: 30_000 });
+  await selectGrid(page);
+  await expect(page.locator('[data-meal-slot="2026-12-03_dinner"]')).toContainText(NOTE);
   const drawn = await note.boundingBox();
   const thursday = await page.getByText("Thu, Dec 3", { exact: true }).boundingBox();
   const dinner = await page.getByText("Dinner", { exact: true }).first().boundingBox();
@@ -155,18 +169,41 @@ test("the week grid: a meal dropped onto a meal already in a slot joins that slo
     await page.mouse.move(picked.x, picked.y, { steps: 4 });
     await expect(dragging(page).first()).toBeVisible();
 
-    // Bring the dragged card's centre over the occupant's.
-    const dragged = await dragging(page).first().boundingBox();
     const occupant = await page.getByText(OCCUPANT, { exact: true }).boundingBox();
-    if (!dragged || !occupant) throw new Error("no cards");
-    const offset = { x: dragged.x + dragged.width / 2 - picked.x, y: dragged.y + dragged.height / 2 - picked.y };
-    await page.mouse.move(occupant.x + occupant.width / 2 - offset.x, occupant.y + occupant.height / 2 - offset.y, { steps: 15 });
+    if (!occupant) throw new Error("no target card");
+    await page.mouse.move(occupant.x + occupant.width / 2, occupant.y + occupant.height / 2, { steps: 15 });
     await page.mouse.up();
 
     await expect.poll(where, { timeout: 30_000 }).toBe("2026-12-03 lunch");
   } finally {
     psql(`BEGIN; SET LOCAL kinboard.hard_delete = 'on'; DELETE FROM meal_plan_entries WHERE note = '${OCCUPANT}' AND meal_plan_id IN (SELECT id FROM meal_plans WHERE family_id = '${family!.id}'); COMMIT;`);
   }
+});
+
+test("Escape and dropping outside the week leave the plan alone", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "mouse and keyboard");
+  const note = await openPlanner(page, 1920, 1080);
+  const moves = watchMoves(page);
+  const grip = page.locator("[data-meal-view] [data-meal-card] .cursor-grab");
+  await grip.focus();
+  await expect(grip).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(dragging(page).first()).toBeVisible();
+  // The keyboard sensor starts listening in the task after the Space press.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await page.keyboard.press("Escape");
+  await expect(dragging(page)).toHaveCount(0);
+
+  const start = await gripCentre(page, note);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x - 20, start.y - 20, { steps: 3 });
+  await expect(dragging(page).first()).toBeVisible();
+  await page.mouse.move(150, 100, { steps: 12 });
+  await page.mouse.up();
+  await expect(dragging(page)).toHaveCount(0);
+  expect(where()).toBe("2026-12-01 lunch");
+  expect(moves).toEqual([]);
 });
 
 test.describe("the phone's list view", () => {
@@ -206,23 +243,21 @@ test.describe("the phone's list view", () => {
     await move(start, picked, 4);
     await expect(dragging(page).first(), "pressing the grip and moving 14px starts a drag").toBeVisible();
 
-    // dnd-kit drops on the slot nearest the dragged card's centre, not the
-    // finger's: aim so the card's centre comes over Monday's breakfast.
-    const card = await dragging(page).first().boundingBox();
-    if (!card) throw new Error("no dragged card");
-    const offset = { x: card.x + card.width / 2 - picked.x, y: card.y + card.height / 2 - picked.y };
+    // The slot under the finger is the target, independent of the grip's
+    // distance from the card's centre.
     const monday = page.locator("h3", { hasText: "Mon, Nov 30" }).locator("xpath=../..");
     const breakfast = await monday.getByText("Breakfast", { exact: true }).locator("xpath=..").boundingBox();
     if (!breakfast) throw new Error("no Monday breakfast");
-    const goal = { x: breakfast.x + breakfast.width / 2 - offset.x, y: breakfast.y + breakfast.height / 2 - offset.y };
+    const goal = { x: breakfast.x + breakfast.width / 2, y: breakfast.y + breakfast.height / 2 };
     await move(picked, goal, 15);
     await release();
 
+    await expect.poll(() => moves.length, "a single request moves the meal").toBe(1);
     await expect.poll(where, { timeout: 30_000 }).toBe("2026-11-30 breakfast");
-    expect(moves.length, "the reschedule mutation wrote the move").toBeGreaterThan(0);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(note).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-meal-slot="2026-11-30_breakfast"]')).toContainText(NOTE);
     const mondayAfter = page.locator("h3", { hasText: "Mon, Nov 30" }).locator("xpath=../..");
     await expect(mondayAfter.getByText(NOTE, { exact: true }), "drawn under Monday").toBeVisible();
   });

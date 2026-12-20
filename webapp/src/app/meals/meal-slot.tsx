@@ -34,6 +34,7 @@ export function ListMealGroup({
   return (
     <div
       ref={setNodeRef}
+      data-meal-slot={`${date}_${mealType}`}
       className={`rounded-lg transition-colors ${
         isOver
           ? "bg-primary/15 ring-1 ring-primary"
@@ -86,6 +87,7 @@ export function MealSlot({
   return (
     <div
       ref={setNodeRef}
+      data-meal-slot={`${date}_${mealType}`}
       data-today={isToday ? "" : undefined}
       className={`${thin ? "min-h-11" : "min-h-[90px]"} min-w-0 p-2 rounded-lg border transition-colors ${
         isOver
@@ -99,11 +101,11 @@ export function MealSlot({
         <button
           onClick={onAddClick}
           aria-label={hint ? t("addHintAria", { hint }) : t("addMealTypeAria", { meal: t(`mealType.${mealType}` as "mealType.snack") })}
-          className={`size-full ${thin ? "min-h-7" : "min-h-[60px]"} flex flex-col items-center justify-center gap-1.5 text-muted-foreground/50 hover:text-muted-foreground hover:bg-primary/5 active:bg-primary/10 transition-all duration-200 group rounded-md`}
+          className={`size-full ${thin ? "min-h-7" : "min-h-[60px]"} flex flex-col items-center justify-center gap-1.5 text-muted-foreground hover:text-foreground hover:bg-primary/5 active:bg-primary/10 transition-all duration-200 group rounded-md`}
         >
           <div className="flex items-center gap-1.5">
             {!thin && <MealIcon className="size-3.5" />}
-            <Plus className="size-3.5 text-primary/60 group-hover:text-primary" />
+            <Plus className="size-3.5 text-primary" />
           </div>
           {hint && <span className="text-2xs">{hint}?</span>}
         </button>
@@ -120,7 +122,7 @@ export function MealSlot({
           <button
             onClick={onAddClick}
             aria-label={t("addAnotherAria")}
-            className="w-full min-h-8 py-1 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors flex items-center justify-center gap-1"
+            className="w-full min-h-11 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1"
           >
             <Plus className="size-3" />
             {t("addInline")}

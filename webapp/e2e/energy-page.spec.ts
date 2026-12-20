@@ -553,6 +553,7 @@ test.describe("settings form", () => {
   async function showForm() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(["settings", FAMILY, "currency"], "EUR");
+    client.setQueryData(["settings", FAMILY, "holiday_region"], null);
     client.setQueryDefaults(["settings"], { staleTime: Infinity });
     const intl = { locale: "en", messages: en, timeZone: "UTC" } as unknown as ComponentProps<typeof NextIntlClientProvider>;
     await dom.render(createElement(QueryClientProvider, { client }, createElement(NextIntlClientProvider, intl, createElement(genericHaEnergyDriver.ConfigForm))));

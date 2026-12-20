@@ -1,44 +1,76 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Sparkles, ArrowRight } from "lucide-react";
+import { ArrowRight, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useMarkSetupCompleted } from "@/hooks";
 
 export default function SetupDonePage() {
   const t = useTranslations("setup.done");
-  const mark = useMarkSetupCompleted();
+  const common = useTranslations("common");
+  const { mutate, isSuccess, isError } = useMarkSetupCompleted();
+
+  const submitted = useRef(false);
 
   useEffect(() => {
-    // Fire-and-forget: flip setup_completed on the server so the
-    // dashboard banner stops nagging this family. Idempotent — calling
-    // again on an already-completed family is a no-op.
-    mark.mutate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (submitted.current) return;
+    submitted.current = true;
+    mutate();
+  }, [mutate]);
+
+  if (!isSuccess) {
+    return (
+      <Card className="p-6 text-center">
+        {isError ? (
+          <div role="alert" className="space-y-4">
+            <h1 className="text-xl font-medium">{t("saveFailed")}</h1>
+            <Button onClick={() => mutate()}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              {common("serverUnreachableRetry")}
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="flex items-center justify-center gap-2">
+            <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+            {t("saving")}
+          </p>
+        )}
+      </Card>
+    );
+  }
 
   return (
-    <>
-      <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center size-20 icon-badge rounded-3xl mb-4">
-          <Sparkles className="size-10" strokeWidth={1.75} />
-        </div>
-        <h1 className="text-3xl font-display font-medium tracking-tight">{t("title")}</h1>
-      </div>
-      <Card>
-        <CardContent className="p-6 md:p-8">
-          <p className="text-muted-foreground text-sm mb-6">{t("description")}</p>
-          <Button size="kiosk" className="w-full" asChild>
-            <Link href="/">
-              {t("cta")}
-              <ArrowRight className="size-4 ml-2" />
-            </Link>
+    <div className="mx-auto max-w-lg text-center">
+      <img
+        src="/brand/character-done.svg"
+        alt=""
+        width="100"
+        height="100"
+        className="mx-auto mb-5 rounded-full bg-[#F7F5EF]"
+      />
+      <h1 className="text-3xl font-display font-medium tracking-tight">{t("title")}</h1>
+      <p className="mt-3 text-muted-foreground">{t("description")}</p>
+      <Button size="kiosk" className="mt-6 h-auto min-h-14 w-full whitespace-normal" asChild>
+        <Link href="/">
+          {t("cta")}
+          <ArrowRight className="size-5" aria-hidden="true" />
+        </Link>
+      </Button>
+      <Card className="mt-6">
+        <CardContent className="space-y-3 p-5 text-left">
+          <h2 className="flex items-center gap-2 font-medium">
+            <KeyRound className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            {t("connectTitle")}
+          </h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("connectHint")}</p>
+          <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal" asChild>
+            <Link href="/settings#join-code">{t("connectAction")}</Link>
           </Button>
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }

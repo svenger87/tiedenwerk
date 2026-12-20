@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useTranslations } from "next-intl";
 import { Pin, X } from "lucide-react";
 import { useNotes } from "@/hooks";
@@ -91,8 +91,8 @@ export function PinnedNoteCard({ placement }: { placement: "header" | "card" }) 
     />
   ) : (
     <p
-      className={`whitespace-pre-line leading-snug ${
-        placement === "header" ? "text-2xl line-clamp-[10]" : "max-w-3xl text-lg line-clamp-[6]"
+      className={`whitespace-pre-line [overflow-wrap:anywhere] leading-snug ${sticky ? "pr-6" : ""} ${
+        placement === "header" ? "text-lg line-clamp-[6] sm:text-2xl sm:line-clamp-[10]" : "max-w-3xl text-lg line-clamp-[6]"
       } font-medium ${sticky ? "text-stone-800" : "text-foreground"}`}
     >
       {pick.content}

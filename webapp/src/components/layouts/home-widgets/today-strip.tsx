@@ -1,14 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { endOfDay } from "date-fns";
-import { toFamilyWall } from "@/lib/family-wall-time";
 import { useTranslations } from "next-intl";
 import { AlertCircle, ChevronRight } from "lucide-react";
-import { TodayStripPill } from "@/components/today-strip-pill";
-import { useTimeFormat } from "@/hooks/use-time-format";
-import { eventsOverlapping } from "@/lib/home-data";
+import { TodayStripPill, useTodayStripPills } from "@/components/today-strip-pill";
 import { useHomeDataContext } from "@/components/layouts/home-data-context";
 import { withClock, type ClockNow } from "@/components/widgets/clock";
 import type { HomeWidgetProps } from "./shared";
@@ -22,32 +18,10 @@ const MORE = "inline-flex min-h-[48px] shrink-0 items-center gap-[0.2em] rounded
 function HomeTodayStripFace({ editing, now }: HomeWidgetProps & { now: ClockNow }) {
   const t = useTranslations("todayStrip");
   const tEvents = useTranslations("upcomingEvents");
-  const { formatTime } = useTimeFormat();
-  const { events, eventsLoading, eventsError, people, today, zone } = useHomeDataContext();
-
-  // Today's timed events that have not ended, as the built-in strip lists
-  // them, cut from Home's shared window -- the family's today, and each start
-  // at the family's clock (#700). "Not ended" follows the shared clock's
-  // minute: no timer of its own; instants, so the same in every zone.
+  const home = useHomeDataContext();
+  const { eventsLoading, eventsError } = home;
   const minute = Math.floor(now.instant.getTime() / 60_000) * 60_000;
-  const pills = useMemo(() => {
-    const start = new Date(today);
-    return eventsOverlapping(events, start, endOfDay(start), zone)
-      .filter((e) => !e.calendar?.is_waste_collection)
-      .filter((e) => Date.parse(e.end_at ?? e.start_at) > minute)
-      .filter((e) => !e.all_day)
-      .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
-      .map((e) => {
-        const personId = e.person_id || e.calendar?.person_id;
-        const person = personId ? people?.find((p) => p.id === personId) : undefined;
-        return {
-          id: e.id,
-          time: formatTime(toFamilyWall(e.start_at, zone)),
-          title: e.title,
-          color: person?.color || e.calendar?.color || "hsl(var(--primary))",
-        };
-      });
-  }, [events, people, today, zone, formatTime, minute]);
+  const pills = useTodayStripPills(home, minute);
 
   const root = useRef<HTMLDivElement>(null);
   const measuring = useRef<HTMLDivElement>(null);
@@ -113,7 +87,7 @@ function HomeTodayStripFace({ editing, now }: HomeWidgetProps & { now: ClockNow 
       ) : (
         <>
           {pills.slice(0, n).map((p) => (
-            <TodayStripPill key={p.id} time={p.time} title={p.title} color={p.color} className={PILL} />
+            <TodayStripPill key={p.id} eventId={p.id} time={p.time} title={p.title} color={p.color} className={PILL} />
           ))}
           {more > 0 && moreFits && (
             <Link href="/calendar" data-testid="list-more" data-home-list-more className={MORE}>
@@ -142,7 +116,7 @@ function HomeTodayStripFace({ editing, now }: HomeWidgetProps & { now: ClockNow 
 }
 
 /**
- * Today's strip in a box (RFC-022 §3.2): today's timed events as pills, as
+ * Today's strip in a box (RFC-022 §3.2): today's remaining events as pills, as
  * many whole ones as fit the box's rows, then "+n" linking to the calendar.
  * Reads Home's shared events window; no request or timer of its own.
  */

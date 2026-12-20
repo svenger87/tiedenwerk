@@ -8,6 +8,12 @@ const family = "11111111-1111-4111-8111-111111111111";
 
 test("recipe images accept public HTTPS and bounded inline pictures only", () => {
   expect(validRecipeImage("https://images.example.org/meal.jpg")).toBe(true);
+  for (const size of [1, 2, 3, 5 * 1024 * 1024]) {
+    expect(validRecipeImage("data:image/png;base64," + Buffer.alloc(size).toString("base64"))).toBe(true);
+  }
+  for (const invalid of ["", "AA", "A===", "A=A=", "AA;=", "AA\n=", "===="]) {
+    expect(validRecipeImage("data:image/png;base64," + invalid)).toBe(false);
+  }
   for (const bad of [false, null, "", "http://example.org/a.jpg", "https://127.0.0.1/p",
     "https://user:pass@example.org/p", "https://[::1]/p", "/storage/v1/object/public/recipe-images/other/a",
     "javascript:alert(1)", "data:image/svg+xml;base64,AAAA", "data:image/png;base64,!!!=",
