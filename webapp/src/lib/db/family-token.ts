@@ -145,8 +145,10 @@ async function fetchToken(): Promise<CachedToken | null> {
  * FamilySessionUnavailableError when the server could not check the session
  * and no token is at hand.
  */
-export async function getFamilyToken(): Promise<string | null> {
-  if (isFresh(cached)) return cached.token;
+export async function getFamilyToken({ refresh = false } = {}): Promise<string | null> {
+  // A sample household can be replaced before this token expires. Ask
+  // again without discarding a good token if the server is just offline.
+  if (!refresh && isFresh(cached)) return cached.token;
   if (Date.now() < noSessionUntil) return null;
 
   if (!inFlight) {

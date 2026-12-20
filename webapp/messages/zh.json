@@ -340,6 +340,7 @@
     "demoTitle": "体验 Tiedenwerk 的一天",
     "demoBody": "今天有什么安排？查看家庭日历、计划晚餐，或在购物清单里添加物品。",
     "demoStart": "打开演示",
+    "demoReset": "示例家庭已重置。打开演示即可使用新的示例数据继续体验。",
     "demoDevice": "演示设备",
     "demoInstall": "自行部署 Tiedenwerk",
     "demoBack": "返回演示",

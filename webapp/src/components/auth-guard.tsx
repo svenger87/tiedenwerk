@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, MonitorX, ServerOff } from "lucide-react";
 import { onFamilySessionRevoked } from "@/lib/db/family-token";
 import { screenWasRemoved } from "@/lib/stored-family-check";
+import { useSharedDemoHousehold } from "@/components/public-demo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHydrated } from "@/hooks/use-browser-value";
 import { BrandLogo } from "@/components/brand-logo";
@@ -58,10 +59,11 @@ export function AuthGuard({ children }: AuthGuardProps) {
   const [restoreAttempted, setRestoreAttempted] = useState(false);
   const updateLastSeen = useUpdateDeviceLastSeen();
   const restoreSession = useRestoreDeviceSession();
-  const validateFamily = useValidateStoredFamily(family?.id);
-  const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
+  const sharedDemo = useSharedDemoHousehold();
+  const validateFamily = useValidateStoredFamily(family?.id, sharedDemo);
   const restoreAttemptedRef = useRef(false);
   const orphanHandledRef = useRef(false);
+  const leavingDemo = useRef(false);
 
   // This device's session ended (removed in Settings, signed out, run out),
   // or its family is gone: say so, in the screen's language, with a way to
@@ -69,6 +71,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   // "reset on the server" and data that "may need to be re-imported", and an
   // immediate jump to the join page.
   const removed = !!family && screenWasRemoved(validateFamily.data);
+  const demoEnded = sharedDemo && (removed || validateFamily.data === "signed-out");
 
   // The token request is where a removed device first hears it; check the
   // family then rather than at the next five-minute recheck, during which
@@ -117,38 +120,55 @@ export function AuthGuard({ children }: AuthGuardProps) {
 
   // Try to restore session from hardware ID if no family is set
   useEffect(() => {
-    if (!isHydrated || family) return;
+    if (!isHydrated || family || leavingDemo.current) return;
     attemptRestore();
   }, [isHydrated, family, attemptRestore]);
 
   // The screen's size, beside the heartbeat: sent when it changes.
   useReportDeviceScreen(isHydrated ? device?.id : null);
 
-  // Heartbeat: periodically update device last_seen
+  // The reset deletes the visitor's device while a cached family token
+  // can still read the new sample rows. Confirm the session with the server
+  // when a heartbeat finds no device. A failed request proves nothing.
+  const heartbeat = useEffectEvent(() => {
+    const id = device?.id;
+    updateLastSeen.mutate(undefined, {
+      onSuccess(row) {
+        if (!sharedDemo || row !== null || useFamilyStore.getState().device?.id !== id) return;
+        void validateFamily.refetch();
+      },
+    });
+  });
+
   useEffect(() => {
     if (!isHydrated || !device?.id) return;
-
-    // Update immediately on mount
-    updateLastSeen.mutate();
-
-    // Then update periodically
-    heartbeatRef.current = setInterval(() => {
-      updateLastSeen.mutate();
-    }, HEARTBEAT_INTERVAL);
-
-    return () => {
-      if (heartbeatRef.current) {
-        clearInterval(heartbeatRef.current);
-      }
+    heartbeat();
+    const timer = setInterval(heartbeat, HEARTBEAT_INTERVAL);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") heartbeat();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHydrated, device?.id]);
+    if (sharedDemo) document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isHydrated, device?.id, sharedDemo]);
 
   useEffect(() => {
     // Wait for hydration and restore attempt to complete
-    if (!isHydrated || !restoreAttempted) return;
+    if (!isHydrated || !restoreAttempted || leavingDemo.current) return;
 
     const isPublicPath = PUBLIC_PATHS.some((path) => pathname.startsWith(path));
+
+    if (demoEnded) {
+      // The new household reuses the same id. Start a fresh document so
+      // none of the previous household's queries or drafts survive the reset.
+      // Joining still takes an explicit tap and the normal server-side checks.
+      leavingDemo.current = true;
+      clearSession();
+      window.location.replace(`/join?reset=demo&next=${encodeURIComponent(pathname)}`);
+      return;
+    }
 
     // A stored family with no session cookie behind it (the browser lost
     // the cookie): forget the stored copy and go where a first visit goes;
@@ -193,7 +213,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
           : safeNextPath(searchParams.get("next"));
       router.replace(target);
     }
-  }, [family, pathname, searchParams, router, isHydrated, restoreAttempted, validateFamily.data, clearSession]);
+  }, [family, pathname, searchParams, router, isHydrated, restoreAttempted, validateFamily.data, clearSession, demoEnded]);
 
   const isPublicPath = PUBLIC_PATHS.some((path) => pathname.startsWith(path));
 
@@ -258,7 +278,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }, [loadingDeadlinePassed, isBlocked, recheckAttempt, removed]);
 
   const blockingScreen = () => {
-    if (removed) {
+    if (removed && !demoEnded) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background p-6">
           <div className="max-w-sm w-full rounded-lg border border-border bg-card p-6 text-center space-y-3">
@@ -277,7 +297,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
         </div>
       );
     }
-    if (loadingDeadlinePassed) {
+    if (loadingDeadlinePassed && !demoEnded) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background p-6">
           <div className="max-w-sm w-full rounded-lg border border-border bg-card p-6 text-center space-y-3">

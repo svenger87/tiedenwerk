@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { copyText } from "@/lib/clipboard";
 import { projectLinks } from "@/lib/project-links";
+import { useFamilyStore } from "@/stores/family-store";
 
 const Demo = createContext(false);
 
@@ -18,6 +19,13 @@ export function PublicDemoProvider({ enabled, children }: { enabled: boolean; ch
 
 export function usePublicDemo() {
   return useContext(Demo);
+}
+
+// Only this household is replaced by docker/seed-demo.sql. Visitors can
+// also create independent households on a public demo server.
+export function useSharedDemoHousehold() {
+  const familyId = useFamilyStore((state) => state.family?.id);
+  return usePublicDemo() && familyId === "00000000-0000-0000-0000-000000000001";
 }
 
 export function DemoHomeActions() {

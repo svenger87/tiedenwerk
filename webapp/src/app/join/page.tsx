@@ -325,6 +325,7 @@ export default function JoinPage() {
   };
 
   const demo = !isFreshInstall ? demoCode : null;
+  const demoReset = demo && searchParams.get("reset") === "demo";
   const canTrySetup = !!demo && newFamiliesAllowed === true;
   const showWelcome = !modeChosen && recognizedDevices.length === 0 && !isFreshInstall;
   const checking = checkingSetup || isCheckingDevice || (checkingDemo && !isFreshInstall);
@@ -396,7 +397,7 @@ export default function JoinPage() {
                     {t(demo ? "demoTitle" : "welcomeTitle")}
                   </h1>
                   <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-                    {t(demo ? "demoBody" : creationClosed ? "existingBody" : "welcomeBody")}
+                    {t(demoReset ? "demoReset" : demo ? "demoBody" : creationClosed ? "existingBody" : "welcomeBody")}
                   </p>
                 </div>
                 <div className="order-last grid gap-4 border-t border-border pt-5 sm:grid-cols-3 lg:mt-9 lg:max-w-2xl">

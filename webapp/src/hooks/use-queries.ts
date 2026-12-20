@@ -139,7 +139,7 @@ export function useFamilyByJoinCode(joinCode: string) {
 // Returns a StoredFamilyCheck (lib/stored-family-check.ts): "ok", "gone"
 // (the family row no longer exists), "removed" (this device's session ended),
 // "signed-out" (no session cookie), or null when it could not tell (skip).
-export function useValidateStoredFamily(familyId: string | undefined) {
+export function useValidateStoredFamily(familyId: string | undefined, sharedDemo = false) {
   const db = createClient();
   return useQuery({
     queryKey: ["family", "validate", familyId],
@@ -149,7 +149,7 @@ export function useValidateStoredFamily(familyId: string | undefined) {
       // decides when there is none (see checkWithoutToken).
       let token: string | null;
       try {
-        token = await getFamilyToken();
+        token = await getFamilyToken({ refresh: sharedDemo });
       } catch {
         // The server could not check the session. Not a sign-out.
         return null;
@@ -181,6 +181,9 @@ export function useValidateStoredFamily(familyId: string | undefined) {
       return "ok";
     },
     enabled: !!familyId,
+    // The guard is the only observer. A new session for the same family
+    // must not inherit the previous device's cached "removed" result.
+    gcTime: 0,
     staleTime: 5 * 60 * 1000, // recheck once every 5 min
     retry: 1,
   });
@@ -527,11 +530,10 @@ export function useUpdateDeviceLastSeen() {
         .select(DEVICE_SELECT)
         .maybeSingle();
 
-      // If device doesn't exist (was deleted), clear it from local storage
+      // Only a successful update with no matching device returns null.
       if (error) {
         console.warn("[Device] Update last_seen failed:", error.message);
-        // Don't throw - this is a non-critical heartbeat
-        return null;
+        return undefined;
       }
       return (data ?? null) as Device | null;
     },
