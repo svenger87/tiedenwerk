@@ -38,7 +38,7 @@ async function references(): Promise<unknown> {
 test.skip(SKIP_WITHOUT_DATABASE, "no database container reachable, and no FAMILY_CODE promising a stack");
 test.describe.configure({ mode: "serial" });
 
-const families: string[] = [];
+const liveFamilies = new Set<string>();
 const devices: string[] = [];
 let root: string;
 let clock = Date.now() + 2 * SWEEP_GRACE_MS;
@@ -64,13 +64,18 @@ test.afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 test.afterAll(() => {
   for (const hw of devices) psql(`DELETE FROM devices WHERE hardware_id = '${hw}';`);
-  for (const id of families) psql(`SELECT public.delete_family('${id}');`);
+  for (const id of liveFamilies) psql(`SELECT public.delete_family('${id}');`);
 });
 
 function makeFamily(): string {
   const id = psql(`INSERT INTO families (name, join_code) VALUES ('file-sweep-test', 'FS' || upper(substr(md5(random()::text), 1, 8))) RETURNING id;`);
-  families.push(id);
+  liveFamilies.add(id);
   return id;
+}
+
+function deleteTestFamily(id: string) {
+  expect(psql(`SELECT public.delete_family('${id}');`)).toBe("t");
+  liveFamilies.delete(id);
 }
 
 /** A stored file, and the URL a row holds for it. */
@@ -247,7 +252,7 @@ test("a deleted family whose files could not be removed then is cleaned up by th
   psql(`INSERT INTO recipes (family_id, title, image_url) VALUES ('${keeper}', 's', '${shared.url}');`);
   // The route writes the family down, deletes it, and its removal fails.
   await noteDeletedFamily(root, fam);
-  expect(psql(`SELECT public.delete_family('${fam}');`)).toBe("t");
+  deleteTestFamily(fam);
   expect([remaining(photo), remaining(pic), remaining(shared)]).toEqual([true, true, true]);
   // One night later: by the same rule as at the deletion, at once.
   const r = await night();
@@ -283,7 +288,7 @@ test("deleting a family removes its files, keeps what another family's rows show
   // Before the family is deleted, its files are all its rows' (binned too).
   expect(await removeFamilyFiles({ root, familyId: gone, fetchReferences: references })).toEqual({ removed: 0, referenced: 4 });
 
-  expect(psql(`SELECT public.delete_family('${gone}');`)).toBe("t");
+  deleteTestFamily(gone);
   expect(await removeFamilyFiles({ root, familyId: gone, fetchReferences: references })).toEqual({ removed: 3, referenced: 1 });
   expect({
     mine: existsSync(mine.file), binned: existsSync(binned.file), photo: existsSync(photo.file),
@@ -338,7 +343,7 @@ test("every schema with the app's tables is one the function reads", () => {
 });
 
 test("the function is the service role's only, and answers with the family count", async () => {
-  const fresh = makeFamily();
+  makeFamily();
   const acl = psql(`SELECT array_to_string(proacl, ',') FROM pg_proc WHERE proname = 'stored_file_references';`);
   expect(acl).toContain("service_role=X");
   expect(acl).not.toMatch(/(^|,)=X/);
@@ -347,11 +352,11 @@ test("the function is the service role's only, and answers with the family count
   expect(config).toContain("row_security=off");
   expect(config).toMatch(/statement_timeout=120s/);
   const answer = referenceAnswer(await references());
-  // Other specs add and remove families meanwhile: it counts them, at least ours.
-  expect(answer?.families).toBeGreaterThanOrEqual(families.length);
-  // ...and lists them (123), as many ids as it counts.
+  // Other specs share this database. Every surviving fixture must be listed,
+  // even when earlier deletion tests ran and there are no other households.
+  expect(answer?.families).toBeGreaterThanOrEqual(liveFamilies.size);
   expect(answer?.familyIds?.size).toBe(answer?.families);
-  expect(answer?.familyIds?.has(fresh)).toBe(true);
+  for (const id of liveFamilies) expect(answer?.familyIds?.has(id)).toBe(true);
 });
 
 test("a picture named again between two nights, then let go again, waits a full day from then", async () => {

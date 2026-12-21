@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { withClock, type ClockNow } from "@/components/widgets/clock";
 
@@ -32,14 +31,11 @@ export interface GreetingProps {
 function GreetingFace({ className = "", scaled = false, now }: GreetingProps & { now: ClockNow }) {
   const t = useTranslations("clock");
   return (
-    <motion.p
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ delay: 0.32, duration: 0.22 }}
-      className={`${scaled ? "text-[1em] whitespace-nowrap" : "text-base"} text-muted-foreground/70 font-light tracking-wide ${className}`}
+    <p
+      className={`${scaled ? "text-[1em] whitespace-nowrap" : "text-base"} text-muted-foreground font-light tracking-wide ${className}`}
     >
       {t(getGreetingKey(now.date.getHours()))}
-    </motion.p>
+    </p>
   );
 }
 

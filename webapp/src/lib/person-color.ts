@@ -27,10 +27,8 @@ export function personStrongTint(hex: string, transparentPct = 84): string {
  * KB-09). The mix target and amount now come from CSS variables that flip with
  * the theme, so no component needs to know which theme is active.
  *
- * The amounts (38% toward black in light, 28% toward white in dark) were
- * derived by computing the worst case across all ten palette colours against a
- * 16% tint of the same hue; 34%/20% are the minimums that clear 4.5:1, and the
- * shipped values carry headroom for custom colours outside the palette.
+ * The dark theme also needs headroom for overlapping tints. A blue or purple
+ * event on a shaded weekend has a lighter background than a plain card.
  */
 export function personText(hex: string): string {
   return `color-mix(in srgb, ${hex}, var(--person-text-mix) var(--person-text-amount))`;

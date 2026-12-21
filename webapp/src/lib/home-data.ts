@@ -88,6 +88,19 @@ export function eventsOverlapping<T extends Timed>(
   });
 }
 
+/** Still relevant today on the family clock. All-day rows have inclusive dates
+ * even if their stored end instant has passed. Keep the next appointment first. */
+export function todayStripEvents<T extends Timed & { calendar?: { is_waste_collection: boolean } | null }>(
+  events: readonly T[] | null | undefined,
+  today: number,
+  zone: string | undefined,
+  now: number,
+): T[] {
+  return eventsOverlapping(events, new Date(today), endOfDay(today), zone)
+    .filter((e) => !e.calendar?.is_waste_collection && (e.all_day || Date.parse(e.end_at ?? e.start_at) > now))
+    .sort((a, b) => Number(!!a.all_day) - Number(!!b.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
+}
+
 /** The queries Home's widgets share: each is one request however many widgets read it. */
 export interface HomeDataNeeds {
   events: boolean;

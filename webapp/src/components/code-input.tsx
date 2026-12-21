@@ -5,8 +5,10 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 interface CodeInputProps {
-  value: string;
-  onChange: (v: string) => void;
+  /** Empty cells keep their index when a character in the middle is cleared. */
+  value: readonly string[];
+  onChange: (cells: string[]) => void;
+  disabled?: boolean;
   length?: number;
   onComplete?: () => void;
   /** Marks every cell as invalid — the field itself should show the failure,
@@ -26,16 +28,16 @@ export function CodeInput({
   length = 6,
   onComplete,
   invalid = false,
+  disabled = false,
   className,
 }: CodeInputProps) {
   const t = useTranslations("join");
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   const chars = Array.from({ length }, (_, i) => value[i] ?? "");
 
-  const commit = (next: string) => {
-    const clipped = sanitize(next).slice(0, length);
-    onChange(clipped);
-    if (clipped.length === length) onComplete?.();
+  const commit = (next: string[]) => {
+    onChange(next);
+    if (next.every(Boolean)) onComplete?.();
   };
 
   const focusCell = (i: number) => {
@@ -44,48 +46,44 @@ export function CodeInput({
     refs.current[clamped]?.select();
   };
 
-  const handleChange = (index: number, raw: string) => {
+  const clearCell = (index: number) => {
+    const next = chars.slice();
+    next[index] = "";
+    commit(next);
+    focusCell(index);
+  };
+
+  const insert = (index: number, raw: string) => {
     const cleaned = sanitize(raw);
     if (!cleaned) return;
-    const arr = chars.slice();
-    // Typing into a cell may paste multiple chars; spread across cells.
-    let cursor = index;
-    for (const ch of cleaned) {
-      if (cursor >= length) break;
-      arr[cursor] = ch;
-      cursor += 1;
-    }
-    commit(arr.join(""));
-    focusCell(cursor);
+    // A complete code (including OS autofill) replaces the whole field.
+    // A partial paste starts at the selected cell and keeps the suffix.
+    const start = cleaned.length >= length ? 0 : index;
+    const next = chars.slice();
+    const part = cleaned.slice(0, length - start);
+    next.splice(start, part.length, ...part);
+    commit(next);
+    focusCell(start + part.length);
   };
 
   const handleKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace") {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+    if (e.key === "Backspace" || e.key === "Delete") {
       e.preventDefault();
-      const arr = chars.slice();
-      if (arr[index]) {
-        arr[index] = "";
-        commit(arr.join(""));
-      } else if (index > 0) {
-        arr[index - 1] = "";
-        commit(arr.join(""));
-        focusCell(index - 1);
-      }
-    } else if (e.key === "ArrowLeft") {
+      clearCell(e.key === "Backspace" && !chars[index] && index > 0 ? index - 1 : index);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
-      focusCell(index - 1);
-    } else if (e.key === "ArrowRight") {
+      focusCell(index + (e.key === "ArrowLeft" ? -1 : 1));
+    } else if (/^[A-Za-z0-9]$/.test(e.key)) {
+      // Retyping the same character also advances even though its value is unchanged.
       e.preventDefault();
-      focusCell(index + 1);
+      insert(index, e.key);
     }
   };
 
-  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+  const handlePaste = (index: number, e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const cleaned = sanitize(e.clipboardData.getData("text"));
-    if (!cleaned) return;
-    commit(cleaned);
-    focusCell(Math.min(cleaned.length, length - 1));
+    insert(index, e.clipboardData.getData("text"));
   };
 
   return (
@@ -100,14 +98,20 @@ export function CodeInput({
           inputMode="text"
           autoCapitalize="characters"
           autoComplete={i === 0 ? "one-time-code" : "off"}
-          maxLength={1}
+          disabled={disabled}
+          spellCheck={false}
           id={i === 0 ? "join-code" : undefined}
           aria-label={t("codeCharacter", { number: i + 1 })}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? "join-code-error" : undefined}
-          onChange={(e) => handleChange(i, e.target.value)}
+          onChange={(e) => {
+            const raw = e.currentTarget.value;
+            if (!raw) clearCell(i);
+            else insert(i, raw.length === 2 && raw[0] === char ? raw[1] : raw);
+          }}
           onKeyDown={(e) => handleKeyDown(i, e)}
-          onPaste={handlePaste}
+          onPaste={(e) => handlePaste(i, e)}
+          onClick={(e) => e.currentTarget.select()}
           onFocus={(e) => e.target.select()}
           className={cn(
             "h-16 min-w-0 flex-1 rounded-xl border bg-card text-center font-mono text-2xl font-bold uppercase text-foreground",

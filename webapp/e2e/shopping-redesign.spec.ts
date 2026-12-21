@@ -210,3 +210,43 @@ test.describe("the Bring! line shows the last real sync", () => {
     expect(hits).toBeGreaterThan(before);
   });
 });
+
+for (const path of ["/shopping", "/einkaufen"]) {
+  test(`${path} keeps the next draft, submits once and selects a suggestion by keyboard`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.route("**/api/catalog/search?**", (route) => route.fulfill({
+      json: { results: ["Mandeldrink", "Haferdrink"].map((name) => ({
+        name, category: "milchprodukte", source: "local", id: null,
+      })) },
+    }));
+    const saved: string[] = [];
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/rest\/v1\/shopping_items(?:\?|$)/, async (route) => {
+      if (route.request().method() === "POST") {
+        saved.push(route.request().postDataJSON().name);
+        await pending;
+      }
+      await route.continue();
+    });
+    await establishSession(page, JOIN_CODE, DEVICE);
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    const field = page.getByRole("combobox").first();
+    await field.fill("Saft");
+    await field.press("Enter");
+    await field.press("Enter");
+    await field.fill("2 L Drink");
+    await expect.poll(() => saved.length).toBeGreaterThan(0);
+    release();
+    await expect.poll(items).toContain("Saft||");
+    await expect(field).toHaveValue("2 L Drink");
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await field.press("ArrowDown");
+    await field.press("ArrowDown");
+    await expect(page.getByRole("option", { selected: true })).toContainText("Haferdrink");
+    await field.press("Enter");
+    await expect.poll(items).toContain("Haferdrink|2.00|L");
+    await expect(field).toHaveValue("");
+    expect(saved).toEqual(["Saft", "Haferdrink"]);
+  });
+}

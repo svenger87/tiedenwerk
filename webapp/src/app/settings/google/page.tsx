@@ -388,7 +388,7 @@ export default function GoogleSettingsPage() {
                   </div>
                   {syncProgress > 0 && (
                     <div className="mt-4">
-                      <Progress value={syncProgress} className="h-1" />
+                      <Progress value={syncProgress} aria-label={t("syncing")} className="h-1" />
                     </div>
                   )}
                 </Card>

@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useErroredQueryCount } from "@/hooks/use-connectivity-status";
 import { Button } from "@/components/ui/button";
+import { useSharedDemoHousehold } from "@/components/public-demo";
 
 /**
  * One page-level statement when the backend is broadly unreachable.
@@ -18,6 +20,13 @@ export function ConnectivityBanner({ threshold = 2 }: { threshold?: number }) {
   const t = useTranslations("connectivity");
   const erroredCount = useErroredQueryCount();
   const queryClient = useQueryClient();
+  const checkDemo = useSharedDemoHousehold() && erroredCount >= threshold;
+
+  // Session-backed widgets can fail before the next heartbeat after a
+  // reset. Check once as the banner appears, not on every widget failure.
+  useEffect(() => {
+    if (checkDemo) void queryClient.refetchQueries({ queryKey: ["family", "validate"], type: "active" });
+  }, [checkDemo, queryClient]);
 
   if (erroredCount < threshold) return null;
 

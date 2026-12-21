@@ -13,7 +13,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useNotes, usePeople } from "@/hooks";
 import { useSetting } from "@/hooks/use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -198,7 +198,7 @@ export function NotesWidget({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="mt-1 size-11 shrink-0 opacity-70 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100"
+                      className="hit-44 mt-1 size-11 shrink-0 opacity-70 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100"
                       data-testid="notes-widget-delete"
                       onClick={() => actions.askDelete(note)}
                       aria-label={t("deleteAria")}
@@ -226,7 +226,7 @@ export function NotesWidget({
             {allNotes.length > maxItems && (
               <button
                 onClick={() => setShowAll(!showAll)}
-                className="flex items-center justify-center gap-1 mt-3 pt-3 border-t border-border/30 text-sm text-primary/60 hover:text-primary transition-colors w-full cursor-pointer"
+                className="flex min-h-11 items-center justify-center gap-1 mt-3 pt-3 border-t border-border/30 text-sm text-primary hover:text-foreground transition-colors w-full cursor-pointer"
               >
                 <span>{showAll ? t("showLess") : t("moreCount", { count: allNotes.length - maxItems })}</span>
                 <ChevronRight className={`size-3 transition-transform ${showAll ? "rotate-90" : ""}`} />

@@ -28,9 +28,11 @@ In Home Assistant: your profile (bottom-left avatar) → **Long-Lived Access Tok
 ### 2. Connect from Tiedenwerk
 
 1. Open Settings → Home Assistant
-2. **Home Assistant URL** — the URL your browser uses to reach HA. If both Tiedenwerk and HA are on the same LAN: `http://<ha-ip>:8123`. If HA is behind your reverse proxy: `https://homeassistant.example.com`.
+2. **Home Assistant URL** — use the address the **Tiedenwerk server** can reach. For example, on the same LAN use `http://<ha-ip>:8123` or, behind your reverse proxy, `https://homeassistant.example.com`.
 3. **Long-Lived Access Token** — paste the value
 4. Click **Connect**. The app verifies the URL + token, then saves.
+
+**Works in a browser but fails in Docker?** In a typical bridge network, `localhost` and `127.0.0.1` refer to the Tiedenwerk container itself. This also applies when your browser runs on Windows and Docker runs in WSL. Try the LAN address of the machine running Home Assistant with the correct port. If both containers share a Docker network, the Home Assistant service name can work too. Keep your token private when asking for help.
 
 <img src="images/settings-homeassistant.png" alt="Settings — Home Assistant: connection status, dashboards and entity browser" width="420"/>
 

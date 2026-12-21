@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useEffect, useState, useCallback } from "react";
-import Link from "next/link";
+import Link from "@/components/intent-link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -24,6 +25,8 @@ export function DesktopNav() {
   const navItems = useVisibleNavItems();
   const settingsIconOnly = useSettingsIconOnly();
   const iconsOnly = useNavIconsOnly();
+  const hidden = isNoNavPath(pathname);
+  const links = navItems.map((item) => item.href).join("|");
 
   const updateScrollIndicators = useCallback(() => {
     const el = scrollRef.current;
@@ -32,28 +35,39 @@ export function DesktopNav() {
     setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
   }, []);
 
-  // Auto-scroll active item into view on route change
-  useEffect(() => {
-    const el = activeRef.current;
-    if (el) {
-      el.scrollIntoView({ inline: "center", block: "nearest", behavior: scrollBehavior() });
-    }
-    const timer = setTimeout(updateScrollIndicators, 350);
-    return () => clearTimeout(timer);
-  }, [pathname, updateScrollIndicators]);
-
-  // Track scroll position for gradient indicators
-  useEffect(() => {
+  const pageMenu = (direction: -1 | 1) => {
     const el = scrollRef.current;
     if (!el) return;
-    updateScrollIndicators();
-    el.addEventListener("scroll", updateScrollIndicators, { passive: true });
-    return () => el.removeEventListener("scroll", updateScrollIndicators);
-  }, [updateScrollIndicators]);
+    el.scrollBy({ left: direction * Math.floor(el.clientWidth * 0.6), behavior: scrollBehavior() });
+  };
 
-  if (isNoNavPath(pathname)) {
-    return null;
-  }
+  useEffect(() => {
+    if (hidden) return;
+    if (pathname === "/") {
+      scrollRef.current?.scrollTo({ left: 0, behavior: scrollBehavior() });
+    } else {
+      activeRef.current?.scrollIntoView({ inline: "center", block: "nearest", behavior: scrollBehavior() });
+    }
+  }, [pathname, hidden]);
+
+  // The dock can first mount after joining. Plugin results, translated labels
+  // and a rotation can all change the available room without a route change.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || hidden) return;
+    const observer = new ResizeObserver(updateScrollIndicators);
+    observer.observe(el);
+    for (const child of el.children) observer.observe(child);
+    el.addEventListener("scroll", updateScrollIndicators, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", updateScrollIndicators);
+    };
+  }, [hidden, links, updateScrollIndicators]);
+
+  if (hidden) return null;
+
+  const arrowClass = "absolute inset-y-0 z-10 flex w-12 items-center justify-center bg-card text-primary hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring";
 
   return (
     <nav
@@ -61,25 +75,6 @@ export function DesktopNav() {
       data-compact={iconsOnly ? "" : undefined}
       aria-label={tNav("main")}
     >
-      {/* Scroll fade indicators */}
-      <div
-        className="pointer-events-none absolute top-0 bottom-0 w-8 z-10 transition-opacity duration-200"
-        aria-hidden="true"
-        style={{
-          left: "var(--nav-home-pin)",
-          opacity: canScrollLeft ? 1 : 0,
-          background: "linear-gradient(to right, hsl(var(--card)), transparent)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 z-10 transition-opacity duration-200"
-        aria-hidden="true"
-        style={{
-          opacity: canScrollRight ? 1 : 0,
-          background: "linear-gradient(to left, hsl(var(--card)), transparent)",
-        }}
-      />
-
       {/* Home is pinned outside the scroll container. Inside it, `scrollIntoView`
           on route change centres the active item, which pushed Home off the left
           edge on deeper routes — on a kiosk with no browser chrome and no back
@@ -119,7 +114,21 @@ export function DesktopNav() {
         );
       })()}
 
+      {canScrollLeft && (
+        <button
+          type="button"
+          className={`${arrowClass} border-r border-border`}
+          style={{ left: "var(--nav-home-pin)" }}
+          aria-label={tNav("scrollLeft")}
+          aria-controls="desktop-menu"
+          onClick={() => pageMenu(-1)}
+        >
+          <ChevronLeft className="size-6" aria-hidden="true" />
+        </button>
+      )}
+
       <div
+        id="desktop-menu"
         ref={scrollRef}
         className={`flex items-center overflow-x-auto scrollbar-hide pr-4 overscroll-x-contain touch-pan-x ${
           // Icons only: the entries share the row evenly instead of each taking
@@ -128,7 +137,16 @@ export function DesktopNav() {
           iconsOnly ? "gap-0" : "gap-2"
         }`}
         data-icons-only={iconsOnly ? "" : undefined}
-        style={{ paddingLeft: "var(--nav-home-pin)" }}
+        style={{
+          paddingLeft: "var(--nav-home-pin)",
+          scrollPaddingLeft: "calc(var(--nav-home-pin) + 3.25rem)",
+          scrollPaddingRight: "3.25rem",
+        }}
+        onFocusCapture={(event) => {
+          if (event.target.matches(":focus-visible")) {
+            event.target.scrollIntoView({ inline: "nearest", block: "nearest" });
+          }
+        }}
         onKeyDown={(e) => {
           if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
             e.preventDefault();
@@ -192,6 +210,17 @@ export function DesktopNav() {
           <ThemeToggle />
         </div>
       </div>
+      {canScrollRight && (
+        <button
+          type="button"
+          className={`${arrowClass} right-0 border-l border-border`}
+          aria-label={tNav("scrollRight")}
+          aria-controls="desktop-menu"
+          onClick={() => pageMenu(1)}
+        >
+          <ChevronRight className="size-6" aria-hidden="true" />
+        </button>
+      )}
     </nav>
   );
 }

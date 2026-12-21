@@ -99,6 +99,7 @@ test.describe("devicePrefixOf", () => {
 test.describe("the vehicle settings", () => {
   let dom: DomRender;
   let mounted = false;
+  let client: QueryClient | undefined;
   let haEntities: Entity[];
   let stored: Vehicle;
   let requests: Array<{ method: string; path: string; body: Record<string, unknown> | null }>;
@@ -172,6 +173,8 @@ test.describe("the vehicle settings", () => {
       await dom.render(null);
       await dom.wait(10);
       dom.close();
+      client?.clear();
+      client = undefined;
       mounted = false;
     }
     globalThis.fetch = realFetch;
@@ -191,7 +194,11 @@ test.describe("the vehicle settings", () => {
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|app|plugins|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    // The form reads the household currency for a car without an override.
+    // Keep that read local to this fixture, including during unmount.
+    client.setQueryData(["settings", FAMILY, "currency"], "EUR");
+    client.setQueryDefaults(["settings", FAMILY, "currency"], { staleTime: Infinity });
     await dom.render(
       createElement(
         AppRouterContext.Provider,

@@ -21,7 +21,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { personText, personTint } from "@/lib/person-color";
 import { useTranslations } from "next-intl";
 import { useSchedules, usePeople } from "@/hooks";
@@ -268,7 +268,7 @@ export function ScheduleWidget({
   // 24-hour whatever Settings → Design said (issue #244). Same renderer the
   // weather widget uses for sunrise and sunset.
   const { formatWallClock } = useTimeFormat();
-  const entrance = useEntrance({ scale: 0.95, delay: 0.4, duration: 0.5 });
+  const entrance = useEntrance({ scale: 0.98, delay: 0.06, duration: 0.24 });
   const t = useTranslations("scheduleWidget");
   const {
     now,

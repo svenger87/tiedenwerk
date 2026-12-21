@@ -8,6 +8,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Open an appointment from Home.** Tap a time or an all-day entry to see its calendar details. Both the built-in board and custom layouts keep today’s timed plans first. Wide screens now have buttons to reach menu items that would otherwise be off screen.
+- **A direct start for the public demo.** Visitors can explore the sample household with one tap and see how to set up their own board. The shortcut appears only on a server configured as a demo. The sample children now have saving goals, completed tasks and points they can spend on family rewards.
+
 - **The notification bell can leave the navigation.** A new switch, *Bell in the navigation*, under Settings → Navigation: off, this device shows no bell and no unread count in its bar. The notifications are still kept and listed at the top of Settings → Notifications (*On this device*, with *Mark all read*). Per device, like the other navigation choices. Push messages, toasts and the smoke, leak, gas and CO banner are not affected. Thanks to the request in discussion #282.
 - **Choose which games are on the shelf.** Settings → Games now has a switch per game, for the whole family and behind the settings PIN. A game switched off leaves the games shelf, and its address shows "This game is hidden" with a way back; with every game off, Games leaves the navigation. All games stay on until you change it. Also from discussion #282.
 - **Device settings.** Camera and vehicle actions have more room on phones. Energy sensor names wrap, and adding a media player keeps the selection if saving fails.
@@ -52,6 +55,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rezepte: the library is the page.** It scrolls itself, the search has its own line, the filters are one row of chips, *Suchen* is now *Chefkoch*, and empty states say what is empty ("Kein Rezept mit dem Schlagwort Grillen"). Wall screens get larger card text.
 
 ### Changed
+
+- **One shared calendar request on Home.** The profile counts and today’s events use the same event window as the calendar widgets. Long notes get their own space next to the clock, and narrow screens show compact counts beside calendar and task icons.
+- **A clearer first setup.** The final step confirms that setup was saved and shows where to find the family code for a second device. You can paste a code, correct a single character or retry a failed sign-in without starting over.
 
 - **Home no longer draws contour lines behind the clock.** The wavy line pattern added with the redesign is gone from the Home screen; the Tiedenwerk logo stays.
 
@@ -114,6 +120,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Notes page (/notes) redesigned.** The notes stand in a plain grid that reads in rows, newest first, with no tilt: the note on the wall first, then the other pinned notes, then the rest. Writing, drawing and editing happen in one note sheet (a bottom sheet on a phone, a centred dialog on a wider screen) with "Von" for drawings too, "An die Wand heften" and Delete; a tap on a card opens it, so the cards lose their small buttons. The one note Home and the screensaver show is marked "An der Wand", and every change that moves the wall says so in its toast. Typed notes are pale paper in light mode and the theme's card with a coloured top edge in dark mode, instead of a muddy tint. A drawn note spans the whole row, on every screen; the row before it may end short, so the board still reads newest first. The kitchen's portrait wall screen gets two columns at the app's normal type size. Search also finds a note by who wrote it. Both Notes widgets on Home use the board's order, show who wrote a note, mark the wall's note and the other pinned ones, show a drawing across the widget, and open the same sheet. Saving an edit writes only what was changed in the sheet, so a sheet left open on a phone no longer puts a note back on the wall that the kitchen took down meanwhile. Switching a new note between Write and Draw asks before what is written or drawn is dropped.
 
 ### Fixed
+
+- **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
+- **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.
+- **Reading and moving around the board.** Screen readers announce the weekly calendar link, slider values and savings progress. Calendar labels, checked shopping items and device states are easier to read.
+- **Planning meals.** A wider grip makes it easier to move a meal. The slot under your finger or pointer receives it. Escape and dropping outside the week leave it in place.
+- **Update notice.** A first install no longer prompts for a refresh. The update notice can be closed and clears by itself, leaving the bottom of the meal plan accessible. Updates still wait for idle time and unfinished work.
+- **Demo devices.** Lights, room temperatures, vehicle readings, media players and energy now use the entities served by the included Home Assistant simulator. The demo energy counters accumulate consistently, and very short history requests finish normally.
+- **Shopping app on phones.** The install hint appears below the board so it cannot push an appointment out from under your finger. The public demo skips this hint.
+- **Pocket money on Home.** Switching children now changes the balance. Tap the balance to open that child's account. Long names wrap on small screens.
+- **Wall displays.** The desktop menu waits for a pointer or keyboard focus before loading a plugin page in the background. The dashboard grid and fixed action bars now line up with the floating menu.
+- **Touch controls.** Note and school holiday actions respond across their full tap area. Removing a holiday asks for confirmation with the name and dates. Saving disables the button until the request finishes.
+- **Reading Home.** Long appointment names stay within the agenda. A count opens the rest of the day's appointments on a small screen. Profiles appear together, and reduced motion skips the delayed entrance.
+- **Recipe pictures.** The integration accepts inline images up to 5 MiB without crashing while checking a large upload.
+- **Week numbers.** The clock, date badge, calendar and meal plan respect the household's first day of the week, including Sundays and weeks spanning New Year.
+- **Home Assistant settings (#857).** Device selection opens the catalogue. Reconnecting keeps your dashboards, and a failed settings read can be retried without overwriting the existing configuration.
+- **Connecting Home Assistant (#892).** Setup and Settings explain which address a Docker container can reach. Setup checks the current URL and token before saving. You can still skip this step.
+- **Small screens and wall displays.** The 12-hour clock with seconds fits narrow phones. Five profiles fit across a phone, local avatar photos appear in member details, and an ongoing multi-day entry appears under today. A day with only all-day appointments no longer looks empty.
+- **Shopping list and shopping app.** Pressing Enter twice while saving no longer adds a duplicate. The next item stays in the field while the previous save finishes. Arrow keys select a suggestion, Enter confirms it and Escape dismisses it, even when search results arrive late.
 
 - **Desktop app: a link that fails to open no longer freezes the screen.** When Windows could not create the view for another site, an empty window stayed behind over the board and swallowed every tap below the top edge, so a wall screen stayed stuck on its screensaver. The app now removes it.
 - **Release candidates publish again when the changelog is long.** GitHub refuses release notes over 125 000 characters; a longer section now goes out as headlines with a link to the full changelog.

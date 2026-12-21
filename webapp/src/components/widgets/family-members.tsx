@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
+import { useEntrance } from "@/hooks/use-entrance";
 import Link from "next/link";
-import { User, Calendar, CheckSquare, GraduationCap, AlertCircle, Gift } from "lucide-react";
+import { User, Calendar, Check, CheckSquare, GraduationCap, AlertCircle, Gift } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { PersonAvatar } from "@/components/person-avatar";
+import { PersonAvatar, isEmojiAvatar, isImageAvatar } from "@/components/person-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { usePeople, useTodos, useEvents } from "@/hooks";
+import { usePeople, useTodos } from "@/hooks";
+import { useHomeEvents } from "@/hooks/use-home-data";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
+import { MINUTE_MS } from "@/lib/minute-clock";
+import { eventsOverlapping } from "@/lib/home-data";
 import { useTodoPoints } from "@/hooks/use-todo-points";
 import { showsPoints } from "@/lib/todo-points";
 import { usePocketMoneyAccounts } from "@/hooks/use-pocket-money-accounts";
@@ -35,24 +40,24 @@ import { readLook, type CreatureLook } from "@/lib/pocket-money/creatures/look";
 import type { AvatarTier } from "@/lib/pocket-money/types";
 import { Button } from "@/components/ui/button";
 import type { Person, Todo, Event } from "@/types/database";
-import { startOfDay, addDays, endOfDay, isAfter } from "date-fns";
+import { addDays, endOfDay, isAfter } from "date-fns";
 import { todayPerson } from "@/lib/todo-turns";
 import { useFestivalLook } from "@/hooks/use-festival";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
 import { eventLocalRange } from "@/lib/all-day";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
-import { familyNow, familyTodayKey, fromFamilyWall } from "@/lib/family-wall-time";
+import { familyNow, familyTodayKey } from "@/lib/family-wall-time";
 
 /** An events row as the events query returns it, with its calendar. */
-type EventWithCalendar = NonNullable<ReturnType<typeof useEvents>["data"]>[number];
+type EventWithCalendar = NonNullable<ReturnType<typeof useHomeEvents>["data"]>[number];
 
 interface FamilyMembersProps {
   className?: string;
   /**
    * The events to count, when the caller already has them: today to seven
    * days ahead, cut from Home's shared window (RFC-022 step 4). Left out, the
-   * widget asks for that week itself, as the built-in Home's block does.
+   * widget cuts the week from the built-in Home's shared window.
    */
   events?: EventWithCalendar[];
   /**
@@ -78,16 +83,6 @@ function getInitials(name: string): string {
     .join("")
     .toUpperCase()
     .slice(0, 2);
-}
-
-function isEmojiAvatar(avatar: string | null): boolean {
-  if (!avatar) return false;
-  return !avatar.startsWith("http") && !avatar.startsWith("data:");
-}
-
-function isImageAvatar(avatar: string | null): boolean {
-  if (!avatar) return false;
-  return avatar.startsWith("http") || avatar.startsWith("data:");
 }
 
 function MemberSkeleton() {
@@ -124,14 +119,19 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
   // During a festival, its outfit instead of the child's own item (RFC-020 §2.3).
   const festive = useFestivalLook();
 
-  // Only fetch upcoming events (today + next 7 days of the family's, #700)
-  const zone = useFamilyDisplayZone();
-  const today = startOfDay(familyNow(zone));
-  const weekFromNow = endOfDay(addDays(today, 7));
-  const { data: ownEvents } = useEvents(fromFamilyWall(today, zone).toISOString(), fromFamilyWall(weekFromNow, zone).toISOString(), { enabled: givenEvents === undefined });
-  const todayKey = familyTodayKey(zone);
-  const events = givenEvents ?? ownEvents;
+  const { data: ownEvents, today, zone } = useHomeEvents({ enabled: givenEvents === undefined });
+  const events = useMemo(() => {
+    if (givenEvents) return givenEvents;
+    const start = new Date(today);
+    return eventsOverlapping(ownEvents, start, endOfDay(addDays(start, 7)), zone);
+  }, [givenEvents, ownEvents, today, zone]);
+  const minute = useMinuteClock();
+  const instant = minute ? minute * MINUTE_MS : undefined;
+  const now = familyNow(zone, instant);
+  const todayKey = familyTodayKey(zone, instant);
 
+  // A larger household should not have to wait longer to see the last person.
+  const entrance = useEntrance({ duration: 0.18 });
   const [selectedPerson, setSelectedPerson] = useState<Person | null>(null);
   const pointThresholds = useGrowthPoints();
 
@@ -139,7 +139,7 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
   const upcomingEvents = events?.filter((e) => {
     // An all-day event lasts to the end of its last date (#733).
     const eventEnd = eventLocalRange(e, zone).end;
-    return isAfter(eventEnd, familyNow(zone));
+    return isAfter(eventEnd, now);
   });
 
   if (loadingPeople) {
@@ -195,26 +195,11 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
       label
     );
 
-  const container = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1, delayChildren: 0.4 },
-    },
-  };
-
-  const item = {
-    hidden: { opacity: 0, scale: 0.92 },
-    show: { opacity: 1, scale: 1, transition: { duration: 0.22 } },
-  };
-
   return (
     <TooltipProvider>
       <motion.div
-        variants={container}
-        initial="hidden"
-        animate="show"
-        className={variant === "box" ? `flex w-fit shrink-0 items-center gap-[1em] ${className}` : `flex items-center justify-center gap-4 md:gap-6 ${className}`}
+        {...entrance}
+        className={variant === "box" ? `flex w-fit shrink-0 items-center gap-[1em] ${className}` : `profile-row flex flex-wrap items-start justify-center gap-x-2 gap-y-4 sm:gap-4 md:gap-6 ${className}`}
       >
         {people.map((member) => {
           const status = getMemberStatus(member.id);
@@ -222,9 +207,7 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
           return (
             <Tooltip key={member.id}>
               <TooltipTrigger asChild>
-                <motion.div
-                  variants={item}
-                  whileTap={{ scale: 0.97 }}
+                <div
                   onClick={() => setSelectedPerson(member)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedPerson(member); } }}
                   role="button"
@@ -234,7 +217,7 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
                   className={
                     variant === "box"
                       ? `flex min-h-[48px] min-w-[48px] cursor-pointer group rounded-[0.5em] ${stacked ? "flex-col items-center gap-[0.35em]" : "flex-row items-center gap-[0.5em]"}`
-                      : "flex flex-col items-center gap-2 cursor-pointer group"
+                      : "group flex min-w-[48px] max-w-24 flex-[1_1_48px] cursor-pointer flex-col items-center gap-1 rounded-xl text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:max-w-32 sm:flex-[1_1_64px] sm:min-w-16 sm:gap-2"
                   }
                 >
                   <PersonAvatar
@@ -242,14 +225,14 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
                     color={member.color}
                     avatarUrl={member.avatar_url}
                     size={variant === "box" ? "max(48px, 3.5em)" : 64}
-                    className="transition-transform [transition-duration:120ms] group-hover:scale-105 reduce-motion:transition-none reduce-motion:group-hover:scale-100"
+                    className={`transition-transform [transition-duration:120ms] group-hover:scale-105 reduce-motion:transition-none reduce-motion:group-hover:scale-100 ${variant === "row" ? "max-sm:max-w-full max-sm:!h-auto max-sm:aspect-square" : ""}`}
                   />
                   {labels && wrapLabel(
                     <>
-                      <span className={`${variant === "box" ? "text-[0.8em] leading-tight" : "text-sm"} font-medium text-foreground/90 group-hover:text-foreground transition-colors`}>
+                      <span className={`${variant === "box" ? "text-[0.8em] leading-tight" : "max-w-full truncate text-sm"} font-medium text-foreground/90 group-hover:text-foreground transition-colors`}>
                         {member.name}
                       </span>
-                      <span className={`${variant === "box" ? "text-[0.72em] leading-tight" : "text-xs"} text-muted-foreground tabular-nums`}>
+                      <span className={`${variant === "box" ? "text-[0.72em] leading-tight" : "profile-status text-xs"} text-muted-foreground tabular-nums`}>
                         {status.events === 0 && status.todos === 0
                           ? t("statusNothing")
                           : [
@@ -259,9 +242,16 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
                               .filter(Boolean)
                               .join(" · ")}
                       </span>
+                      {variant === "row" && (
+                        <span aria-hidden="true" className="profile-counts flex-wrap justify-center gap-x-1.5 text-xs tabular-nums text-muted-foreground">
+                          {status.events > 0 && <span className="inline-flex items-center gap-0.5"><Calendar className="size-3" />{status.events}</span>}
+                          {status.todos > 0 && <span className="inline-flex items-center gap-0.5"><CheckSquare className="size-3" />{status.todos}</span>}
+                          {status.events === 0 && status.todos === 0 && <Check className="size-4" />}
+                        </span>
+                      )}
                     </>,
                   )}
-                </motion.div>
+                </div>
               </TooltipTrigger>
               <TooltipContent>
                 <p className="text-sm">
@@ -343,7 +333,7 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
 
   return (
     <Dialog open={!!person} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md p-0 overflow-hidden">
+      <DialogContent className="max-w-md p-0 overflow-x-hidden">
         {/* Colored header banner */}
         <div
           className="relative px-6 pt-6 pb-4"
@@ -352,7 +342,7 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
           }}
         >
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-4">
+            <DialogTitle className="flex items-center gap-3 pr-7">
               <Avatar
                 className="size-14 ring-2 ring-white/20 elev-md"
                 style={{
@@ -378,7 +368,7 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
                 </AvatarFallback>
               </Avatar>
               <div className="flex flex-col flex-1 min-w-0">
-                <span className="text-xl" style={{ color: person.color }}>{person.name}</span>
+                <span className="text-xl text-foreground [overflow-wrap:anywhere]">{person.name}</span>
                 {person.is_child && (
                   <Badge variant="outline" className="w-fit mt-1 text-xs" style={{ borderColor: `${person.color}40`, color: person.color }}>
                     <GraduationCap className="size-3 mr-1" />
@@ -406,19 +396,19 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
           </DialogHeader>
 
           {/* Summary stats */}
-          <div className="flex gap-3 mt-4">
+          <div className="flex flex-wrap gap-2 mt-4 [overflow-wrap:anywhere] [&>div]:min-w-20">
             <div
               className="flex-1 rounded-xl px-3 py-2 text-center"
               style={{ backgroundColor: `${person.color}15` }}
             >
-              <p className="text-lg font-semibold" style={{ color: person.color }}>{events.length}</p>
+              <p className="text-lg font-semibold tabular-nums">{events.length}</p>
               <p className="text-2xs text-muted-foreground">{t("statEvents")}</p>
             </div>
             <div
               className="flex-1 rounded-xl px-3 py-2 text-center"
               style={{ backgroundColor: `${person.color}15` }}
             >
-              <p className="text-lg font-semibold" style={{ color: person.color }}>{todos.length}</p>
+              <p className="text-lg font-semibold tabular-nums">{todos.length}</p>
               <p className="text-2xs text-muted-foreground">{t("statTodos")}</p>
             </div>
             {points !== null && (
@@ -427,7 +417,7 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
                 className="flex-1 rounded-xl px-3 py-2 text-center"
                 style={{ backgroundColor: `${person.color}15` }}
               >
-                <p className="text-lg font-semibold tabular-nums" style={{ color: person.color }}>
+                <p className="text-lg font-semibold tabular-nums">
                   <span aria-hidden="true">⭐ </span>{points.value}
                 </p>
                 <p className="text-2xs text-muted-foreground">
@@ -454,7 +444,7 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
               {t("openTodosHeading")}
             </h3>
             {todos.length === 0 ? (
-              <p className="text-sm text-muted-foreground/60 italic">{t("todosEmpty")}</p>
+              <p className="text-sm text-muted-foreground">{t("todosEmpty")}</p>
             ) : (
               <ul className="flex flex-col gap-1.5">
                 {todos.slice(0, 5).map((todo) => (
@@ -482,7 +472,7 @@ function PersonDetailsDialog({ person, todos, events, points, petAvatar, onClose
               {t("upcomingEventsHeading")}
             </h3>
             {events.length === 0 ? (
-              <p className="text-sm text-muted-foreground/60 italic">{t("eventsEmpty")}</p>
+              <p className="text-sm text-muted-foreground">{t("eventsEmpty")}</p>
             ) : (
               <ul className="flex flex-col gap-1.5">
                 {events.slice(0, 5).map((event) => (

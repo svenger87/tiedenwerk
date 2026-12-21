@@ -180,6 +180,13 @@ export function eventLocalRange(row: AllDayRowLike, zone: string | undefined): {
     : { start: toFamilyWall(row.start_at, zone), end: toFamilyWall(row.end_at ?? row.start_at, zone) };
 }
 
+/** An ongoing all-day entry belongs under the first visible day in an agenda.
+ * Timed entries keep their start time, including overnight appointments. */
+export function agendaStart(row: AllDayRowLike, zone: string | undefined, firstDay: Date): Date {
+  const { start } = eventLocalRange(row, zone);
+  return row.all_day && start < firstDay ? firstDay : start;
+}
+
 /**
  * The first day a screen files an event under, `YYYY-MM-DD`: an all-day one's
  * date, else the family's day of its start (`zone` as for eventLocalRange).

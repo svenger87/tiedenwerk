@@ -23,8 +23,8 @@ type Files = Record<string, string>;
 interface Sources {
   root: string;
   metaFile: string;
-  meta: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  compose: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  meta: Record<string, any>;
+  compose: Record<string, any>;
   images: { app: string; postgres: string; updater: string; aio: string };
   channels: { app: { stable: string; next: string }; postgres: { stable: string; next: string }; aio: { stable: string; next: string } };
   updaterImage: { entrypoint: string[] | null };
@@ -37,7 +37,7 @@ interface SourcesModule {
   isReverseDomain(s: unknown): boolean;
   imageNamesFromWorkflow(text: string, owner: string): { app: string; postgres: string; updater: string; aio: string };
   dockerfileStageEntrypoint(text: string, stage: string): string[] | null;
-  yaml: { load(s: string): any; dump(v: unknown, o?: object): string }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  yaml: { load(s: string): any; dump(v: unknown, o?: object): string };
 }
 interface BuildModule {
   buildListings(src: Sources): Files;

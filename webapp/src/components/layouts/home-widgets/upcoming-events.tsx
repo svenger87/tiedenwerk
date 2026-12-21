@@ -17,7 +17,7 @@ import type { HomeWidgetProps } from "./shared";
 import { HOME_TARGET_H, HomeCard, HomeEmptyLine } from "./frame";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
-import { eventLocalRange } from "@/lib/all-day";
+import { agendaStart } from "@/lib/all-day";
 import { familyNow } from "@/lib/family-wall-time";
 import { UPCOMING_EVENTS_DAYS, eventsOverlapping } from "@/lib/home-data";
 
@@ -28,7 +28,7 @@ interface Row {
   color: string;
   allDay: boolean;
   holiday: boolean;
-  /** A calendar event: tapping it opens it on the calendar. Holidays and tasks have no event to open. */
+  /** Only calendar events have an event detail. Tasks and holidays open their own lists. */
   event: boolean;
   /** The day heading above this row, when it starts a new day. */
   dayLabel: string | null;
@@ -69,7 +69,7 @@ export function HomeUpcomingEventsWidget({ editing }: HomeWidgetProps) {
           id: event.id,
           title: event.title,
           // An all-day event on its own date (#733).
-          start: eventLocalRange(event, zone).start,
+          start: agendaStart(event, zone, windowStart),
           color: person?.color || event.calendar?.color || "#3b82f6",
           allDay: event.all_day ?? false,
           holiday: false,
@@ -160,15 +160,21 @@ export function HomeUpcomingEventsWidget({ editing }: HomeWidgetProps) {
         {r.event ? (
           <Link
             href={`/calendar?event=${encodeURIComponent(r.id)}`}
+            prefetch={false}
             className={`${rowClass} transition-colors hover:bg-accent/50`}
             style={{ borderLeft: `4px solid ${r.color}` }}
           >
             {body}
           </Link>
         ) : (
-          <div className={rowClass} style={{ borderLeft: `4px solid ${r.color}` }}>
+          <Link
+            href={r.holiday ? `/calendar?date=${toLocalDateKey(r.start)}` : "/todos"}
+            prefetch={false}
+            className={`${rowClass} transition-colors hover:bg-accent/50`}
+            style={{ borderLeft: `4px solid ${r.color}` }}
+          >
             {body}
-          </div>
+          </Link>
         )}
       </div>
     );

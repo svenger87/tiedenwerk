@@ -72,6 +72,7 @@ export function childHref(child: Child): string {
  */
 export function PocketMoneyWidget({ personId }: { personId?: string }) {
   const t = useTranslations("dashboard.pluginDiscover");
+  const tMoney = useTranslations("pocketMoney");
   const enabled = useIsPluginEnabled("pocket-money");
   const all = usePocketMoneyChildren();
   const { data: pmSettings } = useSetting<PocketMoneyWidgetSettings>(
@@ -116,7 +117,7 @@ export function PocketMoneyWidget({ personId }: { personId?: string }) {
   if (personId) {
     const child = children[0];
     return (
-      <Link href={childHref(child)} className="block h-full" data-testid="pocket-money-widget" data-mode="perChild">
+      <Link prefetch={false} href={childHref(child)} className="block h-full" data-testid="pocket-money-widget" data-mode="perChild">
         <Card className="p-4 space-y-2 h-full accent-border-top">
           <p className="text-xs font-medium text-muted-foreground">
             <PersonName personId={child.personId} />
@@ -130,29 +131,33 @@ export function PocketMoneyWidget({ personId }: { personId?: string }) {
   if (mode === "toggle") {
     const active = children.find((c) => c.personId === activeId) ?? children[0];
     return (
-      <Link href={childHref(active)} className="block h-full" data-testid="pocket-money-widget" data-mode="toggle">
-        <Card className="p-4 space-y-3 h-full accent-border-top">
-          {children.length > 1 && (
-            <SegmentedControl value={active.personId} onValueChange={(v) => setActiveId(v)}>
-              {children.map((c) => (
-                <SegmentedControlItem
-                  key={c.personId}
-                  value={c.personId}
-                  onClick={(e) => {
-                    // Prevent the wrapping <Link> from firing when the user
-                    // taps a tab; they want to switch tabs, not navigate.
-                    e.stopPropagation();
-                    e.preventDefault();
-                  }}
-                >
-                  <PersonName personId={c.personId} />
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-          )}
+      <Card className="flex h-full min-w-0 flex-col gap-3 p-4 accent-border-top" data-testid="pocket-money-widget" data-mode="toggle">
+        {children.length > 1 && (
+          <SegmentedControl
+            aria-label={tMoney("chooseChild")}
+            value={active.personId}
+            onValueChange={setActiveId}
+            className="h-auto w-full flex-wrap gap-1"
+          >
+            {children.map((c) => (
+              <SegmentedControlItem
+                key={c.personId}
+                value={c.personId}
+                className="min-h-11 min-w-0 max-w-full grow whitespace-normal [overflow-wrap:anywhere]"
+              >
+                <PersonName personId={c.personId} />
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        )}
+        <Link
+          href={childHref(active)}
+          prefetch={false}
+          className="block flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <PocketMoneyWidgetTab child={active} recentCount={recentCount} />
-        </Card>
-      </Link>
+        </Link>
+      </Card>
     );
   }
 
@@ -160,7 +165,7 @@ export function PocketMoneyWidget({ personId }: { personId?: string }) {
   // dashboard has a single child to show (it renders personId cards from two).
   const href = children.some((c) => c.account) ? "/pocket-money" : "/rewards";
   return (
-    <Link href={href} className="block h-full" data-testid="pocket-money-widget" data-mode="all">
+    <Link prefetch={false} href={href} className="block h-full" data-testid="pocket-money-widget" data-mode="all">
       <Card className="p-4 space-y-3 h-full accent-border-top">
         {children.map((c) => (
           <div key={c.personId} className="space-y-1">
@@ -309,8 +314,8 @@ export function usePocketMoneyValue(child: Child) {
         })
       : null;
   const progress =
-    account && primary
-      ? Math.min(100, Math.floor((account.balance_cents * 100) / primary.target_amount_cents))
+    account && primary && primary.target_amount_cents > 0
+      ? Math.max(0, Math.min(100, Math.floor((account.balance_cents * 100) / primary.target_amount_cents)))
       : 0;
 
   return { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, ownedFor, festive, mood };
@@ -364,7 +369,7 @@ function PocketMoneyWidgetTab({ child, recentCount }: { child: Child; recentCoun
           ) : primary ? (
             <>
               <p className="text-3xs text-muted-foreground truncate">{primary.name}</p>
-              <Progress value={progress} className="h-1.5 mt-1" />
+              <Progress value={progress} aria-label={primary.name} className="h-1.5 mt-1" />
             </>
           ) : (
             account &&

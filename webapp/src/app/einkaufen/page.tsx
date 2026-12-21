@@ -27,10 +27,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/error-state";
 import { EmptyState } from "@/components/empty-state";
 import type { ShoppingItem } from "@/types/database";
-import type { CatalogSearchResult } from "@/hooks/use-item-catalog";
+import { useShoppingEntry } from "@/components/shopping/use-shopping-entry";
 import type { OfflineShoppingItem } from "@/hooks/use-offline-shopping";
 import {
-  useCatalogSearch,
   useOfflineShopping,
   useIsStandalone,
 } from "@/hooks";
@@ -42,9 +41,6 @@ import { readEinkaufenEntry } from "@/lib/einkaufen-entry";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBringLink } from "@/components/shopping/use-bring-link";
 import { useShoppingActions } from "@/components/shopping/use-shopping-actions";
-
-/** No catalogue search yet: one empty list, the same on every render. */
-const NO_CATALOG_RESULTS: CatalogSearchResult[] = [];
 
 export default function EinkaufenPage() {
   const t = useTranslations("einkaufen");
@@ -74,10 +70,7 @@ export default function EinkaufenPage() {
   });
 
   // Input state
-  const [inputValue, setInputValue] = useState("");
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
-  const inputRef = useRef<HTMLInputElement>(null);
 
   // Pull-to-refresh state
   const [pullDistance, setPullDistance] = useState(0);
@@ -85,20 +78,6 @@ export default function EinkaufenPage() {
   const touchStartY = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const PULL_THRESHOLD = 80;
-
-  // Use catalog search hook
-  const { data: catalogData } = useCatalogSearch(inputValue, {
-    enabled: inputValue.length >= 2,
-  });
-  const catalogResults = catalogData ?? NO_CATALOG_RESULTS;
-
-  // Show suggestions when results arrive, and again as the input changes
-  // while there are some (set during render, as the results come in).
-  const [resultsSeen, setResultsSeen] = useState({ data: catalogData, input: inputValue });
-  if (catalogData !== resultsSeen.data || inputValue !== resultsSeen.input) {
-    setResultsSeen({ data: catalogData, input: inputValue });
-    if (catalogResults.length > 0 && inputValue.length >= 2) setShowSuggestions(true);
-  }
 
   // Haptic feedback on check (if supported)
   const triggerHaptic = useCallback(() => {
@@ -194,24 +173,11 @@ export default function EinkaufenPage() {
     }
   }, [pullDistance, isRefreshing, refetch, bring]);
 
-  // Clear the line for the next item.
-  const resetForm = () => {
-    setInputValue("");
-    setShowSuggestions(false);
-  };
+  const entry = useShoppingEntry(actions, 6);
+  const { inputRef } = entry;
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const tScanner = useTranslations("components.barcodeScanner");
-
-  const handleAddItem = async () => {
-    setShowSuggestions(false);
-    if (await actions.addText(inputValue, catalogResults)) resetForm();
-  };
-
-  const handleSelectSuggestion = async (suggestion: CatalogSearchResult) => {
-    setShowSuggestions(false);
-    if (await actions.addSuggestion(suggestion, inputValue)) resetForm();
-  };
 
   const toggleCategoryCollapse = (categoryKey: string) => {
     setCollapsedCategories((prev) => {
@@ -300,7 +266,7 @@ export default function EinkaufenPage() {
             ))}
           </div>
         </div>
-        <div className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border p-4 safe-area-bottom">
+        <div className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Skeleton className="h-14 w-full rounded-md" />
         </div>
       </main>
@@ -594,7 +560,7 @@ export default function EinkaufenPage() {
       </div>
 
       {/* Fixed bottom input, in thumb reach */}
-      <div className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border p-4 safe-area-bottom">
+      <div className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex gap-2 max-w-2xl mx-auto">
           <Button
             type="button"
@@ -613,78 +579,66 @@ export default function EinkaufenPage() {
               ref={inputRef}
               placeholder={t("inputPlaceholder")}
               aria-label={t("addItemAria")}
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void handleAddItem();
-                if (e.key === "Escape") setShowSuggestions(false);
-              }}
-              onFocus={() => catalogResults.length > 0 && setShowSuggestions(true)}
-              onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-              autoComplete="off"
+              {...entry.field}
               className="h-14 text-lg bg-card border-border pr-14"
             />
             <Button
               size="icon"
-              onClick={() => void handleAddItem()}
-              disabled={!inputValue.trim() || createItem.isPending}
-              className="absolute right-2 top-1/2 -translate-y-1/2 size-10"
+              onClick={() => void entry.submit()}
+              disabled={!entry.value.trim() || createItem.isPending}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 size-11"
               aria-label={t("addItemAria")}
             >
               {createItem.isPending ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
             </Button>
 
-            <AnimatePresence>
-              {showSuggestions && catalogResults.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  className="absolute bottom-full -left-16 right-0 mb-2 bg-popover border border-border rounded-xl overflow-hidden max-h-64 overflow-y-auto elev-md"
-                >
-                  {catalogResults.slice(0, 6).map((result, index) => {
-                    const cat = CATEGORIES[result.category || "sonstiges"];
-                    const Icon = cat?.icon || Package;
-                    // Quick Add is only for new items (source=custom AND no id)
-                    const isQuickAdd = result.source === "custom" && !result.id;
+            {entry.visible && (
+              <motion.div
+                {...entry.list}
+                aria-label={t("addItemAria")}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="absolute bottom-full -left-16 right-0 mb-2 bg-popover border border-border rounded-xl overflow-hidden max-h-64 overflow-y-auto elev-md"
+              >
+                {entry.results.map((result, index) => {
+                  const cat = CATEGORIES[result.category || "sonstiges"];
+                  const Icon = cat?.icon || Package;
+                  // Quick Add is only for new items (source=custom AND no id)
+                  const isQuickAdd = result.source === "custom" && !result.id;
 
-                    return (
-                      <button
-                        key={result.id || `${result.source}-${index}`}
-                        type="button"
-                        className="w-full flex items-center gap-3 px-4 py-3 active:bg-accent text-left border-b border-border/50 last:border-0"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          void handleSelectSuggestion(result);
-                        }}
-                      >
-                        {isQuickAdd ? (
-                          <span className="size-10 rounded-xl flex items-center justify-center shrink-0 bg-primary/10">
-                            <Plus className="size-5 text-primary" />
-                          </span>
-                        ) : result.thumbnail_url ? (
-                          <span className="relative size-10 rounded-xl overflow-hidden shrink-0 bg-muted/30">
-                            <img src={result.thumbnail_url} alt="" className="absolute inset-0 size-full object-cover" />
-                          </span>
-                        ) : (
-                          <span className="size-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${cat?.color || "#6b7280"}20` }}>
-                            <Icon className="size-5" style={{ color: cat?.color || "#6b7280" }} />
-                          </span>
-                        )}
-                        <span className="flex-1 min-w-0">
-                          <span className={`block font-medium truncate ${isQuickAdd ? "text-primary" : ""}`}>
-                            {isQuickAdd ? t("quickAdd", { name: result.name }) : result.name}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {isQuickAdd ? t("quickAddDescription") : (cat ? tCategories(cat.labelKey) : t("categoryFallback"))}
-                          </span>
+                  return (
+                    <button
+                      key={result.id || `${result.source}-${index}`}
+                      type="button"
+                      className="w-full flex items-center gap-3 px-4 py-3 active:bg-accent text-left border-b border-border/50 last:border-0 aria-selected:bg-accent"
+                      {...entry.option(result, index)}
+                    >
+                      {isQuickAdd ? (
+                        <span className="size-10 rounded-xl flex items-center justify-center shrink-0 bg-primary/10">
+                          <Plus className="size-5 text-primary" />
                         </span>
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                      ) : result.thumbnail_url ? (
+                        <span className="relative size-10 rounded-xl overflow-hidden shrink-0 bg-muted/30">
+                          <img src={result.thumbnail_url} alt="" className="absolute inset-0 size-full object-cover" />
+                        </span>
+                      ) : (
+                        <span className="size-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${cat?.color || "#6b7280"}20` }}>
+                          <Icon className="size-5" style={{ color: cat?.color || "#6b7280" }} />
+                        </span>
+                      )}
+                      <span className="flex-1 min-w-0">
+                        <span className={`block font-medium truncate ${isQuickAdd ? "text-primary" : ""}`}>
+                          {isQuickAdd ? t("quickAdd", { name: result.name }) : result.name}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {isQuickAdd ? t("quickAddDescription") : (cat ? tCategories(cat.labelKey) : t("categoryFallback"))}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </motion.div>
+            )}
           </div>
         </div>
       </div>

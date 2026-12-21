@@ -2,13 +2,14 @@
 
 import { useMemo } from "react";
 import { motion } from "framer-motion";
+import { useEntrance } from "@/hooks/use-entrance";
 import { Calendar, ChevronRight } from "lucide-react";
 import { addDays, endOfDay, isSameDay } from "date-fns";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useHolidayEntries, usePeople, useTodos } from "@/hooks";
 import { useHomeEvents } from "@/hooks/use-home-data";
 import { eventTaskOccurrences } from "@/lib/task-events";
@@ -19,7 +20,7 @@ import { EventPill } from "@/components/event-pill";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
-import { eventLocalRange } from "@/lib/all-day";
+import { agendaStart } from "@/lib/all-day";
 import { familyNow } from "@/lib/family-wall-time";
 import { UPCOMING_EVENTS_DAYS, eventsOverlapping } from "@/lib/home-data";
 
@@ -63,6 +64,7 @@ export function UpcomingEvents({
   maxEvents = 5,
   className = "",
 }: UpcomingEventsProps) {
+  const entrance = useEntrance({ y: 6, duration: 0.2 });
   const { formatTime } = useTimeFormat();
   const t = useTranslations("upcomingEvents");
   const tCalendar = useTranslations("calendar");
@@ -98,12 +100,13 @@ export function UpcomingEvents({
       id: event.id,
       title: event.title,
       // An all-day event on its own date (#733).
-      start: eventLocalRange(event, zone).start,
+      start: agendaStart(event, zone, windowStart),
+      href: `/calendar?event=${encodeURIComponent(event.id)}`,
       color: person?.color || event.calendar?.color || "#3b82f6",
       allDay: event.all_day ?? false,
       holiday: false,
     };
-  }), [fortnight, people, zone]);
+  }), [fortnight, people, zone, windowStart]);
 
   // Holidays are all-day items. A school break already under way is filed
   // under today, with the day it ends, so it is not lost before the window.
@@ -120,6 +123,7 @@ export function UpcomingEvents({
           .filter(Boolean)
           .join(" · "),
         start: entryListDay(h, todayKey),
+        href: `/calendar?date=${toLocalDateKey(entryListDay(h, todayKey))}`,
         color: HOLIDAY_COLOR,
         allDay: true,
         holiday: true,
@@ -146,6 +150,7 @@ export function UpcomingEvents({
         ? tCalendar("markers.taskTitleWithPerson", { title: o.title, person: o.personName })
         : tCalendar("markers.taskTitle", { title: o.title }),
       start: o.date,
+      href: "/todos",
       color: o.color,
       allDay: true,
       holiday: false,
@@ -176,21 +181,6 @@ export function UpcomingEvents({
     );
   }
 
-  const container = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-      },
-    },
-  };
-
-  const item = {
-    hidden: { opacity: 0, y: 6 },
-    show: { opacity: 1, y: 0, transition: { duration: 0.22 } },
-  };
-
   return (
     <WidgetCard
       icon={Calendar}
@@ -206,8 +196,8 @@ export function UpcomingEvents({
       }
       className={`h-full ${className}`}
     >
-      <ScrollArea className="pr-2 sm:max-h-[220px]">
-        <motion.div variants={container} initial="hidden" animate="show" className="flex flex-col gap-1.5">
+      <ScrollArea fitWidth className="pr-2 sm:max-h-[220px]">
+        <motion.div {...entrance} className="flex flex-col gap-1.5">
           {(() => {
             const sliced = displayEvents.slice(0, maxEvents);
             // The family's today and tomorrow (#700), as the starts are its wall time.
@@ -222,21 +212,27 @@ export function UpcomingEvents({
               const dayLabel = dayLabels[i];
               const showSeparator = i === 0 || dayLabels[i - 1] !== dayLabel;
               return (
-                <motion.div key={event.id} variants={item} data-holiday={event.holiday ? "true" : undefined}>
+                <div key={event.id} data-holiday={event.holiday ? "true" : undefined}>
                   {showSeparator && (
                     <div className="mb-1.5 mt-2 flex items-center gap-2 first:mt-0">
                       <span className="text-kiosk-label text-2xs">{dayLabel}</span>
                       <div className="h-px flex-1 bg-border/40" />
                     </div>
                   )}
-                  <EventPill
-                    variant="agenda"
-                    title={event.title}
-                    color={event.color}
-                    time={event.allDay ? undefined : formatTime(event.start)}
-                    className={`wall-portrait:[&>.text-sm]:text-base ${event.holiday ? "bg-amber-400/10" : ""}`}
-                  />
-                </motion.div>
+                  <Link
+                    href={event.href}
+                    prefetch={false}
+                    className="block rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <EventPill
+                      variant="agenda"
+                      title={event.title}
+                      color={event.color}
+                      time={event.allDay ? undefined : formatTime(event.start)}
+                      className={`min-h-[48px] transition-colors hover:bg-accent wall-portrait:[&>.text-sm]:text-base ${event.holiday ? "bg-amber-400/10" : ""}`}
+                    />
+                  </Link>
+                </div>
               );
             });
           })()}
@@ -248,7 +244,7 @@ export function UpcomingEvents({
       {displayEvents.length > maxEvents && (
         <Link
           href="/calendar"
-          className="mt-3 flex items-center justify-center gap-1 border-t border-border/40 pt-3 text-sm text-primary/70 transition-colors hover:text-primary"
+          className="mt-3 flex min-h-[48px] items-center justify-center gap-1 border-t border-border/40 pt-3 text-sm text-primary transition-colors hover:text-primary"
         >
           <span>{t("moreCount", { count: displayEvents.length - maxEvents })}</span>
           <ChevronRight className="size-4" />

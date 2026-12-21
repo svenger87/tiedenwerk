@@ -200,11 +200,10 @@ export function PlayerCard({
       )}
 
       {can("volume") && (
-        // A bare Slider carries no accessible name of its own, so it gets a
-        // labelled group around it rather than a prop the styled Slider
-        // wrapper doesn't forward to its thumb.
-        <div className="flex items-center gap-2 px-1" role="group" aria-label={t("volume")}>
+        <div className="flex items-center gap-2 px-1">
           <Slider
+            aria-label={t("volume")}
+            aria-valuetext={`${Math.round(displayVolume)}%`}
             value={[displayVolume]}
             min={0}
             max={100}

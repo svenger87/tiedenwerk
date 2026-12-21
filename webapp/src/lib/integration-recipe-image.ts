@@ -18,8 +18,12 @@ export function validRecipeImage(input: unknown): input is string {
   const prefix = input.match(inline);
   if (prefix) {
     const encoded = input.slice(prefix[0].length);
-    return encoded.length > 0 && encoded.length % 4 === 0 &&
-      /^[A-Za-z0-9+/]+={0,2}$/.test(encoded) && Buffer.byteLength(encoded, "base64") <= MAX_UPLOAD;
+    if (!encoded.length || encoded.length % 4 !== 0) return false;
+    // A repeating match can exhaust the regexp stack near the 5 MiB limit.
+    // Check the optional padding separately, then scan for a single bad byte.
+    const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+    return (encoded.length / 4) * 3 - padding <= MAX_UPLOAD &&
+      !/[^A-Za-z0-9+/]/.test(encoded.slice(0, encoded.length - padding));
   }
   if (input.length > 4096 || !/^https:\/\//i.test(input) || /[\s\\]/.test(input)) return false;
   const parsed = validateExternalUrl(input);

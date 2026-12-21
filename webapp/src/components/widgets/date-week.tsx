@@ -1,7 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { getWeek } from "date-fns";
+import { useWeekStart } from "@/hooks/use-week-start";
+import { householdWeekNumber } from "@/lib/week-number";
 import { useTranslations } from "next-intl";
 import {
   Popover,
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { withClock, type ClockNow } from "@/components/widgets/clock";
-import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
 
 export interface DateAndWeekProps {
   /** Placement only (margins, alignment); the widget sets no outer spacing. */
@@ -28,7 +28,6 @@ export interface DateAndWeekProps {
 
 function DateAndWeekFace({ className = "", scaled = false, target = true, week = true, now }: DateAndWeekProps & { now: ClockNow }) {
   const t = useTranslations("clock");
-  const dateLocale = useDateFnsLocale();
   const intlLocale = useIntlLocale();
   const { date } = now;
 
@@ -37,13 +36,11 @@ function DateAndWeekFace({ className = "", scaled = false, target = true, week =
     day: "numeric",
     month: "long",
   });
-  const weekNumber = getWeek(date, { locale: dateLocale });
+  const { weekStartsOn } = useWeekStart();
+  const weekNumber = householdWeekNumber(date, weekStartsOn);
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ delay: 0.2, duration: 0.22 }}
+    <div
       className={`flex items-center ${scaled ? "gap-[0.6em]" : "gap-3"} ${className}`}
     >
       <p className={`text-kiosk-label ${scaled ? "text-[1em] whitespace-nowrap" : "text-base"} text-primary tabular-nums`}>
@@ -73,7 +70,7 @@ function DateAndWeekFace({ className = "", scaled = false, target = true, week =
           <p>{t("tooltipWeekFull", { number: weekNumber })}</p>
         </PopoverContent>
       </Popover>}
-    </motion.div>
+    </div>
   );
 }
 

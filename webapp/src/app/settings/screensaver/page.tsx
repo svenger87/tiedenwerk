@@ -467,6 +467,7 @@ export default function ScreensaverSettingsPage() {
                 }}
                 disabled={updateSettings.isPending}
                 aria-label={t("panelOpacityLabel")}
+                aria-valuetext={`${opacityDraft ?? overlayOpacity}%`}
               />
               <span className="w-10 text-right text-sm tabular-nums">{opacityDraft ?? overlayOpacity}%</span>
             </div>

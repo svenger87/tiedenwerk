@@ -121,7 +121,7 @@ function WeatherError({ error, className = "" }: { error: Error | null; classNam
 }
 
 export function Weather({ className = "" }: WeatherProps) {
-  const entrance = useEntrance({ scale: 0.95, delay: 0.2, duration: 0.5 });
+  const entrance = useEntrance({ scale: 0.98, delay: 0.03, duration: 0.24 });
   const t = useTranslations("weather");
   const [modalOpen, setModalOpen] = useState(false);
   const { data: weatherData, isPending, error, dataUpdatedAt } = useWeather();
@@ -193,7 +193,7 @@ export function Weather({ className = "" }: WeatherProps) {
           )}
         >
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="cursor-help shrink-0">
@@ -206,7 +206,7 @@ export function Weather({ className = "" }: WeatherProps) {
                 </TooltipContent>
               </Tooltip>
               <div className="min-w-0">
-                <div className="flex items-baseline gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <p className="font-sans text-5xl font-light tracking-tight tabular-nums whitespace-nowrap">
                     {weatherData.temp}°
                   </p>
@@ -227,13 +227,13 @@ export function Weather({ className = "" }: WeatherProps) {
                 <p className="text-sm font-medium text-muted-foreground">{weatherData.condition}</p>
               </div>
             </div>
-            <div className="flex flex-col items-end gap-2 text-right min-w-0">
+            <div className="flex max-w-[46%] flex-col items-end gap-2 text-right min-w-0">
               {/* A long place name ("Garmisch-Partenkirchen") truncates inside
                   its badge instead of pushing the temperature out of the card. */}
               <Badge variant="neutral" className="font-medium max-w-full min-w-0" title={weatherData.location}>
                 <span className="truncate">{weatherData.location}</span>
               </Badge>
-              <div className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums">
+              <div className="flex max-w-full flex-col gap-1 text-sm text-muted-foreground tabular-nums">
                 <span className="flex items-center justify-end gap-1 whitespace-nowrap">
                   <Droplets className="size-3" aria-hidden="true" />
                   <span aria-hidden="true">{weatherData.humidity}%</span>
@@ -258,13 +258,13 @@ export function Weather({ className = "" }: WeatherProps) {
                 {/* Air quality only when it is poor (lib/air-quality.ts); every
                     level is in the detail view. */}
                 {aqiOnCard(aqi) && aqi && (
-                  <span className="flex items-center justify-end gap-1.5 whitespace-nowrap" data-testid="weather-aqi">
+                  <span className="flex items-center justify-end gap-1.5" data-testid="weather-aqi">
                     <span className={`size-2 rounded-full ${aqiDotClass(aqi)}`} aria-hidden="true" />
                     {t("airQualityLabel", { level: t(`aqi.${aqi}`) })}
                   </span>
                 )}
                 {weatherData.feelsLike !== undefined && (
-                  <span className="flex items-center justify-end gap-1 whitespace-nowrap">
+                  <span className="flex items-center justify-end gap-1">
                     <Thermometer className="size-3" aria-hidden="true" />
                     {t("feelsLike", { temp: weatherData.feelsLike })}
                   </span>

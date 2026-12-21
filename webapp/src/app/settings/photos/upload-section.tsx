@@ -356,7 +356,7 @@ export function UploadProgress({
         )}
       </div>
 
-      <Progress value={percent} className="mt-2 h-1.5" />
+      <Progress value={percent} aria-label={t("progressAria")} className="mt-2 h-1.5" />
 
       <p className="mt-2 text-xs text-muted-foreground" data-testid="photo-upload-summary">
         {[

@@ -57,26 +57,23 @@ export function MealEntryCard({
   return (
     <div ref={setNodeRef} className={`group relative min-w-0 ${isDragging ? "opacity-50" : ""}`} data-meal-card={entry.id}>
       <Card className="cursor-pointer border-border/60 bg-muted/25 shadow-none transition-colors hover:bg-accent/50 hover:ring-1 hover:ring-primary/50">
-        <CardContent className="p-2">
+        <CardContent className="p-2 pl-7 [[data-meal-view=list]_&]:pl-11">
           <div className="relative">
             <div
               {...attributes}
               {...listeners}
-              // On the card's left edge, the whole height of it, in the
-              // card's padding: the dish name keeps its width. touch-none: a
-              // finger's move would otherwise scroll the page and cancel the
-              // drag. Hover-revealed where a mouse hovers.
-              className="absolute -left-3 top-0 bottom-0 z-10 flex w-3 touch-none items-center justify-center text-muted-foreground/50 hover:text-muted-foreground cursor-grab opacity-60 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100"
+              // Reserve a separate grip beside the dish, 44px wide in the
+              // phone list. Swiping the rest of the card still scrolls.
+              className="absolute -inset-y-2 -left-7 z-10 flex w-7 touch-none items-center justify-center text-muted-foreground cursor-grab rounded-lg hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [[data-meal-view=list]_&]:-left-11 [[data-meal-view=list]_&]:w-11"
               aria-label={t("dragAria", { name })}
             >
-              <GripVertical className="size-3" />
+              <GripVertical className="size-4" aria-hidden="true" />
             </div>
 
-            {/* The press target is the whole card: its ::before reaches over
-                the card's padding, and min-h-7 makes a one-line card a 44px
-                target. The grip and the menu sit above it (z-10). */}
+            {/* Cover the padding up to the grip. A single line plus 16px of
+                vertical padding keeps a 44px target. */}
             <div
-              className="min-h-7 min-w-0 before:absolute before:-inset-2 before:content-['']"
+              className="min-h-7 min-w-0 before:absolute before:-inset-y-2 before:left-0 before:-right-2 before:content-['']"
               {...pressable(() => onAction("open"))}
               data-meal-open
             >

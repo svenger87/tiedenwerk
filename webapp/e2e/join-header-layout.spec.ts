@@ -71,13 +71,13 @@ async function clippedText(page: Page): Promise<string[]> {
 }
 
 /** /join in one state: "families" is the welcome, "fresh" an empty install. */
-async function openJoin(page: Page, state: "families" | "fresh", locale: string) {
+async function openJoin(page: Page, state: "families" | "fresh", locale: string, newFamiliesAllowed?: boolean) {
   const hits = { status: 0, recognize: 0 };
   const origin = test.info().project.use.baseURL ?? process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
   await page.context().addCookies([{ name: "NEXT_LOCALE", value: locale, url: origin }]);
   await page.route("**/api/setup/status", (route) => {
     hits.status++;
-    return route.fulfill({ json: { hasFamilies: state === "families" } });
+    return route.fulfill({ json: { hasFamilies: state === "families", newFamiliesAllowed } });
   });
   await page.route("**/api/session/recognize", (route) => {
     hits.recognize++;
@@ -205,9 +205,70 @@ test.describe("setup wizard header", () => {
     );
   });
 
+  test("Home Assistant only saves credentials confirmed for the current address", async ({ page }) => {
+    await establishSession(page, process.env.FAMILY_CODE!, device());
+    const origin = test.info().project.use.baseURL ?? process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: origin }]);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.waitForTimeout(2500);
+    await page.goto("/setup/homeassistant");
+    const address = page.locator("#ha-url");
+    const token = page.locator("#ha-token");
+    const next = page.getByTestId("wizard-continue");
+    const hint = page.locator("#ha-url-hint");
+    const checked: { url: string; access_token: string }[] = [];
+    const saves: unknown[] = [];
+    await page.route("**/api/settings*", (route) => {
+      const req = route.request();
+      if (req.method() === "PUT" && req.postDataJSON().key === "home_assistant") {
+        saves.push(req.postDataJSON().value);
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (new URL(req.url()).searchParams.get("key") === "home_assistant") {
+        return route.fulfill({ json: { value: { dashboards: [{ name: "Existing" }] } } });
+      }
+      return route.fallback();
+    });
+    await page.route("**/api/homeassistant", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const details = route.request().postDataJSON();
+      checked.push(details);
+      return details.access_token === "valid"
+        ? route.fulfill({ json: { config: { location_name: "Kitchen" } } })
+        : route.fulfill({ status: 401, json: { error: "Unauthorized" } });
+    });
+
+    for (const host of ["localhost", "[::1]", "127.0.0.1"]) {
+      await address.fill(`http://${host}:8123`);
+      await expect(hint).toContainText("Docker");
+    }
+    await address.fill("http://homeassistant.local:8123/");
+    await expect(hint).not.toContainText("Docker");
+    await next.click();
+    await expect(page.getByText(/enter both the address/i)).toBeVisible();
+    expect(checked).toHaveLength(0);
+    await token.fill("rejected");
+    await next.click();
+    await expect(page.getByText(/did not accept the access token/i)).toBeVisible();
+    expect(saves).toHaveLength(0);
+    await expect(page).toHaveURL(/\/setup\/homeassistant$/);
+    await token.fill("  valid  ");
+    await page.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.locator("main [role=status].text-success")).toContainText("Kitchen");
+    await next.click();
+    await expect.poll(() => saves.length).toBe(1);
+    expect(checked).toEqual([
+      { url: "http://homeassistant.local:8123", access_token: "rejected" },
+      { url: "http://homeassistant.local:8123", access_token: "valid" },
+    ]);
+    expect(saves[0]).toMatchObject({ ...checked[1], dashboards: [{ name: "Existing" }] });
+    await expect(page).not.toHaveURL(/\/setup\/homeassistant$/);
+  });
+
   test("family setup fits a narrow screen and discards results for edited connection details", async ({ page }) => {
     await establishSession(page, process.env.FAMILY_CODE!, device());
-    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: page.url() }]);
+    const origin = test.info().project.use.baseURL ?? process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: origin }]);
     await page.setViewportSize({ width: 320, height: 740 });
     await page.waitForTimeout(2500);
 
@@ -293,6 +354,7 @@ test.describe("setup wizard header", () => {
 });
 
 test("the mobile welcome puts both actions first and the forms stay centred on desktop", async ({ page }) => {
+  await page.route("**/api/demo", (r) => r.fulfill({ json: { code: null } }));
   await page.setViewportSize({ width: 320, height: 740 });
   await openJoin(page, "families", "en");
   const actions = page.getByRole("button", { name: /^(Create a family space|Join with a code)$/ });
@@ -308,4 +370,55 @@ test("the mobile welcome puts both actions first and the forms stay centred on d
     expect(form.width).toBeLessThan(540);
     expect(Math.abs(form.x + form.width / 2 - 720)).toBeLessThan(10);
   }
+});
+
+test("/join offers the public demo only by choice and keeps the household form available", async ({ page }) => {
+  let joins = 0;
+  await page.route("**/api/demo", (r) => r.fulfill({ json: { code: "DEMO01" } }));
+  await page.route("**/api/session/join", (r) => {
+    joins++;
+    expect(r.request().postDataJSON().joinCode).toBe("DEMO01");
+    return r.fulfill({ status: 503, json: {} });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openJoin(page, "families", "en");
+  const demo = page.getByRole("button", { name: "Open demo" });
+  await expect(demo).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Create a family space" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create a test household" })).toHaveCount(0);
+  expect(joins).toBe(0);
+  await demo.click();
+  await expect.poll(() => joins).toBe(1);
+  await expect(demo).toBeEnabled();
+  await page.getByRole("button", { name: "Join with a code" }).click();
+  await expect(page.locator("#join-code")).toBeVisible();
+  expect(joins).toBe(1);
+});
+
+test("/join corrects one cell without shifting the rest of the code", async ({ page }) => {
+  await page.route("**/api/demo", (r) => r.fulfill({ json: { code: null } }));
+  await openJoin(page, "families", "en");
+  await page.getByRole("button", { name: "Join with a code" }).click();
+  const cells = page.getByRole("textbox", { name: /^Character / });
+  await cells.first().fill("ab-1234");
+  const values = () => cells.evaluateAll((items) => items.map((item) => (item as HTMLInputElement).value));
+  await expect.poll(values).toEqual(["A", "B", "1", "2", "3", "4"]);
+  await cells.nth(2).press("Delete");
+  expect(await values()).toEqual(["A", "B", "", "2", "3", "4"]);
+  await expect(page.locator("form button[type=submit]")).toBeDisabled();
+  await cells.nth(2).press("z");
+  expect(await values()).toEqual(["A", "B", "Z", "2", "3", "4"]);
+  await expect(cells.nth(3)).toBeFocused();
+});
+
+test("/join on a demo with creation enabled offers a test household and keeps backup uploads off the demo", async ({ page }) => {
+  await page.route("**/api/demo", (r) => r.fulfill({ json: { code: "DEMO01" } }));
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openJoin(page, "families", "en", true);
+  await page.getByRole("button", { name: "Create a test household" }).click();
+  await expect(page.locator("#create-family-name")).toBeVisible();
+  await expect(page.getByText(/made-up names/)).toBeVisible();
+  await expect(page.locator("input[type=file]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to demo" }).click();
+  await expect(page.getByRole("button", { name: "Open demo" })).toBeVisible();
 });

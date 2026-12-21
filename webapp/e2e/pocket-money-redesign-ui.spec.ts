@@ -222,6 +222,7 @@ test("Settings: a booking with Wofür, undone from its toast; after the window t
 
 test("Settings: a cleared allowance saves nothing; 7,50 saves 750", async ({ page }) => {
   test.setTimeout(180_000);
+  psql(`UPDATE pocket_money_accounts SET apr_bps = 200 WHERE id = ${sqlText(accountId)}`);
   await open(page, "/settings/pocket-money", "allowance");
   await typePin(page, PIN, false);
   const card = page.getByTestId("pocket-money-account").filter({ hasText: "Lena" });
@@ -237,6 +238,12 @@ test("Settings: a cleared allowance saves nothing; 7,50 saves 750", async ({ pag
   await page.keyboard.type("7,50");
   await card.getByTestId("allowance-save").click();
   await expect.poll(() => one(`SELECT weekly_allowance_cents FROM pocket_money_accounts WHERE id = ${sqlText(accountId)}`), { timeout: 30_000 }).toBe("750");
+  // Keyboard and screen readers use percent. The database uses basis points.
+  const rate = card.getByRole("slider", { name: "Jährlicher Zinssatz" });
+  await expect(rate).toHaveAttribute("aria-valuenow", "2");
+  await rate.press("ArrowRight");
+  await expect.poll(() => one(`SELECT apr_bps FROM pocket_money_accounts WHERE id = ${sqlText(accountId)}`)).toBe("300");
+  await expect(rate).toHaveAttribute("aria-valuenow", "3");
 });
 
 test("two waiting requests for one goal: the first Ja buys it, the second is refused and books nothing", async ({ page }) => {
@@ -275,6 +282,27 @@ test("the child chooser keeps the linked child visible and switches with the key
   psql(`INSERT INTO pocket_money_accounts (family_id, person_id, currency, balance_cents, weekly_allowance_cents, allowance_day_of_week)
     VALUES ('${famId}', '${other}', 'EUR', 200, 300, 6)`);
   psql(`INSERT INTO creatures (family_id, person_id) VALUES ('${famId}', '${other}'), ('${famId}', '${kidId}')`);
+
+  // A tab in the Home card used to cancel its own click to keep the
+  // surrounding link from opening. The balance stayed on the first child.
+  psql(`INSERT INTO settings (family_id, key, value)
+    VALUES ('${famId}', 'widget_visibility', '{"pocketMoney":true}')
+    ON CONFLICT (family_id, key) DO UPDATE SET value = EXCLUDED.value`);
+  await open(page, "/", "home");
+  const widget = page.getByTestId("pocket-money-widget");
+  const lena = widget.getByRole("radio", { name: "Lena", exact: true });
+  const alexandra = widget.getByRole("radio", { name: "Alexandra-Marie-Magdalena" });
+  await lena.click();
+  await expect(lena).toBeChecked();
+  await alexandra.click();
+  await expect(alexandra).toBeChecked({ timeout: 3500 });
+  await expect(page).toHaveURL(/\/$/);
+  expect(await widget.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(widget.locator("a button, button a")).toHaveCount(0);
+  const account = widget.getByRole("link");
+  await expect(account).toHaveAttribute("href", `/pocket-money?child=${other}`);
+  await account.click();
+  await expect(page.getByTestId("pocket-money-page")).toHaveAttribute("data-child", other);
 
   for (const route of ["pocket-money", "rewards"]) {
     await open(page, `/${route}?child=${other}`, route);

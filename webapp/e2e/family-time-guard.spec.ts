@@ -117,6 +117,7 @@ const SCREENS = [
   "components/layouts/home-widgets/holidays.tsx",
   "components/layouts/home-widgets/event-countdown.tsx",
   "components/widgets/today-strip.tsx",
+  "components/today-strip-pill.tsx",
   "components/widgets/upcoming-events.tsx",
   "components/widgets/week-overview-widget.tsx",
   "components/widgets/waste-collection-widget.tsx",
@@ -190,9 +191,6 @@ const ALLOWED: Record<string, { pattern: RegExp; why: string }[]> = {
   ],
   "hooks/use-screensaver-data.ts": [
     { pattern: /start: new Date\(e\.start_at\),/, why: "minutes until the next start, measured against the clock's instant: the same in every zone" },
-  ],
-  "components/widgets/today-strip.tsx": [
-    { pattern: /useState\(\(\) => new Date\(\)\)|setNow\(new Date\(\)\)/, why: "the moment, turned into the family's wall time where it is shown" },
   ],
   "components/widgets/event-countdown-widget.tsx": [
     { pattern: /useState\(\(\) => new Date\(\)\)|setNow\(new Date\(\)\)/, why: "the moment, ticking each minute so an event that ends during the day drops off it; the pick turns it into the family's days (familyTodayKey)" },

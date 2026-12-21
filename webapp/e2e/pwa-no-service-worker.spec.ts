@@ -153,3 +153,54 @@ test.describe("PWA without a service worker", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// A first installation can deliver "installed" after it has claimed the
+// page. Only a separate, waiting worker should prompt for a refresh.
+test.describe("PWA update notice", () => {
+  test.use({ locale: "en-US", viewport: { width: 390, height: 844 } });
+
+  test("first install stays quiet, a later update can be dismissed without applying it", async ({ page }) => {
+    await page.addInitScript(() => {
+      const current = new EventTarget();
+      const worker = Object.assign(new EventTarget(), {
+        state: "installing",
+        postMessage: (message: string) => {
+          if (message === "skipWaiting") document.body.dataset.applied = "yes";
+        },
+      });
+      const registration = Object.assign(new EventTarget(), {
+        installing: current,
+        waiting: null as EventTarget | null,
+      });
+      Object.defineProperty(navigator.serviceWorker, "controller", { value: current });
+      navigator.serviceWorker.register = async () => {
+        document.body.dataset.registered = "yes";
+        return registration as unknown as ServiceWorkerRegistration;
+      };
+      window.addEventListener("test-installed", () => {
+        registration.dispatchEvent(new Event("updatefound"));
+        Object.assign(current, { state: "installed" });
+        current.dispatchEvent(new Event("statechange"));
+      });
+      window.addEventListener("test-update", () => {
+        registration.installing = worker;
+        registration.dispatchEvent(new Event("updatefound"));
+        worker.state = "installed";
+        registration.waiting = worker;
+        worker.dispatchEvent(new Event("statechange"));
+      });
+    });
+    await page.goto("/join");
+    const body = page.locator("body");
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Update available" });
+    await expect(body).toHaveAttribute("data-registered", "yes");
+    await page.evaluate(() => { window.dispatchEvent(new Event("test-installed")); });
+    await expect(notice).toHaveCount(0);
+    await page.evaluate(() => { window.dispatchEvent(new Event("test-update")); });
+    await expect(notice).toHaveCount(1);
+    await expect(notice.getByRole("button", { name: "Refresh" })).toBeVisible();
+    await notice.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(body).not.toHaveAttribute("data-applied", "yes");
+  });
+});

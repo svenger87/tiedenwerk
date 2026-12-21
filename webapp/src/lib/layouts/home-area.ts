@@ -10,10 +10,9 @@
  * The navigation bar's real height at a screen width, in CSS pixels:
  * - below 768px, MobileNav: exactly --mobile-nav-height (2.8125rem, 45px;
  *   a phone's safe area comes on top, but a grid needs 600px and up);
- * - from 768px, DesktopNav: a 1px top border, 12px padding above and below
- *   and a 44px row of buttons (69px), which grow to 48px from 1024px (73px).
- * Note these are the bars as drawn, a pixel more than --nav-spacing at 768px
- * and up (the border), so a box never ends under the bar.
+ * - from 768px, DesktopNav: 16px of padding, two 1px borders and a 7px
+ *   bottom inset around a 44px row of buttons (69px total). The buttons
+ *   grow to 48px from 1024px (73px total). This matches --nav-spacing.
  */
 export function navHeightAt(width: number): number {
   return width < 768 ? 45 : width < 1024 ? 69 : 73;

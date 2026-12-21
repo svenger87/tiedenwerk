@@ -189,24 +189,15 @@ export function useSaveHomeAssistantSettings() {
     mutationFn: async (settings: Partial<HomeAssistantSettings>) => {
       if (!family?.id) throw new Error("No family");
 
-      // Get existing settings first
+      // A missing row is a successful GET with value: null. A failed read
+      // must never turn a partial update into a replacement of all settings.
       const existingResponse = await fetch(`/api/settings?family_id=${family.id}&key=${SETTINGS_KEYS.homeAssistant}`);
-      let existingSettings: HomeAssistantSettings = {
-        url: "",
-        access_token: "",
-        dashboards: [],
-      };
-
-      if (existingResponse.ok) {
-        const data = await existingResponse.json();
-        if (data.value) {
-          existingSettings = data.value;
-          // Ensure dashboards array exists
-          if (!existingSettings.dashboards) {
-            existingSettings.dashboards = [];
-          }
-        }
+      if (!existingResponse.ok) throw new Error("Could not read Home Assistant settings");
+      const { value } = await existingResponse.json();
+      if (value !== null && (!value || typeof value !== "object" || Array.isArray(value))) {
+        throw new Error("Invalid Home Assistant settings");
       }
+      const existingSettings: HomeAssistantSettings = value ?? { url: "", access_token: "", dashboards: [] };
 
       // Merge with new settings
       const newSettings: HomeAssistantSettings = {
@@ -238,16 +229,16 @@ export function useSaveHomeAssistantSettings() {
       return response.json();
     },
     onSuccess: async () => {
+      // A quick second edit must start with the saved list. Refresh the
+      // settings first, then probe the connection with the new credentials.
+      await queryClient.invalidateQueries({ queryKey: ["home-assistant-status", family?.id] });
+      queryClient.invalidateQueries({ queryKey: ["home-assistant-connection-check", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-config", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entities", family?.id] });
       // A reconnect starts the shared poll again, if a refused token stopped it.
       // Also how an energy, Tesla or dashboard change reaches it: those save
       // through here, and the entities they name join the family's poll.
       queryClient.invalidateQueries({ queryKey: ["ha-states", family?.id] });
-      // Waited for: the save is not over until the settings on screen are the
-      // saved ones, or a second quick edit would start from the old list and
-      // undo the first.
-      await queryClient.invalidateQueries({ queryKey: ["home-assistant-status", family?.id] });
     },
   });
 }
@@ -278,6 +269,7 @@ export function useDisconnectHomeAssistant() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["home-assistant-status", family?.id] });
+      queryClient.invalidateQueries({ queryKey: ["home-assistant-connection-check", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-config", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["home-assistant-entities", family?.id] });
       // The family's poll answered for a Home Assistant that is no longer

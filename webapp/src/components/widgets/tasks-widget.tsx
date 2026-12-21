@@ -13,7 +13,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useTodos, useUpdateTodo, usePeople, useSetting, useToday } from "@/hooks";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { useTodoPoints } from "@/hooks/use-todo-points";
@@ -267,7 +267,7 @@ export function TasksWidget({
         {totalOpen > maxItems && (
           <Link
             href="/todos"
-            className="mt-3 flex w-full items-center justify-center gap-1 border-t border-border/40 pt-3 text-sm text-primary/70 transition-colors hover:text-primary"
+            className="mt-3 flex min-h-11 w-full items-center justify-center gap-1 border-t border-border/40 pt-3 text-sm text-primary transition-colors hover:text-foreground"
           >
             <span>{t("moreCount", { count: totalOpen - maxItems })}</span>
             <ChevronRight className="size-3" />

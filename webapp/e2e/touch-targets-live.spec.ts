@@ -115,7 +115,14 @@ for (const screen of [
       const edit = page.getByRole("button", { name: `Edit ${HOLIDAY}` });
       await open(page, "/settings/holidays", edit);
       expect(await missedCorners(edit)).toEqual([]);
-      expect(await missedCorners(page.getByRole("button", { name: `Delete ${HOLIDAY}` }))).toEqual([]);
+      const remove = page.getByRole("button", { name: `Delete ${HOLIDAY}` });
+      expect(await missedCorners(remove)).toEqual([]);
+      await remove.tap();
+      const confirmation = page.getByRole("alertdialog");
+      await expect(confirmation).toContainText(HOLIDAY);
+      await confirmation.getByRole("button", { name: "Cancel" }).tap();
+      await expect(confirmation).not.toBeVisible();
+      await expect(edit).toBeVisible();
     });
 
     test("a meal answers a finger: the card itself opens it", async ({ page }) => {
@@ -129,10 +136,25 @@ for (const screen of [
     });
 
     test("notes and birthdays show their actions without a hover", async ({ page }) => {
-      const pin = page.getByRole("button", { name: "Pin note" }).first();
-      await open(page, "/notes", pin);
-      expect(await opacityOf(pin)).toBeGreaterThanOrEqual(0.5);
-      expect(await opacityOf(page.getByRole("button", { name: "Delete note" }).first())).toBeGreaterThanOrEqual(0.5);
+      const card = page.getByTestId("note-card").filter({ hasText: "claude-touch note" });
+      await open(page, "/notes", card);
+      await card.tap();
+      // The note sheet holds both actions, including on touch-only devices.
+      const sheet = page.getByTestId("note-sheet");
+      const pin = sheet.getByRole("switch", { name: "Pin to the wall" });
+      const remove = sheet.getByRole("button", { name: "Delete note" });
+      await expect(pin).toBeVisible();
+      for (const action of [pin, remove]) {
+        await expect.poll(() => opacityOf(action)).toBeGreaterThanOrEqual(0.5);
+        await expect.poll(() => missedCorners(action)).toEqual([]);
+      }
+      await pin.tap();
+      await expect(pin).toBeChecked();
+      await pin.tap();
+      await expect(pin).not.toBeChecked();
+      await remove.tap();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).tap();
+      await expect(sheet).toBeVisible();
 
       // A birthday is one row that opens its sheet; it has no edit button of its own.
       const row = page.getByRole("button", { name: new RegExp(BIRTHDAY) }).first();
@@ -150,18 +172,15 @@ for (const screen of [
       expect(await opacityOf(del)).toBeGreaterThanOrEqual(0.5);
       expect(await missedCorners(del)).toEqual([]);
       await add.click();
-      // The form opens with a height animation; measure it once it has settled.
-      const box = page.getByRole("textbox", { name: "New note" });
+      const sheet = page.getByTestId("note-sheet");
+      const box = sheet.getByRole("textbox", { name: "Note", exact: true });
       await expect(box).toBeVisible();
-      // Save is disabled (and so ignores pointers) until there is text.
+      const save = sheet.getByTestId("note-sheet-save");
+      await expect(save).toBeDisabled();
       await box.fill("claude-touch");
-      await expect.poll(async () => {
-        const a = (await box.boundingBox())?.y;
-        await page.waitForTimeout(250);
-        return a === (await box.boundingBox())?.y;
-      }).toBe(true);
-      for (const name of ["Cancel", "Save note"]) {
-        expect(await missedCorners(page.getByRole("button", { name, exact: true }).last()), name).toEqual([]);
+      await expect(save).toBeEnabled();
+      for (const action of [sheet.getByRole("button", { name: "Cancel", exact: true }), save]) {
+        await expect.poll(() => missedCorners(action)).toEqual([]);
       }
     });
   });

@@ -120,11 +120,17 @@ test.describe("the meal sheet", () => {
     await row.click();
     await expect(sheet).toHaveCount(0, { timeout: 30_000 });
 
-    // Mama and Papa: 2, and the recipe's own 12 said beside it.
+    // Two members, with at least one other left out. The demo and the
+    // development fixture use different names. The first chip is Everyone.
     await page.getByRole("button", { name: "Add meal", exact: true }).last().click();
     sheet = page.getByRole("dialog", { name: "Plan a meal" });
-    await sheet.getByRole("button", { name: "Mama", exact: true }).click();
-    await sheet.getByRole("button", { name: "Papa", exact: true }).click();
+    const chips = sheet.getByRole("group", { name: "For whom" }).getByRole("button");
+    await expect(chips.first()).toHaveAccessibleName("Everyone");
+    await expect(chips.nth(3), "the test family needs at least three members").toBeVisible();
+    await chips.nth(1).click();
+    await chips.nth(2).click();
+    await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(chips.nth(2)).toHaveAttribute("aria-pressed", "true");
     await sheet.getByPlaceholder("Search recipes or type a dish").fill(title);
     await expect(row).toContainText("2 servings (recipe: 12)");
     await row.click();
@@ -155,12 +161,14 @@ test.describe("the meal sheet", () => {
     await card.locator("[data-meal-open]").click();
     const sheet = page.getByRole("dialog", { name: note });
     await expect(sheet.getByTestId("meal-recipe-in-bin")).toBeVisible();
-    await sheet.getByRole("button", { name: "Papa", exact: true }).click();
+    const member = sheet.getByRole("group", { name: "For whom" }).getByRole("button").nth(1);
+    await member.click();
+    await expect(member).toHaveAttribute("aria-pressed", "true");
     await sheet.getByRole("button", { name: "Save" }).click();
     await expect(sheet).toHaveCount(0, { timeout: 30_000 });
     await expect
-      .poll(() => psql(`SELECT recipe_id || ' ' || servings || ' ' || note FROM meal_plan_entries WHERE id = '${withNote}'`))
-      .toBe(`${recipeId} 6 ${note}`);
+      .poll(() => psql(`SELECT recipe_id || ' ' || servings || ' ' || note || ' ' || cardinality(attendees) FROM meal_plan_entries WHERE id = '${withNote}'`))
+      .toBe(`${recipeId} 6 ${note} 1`);
 
     // Without a note it has no name, and is still saveable.
     await page.locator(`[data-meal-card="${without}"] [data-meal-open]`).click();

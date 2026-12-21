@@ -97,9 +97,9 @@ body[data-font-style-cjk="zcool-kuaile"] {
        5rem from before the nav's redesign, and things floated ~35px above
        the nav on phones. */
     --mobile-nav-height: 2.8125rem;
-    /* 44px items + py-3 = 68px. Must track DesktopNav's real height or the
-       fixed bar overlaps page content (raised from 4rem with KB-22). */
-    --desktop-nav-height: 4.25rem;
+    /* Dock footprint including its bottom inset and borders. Keep in step
+       with navHeightAt so the grid and fixed action bars meet the dock. */
+    --desktop-nav-height: calc(4.25rem + 1px);
     --nav-spacing: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
     /* The top safe area: 0 in a browser tab, ~47-59px on an iPhone installed
        to the home screen (viewport-fit=cover, status bar drawn over the
@@ -164,7 +164,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
        measured consequences included a 30px stat at 1.27:1 in light mode.
        These are the semantic replacements; they are the only colours a device
        card should reach for. */
-    --state-on: 150 43% 38%;          /* device is active */
+    --state-on: 150 43% 32%;          /* device is active */
     --state-light: 42 82% 42%;        /* a light that is emitting */
     --state-cool: 210 63% 48%;        /* climate cooling, water */
     --state-alert: 8 57% 52%;         /* alarm, fault */
@@ -200,7 +200,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --shadow-rgb: 60 45 30;
 
     /* weather */
-    --weather-rain: 210 63% 56%;
+    --weather-rain: 210 63% 42%;
     --weather-sun: 33 70% 51%;
     --weather-sunrise: 36 72% 42%;
     --weather-sunset: 24 66% 45%;
@@ -257,7 +257,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
 
   /* Nav items step up to 48px at lg, so the bar grows with them. */
   @media (min-width: 1024px) {
-    :root { --desktop-nav-height: 4.5rem; --nav-home-pin: 10.5rem; }
+    :root { --desktop-nav-height: calc(4.5rem + 1px); --nav-home-pin: 10.5rem; }
   }
 
   .dark {
@@ -280,10 +280,9 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --muted: 32 24% 18%;
     --muted-foreground: 36 20% 65%;
     --label-foreground: 36 24% 75%;
-    /* Toward white on a dark card, not black. 20% is the computed minimum;
-       28% ships for headroom. */
+    /* Calendar pills also sit on top of a tinted weekend or selected day. */
     --person-text-mix: #ffffff;
-    --person-text-amount: 28%;
+    --person-text-amount: 46%;
 
     --state-on: 155 41% 55%;
     --state-light: 45 85% 60%;
@@ -685,9 +684,9 @@ body[data-font-style-cjk="zcool-kuaile"] {
     text-shadow: 0 0 20px hsl(var(--month-primary) / 0.1);
   }
 
-  /* Colon static dim (no animation to avoid constant GPU recomposition on ARM) */
+  /* One contrast adjustment. Stacking opacity with 40% text made the separator disappear. */
   .clock-colon {
-    opacity: 0.4;
+    opacity: 0.85;
   }
 
   /* Hide scrollbar but keep functionality */
@@ -1559,6 +1558,41 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
   max-width: calc(2200px + 4rem);
   margin-inline: auto;
 }
+/* A clock with seconds and a localised period (e.g. "NACHM.") can be
+   wider than a phone or a compact column. Custom wall clocks size themselves. */
+.home-clock-face {
+  container: clock-face / inline-size;
+}
+@container clock-face (max-width: 39rem) {
+  .clock-glow[data-clock-extra] .clock-main {
+    font-size: min(27cqi, 6rem);
+  }
+  .clock-glow[data-clock-extra] .clock-seconds {
+    font-size: min(10cqi, 2.25rem);
+  }
+  .clock-glow[data-clock-extra] .clock-period {
+    font-size: min(5.5cqi, 1.5rem);
+    font-weight: 500;
+  }
+  .clock-glow[data-clock-extra="both"] .clock-main {
+    font-size: min(22cqi, 6rem);
+  }
+}
+@container clock-face (max-width: 17rem) {
+  .clock-glow .clock-main { font-size: 32cqi; }
+}
+
+/* A pinned note and compact mode can narrow the profiles on a wide screen. */
+.profile-row {
+  container: profiles / inline-size;
+}
+.profile-counts {
+  display: none;
+}
+@container profiles (max-width: 44rem) {
+  .profile-status { @apply sr-only; }
+  .profile-counts { display: flex; }
+}
 .home-signature {
   display: none;
 }
@@ -1597,10 +1631,11 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
   }
   .signature-dock {
     margin: 0 auto;
-    bottom: .375rem;
+    /* The lower border takes the last pixel of the half-rem inset. */
+    bottom: calc(.5rem - 1px);
     width: fit-content;
     max-width: calc(100% - 1.5rem);
-    padding-block: .375rem;
+    padding-block: .5rem;
     border: 1px solid hsl(var(--border) / .7);
     border-radius: 1.5rem;
     overflow: hidden;

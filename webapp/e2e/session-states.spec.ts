@@ -64,6 +64,18 @@ test.describe("the family token", () => {
     expect(familySessionState()).toBe("unavailable");
   });
 
+  test("a demo recheck confirms revocation early but keeps a fresh token on a transient error", async () => {
+    primeFamilyToken("sample", Math.floor(Date.now() / 1000) + 3600);
+    const calls = serveToken(() => json({ error: "session check failed" }, 503));
+    expect(await getFamilyToken()).toBe("sample");
+    expect(calls.n).toBe(0);
+    expect(await getFamilyToken({ refresh: true })).toBe("sample");
+    expect(calls.n).toBe(1);
+    serveToken(() => json({ token: null, expiresAt: null, session: "revoked" }));
+    expect(await getFamilyToken({ refresh: true })).toBeNull();
+    expect(familySessionState()).toBe("revoked");
+  });
+
   test("with no token at hand, a 503 fails the request instead of sending it without one", async () => {
     serveToken(() => json({ error: "session check failed" }, 503));
     await expect(getFamilyToken()).rejects.toBeInstanceOf(FamilySessionUnavailableError);
@@ -124,7 +136,7 @@ test.describe("the stored-family check", () => {
     expect(ask).toBeGreaterThan(-1);
     expect(ask).toBeLessThan(body.indexOf('.from("families")'));
     // A failed token request is "don't know", not a sign-out.
-    expect(body).toMatch(/token = await getFamilyToken\(\);\s*\}\s*catch\s*\{[\s\S]*?return null;/);
+    expect(body).toMatch(/token = await getFamilyToken\(\{ refresh: sharedDemo \}\);\s*\}\s*catch\s*\{[\s\S]*?return null;/);
 
     const guard = read("src", "components", "auth-guard.tsx");
     expect(guard).not.toMatch(/reset on the server|re-imported/);

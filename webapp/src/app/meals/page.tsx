@@ -58,8 +58,7 @@ export default function MealPlannerPage() {
   const intlLocale = useIntlLocale();
   const mealTypeLabel = (type: MealType) => t(`mealType.${type}` as "mealType.breakfast");
 
-  // The list on a phone, the grid from a tablet up; a choice made in the
-  // menu holds until the screen changes class.
+  // Start with the list. Larger screens can switch to the grid in the menu.
   const narrow = useMediaQuery("(max-width: 767px)");
   const [picked, setPicked] = useState<{ narrow: boolean; mode: "grid" | "list" } | null>(null);
   const viewMode: "grid" | "list" = picked && picked.narrow === narrow ? picked.mode : "list";
@@ -75,7 +74,7 @@ export default function MealPlannerPage() {
 
   const actions = useMealActions({ intlLocale, mealTypeLabel });
   const sheet = useMealSheet({ people, weekOf: actions.weekOf, actions });
-  const { sensors, handleDragStart, handleDragEnd, isDragActive, activeEntry, draggingRef } = useMealDrag({ mealPlanData, actions });
+  const { sensors, handleDragStart, handleDragEnd, handleDragCancel, isDragActive, activeEntry, draggingRef } = useMealDrag({ mealPlanData, actions });
 
   const [showWeekShopping, setShowWeekShopping] = useState(false);
   const [shopFor, setShopFor] = useState<{ recipeId: string; servings: number | null } | null>(null);
@@ -127,6 +126,7 @@ export default function MealPlannerPage() {
     sensors,
     handleDragStart,
     handleDragEnd,
+    handleDragCancel,
     weekDates,
     today,
     intlLocale,

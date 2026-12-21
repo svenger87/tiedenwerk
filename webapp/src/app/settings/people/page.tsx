@@ -27,6 +27,7 @@ import type { Person } from "@/types/database";
 import { usePeople, useCreatePerson, useUpdatePerson, useDeletePerson } from "@/hooks";
 import { ImageCropper } from "@/components/image-cropper";
 import { PageHeader } from "@/components/page-header";
+import { isEmojiAvatar, isImageAvatar } from "@/components/person-avatar";
 import { personRoleLabel } from "@/lib/person-role";
 import { personColorKey } from "@/lib/person-color";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
@@ -49,18 +50,6 @@ const PRESET_AVATARS = [
   "🧔", "👱", "👸", "🤴", "🧑", "👶",
   "🐱", "🐶", "🦊", "🐼", "🐨", "🦁",
 ];
-
-// Helper to check if avatar is emoji (not a URL or data URL)
-const isEmojiAvatar = (avatar: string | null): boolean => {
-  if (!avatar) return false;
-  return !avatar.startsWith("http") && !avatar.startsWith("data:");
-};
-
-// Helper to check if avatar is an uploaded file (data URL)
-const isUploadedAvatar = (avatar: string | null): boolean => {
-  if (!avatar) return false;
-  return avatar.startsWith("data:");
-};
 
 export default function PeopleSettingsPage() {
   const t = useTranslations("settings.people");
@@ -565,7 +554,7 @@ export default function PeopleSettingsPage() {
                   >
                     {person.avatar_url && isEmojiAvatar(person.avatar_url) ? (
                       <span className="text-2xl">{person.avatar_url}</span>
-                    ) : person.avatar_url && (isUploadedAvatar(person.avatar_url) || person.avatar_url.startsWith("http")) ? (
+                    ) : person.avatar_url && isImageAvatar(person.avatar_url) ? (
                        
                       <img
                         src={person.avatar_url}

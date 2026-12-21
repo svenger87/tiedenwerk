@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { ShoppingCart, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -123,7 +123,7 @@ export function ShoppingWidget({ maxItems = 4, className = "" }: ShoppingWidgetP
           )}
         </motion.div>
         {totalOpen > maxItems && (
-          <Link href="/shopping" className="mt-3 flex w-full items-center justify-center gap-1 border-t border-border/40 pt-3 text-sm text-primary/70 transition-colors hover:text-primary">
+          <Link href="/shopping" className="mt-3 flex min-h-11 w-full items-center justify-center gap-1 border-t border-border/40 pt-3 text-sm text-primary transition-colors hover:text-foreground">
             <span>{t("moreCount", { count: totalOpen - maxItems })}</span>
             <ChevronRight className="size-3" />
           </Link>

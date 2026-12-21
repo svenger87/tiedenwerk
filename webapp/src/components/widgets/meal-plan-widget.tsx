@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WidgetCard } from "@/components/widget-card";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useMealPlan, getWeekStart, useWeekStart, useToday } from "@/hooks";
 import type { MealType } from "@/types/database";
 import { useEntrance } from "@/hooks/use-entrance";
@@ -183,6 +183,7 @@ export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
                 <Link
                   key={entry.id}
                   href={`/meals?meal=${entry.id}`}
+                  prefetch={false}
                   className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 elev-sm transition-colors hover:bg-accent/50"
                 >
                   <span

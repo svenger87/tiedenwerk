@@ -6,7 +6,7 @@ import { CalendarDays, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WidgetLoadFailed } from "@/components/widget-card";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import {
   format,
   addDays,
@@ -193,6 +193,7 @@ export function useWeekOverview(shared?: WeekOverviewSource) {
 
 export function WeekOverviewWidget({ className }: WeekOverviewWidgetProps) {
   const t = useTranslations("weekOverviewWidget");
+  const events = useTranslations("upcomingEvents");
   const intlLocale = useIntlLocale();
   const { isLoading, isError, weekDays, holidays, totalWeekEvents, weekHasHoliday, holidayDayLabel, maxItems } = useWeekOverview();
 
@@ -214,7 +215,11 @@ export function WeekOverviewWidget({ className }: WeekOverviewWidgetProps) {
             </span>
             {t("title")}
           </CardTitle>
-          <Link href="/calendar" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
+          <Link
+            href="/calendar"
+            className="-my-1 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-2 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+          >
+            <span className="sr-only">{events("viewAllAria")}</span>
             <span className="hidden sm:inline">{t("weekEvents", { count: totalWeekEvents })}</span>
             <ChevronRight className="size-3.5" />
           </Link>
@@ -226,6 +231,7 @@ export function WeekOverviewWidget({ className }: WeekOverviewWidgetProps) {
             <Link
               key={day.date.toISOString()}
               href={`/calendar?date=${format(day.date, "yyyy-MM-dd")}`}
+              prefetch={false}
               className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-lg"
               aria-label={[
                 t("dayAria", { date: formatDay(day.date, intlLocale, "longWeekdayDayMonthLong"), count: day.totalItems }),
@@ -262,9 +268,9 @@ export function WeekOverviewWidget({ className }: WeekOverviewWidgetProps) {
                   day.isToday
                     ? "bg-primary text-primary-foreground"
                     : day.hasBirthday
-                    ? "bg-pink-500/20 text-pink-400"
+                    ? "bg-pink-500/15 text-pink-900 dark:text-pink-200"
                     : day.publicHoliday
-                    ? "bg-amber-400/15 text-amber-400"
+                    ? "bg-amber-400/15 text-warning-strong"
                     : "text-foreground"
                 } ${day.publicHoliday ? "ring-1 ring-amber-400/70" : ""}`}
               >

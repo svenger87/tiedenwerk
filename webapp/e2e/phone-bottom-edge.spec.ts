@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { establishSession } from "./session";
 import { psql, psqlRow, sqlText } from "./helpers/assistant-connect";
+import { navHeightAt } from "../src/lib/layouts/home-area";
 
 /**
  * What sits on the phone's bottom edge.
@@ -62,20 +63,24 @@ function measure(page: Page) {
     let box: HTMLElement | null = button.parentElement;
     while (box && !box.className.toString().includes("border-t")) box = box.parentElement;
     const bar = box!.getBoundingClientRect();
-    // The navigation along the screen's bottom edge: a fixed nav on screen
-    // that reaches the bottom. Others (one off screen, one at the top) are
-    // not it; counting them measured 293px and 524px with the bar visibly on it.
-    const navs = Array.from(document.querySelectorAll<HTMLElement>("nav")).filter((n) => {
+    // Phone tabs touch the edge. The desktop dock floats just above it.
+    // In both cases the action bar must meet the top of the visible nav.
+    const navs = Array.from(document.querySelectorAll<HTMLElement>("nav.signature-tabs, nav.signature-dock")).filter((n) => {
       const cs = getComputedStyle(n);
       const r = n.getBoundingClientRect();
-      return cs.position === "fixed" && cs.display !== "none" && r.height > 0 && r.top < innerHeight && r.bottom >= innerHeight - 1;
+      const maxInset = n.classList.contains("signature-dock") ? 8 : 1;
+      return cs.position === "fixed" && cs.display !== "none" && r.height > 0 && Math.abs(innerHeight - r.bottom) <= maxInset;
     });
     if (navs.length === 0) throw new Error("no navigation along the bottom edge");
     const navTop = Math.min(...navs.map((n) => n.getBoundingClientRect().top));
     // The page's cards (ui/card: rounded-2xl, elev-md); the bar is none of them.
     const cards = Array.from(document.querySelectorAll<HTMLElement>("#main-content .rounded-2xl.elev-md"));
     const lastCardBottom = Math.max(...cards.map((c) => c.getBoundingClientRect().bottom));
-    return { gap: Math.round(navTop - bar.bottom), lastCardClears: lastCardBottom <= bar.top + 0.5 };
+    return {
+      footprint: innerHeight - navTop,
+      gap: Math.round(navTop - bar.bottom),
+      lastCardClears: cards.length > 0 && lastCardBottom <= bar.top + 0.5,
+    };
   });
 }
 
@@ -96,6 +101,16 @@ test("the Re-sync bar sits on the navigation at the top of the page and at its e
   await expect.poll(async () => Math.abs((await measure(page)).gap)).toBeLessThanOrEqual(1);
   expect((await measure(page)).lastCardClears).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("page-end.png") });
+
+  // The wall layout shares these breakpoints with the fixed action bars.
+  // Check both sides, so a change to the dock cannot leave a hidden gap.
+  if (testInfo.project.name === "desktop") {
+    for (const width of [767, 768, 1023, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => (await measure(page)).footprint, `${width}px`).toBe(navHeightAt(width));
+      await expect.poll(async () => Math.abs((await measure(page)).gap), `${width}px`).toBeLessThanOrEqual(1);
+    }
+  }
 });
 
 test("scrolled to the end of a list, the last row is clear of the add button", async ({ page }, testInfo) => {

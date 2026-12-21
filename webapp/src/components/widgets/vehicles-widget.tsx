@@ -56,7 +56,7 @@ export function VehiclesWidget() {
   const v = vehicles[safeIdx];
 
   return (
-    <Link href="/vehicles" className="block h-full">
+    <Link href="/vehicles" prefetch={false} className="block h-full">
       <AnimatePresence mode="wait">
         <motion.div
           key={v.id}

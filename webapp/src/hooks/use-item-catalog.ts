@@ -88,7 +88,10 @@ export function useCatalogSearch(query: string, options?: { enabled?: boolean })
       const data = await response.json();
       return data.results;
     },
-    enabled: (options?.enabled ?? true) && !!family?.id && debouncedQuery.length >= 2,
+    // The query key still names the previous line while the new one debounces.
+    // Never offer that line's products for the item being typed now.
+    enabled: (options?.enabled ?? true) && !!family?.id && debouncedQuery.length >= 2 && debouncedQuery === query,
+    select: (rows) => debouncedQuery === query ? rows : [],
     staleTime: 1000 * 60 * 5, // 5 minutes
   });
 }

@@ -1,27 +1,32 @@
 <div align="center">
 
-<img src="assets/logos/tiedenwerk-app-banner.png" alt="Tiedenwerk" width="800"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="webapp/public/brand/horizontal-dark.svg">
+  <img src="webapp/public/brand/horizontal-primary.svg" alt="Tiedenwerk" width="226"/>
+</picture>
 
-### Your family's day, on one screen
+### A self-hosted family calendar for the kitchen wall and every phone
 
-Calendar, weather, meals, shopping, tasks, photos, and your smart home in a
-self-hosted dashboard built for the kitchen wall and every phone in the house.
+See who needs a ride, plan dinner and tick off groceries together.
+Run Tiedenwerk on your own server with Docker. No subscription or cloud account required.
+
+**[Try the live demo](https://demo.tiedenwerk.com)** · **[Install with Docker](#install)** ·
+[Home Assistant guide](https://github.com/svenger87/tiedenwerk/wiki/Home-Assistant) ·
+[Auf Deutsch](https://tiedenwerk.com/de)
+
+<a href="https://demo.tiedenwerk.com"><img src="assets/previews/family-board.png" alt="The Tiedenwerk demo household on a kitchen display beside its shared shopping list on a phone" width="900"/></a>
+
+<sub>The demo is shared and resets regularly. Use sample information only.</sub>
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/svenger87/tiedenwerk/ci.yml?branch=main&style=flat-square&label=CI&cacheSeconds=300)](https://github.com/svenger87/tiedenwerk/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/svenger87/tiedenwerk?style=flat-square&include_prereleases&cacheSeconds=300)](https://github.com/svenger87/tiedenwerk/releases)
 
-[Website](https://tiedenwerk.com) · [Live demo](https://demo.tiedenwerk.com) ·
+[Website](https://tiedenwerk.com) · [Screenshots](#screenshots) ·
 [Documentation](https://github.com/svenger87/tiedenwerk/wiki) ·
 [Community](https://github.com/svenger87/tiedenwerk/discussions)
 
-<br/>
-
-<img src="docs/wiki/images/dashboard-portrait.png" alt="Tiedenwerk dashboard — kitchen kiosk portrait view" width="420"/>
-
-<sub>Built for an always-on touchscreen. Works on phones, tablets, and desktop browsers too.</sub>
-
-<sub>Tiedenwerk was called Kinboard until December 2026.</sub>
+<sub>Looking for Kinboard? <a href="https://tiedenwerk.com/story">Read about the rename</a>.</sub>
 
 </div>
 
@@ -29,10 +34,10 @@ self-hosted dashboard built for the kitchen wall and every phone in the house.
 
 ## Install
 
-There are two ways in. The simplest is one file, `compose.yml`: paste it into
-your Compose UI (OpenMediaVault, Portainer, Unraid's Compose Manager, Dockge)
-and start it, or run it with Docker alone. The secrets create themselves, and
-updating is Pull, then Up.
+Start with one [compose.yml](https://github.com/svenger87/tiedenwerk/releases/latest/download/compose.yml).
+Paste it into Unraid’s Compose Manager, Dockge, OpenMediaVault or Portainer,
+or run these commands on a server with Docker Compose v2. Tiedenwerk generates
+the secrets on first start.
 
 ```bash
 mkdir tiedenwerk && cd tiedenwerk
@@ -68,10 +73,13 @@ curl -fsSL https://raw.githubusercontent.com/svenger87/tiedenwerk/main/install.s
 Settings that were called `KINBOARD_*` before the rename are `TIEDENWERK_*`
 now; the old names keep working until 2.0.
 
-Open the URL printed at the end and create your family. The first device receives
-a six-character join code for the other phones, tablets, and wall displays.
-Optional services are configured later in Settings: calendars under
-**Calendars & holidays**, Home Assistant, Bring! and the rest under **Smart home & connections**.
+Open the address printed by the installer and create your family. To connect
+another screen, open **Settings → Family code** on the first device. On the
+second device, open the same server, choose **Join with a code** and enter
+the six characters. Keep this code private.
+
+Add calendars under **Calendars & holidays** in Settings. Home Assistant,
+Bring! and other optional services live under **Smart home & connections**.
 
 The installer will never modify an existing installation. Existing
 installations keep their `.env`, secrets, data, compose overlays, and current
@@ -130,7 +138,7 @@ For production self-hosting (Traefik + custom domain + backups + updates), see [
   OpenWeatherMap, Bring!, and camera integrations.
 - Local data in a bundled Postgres stack, with backups and no hosted account or
   telemetry.
-- Touch-first layouts, installable PWAs, English, German, and French.
+- Touch-first layouts and installable PWAs in English, German, French and Chinese.
 
 [Explore every feature in the wiki](https://github.com/svenger87/tiedenwerk/wiki).
 
@@ -138,44 +146,39 @@ For production self-hosting (Traefik + custom domain + backups + updates), see [
 
 ## Screenshots
 
-A few highlights from the [demo data set](docs/wiki/screenshots/). See the [wiki](docs/wiki/) for the per-feature pages.
-
-> These were captured before the 1.7.0 interface work (larger type and navigation for wall displays, opaque dialogs, themed device colours). They still show the app faithfully, but the current build looks a little different — [the live demo](https://demo.tiedenwerk.com) is always the newest thing.
+These screens show the included demo family with simulated weather and Home Assistant devices. Select an image for a closer look.
 
 ### On your phone
 
-The wall display is the point, but you're not always in front of it. The whole app is responsive and installs as a PWA, so the shopping list you edit in the supermarket is on the kitchen wall before you get home, and push notifications reach you when you're out.
+Add Tiedenwerk to your home screen. Check the next appointment, tick off groceries or see what needs packing for school.
 
 <table>
   <tr>
-    <td align="center"><a href="docs/wiki/images/mobile/shopping-list-mixed.png"><img src="docs/wiki/images/mobile/shopping-list-mixed.png" alt="Shopping list on a phone" width="200"/></a><br/><sub><b>Shopping list</b><br/>Add with your thumb,<br/>tick off in the aisle</sub></td>
-    <td align="center"><a href="docs/wiki/images/mobile/settings-notifications.png"><img src="docs/wiki/images/mobile/settings-notifications.png" alt="Notification settings on a phone" width="200"/></a><br/><sub><b>Notifications</b><br/>Per device, so the<br/>wall stays quiet</sub></td>
-    <td align="center"><a href="docs/wiki/images/mobile/calendar-month-view.png"><img src="docs/wiki/images/mobile/calendar-month-view.png" alt="Calendar on a phone" width="200"/></a><br/><sub><b>Calendar</b><br/>Same data, laid out<br/>for a thumb</sub></td>
-    <td align="center"><a href="docs/wiki/images/mobile/dashboard-portrait.png"><img src="docs/wiki/images/mobile/dashboard-portrait.png" alt="Dashboard on a phone" width="200"/></a><br/><sub><b>Dashboard</b><br/>The same board,<br/>pocket-sized</sub></td>
+    <td align="center"><a href="assets/previews/home.png"><img src="assets/previews/home.png" alt="The next appointment, people and a pinned note" width="200"/></a><br/><sub>Today</sub></td>
+    <td align="center"><a href="assets/previews/shop.png"><img src="assets/previews/shop.png" alt="Check off groceries by aisle or scan a barcode" width="200"/></a><br/><sub>Shopping list</sub></td>
+    <td align="center"><a href="assets/previews/meals.png"><img src="assets/previews/meals.png" alt="Dinners for the week with a link to the shopping list" width="200"/></a><br/><sub>Meal plan</sub></td>
+    <td align="center"><a href="assets/previews/schedule.png"><img src="assets/previews/schedule.png" alt="Tomorrow’s timetable and packing list" width="200"/></a><br/><sub>School day</sub></td>
   </tr>
 </table>
 
 ### On the wall
 
+Use a [portrait board](assets/previews/portrait.png) in the kitchen or a wider screen to see the whole week.
+
 <table>
   <tr>
-    <td align="center"><a href="docs/wiki/images/shopping-list-mixed.png"><img src="docs/wiki/images/shopping-list-mixed.png" alt="Shopping" width="280"/></a><br/><sub>Shopping</sub></td>
-    <td align="center"><a href="docs/wiki/images/calendar-month-view.png"><img src="docs/wiki/images/calendar-month-view.png" alt="Calendar" width="280"/></a><br/><sub>Calendar</sub></td>
-    <td align="center"><a href="docs/wiki/images/home-automation-rooms.png"><img src="docs/wiki/images/home-automation-rooms.png" alt="Home automation" width="280"/></a><br/><sub>Home automation</sub></td>
+    <td align="center"><a href="assets/previews/wall-calendar.png"><img src="assets/previews/wall-calendar.png" alt="A shared month with one day open" width="280"/></a><br/><sub>Family calendar</sub></td>
+    <td align="center"><a href="assets/previews/wall-tasks.png"><img src="assets/previews/wall-tasks.png" alt="Chores grouped by family member" width="280"/></a><br/><sub>Shared tasks</sub></td>
+    <td align="center"><a href="assets/previews/wall-home.png"><img src="assets/previews/wall-home.png" alt="Lights and temperatures by room" width="280"/></a><br/><sub>Home Assistant</sub></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/wiki/images/energy-flow-diagram.png"><img src="docs/wiki/images/energy-flow-diagram.png" alt="Energy" width="280"/></a><br/><sub>Energy dashboard</sub></td>
-    <td align="center"><a href="docs/wiki/images/birthdays-year-ring.png"><img src="docs/wiki/images/birthdays-year-ring.png" alt="Birthdays" width="280"/></a><br/><sub>Birthdays</sub></td>
-    <td align="center"><a href="docs/wiki/images/recipes-library.png"><img src="docs/wiki/images/recipes-library.png" alt="Recipes" width="280"/></a><br/><sub>Recipes</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/wiki/images/meals-week-board.png"><img src="docs/wiki/images/meals-week-board.png" alt="Meal planning" width="280"/></a><br/><sub>Meal planning</sub></td>
-    <td align="center"><a href="docs/wiki/images/schedule-week-grid.png"><img src="docs/wiki/images/schedule-week-grid.png" alt="School schedule" width="280"/></a><br/><sub>School schedule</sub></td>
-    <td align="center"><a href="docs/wiki/images/todos-overview.png"><img src="docs/wiki/images/todos-overview.png" alt="Todos" width="280"/></a><br/><sub>Tasks & todos</sub></td>
+    <td align="center"><a href="assets/previews/wall-meals.png"><img src="assets/previews/wall-meals.png" alt="Meals arranged across the week" width="280"/></a><br/><sub>Weekly menu</sub></td>
+    <td align="center"><a href="assets/previews/wall-energy.png"><img src="assets/previews/wall-energy.png" alt="Solar production and battery charge over the day" width="280"/></a><br/><sub>Energy</sub></td>
+    <td align="center"><a href="assets/previews/wall-schedule.png"><img src="assets/previews/wall-schedule.png" alt="Lessons and schoolbag checklist side by side" width="280"/></a><br/><sub>School timetable</sub></td>
   </tr>
 </table>
 
-Every screenshot has a light-mode variant with a `-light` suffix, and the phone-viewport captures live in [`docs/wiki/images/mobile/`](docs/wiki/images/mobile/). The full toolchain that produces them — local docker stack with anonymized prod data + mock HA / Tesla / OpenWeatherMap servers + Playwright capture — lives in [`docs/wiki/screenshots/`](docs/wiki/screenshots/).
+See the [feature guides](docs/wiki/) for more examples and the [screenshot tools](docs/wiki/screenshots/) for the local setup.
 
 ---
 

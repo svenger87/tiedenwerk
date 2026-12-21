@@ -105,6 +105,11 @@ const ENERGY = {
   home_consumption: ["sensor.hausverbrauch", "Hausverbrauch", "3578", W("W", "power")],
 };
 
+const TEMPERATURES = [
+  { id: "sensor.indoor_temperature", name: "Indoor temperature", state: "21.5", attrs: { device_class: "temperature", unit_of_measurement: "°C" } },
+  { id: "sensor.outdoor_temperature", name: "Outside temperature", state: "15", attrs: { device_class: "temperature", unit_of_measurement: "°C" } },
+];
+
 const PEOPLE = [
   { id: "person.parent_a", name: "Parent A", state: "home", attrs: { latitude: 52.52, longitude: 13.405 } },
   { id: "person.parent_b", name: "Parent B", state: "home", attrs: { latitude: 52.52, longitude: 13.405 } },
@@ -113,7 +118,7 @@ const PEOPLE = [
 /** Every generic entity, by id: { id, name, state, attrs }. */
 export const CATALOGUE = new Map(
   [
-    ...LIGHTS, ...MEDIA, VACUUM, ...VACUUM_SENSORS.map(([, e]) => e), ...PEOPLE,
+    ...LIGHTS, ...MEDIA, VACUUM, ...VACUUM_SENSORS.map(([, e]) => e), ...PEOPLE, ...TEMPERATURES,
     ...Object.values(VEHICLE).map(([id, name, state, attrs]) => ({ id, name: `${VEHICLE_NAME} ${name}`, state, attrs })),
     ...Object.values(ENERGY).map(([id, name, state, attrs]) => ({ id, name, state, attrs })),
   ].map((e) => [e.id, e]),

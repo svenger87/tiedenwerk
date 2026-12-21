@@ -13,7 +13,8 @@ import {
   ArrowRight,
   Sparkles,
   RefreshCw,
-  PartyPopper,
+  Play,
+  ArrowUpRight,
   Plus,
   KeyRound,
   Upload,
@@ -35,6 +36,7 @@ import { postLocale } from "@/lib/locale-client";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { BrandLogo } from "@/components/brand-logo";
 import { joinFailureMessageKey } from "@/lib/sign-in-failures";
+import { projectLinks } from "@/lib/project-links";
 
 interface RecognizedDevice {
   device: {
@@ -54,11 +56,13 @@ class RestoreError extends Error {}
 export default function JoinPage() {
   const t = useTranslations("join");
   const locale = useLocale();
+  const common = useTranslations("common");
   const [mode, setMode] = useState<"join" | "create">("join");
   // Welcome gate: until the user picks a CTA (or is recognized / fresh-install
   // forced into create), show the welcome hero instead of a form.
   const [modeChosen, setModeChosen] = useState(false);
-  const [joinCode, setJoinCode] = useState("");
+  const [codeCells, setCodeCells] = useState<string[]>([]);
+  const joinCode = codeCells.join("");
   const [familyName, setFamilyName] = useState("");
   const [deviceName, setDeviceName] = useState("");
   const [error, setError] = useState("");
@@ -68,22 +72,26 @@ export default function JoinPage() {
   const [restoreSent, setRestoreSent] = useState<number | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
-  // Surfaces the demo family's join code on public-demo deployments
-  // (TIEDENWERK_DEMO_FAMILY_CODE set on the server). Self-hosters running
-  // their own household leave the env var unset and the banner never
-  // renders.
-  const { data: demoCode } = useQuery({
+  // Only an explicitly configured demo offers the sample household.
+  const { data: demoCode, isLoading: checkingDemo } = useQuery({
     queryKey: ["demo-code"],
     queryFn: async (): Promise<string | null> => {
-      const r = await fetch("/api/demo");
-      if (!r.ok) return null;
-      const data = await r.json();
-      return typeof data.code === "string" && data.code.length > 0 ? data.code : null;
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 5000);
+      try {
+        const r = await fetch("/api/demo", { signal: controller.signal });
+        if (!r.ok) return null;
+        const data = await r.json();
+        return typeof data.code === "string" && data.code.trim() ? data.code.trim() : null;
+      } finally {
+        window.clearTimeout(timeout);
+      }
     },
     staleTime: 60 * 60 * 1000,
+    retry: false,
   });
 
-  // Fingerprint recognition state
+  // Recognise only the device ID saved in this browser.
   const [recognizedDevices, setRecognizedDevices] = useState<RecognizedDevice[]>([]);
   const [isCheckingDevice, setIsCheckingDevice] = useState(true);
 
@@ -91,9 +99,11 @@ export default function JoinPage() {
   // mode and surface a welcome message instead of asking for a code that
   // doesn't exist.
   const [isFreshInstall, setIsFreshInstall] = useState(false);
+  const [checkingSetup, setCheckingSetup] = useState(true);
   // The server already has a family and takes no new ones
   // (TIEDENWERK_ALLOW_NEW_FAMILIES unset): only joining is offered.
-  const [creationClosed, setCreationClosed] = useState(false);
+  const [newFamiliesAllowed, setNewFamiliesAllowed] = useState<boolean>();
+  const creationClosed = !isFreshInstall && newFamiliesAllowed === false;
   // This page came over plain http from the internet, where the server
   // refuses sign-ins (lib/transport-guard.ts): say so up front.
   const [signInRefused, setSignInRefused] = useState(false);
@@ -107,34 +117,36 @@ export default function JoinPage() {
 
   const loading = joinFamily.isPending || createFamily.isPending || quickRejoin.isPending;
 
-  // Recognize only this browser's saved random device ID.
+  const recognize = findRecognizedDevice.mutateAsync;
   useEffect(() => {
-    const checkDevice = async () => {
-      try {
-        const result = await findRecognizedDevice.mutateAsync();
-        if (result && result.length > 0) {
-          setRecognizedDevices(result);
-        }
-      } catch (e) {
-        console.log("Device check failed:", e);
-      } finally {
-        setIsCheckingDevice(false);
-      }
+    let cancelled = false;
+    const finish = (devices?: RecognizedDevice[] | null) => {
+      if (cancelled) return;
+      cancelled = true;
+      if (devices?.length) setRecognizedDevices(devices);
+      setIsCheckingDevice(false);
     };
-    checkDevice();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // A slow recognition request must not replace a code already being entered.
+    const timeout = window.setTimeout(finish, 5000);
+    recognize().then(finish, () => finish()).finally(() => window.clearTimeout(timeout));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [recognize]);
 
   // Detect fresh install — flip to "create" mode if no families exist
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/setup/status")
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
+    fetch("/api/setup/status", { signal: controller.signal })
       .then((r) => r.json())
       .then((data: { hasFamilies?: boolean; newFamiliesAllowed?: boolean; signInRefused?: boolean }) => {
         if (cancelled) return;
         if (data.signInRefused === true) setSignInRefused(true);
+        setNewFamiliesAllowed(data.newFamiliesAllowed);
         if (data.hasFamilies !== false && data.newFamiliesAllowed === false) {
-          setCreationClosed(true);
           setMode("join");
         }
         if (data.hasFamilies === false) {
@@ -146,9 +158,14 @@ export default function JoinPage() {
       .catch(() => {
         // Network/API error → leave defaults; never push the user into
         // "Create" mode unless we're sure the database is empty.
+      })
+      .finally(() => {
+        window.clearTimeout(timeout);
+        if (!cancelled) setCheckingSetup(false);
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -157,27 +174,28 @@ export default function JoinPage() {
     setError("");
     try {
       await quickRejoin.mutateAsync({ deviceId });
-      router.push(safeNextPath(searchParams.get("next")));
-    } catch (err) {
-      console.error("Quick rejoin failed:", err);
+    } catch {
+      setMode("join");
+      setModeChosen(true);
       setError(t("rejoinError"));
       setRecognizedDevices([]); // Clear recognition on error
     }
   };
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const connect = async (code: string, name: string) => {
+    if (loading || signInRefused) return;
     setError("");
-
     try {
-      await joinFamily.mutateAsync({
-        joinCode: joinCode.toUpperCase(),
-        deviceName: deviceName || t("deviceNameDefault"),
-      });
-      router.push(safeNextPath(searchParams.get("next")));
+      await joinFamily.mutateAsync({ joinCode: code, deviceName: name });
+      // AuthGuard owns the redirect, including the requested page and setup.
     } catch (err) {
       setError(t(joinFailureMessageKey(err)));
     }
+  };
+
+  const handleJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (joinCode.length === 6) void connect(joinCode, deviceName.trim() || t("deviceNameDefault"));
   };
 
   // Restore from a Tiedenwerk export file. /api/import already creates the
@@ -263,7 +281,7 @@ export default function JoinPage() {
 
       await joinFamily.mutateAsync({
         joinCode: result.join_code,
-        deviceName: deviceName || t("deviceNameDefault"),
+        deviceName: deviceName.trim() || t("deviceNameDefault"),
       });
       // Best-effort, same as handleCreate — never blocks or fails the flow.
       postLocale(locale, result.family_id).catch(() => {});
@@ -294,7 +312,7 @@ export default function JoinPage() {
     try {
       const { family } = await createFamily.mutateAsync({
         familyName: familyName.trim(),
-        deviceName: deviceName || t("deviceNameDefault"),
+        deviceName: deviceName.trim() || t("deviceNameDefault"),
       });
       // Best-effort: back-fill the family-level locale setting so
       // server-generated push notifications match the UI language the
@@ -306,44 +324,54 @@ export default function JoinPage() {
     }
   };
 
-  const showWelcome = !modeChosen && recognizedDevices.length === 0 && !isFreshInstall && !isCheckingDevice;
+  const demo = !isFreshInstall ? demoCode : null;
+  const demoReset = demo && searchParams.get("reset") === "demo";
+  const canTrySetup = !!demo && newFamiliesAllowed === true;
+  const showWelcome = !modeChosen && recognizedDevices.length === 0 && !isFreshInstall;
+  const checking = checkingSetup || isCheckingDevice || (checkingDemo && !isFreshInstall);
+  const header = (
+    <header className="relative z-20 flex justify-end">
+      <LocaleSwitcher />
+    </header>
+  );
+
+  // Resolve the server mode before offering an action. In particular, never
+  // flash the create/restore form on a closed server or a public demo.
+  if (checking || signInRefused) {
+    return (
+      <main id="main-content" className="min-h-page flex flex-col p-4 sm:px-6 lg:px-8">
+        {header}
+        <div className="mx-auto my-auto w-full max-w-lg py-8">
+          {signInRefused ? (
+            <Card role="alert" data-testid="insecure-transport" className="border-destructive/40 bg-destructive/5 p-5">
+              <AlertCircle className="size-6 text-destructive" aria-hidden="true" />
+              <h1 className="text-xl font-medium">{t("insecureTransportTitle")}</h1>
+              <p className="text-muted-foreground">{t("insecureTransportBody")}</p>
+            </Card>
+          ) : (
+            <p role="status" className="flex items-center justify-center gap-2 text-muted-foreground">
+              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+              {common("loading")}
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
-    <main className="min-h-page flex flex-col px-4 pb-10 pt-4 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Background — flat page gradient, theme-following, no glass */}
+    <main id="main-content" className="min-h-page flex flex-col px-4 pb-10 pt-4 sm:px-6 lg:px-8 relative [overflow-wrap:anywhere]">
       <div className="page-gradient" />
-
-      {/* The language pills get a row of their own. They used to float
-          (absolute, top-right) over content that started 40px down, so on a
-          phone they sat on the welcome's first line, or on the fresh
-          install's icon: 64x26px of overlap at 375px. In the flow, nothing
-          can slide under them at any width or text size. */}
-      <header className="relative z-20 flex justify-end">
-        <LocaleSwitcher />
-      </header>
-
+      {header}
       <div className="flex flex-1 items-center justify-center pt-6">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
+          transition={{ duration: 0.25 }}
           // max-w-md is a phone measure. On a 1080x1920 portrait panel it left
           // roughly 70% of the first screen anyone ever sees empty (audit KB-45).
           className={`relative z-10 w-full min-w-0 ${showWelcome ? "max-w-6xl" : "max-w-lg"}`}
         >
-          {/* Plain http from the internet: sign-ins are refused, so say why first. */}
-          {signInRefused && (
-            <Card role="alert" data-testid="insecure-transport" className="mb-6 border-destructive/40 bg-destructive/5 p-4">
-              <div className="flex items-start gap-2">
-                <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium">{t("insecureTransportTitle")}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{t("insecureTransportBody")}</p>
-                </div>
-              </div>
-            </Card>
-          )}
-
           {/* Header / Welcome hero */}
           {showWelcome ? (
             // Landscape: 1024px at most, centred, and the card no wider than
@@ -366,43 +394,67 @@ export default function JoinPage() {
                     <BrandLogo variant="horizontal" alt="" className="h-9 sm:h-14" />
                   </div>
                   <h1 className="max-w-2xl break-words text-4xl min-[370px]:text-5xl font-display font-medium leading-[0.98] tracking-tight sm:text-6xl lg:text-7xl [@media(orientation:landscape)_and_(max-height:800px)]:text-6xl">
-                    {t("welcomeTitle")}
+                    {t(demo ? "demoTitle" : "welcomeTitle")}
                   </h1>
                   <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-                    {t("welcomeBody")}
+                    {t(demoReset ? "demoReset" : demo ? "demoBody" : creationClosed ? "existingBody" : "welcomeBody")}
                   </p>
                 </div>
-                <div className="order-last grid gap-3 sm:grid-cols-3 lg:mt-10 lg:max-w-2xl">
+                <div className="order-last grid gap-4 border-t border-border pt-5 sm:grid-cols-3 lg:mt-9 lg:max-w-2xl">
                   {[
                     { icon: CalendarDays, title: t("welcomeFeatureCalendarTitle"), body: t("welcomeFeatureCalendarBody") },
                     { icon: House, title: t("welcomeFeatureHomeTitle"), body: t("welcomeFeatureHomeBody") },
                     { icon: ShieldCheck, title: t("welcomeFeaturePrivacyTitle"), body: t("welcomeFeaturePrivacyBody") },
                   ].map(({ icon: Icon, title, body }) => (
-                    <div key={title} className="rounded-2xl border border-border/70 bg-card/60 p-4 elev-sm">
-                      <Icon className="mb-3 size-5 text-primary" strokeWidth={1.8} />
+                    <div key={title} className="grid grid-cols-[auto_1fr] items-center gap-x-3 sm:block">
+                      <Icon className="size-5 text-primary sm:mb-3" strokeWidth={1.8} aria-hidden="true" />
                       <p className="text-sm font-medium">{title}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{body}</p>
+                      <p className="col-start-2 mt-1 text-sm leading-snug text-muted-foreground">{body}</p>
                     </div>
                   ))}
                 </div>
               </div>
               <Card className="min-w-0 border-primary/20 bg-card sm:p-2 elev-lg">
-                <CardContent className="p-4 sm:p-6">
-                  <div className="mb-4 flex items-center gap-3 sm:mb-6">
-                    <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                      <Sparkles className="size-6" strokeWidth={1.8} />
-                    </div>
-                    <div>
-                      <p className="text-lg font-medium">{t("welcomeActionTitle")}</p>
-                      <p className="text-sm text-muted-foreground">{t("welcomeActionBody")}</p>
+                <CardContent className="flex flex-col gap-3 p-4 sm:p-6">
+                  <div className="mb-1 flex items-center gap-3">
+                    <img
+                      src="/brand/character-welcome.svg"
+                      alt=""
+                      width="72"
+                      height="72"
+                      className="size-16 shrink-0 rounded-full bg-[#F7F5EF] sm:size-[72px]"
+                    />
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-medium leading-tight">
+                        {t(demo ? "demoBannerTitle" : "welcomeActionTitle")}
+                      </h2>
+                      {!demo && !creationClosed && (
+                        <p className="mt-1 text-sm text-muted-foreground">{t("welcomeActionBody")}</p>
+                      )}
                     </div>
                   </div>
-                  <div className="flex flex-col gap-3">
-                    {creationClosed ? (
-                      <p data-testid="new-families-closed" className="text-sm text-muted-foreground">
-                        {t("newFamiliesClosed")}
+                  {demo ? (
+                    <>
+                      <p className="text-sm leading-relaxed text-muted-foreground" id="demo-notice">
+                        {t("demoBannerDescription")}
                       </p>
-                    ) : (
+                      <Button
+                        size="kiosk"
+                        className="h-auto min-h-14 w-full whitespace-normal px-3 py-3"
+                        onClick={() => void connect(demo, t("demoDevice"))}
+                        disabled={loading}
+                        aria-describedby="demo-notice"
+                      >
+                        {loading ? <Loader2 className="size-5 animate-spin" /> : <Play className="size-5" />}
+                        {t(loading ? "joinSubmitting" : "demoStart")}
+                      </Button>
+                      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                    </>
+                  ) : creationClosed ? (
+                    <p data-testid="new-families-closed" className="text-sm text-muted-foreground">
+                      {t("newFamiliesClosed")}
+                    </p>
+                  ) : (
                     <Button
                       size="kiosk"
                       className="h-auto min-h-14 w-full justify-between whitespace-normal px-3 py-3 text-left"
@@ -414,20 +466,46 @@ export default function JoinPage() {
                       <span className="flex items-center gap-2"><Plus className="size-5" strokeWidth={1.75} />{t("welcomeCreateCta")}</span>
                       <ArrowRight className="size-4" />
                     </Button>
-                    )}
+                  )}
+                  <Button
+                    size="kiosk"
+                    variant={demo ? "ghost" : creationClosed ? "default" : "outline"}
+                    disabled={loading}
+                    className={demo
+                      ? "h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-sm text-muted-foreground"
+                      : "h-auto min-h-14 w-full justify-between whitespace-normal px-3 py-3 text-left"}
+                    onClick={() => {
+                      setError("");
+                      setMode("join");
+                      setModeChosen(true);
+                    }}
+                  >
+                    <span className="flex items-center gap-2"><KeyRound className="size-5" strokeWidth={1.75} />{t("welcomeJoinCta")}</span>
+                    {!demo && <ArrowRight className="size-4" />}
+                  </Button>
+                  {canTrySetup && (
                     <Button
-                      size="kiosk"
-                      variant="outline"
-                      className="h-auto min-h-14 w-full justify-between whitespace-normal px-3 py-3 text-left"
+                      variant="ghost"
+                      disabled={loading}
+                      className="h-auto min-h-11 w-full whitespace-normal text-sm text-muted-foreground"
                       onClick={() => {
-                        setMode("join");
+                        setError("");
+                        setMode("create");
                         setModeChosen(true);
                       }}
                     >
-                      <span className="flex items-center gap-2"><KeyRound className="size-5" strokeWidth={1.75} />{t("welcomeJoinCta")}</span>
-                      <ArrowRight className="size-4" />
+                      <Plus className="size-4 shrink-0" aria-hidden />{t("demoTrySetup")}
                     </Button>
-                  </div>
+                  )}
+                  {demo && (
+                    <a
+                      className="flex min-h-11 items-center justify-center gap-2 border-t border-border pt-3 text-center text-sm font-medium text-primary hover:underline"
+                      href={projectLinks(locale).install}
+                      rel="noreferrer"
+                    >
+                      {t("demoInstall")} <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  )}
                 </CardContent>
               </Card>
             </div>
@@ -466,41 +544,20 @@ export default function JoinPage() {
             )}
           </AnimatePresence>
 
-          {/* Demo banner — only shown on public-demo installs */}
-          {demoCode && recognizedDevices.length === 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-6"
-            >
-              <Card className="p-4 border-primary/30 bg-primary/5">
-                <div className="flex items-start gap-3">
-                  <PartyPopper className="size-5 shrink-0 text-primary mt-0.5" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{t("demoBannerTitle")}</p>
-                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                      {t("demoBannerDescription")}
-                    </p>
-                    <div className="flex items-center gap-2 mt-3">
-                      <code className="rounded bg-background px-2 py-1 font-mono text-base tracking-[0.2em]">
-                        {demoCode}
-                      </code>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => {
-                          setMode("join");
-                          setJoinCode(demoCode);
-                          setModeChosen(true);
-                        }}
-                      >
-                        {t("demoBannerUseCode")}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            </motion.div>
+          {demo && !showWelcome && (
+            <div className="mb-4 text-center">
+              <p className="text-sm text-muted-foreground">
+                {t(mode === "create" && canTrySetup ? "demoTestData" : "demoBannerDescription")}
+              </p>
+              <Button
+                variant="link"
+                disabled={loading}
+                className="min-h-11"
+                onClick={() => { setError(""); setModeChosen(false); setRecognizedDevices([]); }}
+              >
+                {t("demoBack")}
+              </Button>
+            </div>
           )}
 
           {/* Quick Rejoin Section (shown when device is recognized) */}
@@ -542,8 +599,9 @@ export default function JoinPage() {
                   ))}
 
                   <button
-                    onClick={() => setRecognizedDevices([])}
-                    className="text-xs text-muted-foreground hover:text-foreground mt-3 w-full text-center transition-colors"
+                    onClick={() => { setMode("join"); setModeChosen(true); setRecognizedDevices([]); }}
+                    disabled={loading}
+                    className="min-h-11 text-sm text-muted-foreground hover:text-foreground mt-3 w-full text-center transition-colors"
                   >
                     {t("rejoinNotMe")}
                   </button>
@@ -553,7 +611,7 @@ export default function JoinPage() {
           </AnimatePresence>
 
           {/* Mode Tabs — hidden on fresh install (Create is the only valid path) */}
-          {!isFreshInstall && !creationClosed && modeChosen && recognizedDevices.length === 0 && (
+          {(!demo || canTrySetup) && !isFreshInstall && !creationClosed && modeChosen && recognizedDevices.length === 0 && (
             <div className="flex gap-1 mb-4 p-1 border border-border bg-secondary/50 rounded-2xl">
               <button
                 aria-pressed={mode === "join"}
@@ -590,7 +648,12 @@ export default function JoinPage() {
               <form onSubmit={handleJoin} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <label htmlFor="join-code" className="text-sm font-medium">{t("joinCodeLabel")}</label>
-                  <CodeInput value={joinCode} onChange={setJoinCode} length={6} invalid={!!error} />
+                  <CodeInput
+                    value={codeCells}
+                    onChange={(cells) => { setCodeCells(cells); setError(""); }}
+                    disabled={loading}
+                    invalid={!!error}
+                  />
                   {error ? (
                     <p id="join-code-error" role="alert" className="mt-1 flex items-center justify-center gap-1.5 text-sm font-medium text-destructive">
                       <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
@@ -663,7 +726,7 @@ export default function JoinPage() {
                   type="submit"
                   size="kiosk"
                   className="w-full"
-                  disabled={loading || !familyName.trim()}
+                  disabled={loading || restoring || !familyName.trim()}
                 >
                   {loading ? (
                     t("createSubmitting")
@@ -683,7 +746,7 @@ export default function JoinPage() {
           {/* Restore from backup — quiet secondary action, create-family
               screen only (a restore rebuilds a whole family, so it doesn't
               belong on the join-with-code tab). */}
-          {mode === "create" && !creationClosed && (modeChosen || isFreshInstall) && recognizedDevices.length === 0 && (
+          {mode === "create" && !demo && !creationClosed && (modeChosen || isFreshInstall) && recognizedDevices.length === 0 && (
             <div className="mt-4 text-center">
               <input
                 ref={restoreInputRef}
@@ -719,7 +782,7 @@ export default function JoinPage() {
 
           {/* After site data is cleared, the saved device ID is gone. Show where
               to find the family code needed to rejoin. */}
-          {!isFreshInstall &&
+          {!demo && !isFreshInstall &&
             modeChosen &&
             !isCheckingDevice &&
             recognizedDevices.length === 0 &&

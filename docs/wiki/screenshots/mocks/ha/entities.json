@@ -367,6 +367,14 @@
     }
   },
   {
+    "entity_id": "sensor.e_auto_laderate",
+    "state": "0",
+    "attributes": {
+      "friendly_name": "E-Auto Laderate",
+      "unit_of_measurement": "km/h"
+    }
+  },
+  {
     "entity_id": "sensor.e_auto_ladestatus",
     "state": "Disconnected",
     "attributes": {
@@ -429,6 +437,24 @@
       "friendly_name": "E-Auto Restladezeit",
       "unit_of_measurement": "min",
       "device_class": "duration"
+    }
+  },
+  {
+    "entity_id": "sensor.indoor_temperature",
+    "state": "21.5",
+    "attributes": {
+      "friendly_name": "Indoor temperature",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C"
+    }
+  },
+  {
+    "entity_id": "sensor.outdoor_temperature",
+    "state": "15",
+    "attributes": {
+      "friendly_name": "Outside temperature",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C"
     }
   },
   {

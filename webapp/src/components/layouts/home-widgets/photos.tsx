@@ -47,6 +47,7 @@ export function PhotosHomeWidget({ box }: HomeWidgetProps) {
     <Link
       ref={ref}
       href={photoViewerHref(photo?.id)}
+      prefetch={false}
       aria-label={photo ? tp("openPhoto") : tp("title")}
       className={`relative block size-full overflow-hidden ${HOME_CARD_CORNER} border border-border bg-muted elev-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${isLoading ? "animate-pulse" : ""}`}
       data-testid="home-photos"

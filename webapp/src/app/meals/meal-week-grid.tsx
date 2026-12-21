@@ -5,7 +5,6 @@ import { Fragment } from "react";
 import {
   DndContext,
   DragOverlay,
-  closestCenter,
   type useSensors,
   type DragStartEvent,
   type DragEndEvent,
@@ -14,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { formatDate, type useMealPlan } from "@/hooks";
 import { MEAL_ORDER } from "@/lib/meal-plan";
 import type { MealPlanEntryWithRecipe, MealType, Person, Recipe } from "@/types/database";
+import { mealCollision } from "./use-meal-drag";
 import { MEAL_TYPE_ICONS } from "./meal-options";
 import { MealSlot } from "./meal-slot";
 import { MealEntryCard, type MealCardAction } from "./meal-entry-card";
@@ -30,6 +30,7 @@ export function MealWeekGrid({
   sensors,
   handleDragStart,
   handleDragEnd,
+  handleDragCancel,
   weekDates,
   today,
   intlLocale,
@@ -45,6 +46,7 @@ export function MealWeekGrid({
   sensors: ReturnType<typeof useSensors>;
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
+  handleDragCancel: () => void;
   weekDates: string[];
   today: string;
   intlLocale: string;
@@ -62,7 +64,7 @@ export function MealWeekGrid({
 
   return (
     <>
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={mealCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
       <Card><CardContent className="p-4 overflow-x-auto" data-swipe-scroll>
         <div
           className={`grid min-w-[800px] grid-cols-[80px_repeat(7,minmax(0,1fr))] gap-2 ${
