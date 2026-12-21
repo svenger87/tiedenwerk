@@ -8,9 +8,10 @@ birthdays, countdowns and screen messages. They can also read the energy
 sensors and the cars' charge level, ask to book pocket money, and control the
 Home Assistant devices you have put in Tiedenwerk's device catalogue.
 
-Anything that opens the house (a lock, an alarm, a garage door, a scene or a
-script) and every pocket-money booking waits for a family member to allow it
-on a Tiedenwerk screen with the settings PIN. Anyone at a screen can deny it.
+By default, sensitive device actions and pocket-money bookings wait for a
+family member to confirm with the settings PIN on a Tiedenwerk screen. Anyone
+at a screen can deny the request. See [Permissions and safety](AI-Assistants-Permissions-and-Safety)
+for the full list and how approval works.
 
 Nothing is reachable until you switch it on, and each connection gets only
 the permissions you tick when you connect it.
@@ -46,8 +47,11 @@ a LAN address. See [Self-hosting notes](AI-Assistants-Self-Hosting).
    the assistant should not be allowed to do, enter your **Settings PIN** and
    select **Allow**. If your family has no settings PIN yet, you set one
    here.
-5. Ask something. *"What's on the calendar tomorrow?"* or *"Was steht morgen
-   im Kalender?"*
+5. Start with a read-only request: *"What's on the family calendar tomorrow?"*
+   or *"Was steht morgen im Familienkalender?"* If you grant shopping-list
+   write access, try *"Add a litre of milk to the shopping list"* or *"Setz
+   einen Liter Milch auf die Einkaufsliste."* The item appears on the same
+   list the family uses on the wall display and phones.
 
 The connection now appears under **Settings → Integration tokens** with an
 **Assistant** label, its name and its permissions. **Revoke** there
