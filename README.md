@@ -5,10 +5,14 @@
   <img src="webapp/public/brand/horizontal-primary.svg" alt="Tiedenwerk" width="226"/>
 </picture>
 
-### A self-hosted family calendar for the kitchen wall and every phone
+### A self-hosted family dashboard for wall tablets and phones
 
 See who needs a ride, plan dinner and tick off groceries together.
-Run Tiedenwerk on your own server with Docker. No subscription or cloud account required.
+Run Tiedenwerk on your own server with Docker, with or without Home Assistant.
+No subscription or cloud account is needed for the dashboard.
+
+Optional [AI assistants via MCP](#ai-assistants) can answer “What's on our
+calendar tomorrow?” or add milk to the same shopping list you use on the wall.
 
 **[Try the live demo](https://demo.tiedenwerk.com)** · **[Install with Docker](#install)** ·
 [Home Assistant guide](https://github.com/svenger87/tiedenwerk/wiki/Home-Assistant) ·
@@ -138,7 +142,7 @@ For production self-hosting (Traefik + custom domain + backups + updates), see [
   OpenWeatherMap, Bring!, and camera integrations.
 - Local data in a bundled Postgres stack, with backups and no hosted account or
   telemetry.
-- Touch-first layouts and installable PWAs in English, German, French and Chinese.
+- Touch-first layouts and installable PWAs. The app is available in English, German, French, and Simplified Chinese.
 
 [Explore every feature in the wiki](https://github.com/svenger87/tiedenwerk/wiki).
 
@@ -204,6 +208,9 @@ Most dashboards read Home Assistant. Tiedenwerk also **feeds it** — the family
 day becomes entities you can automate on, in an installation that already runs
 your house.
 
+First [install the Tiedenwerk server](#install). The Home Assistant integration
+connects to that server; it does not install or run the dashboard.
+
 Install from HACS as a custom repository
 ([svenger87/tiedenwerk-homeassistant](https://github.com/svenger87/tiedenwerk-homeassistant)),
 paste a token from **Settings → Smart home & connections → Integration tokens**, and you get:
@@ -250,17 +257,28 @@ items cannot create tasks, and a read-only token cannot write at all.
 
 ### AI assistants
 
-Claude and ChatGPT can read the family's calendar, tasks, notes, meal plan
-and shopping list, add to and edit them, find recipes, set timers, keep
-birthdays, read the timetable and the energy sensors, ask to book pocket
-money, and control devices in a
-Home Assistant catalogue the family sets up — anything beyond the plainly
-harmless waits for a family member to confirm it on a Tiedenwerk screen or
-phone — through Tiedenwerk's built-in MCP endpoint. Add
-`https://<your-tiedenwerk>/api/mcp` as a custom connector — after switching on
-**Allow AI assistants** under Settings → Smart home & connections → Integration tokens — and approve the
-request Tiedenwerk shows you. See [AI assistants](https://github.com/svenger87/tiedenwerk/wiki/AI-Assistants).
+The built-in [Model Context Protocol (MCP)](https://modelcontextprotocol.io)
+endpoint lets compatible assistants such as Claude or ChatGPT use the same
+calendar and lists your family already uses, within the permissions you grant.
+For example:
 
+- “What's on the family calendar tomorrow?” Start with read-only access.
+- “Add a litre of milk to the shopping list.” Grant shopping-list write access
+  if you want the change to appear on the wall and on phones.
+
+Home Assistant is not required for these uses. If you connect Home Assistant,
+the assistant can access only devices you list in Tiedenwerk's catalogue and
+only the actions available for each device type. By default, sensitive device
+actions and pocket-money bookings wait for PIN confirmation on a Tiedenwerk screen or
+phone.
+
+Switch on **Allow AI assistants** under **Settings → Smart home & connections →
+Integration tokens**. Copy your server's `/api/mcp` address, add it as a custom
+connector and approve only the permissions you need. Cloud clients need to
+reach your server over HTTPS. See the [setup guide](https://github.com/svenger87/tiedenwerk/wiki/AI-Assistants)
+and the [full capability list](https://github.com/svenger87/tiedenwerk/wiki/AI-Assistants-Capabilities)
+for tasks, notes, recipes, meals, timers, birthdays, school timetables, energy
+and more.
 
 Niche integrations (Tesla Fleet, Zendure SolarFlow batteries, etc.) ship as opt-in plugins. See the [Plugin development guide](https://github.com/svenger87/tiedenwerk/wiki/Plugin-Development) to write your own.
 
@@ -273,7 +291,7 @@ Niche integrations (Tesla Fleet, Zendure SolarFlow batteries, etc.) ship as opt-
 - **[TanStack Query](https://tanstack.com/query)** (server state) + **[Zustand](https://zustand-demo.pmnd.rs/)** (client state)
 - **PostgreSQL** (the [Supabase](https://supabase.com/) Postgres image) + **[PostgREST](https://postgrest.org/)**, queried with `@supabase/postgrest-js` — self-hosted; uploads and live updates (Server-Sent Events over Postgres `LISTEN`/`NOTIFY`) are served by the Next.js app itself
 - **Six containers**: `db`, `db-init` (one-shot), `rest`, `webapp`, `cron` (Ofelia), `go2rtc` — the family opens one address on one port
-- **[next-intl](https://next-intl.dev/)** for i18n (EN/DE/FR)
+- **[next-intl](https://next-intl.dev/)** for app translations
 - **[Framer Motion](https://www.framer.com/motion/)** for transitions
 - **Service worker + IndexedDB** for offline shopping
 - **[Playwright](https://playwright.dev/)** for the screenshot capture suite
@@ -334,7 +352,7 @@ Quick orientation:
 
 - **Bugs** — [open an issue](https://github.com/svenger87/tiedenwerk/issues/new?template=bug_report.yml) with logs + the route that broke
 - **Features** — open a [GitHub Discussion](https://github.com/svenger87/tiedenwerk/discussions) before a substantial PR
-- **Translations** — `webapp/messages/*.json` is the source of truth; PRs adding new locales (FR, ES, IT, NL…) gladly accepted
+- **Translations** — [message files](webapp/messages) hold the translations. PRs improving existing translations or adding a new locale are welcome.
 - **Plugins** — the plugin system isn't carved in stone yet; open a discussion to help shape it
 - **Security** — see [`SECURITY.md`](SECURITY.md) — please don't file public issues for credential / data-access vulnerabilities
 
