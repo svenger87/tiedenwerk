@@ -872,13 +872,13 @@ if want docs; then
   }
   step "changed for the rig: kinboard or tiedenwerk / kinboard-webapp / kinboard-db -> kbmig-docs / kbmig-docscmp-webapp / kbmig-docscmp2-db, port 3001 -> $P_DOCS, /srv/kinboard -> a temp folder, the volumes and network -> kbmig-docscmp2-*, image tags -> the images under test, no --restart"
   doc_tag="$(grep -oE 'ghcr.io/svenger87/(kinboard|tiedenwerk)-aio:[a-z0-9.-]+' <<<"$run_cmd" | head -1)"
-  # Before the launch the new name's package is private: the same release is
-  # published under the old name too, so that one is what a pull can show.
-  pull_tag="$doc_tag"
-  if ! docker manifest inspect "$doc_tag" >/dev/null 2>&1 && [ "${doc_tag#ghcr.io/svenger87/tiedenwerk-aio:}" != "$doc_tag" ]; then
-    pull_tag="ghcr.io/svenger87/kinboard-aio:${doc_tag##*:}"
+  guide="$(bash "$REPO_ROOT/scripts/rigs/migration-aio/guide-image.sh" "$doc_tag")"; rc=$?
+  if [ $rc = 3 ]; then
+    step "note: $guide"
+    [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning title=All-in-one guide::$guide"
+  else
+    check "E: the image the wiki names can be pulled ($guide)" test $rc = 0
   fi
-  check "E: the image the wiki names can be pulled ($doc_tag${pull_tag:+, checked as $pull_tag})" docker manifest inspect "$pull_tag"
   if one_up kbmig-docscmp "$P_DOCSCMP"; then
     docker exec -i kbmig-docscmp-db psql -X -q -U postgres -d postgres <"$SEED_SQL" >/dev/null 2>&1
     mkdir -p "$WORK/docs-cwd" "$WORK/docs-data"; cd "$WORK/docs-cwd" || exit 1
