@@ -7,6 +7,7 @@ import { createServer, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import { NextRequest } from "next/server";
 import webpush from "web-push";
 import { POST as birthdayReminders } from "../src/app/api/cron/birthday-reminders/route";
@@ -405,7 +406,7 @@ test("an answer that trickles in, or breaks off half way, ends the send too", as
   test.setTimeout(60_000);
   const dir = mkdtempSync(join(tmpdir(), "push-tls-"));
   execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
-    "-subj", "/CN=127.0.0.1", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "ignore" });
+    "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "ignore" });
   const answered: string[] = [];
   const closed: string[] = [];
   const drips: ReturnType<typeof setInterval>[] = [];
@@ -432,9 +433,9 @@ test("an answer that trickles in, or breaks off half way, ends the send too", as
       }, { title: "Timer", body: "" }),
       new Promise((resolve) => setTimeout(resolve, 25_000, "still waiting")),
     ]);
-  // The stand-in's certificate is its own; read per connection, put back below.
-  const before = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  // The stand-in signs its own certificate: trusted for this test, put back below.
+  const trusted = getCACertificates("default");
+  setDefaultCACertificates([...trusted, readFileSync(join(dir, "cert.pem"), "utf8")]);
   try {
     const [ok, drip, cut] = await Promise.all([send("/ok"), send("/drip"), send("/cut")]);
     expect([...answered].sort()).toEqual(["/cut", "/drip", "/ok"]);
@@ -444,8 +445,7 @@ test("an answer that trickles in, or breaks off half way, ends the send too", as
     // Hung up, not just no longer waited for.
     await expect.poll(() => closed).toContain("/drip");
   } finally {
-    if (before === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
-    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = before;
+    setDefaultCACertificates(trusted);
     drips.forEach(clearInterval);
     service.closeAllConnections();
     service.close();
