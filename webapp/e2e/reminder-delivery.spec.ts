@@ -1,7 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { createECDH, randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
 import { createServer, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import webpush from "web-push";
 import { POST as birthdayReminders } from "../src/app/api/cron/birthday-reminders/route";
@@ -393,6 +398,58 @@ test("a push service that accepts the connection and never answers fails the sen
   } finally {
     for (const s of sockets) s.destroy();
     silent.close();
+  }
+});
+
+test("an answer that trickles in, or breaks off half way, ends the send too", async () => {
+  test.setTimeout(60_000);
+  const dir = mkdtempSync(join(tmpdir(), "push-tls-"));
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
+    "-subj", "/CN=127.0.0.1", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "ignore" });
+  const answered: string[] = [];
+  const closed: string[] = [];
+  const drips: ReturnType<typeof setInterval>[] = [];
+  const service = createHttpsServer({ key: readFileSync(join(dir, "key.pem")), cert: readFileSync(join(dir, "cert.pem")) }, (req, res) => {
+    const path = req.url!;
+    answered.push(path);
+    res.on("error", () => {});
+    res.on("close", () => closed.push(path));
+    if (path === "/ok") return void res.writeHead(201).end();
+    res.writeHead(201, { "content-length": "100000" });
+    res.write("x");
+    if (path === "/drip") drips.push(setInterval(() => res.write("x"), 500));
+    else setTimeout(() => res.destroy(), 200);
+  });
+  await new Promise<void>((resolve) => service.listen(0, "127.0.0.1", resolve));
+  const keys = createECDH("prime256v1");
+  keys.generateKeys();
+  const send = (path: string) =>
+    Promise.race([
+      sendPushNotification({
+        id: "s", device_id: "d", family_id: FAMILY, is_active: true,
+        endpoint: `https://127.0.0.1:${(service.address() as AddressInfo).port}${path}`,
+        p256dh_key: keys.getPublicKey("base64url"), auth_key: randomBytes(16).toString("base64url"),
+      }, { title: "Timer", body: "" }),
+      new Promise((resolve) => setTimeout(resolve, 25_000, "still waiting")),
+    ]);
+  // The stand-in's certificate is its own; read per connection, put back below.
+  const before = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  try {
+    const [ok, drip, cut] = await Promise.all([send("/ok"), send("/drip"), send("/cut")]);
+    expect([...answered].sort()).toEqual(["/cut", "/drip", "/ok"]);
+    expect(ok).toMatchObject({ success: true });
+    expect(drip).toMatchObject({ success: false, shouldDeactivate: false });
+    expect(cut).toMatchObject({ success: false, shouldDeactivate: false });
+    // Hung up, not just no longer waited for.
+    await expect.poll(() => closed).toContain("/drip");
+  } finally {
+    if (before === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = before;
+    drips.forEach(clearInterval);
+    service.closeAllConnections();
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

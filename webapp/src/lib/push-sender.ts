@@ -1,3 +1,4 @@
+import { Agent } from "node:https";
 import webpush from "web-push";
 import { instanceVapidSubject } from "@/lib/instance-config";
 import { desktopRow, isDesktopTarget, oneTargetPerDevice } from "@/lib/notifications/desktop";
@@ -78,13 +79,35 @@ function getVapidConfig(env: Record<string, string | undefined> = process.env) {
 }
 
 /**
- * How long a push service may stay silent before the send counts as failed.
- * web-push sets no limit of its own, and the processor sends one group after
- * another, so an endpoint that never answers held up every later one. Counted
- * by the socket's idle timer, which Node restarts once during the TLS
- * handshake: a silent endpoint costs up to twice this.
+ * How long one send may take, from connecting to the end of the answer. The
+ * processor sends one group after another, so an endpoint that never finishes
+ * holds up every later one.
+ *
+ * web-push's own `timeout` is no such limit: it only counts silence, so an
+ * answer that trickles in never reaches it, and when the connection breaks in
+ * the middle of an answer the library's promise never settles at all.
  */
-const PUSH_TIMEOUT_MS = 10_000;
+const PUSH_DEADLINE_MS = 15_000;
+
+/**
+ * Runs one send with an agent of its own, and fails it at the deadline.
+ * Destroying the agent closes the connection, so nothing is left reading.
+ */
+async function withinDeadline<T>(send: (agent: Agent) => Promise<T>): Promise<T> {
+  const agent = new Agent();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      send(agent),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`No complete answer within ${PUSH_DEADLINE_MS / 1000} s`)), PUSH_DEADLINE_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    agent.destroy();
+  }
+}
 
 let vapidConfigured = false;
 
@@ -159,19 +182,19 @@ export async function sendPushNotification(
     const webPushSub = toWebPushSubscription(subscription);
     const { publicKey, privateKey } = getVapidConfig();
 
-    await webpush.sendNotification(
-      webPushSub,
-      JSON.stringify(payload),
-      {
+    // The contact push services see: VAPID_SUBJECT, else the one the
+    // install's operator gave in the first-run sequence or Settings
+    // (RFC-024 §8), else the old default. Per send, so a change in
+    // Settings needs no restart.
+    const vapidDetails = { subject: await instanceVapidSubject(), publicKey: publicKey!, privateKey: privateKey! };
+
+    await withinDeadline((agent) =>
+      webpush.sendNotification(webPushSub, JSON.stringify(payload), {
         TTL: 60 * 60, // 1 hour
         urgency: "normal",
-        timeout: PUSH_TIMEOUT_MS,
-        // The contact push services see: VAPID_SUBJECT, else the one the
-        // install's operator gave in the first-run sequence or Settings
-        // (RFC-024 §8), else the old default. Per send, so a change in
-        // Settings needs no restart.
-        vapidDetails: { subject: await instanceVapidSubject(), publicKey: publicKey!, privateKey: privateKey! },
-      }
+        agent,
+        vapidDetails,
+      }),
     );
 
     console.log(`[Push] Notification sent to device ${subscription.device_id}`);
