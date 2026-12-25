@@ -4,7 +4,6 @@ import {
   CaldavAuthError,
   type DiscoveredCaldavCalendar,
 } from "@/lib/caldav-client";
-import { getCaldavCredentials } from "@/lib/caldav-credentials";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 
 // tsdav reaches for Node's http/https stack through its fetch shim, and
@@ -21,16 +20,11 @@ export const dynamic = "force-dynamic";
  *
  * The credentials in the request body are used for this one round-trip
  * and deliberately not persisted — they're only stored once the user
- * actually adds a calendar (POST /api/caldav/calendars). The one
- * exception is re-discovery for an existing calendar: passing
- * `calendar_id` instead of a password reuses the stored one, so the
- * settings UI can refresh a calendar list without asking the user to
- * retype a 30-character app password.
+ * actually adds a calendar (POST /api/caldav/calendars). A stored
+ * password is never used here: the server address comes from the request,
+ * so the password for it has to come with it.
  *
- * Auth model: a device session for the family in the body. The re-discovery
- * path reuses a stored CalDAV password, so family_id alone would have let
- * anyone replay another household's server credentials against a server of
- * their choosing — and watch the result come back.
+ * Auth model: a device session for the family in the body.
  */
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
@@ -46,7 +40,7 @@ export async function POST(request: NextRequest) {
   const familyId = typeof body.family_id === "string" ? body.family_id : "";
   const serverUrl = typeof body.server_url === "string" ? body.server_url.trim() : "";
   const username = typeof body.username === "string" ? body.username.trim() : "";
-  let password = typeof body.password === "string" ? body.password : "";
+  const password = typeof body.password === "string" ? body.password : "";
 
   if (!familyId) {
     return NextResponse.json(
@@ -63,13 +57,6 @@ export async function POST(request: NextRequest) {
       { ok: false, error: "server_url and username are required" },
       { status: 400 },
     );
-  }
-
-  // Re-discovery path: no password in the body, but a calendar we already
-  // hold credentials for.
-  if (!password && typeof body.calendar_id === "string" && body.calendar_id) {
-    const stored = await getCaldavCredentials(familyId, body.calendar_id);
-    if (stored) password = stored.password;
   }
 
   if (!password) {
