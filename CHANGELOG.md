@@ -56,6 +56,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The calendar feed link can be shown again.** Settings → Calendars & holidays → Calendar feed now has *Show link* for adding the feed to a second phone, and *Turn feed off*. Replacing the link asks first, because every app subscribed to the old one stops updating.
 - **One shared calendar request on Home.** The profile counts and today’s events use the same event window as the calendar widgets. Long notes get their own space next to the clock, and narrow screens show compact counts beside calendar and task icons.
 - **A clearer first setup.** The final step confirms that setup was saved and shows where to find the family code for a second device. You can paste a code, correct a single character or retry a failed sign-in without starting over.
 
@@ -121,6 +122,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A broken news feed can no longer hold the server up.** A feed or web page with very many unclosed or nested tags kept every screen waiting for minutes while it was read; it is now read in one pass, in under a second at the 8 MB limit. Descriptions also no longer show `&amp;` where the feed had an "&".
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
 - **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.
 - **Reading and moving around the board.** Screen readers announce the weekly calendar link, slider values and savings progress. Calendar labels, checked shopping items and device states are easier to read.
@@ -293,6 +295,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **The calendar feed and the Google, CalDAV and Bring! accounts ask for the settings PIN on the server too.** With a PIN set, creating, replacing, showing or switching off the feed link, and connecting or changing one of these accounts, is refused until the PIN has been entered on that device; Settings then shows the PIN screen again. Without a PIN, and during the first setup, nothing is asked. Existing feed links keep working.
+- **Removing a device, or changing the join code, ends its database access at once.** Until now a device that was open at that moment could go on for up to an hour. Should the server restart within that hour, the rest of the hour applies again; the [threat model](docs/wiki/Security-and-Threat-Model.md) says how it works.
+- **Media artwork is fetched only from Home Assistant's picture addresses, and only pictures are passed on.** Covers, thumbnails and logos show as before; an SVG is no longer passed on.
 - **Recipe import, feed lookup and the news page need a signed-in device, and outgoing fetches refuse more kinds of local addresses.** Importing a recipe from a link, testing a news feed under Settings → News and loading the news now answer only a device that has joined the family; on the board nothing changes. When Tiedenwerk fetches an address someone typed, it now recognises local and private network addresses in every way they can be written, and refuses them as before.
 - A flood of anonymous requests can no longer lock out apps and assistants that are signed in, repeated sign-ins with unknown tokens from one address are slowed down, and family join codes now come from the system's secure random source. Responses no longer name the web framework.
 - **Sign-ins from the internet need https.** Joining with the code, creating or restoring a family, checking the Settings PIN, the setup steps, and everything that uses an access token (the Integration API, AI assistants, the OAuth endpoints) are now refused with a 403 (`insecure_transport`) when they arrive over plain http from a public address, because a join code or a token sent that way can be read along the way. The home network (Tailscale's addresses, and IPv6 addresses in the server's own network, included) and anything over https are unaffected, as are pages, pictures and `/api/health`. The welcome screen says why, and Settings shows a warning when it is opened over plain http from outside. `TIEDENWERK_ALLOW_INSECURE_WAN=true` turns the refusal off. In English, German, French and Chinese.

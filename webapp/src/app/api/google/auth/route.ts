@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { googleRedirectUri } from "@/lib/google-redirect";
 import { publicOrigin } from "@/lib/oauth/origin";
 import { resolveGoogleClient } from "@/lib/api-keys";
@@ -23,6 +24,16 @@ const SCOPES = [
 export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+
+  // The callback stores the account and needs the settings PIN; asked for here
+  // too, so nobody goes through Google's screens first. The settings page
+  // turns this error into the PIN screen.
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) {
+    return NextResponse.redirect(
+      new URL("/settings/google?error=pin_required", publicOrigin(request.headers, request.nextUrl.origin))
+    );
+  }
 
   // The family's own OAuth client from Settings, else the server's
   // (lib/api-keys.ts). The session's family: a family_id that names another

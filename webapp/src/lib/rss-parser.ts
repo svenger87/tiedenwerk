@@ -1,5 +1,3 @@
-import DOMPurify from "isomorphic-dompurify";
-
 /**
  * Feed parsing, shared by the news list, feed discovery and reader mode.
  *
@@ -52,13 +50,108 @@ export function decodeHtmlEntities(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** Elements whose content is not text to read. */
+const NOT_TEXT = /^(?:script|style|noscript|iframe|svg|template|audio|video)$/;
+
+/** Where the tag starting at `from` ends (past its `>`, not one inside a quoted value), or -1. */
+function tagEnd(html: string, from: number): number {
+  const step = />|=\s*(["'])/g;
+  step.lastIndex = from;
+  for (let m = step.exec(html); m; m = step.exec(html)) {
+    if (!m[1]) return step.lastIndex;
+    const quote = html.indexOf(m[1], step.lastIndex);
+    if (quote === -1) return -1;
+    step.lastIndex = quote + 1;
+  }
+  return -1;
+}
+
+/**
+ * The text of a piece of HTML, for a React text node: tags, comments and
+ * scripts out, whitespace collapsed.
+ *
+ * One pass, not an HTML parser: building a DOM out of 64 KB of nested tags
+ * took 50 seconds, and a feed decides what is in here. What it leaves never
+ * contains the start of a tag, `<scr<x>ipt>` included.
+ */
 export function stripHtml(text: string): string {
-  // DOMPurify with empty allow-lists strips ALL tags + attributes
-  // robustly — including pathological inputs like `<scr<x>ipt>` that
-  // a single-pass regex (`<[^>]*>`) leaves dangerous after one
-  // replacement.
-  const stripped = DOMPurify.sanitize(text, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
-  return stripped.replace(/\s+/g, " ").trim();
+  const out: string[] = [];
+  let at = 0;
+  while (at < text.length) {
+    const lt = text.indexOf("<", at);
+    if (lt === -1) {
+      out.push(text.slice(at));
+      break;
+    }
+    out.push(text.slice(at, lt));
+    if (text.startsWith("<!--", lt)) {
+      const end = text.indexOf("-->", lt + 4);
+      if (end === -1) break;
+      at = end + 3;
+      continue;
+    }
+    const next = text[lt + 1] ?? "";
+    if (!/[a-z/!?]/i.test(next)) {
+      // "5 < 6" is text; a "<" right before another one or at the end is not.
+      if (next && next !== "<") out.push("<");
+      at = lt + 1;
+      continue;
+    }
+    const end = tagEnd(text, lt + 1);
+    if (end === -1) break; // cut off inside a tag
+    at = end;
+    const name = /^[a-z]+/i.exec(text.slice(lt + 1, lt + 12))?.[0].toLowerCase() ?? "";
+    if (NOT_TEXT.test(name) && text[end - 2] !== "/") {
+      const close = indexOfIgnoringCase(text, `</${name}`, end);
+      if (close === -1) break;
+      at = close;
+    }
+  }
+  return out.join("").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Everything below reads the document by moving forward through it, and
+ * stops at the first thing that never closes. A pattern like
+ * `<item[^>]*>[\s\S]*?</item>` looks right and is not: for every `<item>`
+ * without an end tag it scans to the end of the document again, and a few
+ * hundred kilobytes of those held the whole server up for seconds
+ * (parsing is synchronous, so no timeout helps). The routes read up to 8 MB.
+ */
+
+/** The next `<name …>` tag from `from`: where it starts, and where its `>` ends. */
+function nextTag(xml: string, name: string, from: number): { start: number; end: number } | null {
+  const open = new RegExp(`<${name}(?=[\\s/>])`, "gi");
+  open.lastIndex = from;
+  const m = open.exec(xml);
+  if (!m) return null;
+  const close = xml.indexOf(">", open.lastIndex);
+  return close === -1 ? null : { start: m.index, end: close + 1 };
+}
+
+/** Where the literal end marker next occurs from `from`, whatever its case, or -1. */
+function indexOfIgnoringCase(xml: string, marker: string, from: number): number {
+  const search = new RegExp(marker.replace(/[\]/]/g, "\\$&"), "gi");
+  search.lastIndex = from;
+  return search.exec(xml)?.index ?? -1;
+}
+
+/** Every complete `<name>…</name>` block, and the document without them. */
+function takeBlocks(xml: string, name: string): { blocks: string[]; rest: string } {
+  const blocks: string[] = [];
+  const rest: string[] = [];
+  const endTag = `</${name}>`;
+  let at = 0;
+  for (;;) {
+    const open = nextTag(xml, name, at);
+    const end = open ? indexOfIgnoringCase(xml, endTag, open.end) : -1;
+    if (!open || end === -1) break;
+    blocks.push(xml.slice(open.end, end));
+    rest.push(xml.slice(at, open.start));
+    at = end + endTag.length;
+  }
+  rest.push(xml.slice(at));
+  return { blocks, rest: rest.join("") };
 }
 
 /**
@@ -66,31 +159,58 @@ export function stripHtml(text: string): string {
  * Atom writes `<title type="text">`, RSS usually writes a bare `<title>`.
  */
 function tag(xml: string, name: string): string {
-  const cdata = xml.match(
-    new RegExp(`<${name}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]></${name}>`, "i"),
-  );
-  if (cdata) return cdata[1];
-  const plain = xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i"));
-  return plain ? plain[1] : "";
+  const open = nextTag(xml, name, 0);
+  if (!open) return "";
+  if (xml.startsWith("<![CDATA[", open.end)) {
+    const end = indexOfIgnoringCase(xml, `]]></${name}>`, open.end);
+    if (end !== -1) return xml.slice(open.end + "<![CDATA[".length, end);
+  }
+  const end = indexOfIgnoringCase(xml, `</${name}>`, open.end);
+  return end === -1 ? "" : xml.slice(open.end, end);
+}
+
+/** `name="value"`, `name='value'`, or HTML's bare `name=value`. */
+const ATTRIBUTE = /\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+
+/** The attributes of each `<element …>` tag, one tag at a time. */
+function* tagAttributes(xml: string, element: string): Generator<Record<string, string>> {
+  for (let open = nextTag(xml, element, 0); open; open = nextTag(xml, element, open.end)) {
+    const attributes: Record<string, string> = {};
+    for (const m of xml.slice(open.start, open.end).matchAll(ATTRIBUTE)) {
+      attributes[m[1].toLowerCase()] ??= m[2] ?? m[3] ?? m[4];
+    }
+    yield attributes;
+  }
 }
 
 /** Attribute lookup on the first matching self-closing-ish element. */
 function attr(xml: string, element: string, name: string): string {
-  const m = xml.match(new RegExp(`<${element}[^>]*\\s${name}=["']([^"']*)["']`, "i"));
-  return m ? m[1] : "";
+  for (const attributes of tagAttributes(xml, element)) {
+    if (attributes[name] !== undefined) return attributes[name];
+  }
+  return "";
 }
 
+const PICTURE_FILE = /\.(?:jpg|jpeg|png|webp)/i;
+
 function pickImage(itemXml: string, description: string): string {
-  const enclosure =
-    itemXml.match(/<enclosure[^>]*url=["']([^"']*\.(?:jpg|jpeg|png|webp)[^"']*)["']/i)?.[1] ||
-    itemXml.match(/<enclosure[^>]*type=["']image\/[^"']*["'][^>]*url=["']([^"']*)["']/i)?.[1] ||
-    itemXml.match(/<enclosure[^>]*url=["']([^"']*)["'][^>]*type=["']image\//i)?.[1] ||
-    "";
-  const mediaContent = attr(itemXml, "media:content", "url");
-  const mediaThumb = attr(itemXml, "media:thumbnail", "url");
-  const inDescription =
-    description.match(/src=["']([^"']*\.(?:jpg|jpeg|png|webp)[^"']*)["']/i)?.[1] || "";
-  return enclosure || mediaContent || mediaThumb || inDescription || "";
+  let enclosure = "";
+  let enclosureByType = "";
+  for (const { url, type } of tagAttributes(itemXml, "enclosure")) {
+    if (!url) continue;
+    if (PICTURE_FILE.test(url)) {
+      enclosure = url;
+      break;
+    }
+    if (!enclosureByType && /^image\//i.test(type ?? "")) enclosureByType = url;
+  }
+  const found =
+    enclosure || enclosureByType || attr(itemXml, "media:content", "url") || attr(itemXml, "media:thumbnail", "url");
+  if (found) return found;
+  for (const m of description.matchAll(/src=["']([^"']*)["']/gi)) {
+    if (PICTURE_FILE.test(m[1])) return m[1];
+  }
+  return "";
 }
 
 /**
@@ -99,32 +219,39 @@ function pickImage(itemXml: string, description: string): string {
  * would send every "read article" click back to the XML.
  */
 function atomLink(entryXml: string): string {
-  const links = entryXml.match(/<link\b[^>]*>/gi) ?? [];
   let fallback = "";
-  for (const link of links) {
-    const href = link.match(/href=["']([^"']*)["']/i)?.[1];
+  for (const { href, rel: rawRel } of tagAttributes(entryXml, "link")) {
     if (!href) continue;
-    const rel = link.match(/rel=["']([^"']*)["']/i)?.[1]?.toLowerCase();
+    const rel = rawRel?.toLowerCase();
     if (rel === "alternate" || !rel) return href;
     if (rel !== "self" && rel !== "hub" && !fallback) fallback = href;
   }
   return fallback || tag(entryXml, "link").trim();
 }
 
-function parseItems(xml: string, maxItems: number): ParsedFeedItem[] {
+const FEED_TYPES = new Set(["application/rss+xml", "application/atom+xml", "application/feed+json"]);
+
+/** Find a feed link in an HTML page, resolved against the page URL. */
+export function findFeedLink(html: string, pageUrl: string): string | null {
+  for (const { rel, type, href } of tagAttributes(html, "link")) {
+    if (!href || !FEED_TYPES.has((type ?? "").toLowerCase())) continue;
+    if (!(rel ?? "").toLowerCase().split(/\s+/).includes("alternate")) continue;
+    try {
+      return new URL(decodeHtmlEntities(href), pageUrl).href;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function parseItems(rss: string[], entries: string[], maxItems: number): ParsedFeedItem[] {
   const items: ParsedFeedItem[] = [];
 
   // RSS 2.0 / RDF `<item>` first, then Atom `<entry>`. A document is
-  // one or the other in practice; running both costs a failed regex.
-  const blocks: Array<{ xml: string; atom: boolean }> = [];
-  for (const m of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
-    blocks.push({ xml: m[1], atom: false });
-  }
-  if (blocks.length === 0) {
-    for (const m of xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)) {
-      blocks.push({ xml: m[1], atom: true });
-    }
-  }
+  // one or the other in practice.
+  const atom = rss.length === 0;
+  const blocks = (atom ? entries : rss).map((xml) => ({ xml, atom }));
 
   for (const block of blocks) {
     const title = tag(block.xml, "title");
@@ -177,12 +304,11 @@ export function parseFeed(xml: string, maxItems = MAX_ITEMS_PER_FEED): ParsedFee
 
   // The feed title is the first <title> outside any item/entry, so read
   // it from the document with item blocks removed.
-  const withoutItems = xml
-    .replace(/<item\b[^>]*>[\s\S]*?<\/item>/gi, "")
-    .replace(/<entry\b[^>]*>[\s\S]*?<\/entry>/gi, "");
+  const items = takeBlocks(xml, "item");
+  const entries = takeBlocks(items.rest, "entry");
 
   return {
-    title: stripHtml(decodeHtmlEntities(tag(withoutItems, "title"))),
-    items: parseItems(xml, maxItems),
+    title: stripHtml(decodeHtmlEntities(tag(entries.rest, "title"))),
+    items: parseItems(items.blocks, entries.blocks, maxItems),
   };
 }

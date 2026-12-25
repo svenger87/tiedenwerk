@@ -51,6 +51,7 @@ import { GoogleClientCard } from "@/components/settings/install-key-cards";
 import { GoogleRedirectHint } from "@/components/settings/google-redirect-hint";
 import { GoogleContactsCard } from "@/components/settings/google-contacts-card";
 import { toast } from "sonner";
+import { relockSettings } from "@/lib/pin-session";
 import {
   PersonMappingRule,
   MatchType,
@@ -138,6 +139,10 @@ export default function GoogleSettingsPage() {
       });
       // Clear URL params
       window.history.replaceState({}, "", "/settings/google");
+    } else if (error === "pin_required") {
+      // The server wants the PIN again: its screen comes up and says so.
+      relockSettings();
+      window.history.replaceState({}, "", "/settings/google");
     } else if (error) {
       toast.error(t("errorToastTitle"), {
         description: t("errorToastDescriptionPrefix", { error }),
@@ -174,9 +179,10 @@ export default function GoogleSettingsPage() {
     try {
       await updateEnabledCalendars.mutateAsync(newEnabled);
       enabledDraft.settle();
-    } catch {
+    } catch (err) {
       // Revert on error
       enabledDraft.reset();
+      if (err instanceof Error && err.message === "pin_required") return;
       toast.error(t("errorToastTitle"), {
         description: t("toggleFailedToast"),
       });

@@ -190,6 +190,10 @@ export function useUpdateEnabledCalendars() {
       });
 
       if (!response.ok) {
+        if (await isPinRequired(response)) {
+          relockSettings();
+          throw new Error("pin_required");
+        }
         throw new Error("Failed to update calendars");
       }
 

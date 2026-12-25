@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { upsertSecrets } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +21,13 @@ interface BringAuthResponse {
   expires_in: number;
 }
 
-// Talks to Bring! as the family, with the account credentials stored for them.
+// Connects the family's Bring! account: signs in with the credentials given and
+// stores the tokens. Behind the settings PIN, like PUT /api/settings for it.
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   try {
     const { email, password, family_id } = await request.json();

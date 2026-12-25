@@ -1,5 +1,6 @@
 "use client";
 
+import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSetting, useUpdateSetting, fetchSetting, queryKeys } from "./use-queries";
 import { useFamilyStore } from "@/stores/family-store";
@@ -79,6 +80,10 @@ export function useBringLogin() {
       });
 
       if (!response.ok) {
+        if (await isPinRequired(response)) {
+          relockSettings();
+          throw new Error("pin_required");
+        }
         const error = await response.json();
         throw new Error(error.error || "Login failed");
       }

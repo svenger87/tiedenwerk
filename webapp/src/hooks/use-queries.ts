@@ -993,6 +993,8 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  // A route behind the settings PIN: the PIN screen comes back up.
+  if (await isPinRequired(response)) relockSettings();
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) {
     throw new RequestError(data.error ?? `Request failed: ${response.status}`, { status: response.status });
@@ -1079,6 +1081,7 @@ export function useUpdateCaldavCalendar() {
           ...updates,
         }),
       });
+      if (await isPinRequired(response)) relockSettings();
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? `Update failed: ${response.status}`);
       return data;
@@ -1103,6 +1106,7 @@ export function useDeleteCaldavCalendar() {
           calendar_id: calendarId,
         }),
       });
+      if (await isPinRequired(response)) relockSettings();
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? `Delete failed: ${response.status}`);
       return data;
