@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { screensaverAlbumId } from "@/lib/immich/screensaver-album";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
@@ -185,13 +186,14 @@ export function useImmichMonthlyPhotos() {
         const data = await response.json();
         return data.photos;
       } catch (error) {
+        // Thrown on: [] would replace the photos the screensaver is showing.
         console.warn("[Immich] Monthly photos fetch error:", error);
-        return [];
+        throw error;
       }
     },
     enabled: !!family?.id && !!albumId && isConnected,
     retry: false,
-    refetchInterval: isConnected ? 10 * 60 * 1000 : false,
+    refetchInterval: isConnected ? photoRefetchInterval(10 * 60 * 1000) : false,
   });
 }
 

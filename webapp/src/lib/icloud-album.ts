@@ -28,6 +28,9 @@
 const ICLOUD_TIMEOUT_MS = 15_000;
 const DEFAULT_PARTITION = "p01";
 
+/** Apple knows no such public album: its sharing was switched off, or the link is wrong. */
+export class IcloudAlbumNotFound extends Error {}
+
 export interface IcloudDerivative {
   checksum: string;
   fileSize: number;
@@ -201,7 +204,7 @@ export async function fetchAlbum(token: string): Promise<IcloudAlbum> {
     }
 
     if (res.status === 404) {
-      throw new Error("icloud: album not found — is the public website still on?");
+      throw new IcloudAlbumNotFound("icloud: album not found — is the public website still on?");
     }
     if (!res.ok) {
       throw new Error(`icloud: webstream returned ${res.status}`);
@@ -520,7 +523,7 @@ async function resolveCloudKitAlbum(token: string): Promise<{
     | { token?: string; databasePartition?: string }
     | undefined;
   if (!zone?.zoneName || !access?.token) {
-    throw new Error("icloud: album not found \u2014 is the public website still on?");
+    throw new IcloudAlbumNotFound("icloud: album not found \u2014 is the public website still on?");
   }
   const share = first?.share as { fields?: Record<string, CkField | undefined> } | undefined;
   const title = share?.fields?.["cloudkit.title"]?.value;
