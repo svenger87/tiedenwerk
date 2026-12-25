@@ -15,6 +15,8 @@
  *              (Portainer), under compose.yml's profile, with the
  *              template's switch off by default: the socket is mounted only
  *              once the household switches it on, and in no other store
+ *   user       the user and group compose.yml gives a service: without it
+ *              PostgREST can't read the secrets on arm64
  *   volumes    every mount compose.yml has, at the same target and mode,
  *              from where its store keeps data (CasaOS /DATA/AppData/…,
  *              Umbrel ${APP_DATA_DIR}/data/… with its folder committed,
@@ -55,7 +57,7 @@ function composeView(text) {
       const parts = String(v).match(/^(\$\{[^}$]*(?:\$\{[^}]*\})?\}|[^:]+):([^:]+)(?::(ro|rw))?$/);
       return parts ? { source: parts[1], target: parts[2], readOnly: parts[3] === "ro", long: false } : { source: String(v), target: "?", readOnly: false };
     });
-    services[name] = { image: s.image, env, mounts, raw: s };
+    services[name] = { image: s.image, user: s.user, env, mounts, raw: s };
   }
   return { doc, services };
 }
@@ -76,6 +78,9 @@ function truenasView(template, ixValues) {
   for (const m of template.matchAll(/\{% do (\w+)\.add_storage\("([^"]+)", (.+?)\) %\}/g)) {
     const vol = /values\.storage\.(\w+)/.exec(m[3])?.[1];
     if (byVar[m[1]]) byVar[m[1]].mounts.push({ source: vol ? `storage.${vol}` : m[3], target: m[2], readOnly: /"read_only": true/.test(m[3]) });
+  }
+  for (const m of template.matchAll(/\{% do (\w+)\.set_user\((\d+), (\d+)\) %\}/g)) {
+    if (byVar[m[1]]) byVar[m[1]].user = `${m[2]}:${m[3]}`;
   }
   return { services, usesPostgresHelper: /tpl\.deps\.postgres\(/.test(template) };
 }
@@ -147,6 +152,8 @@ export function listingProblems(files, src) {
         if (!/@sha256:[0-9a-f]{64}$/.test(image)) p.push(`${where}: ${name}'s image ${image} is not pinned by digest`);
         else if (want && image !== want) p.push(`${where}: ${name} runs ${image}, not the release's ${want}`);
       }
+      // ---- the user, which decides whether the service may read the secrets
+      if (s.user !== exp.user) p.push(`${where}: ${name} runs as ${s.user ?? "the image's user"}, compose.yml as ${exp.user ?? "the image's user"}`);
       // ---- volumes: the same mounts as compose.yml, from the store's place
       for (const v of exp.volumes) {
         const m = s.mounts.find((x) => x.target === v.target);

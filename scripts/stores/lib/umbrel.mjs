@@ -57,6 +57,7 @@ export function umbrel(src) {
     const svc = { image: s.image };
     if (s.entrypoint !== undefined) svc.entrypoint = s.entrypoint;
     if (s.command !== undefined) svc.command = s.command;
+    if (s.user !== undefined) svc.user = s.user;
     svc.restart = s.oneShot ? "no" : "on-failure";
     if (s.logging) svc.logging = s.logging;
     if (s.healthcheck) svc.healthcheck = s.healthcheck;

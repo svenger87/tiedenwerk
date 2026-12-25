@@ -167,6 +167,22 @@ test.describe("red: each check fails on the mistake it is for", () => {
     }
   });
 
+  test("PostgREST without compose.yml's user, which can't read its secrets on arm64", async () => {
+    const { src, files } = await generated();
+    const { listingProblems } = await checksMod;
+    const listings: [string, string, RegExp][] = [
+      ["casaos", `casaos/Apps/${src.meta.name}/docker-compose.yml`, /^ +user: .*\n/m],
+      ["umbrel", `umbrel/${src.meta.slug}/docker-compose.yml`, /^ +user: .*\n/m],
+      ["portainer", "portainer/compose.yml", /^ +user: .*\n/m],
+      ["truenas", `truenas/ix-dev/community/${src.meta.slug}/templates/docker-compose.yaml`, /^.*c_rest\.set_user\(1000, 0\).*\n/m],
+    ];
+    for (const [store, path, line] of listings) {
+      const dropped = files[path].replace(line, "");
+      expect(dropped, path).not.toBe(files[path]);
+      expect(listingProblems({ ...files, [path]: dropped }, src)).toContain(`${store}: rest runs as the image's user, compose.yml as 1000:0`);
+    }
+  });
+
   test("the wrong database image: supabase/postgres, a plain postgres, TrueNAS's helper", async () => {
     const { src, files } = await generated();
     const { listingProblems } = await checksMod;
