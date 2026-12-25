@@ -35,6 +35,7 @@ import type {
   TableUpdate,
 } from "@/types/database";
 import { asJson } from "@/lib/db/json";
+import { saveScheduleDay } from "@/lib/schedule-day";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { DEVICE_SELECT } from "@/lib/device-columns";
 import { RequestError } from "@/lib/user-error";
@@ -2146,44 +2147,8 @@ export function useUpsertSchedule() {
       day_of_week: number;
       change: (current: unknown[]) => unknown[];
     }) => {
-      const { data: existingData } = await db
-        .from("schedules")
-        .select("id, time_slots")
-        .eq("family_id", requireFamilyId(family))
-        .eq("person_id", schedule.person_id)
-        .eq("day_of_week", schedule.day_of_week)
-        .single();
-      const existing = existingData as { id: string; time_slots: unknown } | null;
-      const current = Array.isArray(existing?.time_slots) ? (existing.time_slots as unknown[]) : [];
-      const time_slots = schedule.change(current);
-
-      if (existing) {
-        const { data, error } = await db
-          .from("schedules")
-          .update({ time_slots: asJson(time_slots) })
-          .eq("id", existing.id)
-          .select()
-          .single();
-
-        if (error) throw error;
-        return data as Schedule;
-      } else {
-        // Insert
-         
-        const { data, error } = await db
-          .from("schedules")
-          .insert({
-            person_id: schedule.person_id,
-            day_of_week: schedule.day_of_week,
-            time_slots: asJson(time_slots),
-            family_id: requireFamilyId(family),
-          })
-          .select()
-          .single();
-
-        if (error) throw error;
-        return data as Schedule;
-      }
+      const row = await saveScheduleDay(db, requireFamilyId(family), schedule);
+      return row as Schedule;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({

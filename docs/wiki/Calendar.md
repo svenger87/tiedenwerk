@@ -56,16 +56,16 @@ The blue "+ New event" button opens a dialog:
 - Person assignment (or "family")
 - **Calendar** — pick any of your Google calendars (event will round-trip to Google) or "Local only" (stays inside Tiedenwerk)
 - **Location** (optional) — type three letters or more for place and address suggestions from OpenStreetMap, through [Photon](https://photon.komoot.io): shops, schools, doctors and landmarks as well as streets. Places near your [weather location](OpenWeatherMap) come first, and well-known places elsewhere still show, so "Eiffel Tower" finds Paris. With no weather location, suggestions come from the country of your [holiday region](#holidays), or the whole world when none is picked. Names come in the app's language (English, German or French; other languages get each place's local name), and each address is written the way its country writes it, led by the place's name when it has one. Tiedenwerk makes the searches from its own server and keeps answers for a day, so a repeated search stays on your network
-- Notes
-- **Repeat** (Tiedenwerk's own calendars) — daily, weekly, every 2 weeks, monthly, yearly or on custom days, with an optional last day; see [Repeating events](#repeating-events)
+- **Notes** (optional) — shown in the event's details
+- **Repeat** (Tiedenwerk's own calendars) — daily, weekly, every 2 weeks, monthly, yearly, at an interval of your own (every 4 weeks, every 3 months) or on custom days, with an optional last day; see [Repeating events](#repeating-events)
 
 Events show up immediately for everyone in the family. If you picked a Google calendar, the event lands on Google within a few seconds and the next sync round-trip cements it. Edits and deletes also propagate.
 
-Tap any existing event → edit dialog with the same fields. Delete via the trash icon — a confirmation dialog guards it, and an "Undo" toast appears afterward to restore the event exactly as it was.
+Tap any existing event → edit dialog with the same fields. Another **Calendar** moves the event there: it is made in the new calendar and deleted from the old one. A repeating event stays in its calendar. Delete via the trash icon — a confirmation dialog guards it, and an "Undo" toast appears afterward to restore the event exactly as it was.
 
 ## Repeating events
 
-An event in one of Tiedenwerk's own (local) calendars can repeat: daily, weekly, every 2 weeks, monthly, yearly, or weekly on the days you pick, until a last day or with no end. The event's details say how it repeats ("Repeats weekly on Mon, Wed, until 31 December 2027").
+An event in one of Tiedenwerk's own (local) calendars can repeat: daily, weekly, every 2 weeks, monthly, yearly, every so many days, weeks, months or years, or weekly on the days you pick, until a last day or with no end. The event's details say how it repeats ("Repeats weekly on Mon, Wed, until 31 December 2027").
 
 - **Changing an occurrence** asks whether the change is for **this event** or **all events**. For all events:
   - a new title, place or person goes to every occurrence, except one where you changed that on its own;
@@ -117,7 +117,7 @@ The link is a shared secret: anyone who has it can read your family's events (ti
 
 ## Holidays
 
-Public holidays follow the country and state picked under **Settings → Holidays** (or in the setup wizard's first step): 38 countries, with every German Land, Austrian Bundesland and Swiss canton, from the maintained date-holidays data. Holidays that apply to only part of a state or canton (Augsburg's Peace Festival, a Swiss commune's own days) aren't included; add them as school holidays, or mark a calendar that has them as holidays. School holidays live on the same page: your own entries, any calendar marked as holidays, and — where OpenHolidays covers the country — school holidays fetched for your region.
+Public holidays follow the country and state picked under **Settings → Holidays** (or in the setup wizard's first step): 38 countries, with every German Land, Austrian Bundesland and Swiss canton, from the maintained date-holidays data. Holidays that apply to only part of a state or canton (Augsburg's Peace Festival, a Swiss commune's own days) aren't included; add them as school holidays, or mark a calendar that has them as holidays. School holidays live on the same page: your own entries, any calendar marked as holidays (every day on it counts as no school, except well-known observances such as Halloween, Valentine's Day or Mother's Day), and — where OpenHolidays covers the country — school holidays fetched for your region.
 
 ### School holidays from OpenHolidays
 

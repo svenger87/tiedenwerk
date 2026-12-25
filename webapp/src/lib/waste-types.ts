@@ -95,3 +95,24 @@ export function detectWasteType(title: string): { id: WasteTypeId; keywords: str
   matches.sort((a, b) => b.keyword.length - a.keyword.length);
   return matches[0].wasteType;
 }
+
+/** What stands between two bins in one entry: "Restmüll und Biotonne", "Restabfall / Papier". */
+const BETWEEN_BINS = /\s(?:und|and|et)\s|[,;/&+\n]/i;
+
+/**
+ * Every bin a calendar entry names, in the order it names them.
+ *
+ * Only a separator makes two bins of it. "Food waste recycling" and "Blue
+ * bin recycling" name one bin in two words, and stay the one detectWasteType
+ * picks. "Rest- und Biomüll" leaves the first word's ending to the second.
+ */
+export function detectWasteTypes(title: string): WasteTypeId[] {
+  const found = title.split(BETWEEN_BINS).flatMap((part) => {
+    const name = part.trim();
+    const type = detectWasteType(name) ?? (name.endsWith("-") ? detectWasteType(`${name.slice(0, -1)}abfall`) : null);
+    return type ? [type.id] : [];
+  });
+  if (found.length > 0) return [...new Set(found)];
+  const whole = detectWasteType(title);
+  return whole ? [whole.id] : [];
+}

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { detectWasteType } from "../src/lib/waste-types";
+import { detectWasteType, detectWasteTypes } from "../src/lib/waste-types";
+import { wasteCollections } from "../src/components/widgets/waste-collection-widget";
 
 /**
  * Which bin a calendar entry is about.
@@ -96,5 +97,54 @@ test.describe("an ordinary appointment is not a bin day", () => {
     expect(id("Schulferien")).toBeNull();
     expect(id("Team meeting")).toBeNull();
     expect(id("")).toBeNull();
+  });
+});
+
+test.describe("an entry that names two bins", () => {
+  test("gives both, in the order it names them", () => {
+    expect(detectWasteTypes("Restmüll und Biotonne")).toEqual(["rest", "bio"]);
+    expect(detectWasteTypes("Restabfall / Papier")).toEqual(["rest", "paper"]);
+    expect(detectWasteTypes("Gelber Sack, Restmüll")).toEqual(["recyclable", "rest"]);
+    expect(detectWasteTypes("Black bin and food waste")).toEqual(["rest", "bio"]);
+    expect(detectWasteTypes("Gelbe Säcke & Altpapier")).toEqual(["recyclable", "paper"]);
+    expect(detectWasteTypes("Bac gris et bac jaune")).toEqual(["rest", "recyclable"]);
+    expect(detectWasteTypes("Rest- und Biomüll")).toEqual(["rest", "bio"]);
+    expect(detectWasteTypes("Rest-/Bio-/Papiertonne")).toEqual(["rest", "bio", "paper"]);
+  });
+
+  test("one bin described in two words stays one", () => {
+    expect(detectWasteTypes("Food waste recycling")).toEqual(["bio"]);
+    expect(detectWasteTypes("Light packaging")).toEqual(["packaging"]);
+    expect(detectWasteTypes("Paper and cardboard")).toEqual(["paper"]);
+    expect(detectWasteTypes("Zahnarzt und Papa")).toEqual([]);
+  });
+});
+
+test.describe("the collections the widget lists", () => {
+  // The family's Friday 25 December 2026, as useToday gives it.
+  const today = new Date(2026, 11, 25).getTime();
+  const event = (id: string, title: string, day: string, waste: boolean) =>
+    ({ id, title, all_day: true, starts_on: day, ends_on: day, start_at: `${day}T00:00:00Z`, end_at: `${day}T12:00:00Z`,
+      calendar: { is_waste_collection: waste } }) as unknown as Parameters<typeof wasteCollections>[0] extends readonly (infer E)[] | null | undefined ? E : never;
+  const list = (events: ReturnType<typeof event>[], hasWasteCalendar: boolean) =>
+    wasteCollections(events, today, "Europe/Berlin", hasWasteCalendar).map((c) => `${c.daysUntil} ${c.type ?? c.title}`);
+
+  test("a row for each bin of a combined entry, each with its own key", () => {
+    const rows = wasteCollections([event("a", "Restmüll und Biotonne", "2026-12-28", true)], today, "Europe/Berlin", true);
+    expect(rows.map((r) => r.type)).toEqual(["rest", "bio"]);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(2);
+  });
+
+  test("with a waste calendar, an appointment elsewhere is not a bin and hides none", () => {
+    const events = [event("a", "Geburtstagskarton basteln", "2026-12-26", false), event("b", "Papiertonne", "2026-12-30", true)];
+    expect(list(events, true)).toEqual(["5 paper"]);
+  });
+
+  test("an entry on the waste calendar that names no known bin goes by its title", () => {
+    expect(list([event("a", "LVP", "2026-12-28", true), event("b", "LVP", "2027-01-04", true)], true)).toEqual(["3 LVP"]);
+  });
+
+  test("without a waste calendar, titles on every calendar are read as before", () => {
+    expect(list([event("a", "Restmüll", "2026-12-28", false), event("b", "Zahnarzt", "2026-12-28", false)], false)).toEqual(["3 rest"]);
   });
 });

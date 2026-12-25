@@ -9,7 +9,7 @@ import { resolveDayContext } from "@/lib/attention/engine";
 import { RULES_BY_ID } from "@/lib/attention/rules";
 import { familyLanguage, presentAttention } from "@/lib/integration-attention";
 import type { Locale } from "@/i18n/locales";
-import { detectWasteType } from "@/lib/waste-types";
+import { detectWasteType, detectWasteTypes, type WasteTypeId } from "@/lib/waste-types";
 import { logApiError } from "@/lib/api-error";
 import { familyDateKey, familyDayBounds, familyDays, familyTimeZone as familyZone } from "@/lib/family-time";
 import { schoolOn, schoolTomorrowSensor, type SchoolTomorrowSensor } from "@/lib/school-days";
@@ -130,10 +130,12 @@ export interface FamilySummary {
     state: string | null;
     /** Stable id: rest | bio | paper | recyclable | packaging. */
     type: string | null;
+    /** Every bin the entry names, for "Restmüll und Biotonne"; `type` is one of them. */
+    types: WasteTypeId[];
     date: string | null;
     days_until: number | null;
     /** The next few, so one automation can look further than tomorrow. */
-    upcoming: { title: string; type: string | null; date: string }[];
+    upcoming: { title: string; type: string | null; types: WasteTypeId[]; date: string }[];
   };
 }
 
@@ -546,6 +548,7 @@ export async function GET(request: NextRequest) {
       let waste: FamilySummary["waste_collection"] = {
         state: null,
         type: null,
+        types: [],
         date: null,
         days_until: null,
         upcoming: [],
@@ -573,6 +576,7 @@ export async function GET(request: NextRequest) {
           // The same matcher the widget uses, so the board and the sensor
           // cannot disagree about whether Thursday is paper day.
           type: detectWasteType(row.title)?.id ?? null,
+          types: detectWasteTypes(row.title),
           date: allDayDays(row, zone)?.first ?? familyDateKey(new Date(row.start_at), zone),
         })).sort((a, b) => a.date.localeCompare(b.date));
 
@@ -588,6 +592,7 @@ export async function GET(request: NextRequest) {
             // here. "Waste collection: 1" tells nobody which bin to put out.
             state: next.title,
             type: next.type,
+            types: next.types,
             date: next.date,
             days_until: days,
             upcoming: upcoming.slice(0, 5),
