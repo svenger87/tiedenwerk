@@ -157,7 +157,7 @@ GIT_BEFORE="$(git -C "$REPO_ROOT" status --porcelain=v1 2>/dev/null)" || GIT_BEF
 HEAD_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kbmove.XXXXXX")"; chmod 755 "$WORK"
 STATE="$WORK/browser"; mkdir -p "$STATE"
-for i in kinboard kinboard-aio; do docker pull -q "ghcr.io/svenger87/$i:$MOVE_TAG" >/dev/null || { red "cannot pull $i:$MOVE_TAG"; exit 1; }; done
+for i in tiedenwerk tiedenwerk-aio; do docker pull -q "ghcr.io/svenger87/$i:$MOVE_TAG" >/dev/null || { red "cannot pull $i:$MOVE_TAG"; exit 1; }; done
 REV="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "ghcr.io/svenger87/tiedenwerk:$MOVE_TAG")"
 # The decoy: another compose project on this host, in a folder also called
 # webapp/docker, with the stack's own service names (webapp, db). Nothing a
@@ -179,7 +179,7 @@ PROJECTS+=("$PD|$WORK/decoy/webapp/docker")
 decoy_sig() { docker ps -a -q --filter "label=com.docker.compose.project=$PD" | xargs -r docker inspect -f '{{.Name}} {{.Id}} {{.State.Status}} {{.State.StartedAt}}' | sort; }
 DECOY0="$(decoy_sig)"
 decoy_untouched() { check "the decoy compose project ($PD: webapp, db) is untouched after $1" test "$(decoy_sig)" = "$DECOY0"; }
-step "images: kinboard:$MOVE_TAG and kinboard-aio:$MOVE_TAG, revision ${REV:0:7}; move-to-aio.sh from ${HEAD_SHA:0:7}"
+step "images: tiedenwerk:$MOVE_TAG and tiedenwerk-aio:$MOVE_TAG, revision ${REV:0:7}; move-to-aio.sh from ${HEAD_SHA:0:7}"
 
 # ------------------------------------------------------------------ helpers
 
