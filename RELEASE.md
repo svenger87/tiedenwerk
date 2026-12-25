@@ -53,9 +53,10 @@ commit: `git ls-remote origin refs/heads/main` must show the commit you are
 about to tag. A tag on a commit that never reached `main` publishes nothing:
 the workflow refuses it (see [What the tag starts](#4-what-the-tag-starts)).
 
-Any tag with a prerelease identifier (`-rc.1`, `-beta.2`, `-alpha.1`)
-publishes the exact version (`1.6.0-rc.1`) and the moving `next` tag; see
-[Image tags](#image-tags) for the full list.
+A pre-release tag is always `vX.Y.Z-rc.N`. It publishes the exact version
+(`1.6.0-rc.1`) and the moving `next` tag; see [Image tags](#image-tags) for
+the full list. Any other suffix (`-beta.2`, `-alpha.1`) is refused by the tag
+check and publishes nothing.
 
 After the multi-architecture image has been published, the Docker workflow
 creates the GitHub Release from that tag and marks it as a pre-release. Its

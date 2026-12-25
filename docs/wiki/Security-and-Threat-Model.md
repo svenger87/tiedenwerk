@@ -42,7 +42,7 @@ If something goes wrong, these categories are at risk:
 - **Long-lived access tokens** for Home Assistant
 - **API keys** for Immich, Unsplash and OpenWeatherMap, and Bring! sign-in tokens
 - **VAPID push notification keys** at host level (where: [Self-hosting → Secrets](Self-hosting#secrets))
-- **Family content**: events, todos, shopping lists, recipe library, uploaded avatars, screensaver photo URLs, camera RTSP URLs (and embedded credentials), HA entity history
+- **Family content**: events, todos, shopping lists, recipe library, uploaded avatars, screensaver photo URLs, calendar feed and camera addresses (and any credentials typed into them), HA entity history
 - **The JWT secret** (`JWT_SECRET`), which signs every screen's database token, and the service role key made from it — host-level, in the same place
 
 A vulnerability that lets an unauthenticated client read or write any of the above qualifies as high-severity. See [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md) in the repo for disclosure.
@@ -215,7 +215,11 @@ What keeps that bridge for your server only:
 
 ## Integration credentials
 
-OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. The values are **not encrypted**: whoever has the database has them in clear text. So treat a `pg_dump`, a full backup or a copy of the data folder like a list of passwords: keep it private, and encrypt it before it goes to a cloud drive or another machine. The family backup (Settings → Data & safety → **Download backup**) leaves credentials out. Before v1.4.0 these lived in the same `settings` table as everything else, which every screen of the family can read by design (so the dashboard can live-sync); that meant any device on the network could read another family member's Google refresh token or Home Assistant long-lived token via PostgREST. Settings pages now read a merged, secret-stripped view to show "connected" status without the browser ever receiving the actual token. Existing installs migrate their previously-exposed credentials into the locked-down table automatically on upgrade — no reconnecting required.
+OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. The values are **not encrypted**: whoever has the database has them in clear text. So treat a `pg_dump`, a full backup or a copy of the data folder like a list of passwords: keep it private, and encrypt it before it goes to a cloud drive or another machine. The family backup (Settings → Data & safety → **Download backup**) leaves this table out.
+
+**A secret inside an address is not protected this way.** A camera's address and a calendar feed's address are ordinary family content: every screen of the family can read them, and they are in the family backup. So a user name and password typed into a camera's address (`rtsp://user:password@…`), or a feed's secret link such as Google's secret iCal address, are too. For cameras, use the separate [**Authentication** fields](Cameras#rtsp-most-ip-cameras): that password goes into `integration_secrets`. If you already typed one into an address, take it out there, enter it in the fields, and treat family backups made before as containing it.
+
+Before v1.4.0 the credentials in `integration_secrets` lived in the same `settings` table as everything else, which every screen of the family can read by design (so the dashboard can live-sync); that meant any device on the network could read another family member's Google refresh token or Home Assistant long-lived token via PostgREST. Settings pages now read a merged, secret-stripped view to show "connected" status without the browser ever receiving the actual token. Existing installs migrate their previously-exposed credentials into the locked-down table automatically on upgrade — no reconnecting required.
 
 ## How device recognition works
 

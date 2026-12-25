@@ -150,9 +150,10 @@ env:
   # excludes prereleases, and omits the {{major}} / {{major}}.{{minor}}
   # aliases for them, so v1.7.1-rc.1 cannot claim `latest`, `1` or `1.7`.
   #
-  # `next` is the pre-release channel: any semver tag carrying a prerelease
-  # identifier (v1.6.0-rc.1, v1.6.0-beta.2) also publishes it, so testers pin
-  # TIEDENWERK_TAG=next once and keep receiving release candidates.
+  # `next` is the pre-release channel: a release candidate's tag (v1.6.0-rc.1)
+  # also publishes it, so testers pin TIEDENWERK_TAG=next once and keep
+  # receiving release candidates. No other pre-release tag gets this far:
+  # tag-ready.sh refuses anything but vX.Y.Z and vX.Y.Z-rc.N.
   IMAGE_TAGS: |
     type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
     type=semver,pattern={{version}}
