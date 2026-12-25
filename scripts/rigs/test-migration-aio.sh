@@ -264,14 +264,15 @@ wait_http() {  # wait_http <base url>: /api/health with db:true
 sql() { local c="$1"; shift; docker exec -i "$c" psql -X -q -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -tA "$@"; }
 checksums() { sql "$1" <"$HERE/table-checksums.sql"; }
 # Tables a running install writes by itself, minutes after an import or an
-# export: the scheduler's heartbeats and notification runs (sent_at, status),
+# export: the scheduler's heartbeats and notification runs (sent_at, status,
+# and what each device was sent),
 # the attention engine and its events, and instance_settings, where an import
 # adds its nonce, and pocket money's interest: accrued at 00:30 and
 # committed every hour on the hour (docker-compose.yml's ofelia jobs, the
 # all-in-one's scheduler), so a run that crosses an hour sees the accounts
 # change on their own. Compared by their keys instead: every row of the
 # source is there (by primary key); the rest of the tables strictly.
-APP_WRITTEN="system_heartbeats instance_settings scheduled_notifications notification_logs attention_items domain_events pocket_money_accounts pocket_money_transactions"
+APP_WRITTEN="system_heartbeats instance_settings scheduled_notifications notification_logs device_notifications attention_items domain_events pocket_money_accounts pocket_money_transactions"
 VOLATILE="^public\.($(tr ' ' '|' <<<"$APP_WRITTEN")) "
 keys_of() {  # keys_of <db container> <table>: the primary keys, one per line, sorted
   sql "$1" -c "SELECT string_agg(a.attname, ',' ORDER BY a.attnum) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey) WHERE i.indrelid = 'public.$2'::regclass AND i.indisprimary" \

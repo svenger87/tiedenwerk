@@ -87,7 +87,8 @@ export async function joinFamilyViaUI(
     // on for its per-cell auto-advance (each keystroke's onChange handler
     // both writes the char and moves focus to the next cell) — the same
     // path a real user's keyboard entry takes.
-    const firstCell = page.locator("#join-code");
+    // "Character 1" is its label on v1.17.0, which the move rig starts from.
+    const firstCell = page.locator("#join-code").or(page.getByRole("textbox", { name: "Character 1", exact: true })).first();
     await firstCell.click();
     await firstCell.pressSequentially(familyCode, { delay: 20 });
 

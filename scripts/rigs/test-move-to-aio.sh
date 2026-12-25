@@ -185,7 +185,11 @@ step "images: tiedenwerk:$MOVE_TAG and tiedenwerk-aio:$MOVE_TAG, revision ${REV:
 
 sql() { local c="$1"; shift; docker exec -i "$c" psql -X -q -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -tA "$@"; }
 checksums() { sql "$1" <"$HERE/table-checksums.sql"; }
-APP_WRITTEN="system_heartbeats instance_settings scheduled_notifications notification_logs attention_items domain_events"
+# ask_identity <url>: the server makes its identity key the first time it is
+# asked (the announcer asks seconds after a start). Asked before the source's
+# tables are summed up, so the key is there and must arrive unchanged.
+ask_identity() { curl -fsSk -m 10 "$1/api/desktop/identity?challenge=rig-identity-check-000000000000" | jq -e '.key | length > 20' >/dev/null; }
+APP_WRITTEN="system_heartbeats instance_settings scheduled_notifications notification_logs device_notifications attention_items domain_events"
 VOLATILE="^public\.($(tr ' ' '|' <<<"$APP_WRITTEN")) "
 same_tables() {  # same_tables <label> <sums file> <db container>
   local a="$WORK/$1.a" b="$WORK/$1.b" n rows
@@ -324,6 +328,7 @@ if want plain; then
   check "A: no setting's value in the output" bash -c "! grep -qE 'kbmove-google-secret-value|kbmove0000' '$WORK/a-dry.log'"
 
   say "A: the move"
+  check "A: the server has its identity, as an app asks for it" ask_identity "$AURL"
   checksums ${PA}-db >"$WORK/a-before.sums"
   files_in_folder "$A/data/storage/files" >"$WORK/a.files"
   poll_start "$WORK/a-poll" "$AURL/api/setup/status"
@@ -493,6 +498,7 @@ YML
   snap() { curl -sk -m 20 --resolve "$HOST:39443:127.0.0.1" -b "$BCOOKIE" -o "$WORK/snap.jpg" -w '%{http_code} %{content_type}' "$BURL/api/cameras?family_id=$BFAM&camera_id=kbmove-cam&type=snapshot"; }
   sleep 5
   check "B: before: a camera snapshot through Traefik and the app ($(snap))" bash -c "[[ \"\$(curl -sk -m 20 --resolve '$HOST:39443:127.0.0.1' -b '$BCOOKIE' -o /dev/null -w '%{http_code} %{content_type}' '$BURL/api/cameras?family_id=$BFAM&camera_id=kbmove-cam&type=snapshot')\" == '200 image/jpeg'* ]]"
+  check "B: the server has its identity, as an app asks for it" ask_identity "http://127.0.0.1:39321"
   checksums ${PB}-db >"$WORK/b-before.sums"
   files_in_folder "$B/data/storage/files" >"$WORK/b.files"
 
@@ -561,9 +567,10 @@ SQL
   ( cd "$C/kinboard" && git checkout -q -B main "$HEAD_SHA" )
   if [ -n "$MOVE_SCRIPT_REF" ]; then git -C "$REPO_ROOT" show "$MOVE_SCRIPT_REF:webapp/docker/move-to-aio.sh" >"$C/kinboard/webapp/docker/move-to-aio.sh"; fi
   mv_aio "$C" --dry-run --yes >"$WORK/c-old.log" 2>&1; rc=$?
-  check "C: with the image still on $LEGACY_TAG the command refuses and says how to get to $MOVE_TAG (exit $rc)" bash -c "[ $rc = 1 ] && grep -q 'needs 1.18.0-rc.2 or newer' '$WORK/c-old.log' && grep -q 'KINBOARD_TAG=next' '$WORK/c-old.log' && grep -q './start.sh up' '$WORK/c-old.log'"
+  check "C: with the image still on $LEGACY_TAG the command refuses and says how to get to $MOVE_TAG (exit $rc)" bash -c "[ $rc = 1 ] && grep -q 'needs 1.18.0-rc.2 or newer' '$WORK/c-old.log' && grep -q 'TIEDENWERK_TAG=next' '$WORK/c-old.log' && grep -q './start.sh up' '$WORK/c-old.log'"
   set_env "$C/kinboard/webapp/docker/.env" KINBOARD_TAG "$MOVE_TAG"
   if up "$C" && wait_http "http://127.0.0.1:39331"; then pass "C: updated to $MOVE_TAG the documented way"; else fail "C: update"; fi
+  check "C: the server has its identity, as an app asks for it" ask_identity "http://127.0.0.1:39331"
   checksums ${PC}-db >"$WORK/c-before.sums"
   mv_aio "$C" --dry-run --yes >"$WORK/c-dry.log" 2>&1; rc=$?
   check "C: dry run of the grown install ($(grep -oE 'leaving out [^:]*' "$WORK/c-dry.log" | head -1))" test "$rc" = 0
