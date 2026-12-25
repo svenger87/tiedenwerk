@@ -528,7 +528,7 @@ test.describe("release notes from the changelog", () => {
     expect(job.if).toContain("github.ref_type == 'tag'");
     expect(job.if).not.toContain("contains(github.ref_name, '-')");
     const run = job.steps.map((s) => s.run ?? "").join("\n");
-    expect(run).toContain('scripts/publish-release.sh "${{ github.ref_name }}"');
+    expect(run).toContain('scripts/publish-release.sh "$TAG"');
     expect(run).not.toContain("gh release create");
   });
 
@@ -848,7 +848,7 @@ test.describe("kinboard-aio, the all-in-one image (RFC-024 §4.5, phase 5)", () 
   test("`latest` from stable tags only, `next`, `main`, sha and version tags, but no `X` or `X.Y`", () => {
     const tags = workflow.env.AIO_IMAGE_TAGS;
     expect(tags).toContain("type=raw,value=next,");
-    expect(tags).toContain("type=ref,event=branch");
+    expect(tags).toContain("type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}");
     expect(tags).toContain("type=semver,pattern={{version}}");
     // The webapp's own stable condition, word for word: never on a tag with a prerelease part.
     const latest = tags.split("\n").filter((l) => l.includes("latest"));

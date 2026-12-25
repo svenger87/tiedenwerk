@@ -22,7 +22,7 @@ import yaml from "js-yaml";
 const REPO = resolve(__dirname, "../..");
 const read = (p: string) => readFileSync(join(REPO, p), "utf8");
 
-type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown> };
+type Step = { env?: Record<string, string>; id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown> };
 type Job = { steps?: Step[]; needs?: string | string[]; if?: string; permissions?: Record<string, string> };
 type Workflow = { concurrency: { group: string; "cancel-in-progress": string | boolean }; jobs: Record<string, Job> };
 
@@ -96,8 +96,19 @@ test.describe("docker.yml: a tag is published only from a tested commit", () => 
     expect(job.if).toBe(wf.jobs.build.if);
     expect(job.steps?.every((s) => s.if === "github.ref_type == 'tag'")).toBe(true);
     expect(job.steps?.[0].with?.["fetch-depth"]).toBe(0);
-    expect(job.steps?.[1].run).toBe('scripts/ci/tag-ready.sh "${{ github.ref_name }}" "${{ github.sha }}"');
+    expect(job.steps?.[1].run).toBe('scripts/ci/tag-ready.sh "$TAG" "$SHA"');
+    expect(job.steps?.[1].env).toMatchObject({ TAG: "${{ github.ref_name }}", SHA: "${{ github.sha }}" });
     expect(job.permissions).toEqual({ contents: "read", actions: "read" });
+  });
+
+  test("a ref's name is never pasted into a script, and no branch but main names an image tag", () => {
+    // The expression is filled in before bash reads the line, so a name with shell characters would run.
+    const pasted = Object.values(wf.jobs).flatMap((j) => j.steps ?? []).filter((s) => /github\.(ref_name|head_ref)/.test(s.run ?? ""));
+    expect(pasted.map((s) => s.run)).toEqual([]);
+    // A run started by hand on a branch called "next" would otherwise move the channel.
+    const lists = Object.entries((wf as unknown as { env: Record<string, string> }).env).filter(([k]) => k.endsWith("IMAGE_TAGS"));
+    expect(lists.length).toBeGreaterThanOrEqual(3);
+    for (const [name, tags] of lists) expect(tags, name).not.toContain("event=branch");
   });
 
   test("CI runs where a tag may be cut: main, and a hotfix branch", () => {
@@ -170,6 +181,16 @@ cat "${dir}/answer.$n"
     expect(r.status, r.out).toBe(0);
     expect(r.calls).toHaveLength(1);
     expect(r.calls[0]).toContain(`run list --repo owner/repo --workflow ci.yml --commit ${r.sha} --event push`);
+  });
+
+  test("a tag that is no version is refused before anything is asked", () => {
+    for (const tag of ["v1.3", "version", "v1.3.0-beta.1", "v1.3.0$(id)", "v1.3.0;id", "v1.3.0-rc.1\n"]) {
+      const r = check(tag, "main", [[passed]]);
+      expect(r.status, tag).toBe(1);
+      expect(r.out, tag).toContain("not a version");
+      expect(r.calls, tag).toEqual([]);
+    }
+    expect(check("v1.3.0-rc.12", "main", [[passed]]).status).toBe(0);
   });
 
   test("a commit main has moved past still counts as on main", () => {

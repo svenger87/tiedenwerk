@@ -154,7 +154,7 @@ env:
   # identifier (v1.6.0-rc.1, v1.6.0-beta.2) also publishes it, so testers pin
   # TIEDENWERK_TAG=next once and keep receiving release candidates.
   IMAGE_TAGS: |
-    type=ref,event=branch
+    type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
     type=semver,pattern={{version}}
     type=semver,pattern={{major}}.{{minor}}
     type=semver,pattern={{major}}
@@ -201,7 +201,7 @@ env:
   # owner on 2026-12-03. `latest` follows once the PostgreSQL rehearsal has
   # passed: this list gets it only then.
   AIO_IMAGE_TAGS: |
-    type=ref,event=branch
+    type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
     type=semver,pattern={{version}}
     type=sha,prefix=sha-,format=short
     type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
@@ -276,7 +276,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: scripts/ci/tag-ready.sh "${{ github.ref_name }}" "${{ github.sha }}"
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: scripts/ci/tag-ready.sh "$TAG" "$SHA"
 
   build:
     name: Build + push (${{ matrix.platform }})
@@ -1172,7 +1174,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Create release from tag
-        run: scripts/publish-release.sh "${{ github.ref_name }}"
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/publish-release.sh "$TAG"
 
   # The desktop app's packages for the same tag, attached to the release the
   # job above made (desktop.yml). After it, so the release exists; a failed

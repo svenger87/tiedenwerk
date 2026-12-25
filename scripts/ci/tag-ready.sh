@@ -4,7 +4,8 @@
 #
 #   scripts/ci/tag-ready.sh <tag> <commit>          ($REPO = owner/name)
 #
-# Two conditions:
+# Three conditions:
+#   - the tag is a version: vX.Y.Z or vX.Y.Z-rc.N (`v*` starts the workflow);
 #   - the commit is on origin/main, or on origin/hotfix/X.Y.Z when the tag is
 #     vX.Y.Z (a patch cut from an older release, RELEASE.md);
 #   - the CI workflow (ci.yml) passed for exactly that commit.
@@ -23,6 +24,11 @@ sha="${2:?usage: tag-ready.sh <tag> <commit>}"
 repo="${REPO:?set REPO=owner/name}"
 timeout="${TAG_READY_TIMEOUT:-3600}"
 interval="${TAG_READY_INTERVAL:-30}"
+
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+  echo "::error::this tag is not a version (vX.Y.Z or vX.Y.Z-rc.N). Nothing is published."
+  exit 1
+fi
 
 on_branch() {
   git rev-parse --verify --quiet "refs/remotes/origin/$1" >/dev/null &&
