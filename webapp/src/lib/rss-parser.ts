@@ -131,7 +131,7 @@ function nextTag(xml: string, name: string, from: number): { start: number; end:
 
 /** Where the literal end marker next occurs from `from`, whatever its case, or -1. */
 function indexOfIgnoringCase(xml: string, marker: string, from: number): number {
-  const search = new RegExp(marker.replace(/[\]/]/g, "\\$&"), "gi");
+  const search = new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
   search.lastIndex = from;
   return search.exec(xml)?.index ?? -1;
 }
