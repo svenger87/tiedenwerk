@@ -22,6 +22,11 @@ import { BrandLogo } from "@/components/brand-logo";
 // The dev fixtures (src/app/dev) are public outside production; the pages 404 in production.
 const PUBLIC_PATHS = process.env.NODE_ENV === "production" ? ["/join"] : ["/join", "/dev/"];
 
+// The shopping list works without the server, from the copy this device keeps.
+const OFFLINE_PATHS = ["/einkaufen", "/shopping"];
+/** How long those pages wait for the server to confirm the stored family. */
+const OFFLINE_CHECK_WAIT_MS = 3_000;
+
 /**
  * Where to go after joining.
  *
@@ -204,6 +209,17 @@ export function AuthGuard({ children }: AuthGuardProps) {
 
   const isPublicPath = PUBLIC_PATHS.some((path) => pathname.startsWith(path));
 
+  // In the shop, with the server out of reach, the check below gets no answer
+  // at all, not even a refusal. The list opens without it then; the answer
+  // still counts when it comes.
+  const [checkOverdue, setCheckOverdue] = useState(false);
+  const awaitingCheck = !!family && !validateFamily.isFetched && OFFLINE_PATHS.some((path) => pathname.startsWith(path));
+  useEffect(() => {
+    if (!awaitingCheck) return;
+    const timer = setTimeout(() => setCheckOverdue(true), OFFLINE_CHECK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [awaitingCheck]);
+
   // Do not mount protected pages before their session is ready.
   const isBlocked =
     // Still hydrating Zustand from cookies, or still restoring the device
@@ -221,7 +237,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     // recover even after the redirect lands.
     (!!family &&
       !isPublicPath &&
-      (!validateFamily.isFetched || removed || validateFamily.data === "signed-out"));
+      ((!validateFamily.isFetched && !(awaitingCheck && checkOverdue)) || removed || validateFamily.data === "signed-out"));
 
   if (!isBlocked) return <>{children}</>;
 

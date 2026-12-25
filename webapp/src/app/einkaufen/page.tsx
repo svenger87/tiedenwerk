@@ -56,7 +56,7 @@ export default function EinkaufenPage() {
 
   // Fetch items with offline support
   const shopping = useOfflineShopping();
-  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow } = shopping;
+  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow, failedItems, discardFailed } = shopping;
 
   // The shop app is not a Bring! view and never mentions it, but it syncs as
   // it opens and after each change, like /shopping: what a partner adds in
@@ -398,7 +398,7 @@ export default function EinkaufenPage() {
           {backLink}
         </div>
 
-        <OfflineBanner onSyncClick={syncNow} isSyncing={isSyncing} />
+        <OfflineBanner onSyncClick={syncNow} isSyncing={isSyncing} failedItems={failedItems} onDiscardClick={discardFailed} />
 
         <div className="h-1 bg-secondary relative">
           <motion.div

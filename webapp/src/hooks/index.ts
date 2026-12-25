@@ -370,12 +370,13 @@ export {
 export {
   useOnlineStatus,
   useIsOnline,
-  useNetworkAvailable,
+  useServerConnection,
 } from "./use-online-status";
 
 // Offline Queue Hooks
 export {
   useOfflineQueue,
+  useOfflineQueueAutoSync,
   useOfflineQueueStatus,
 } from "./use-offline-queue";
 

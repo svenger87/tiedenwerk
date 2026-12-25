@@ -1,73 +1,53 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   OfflineQueueOperation,
-  SyncResult,
-  QueueStats,
   generateOperationId,
-  OfflineOperationType,
-  OfflineSupportedTable,
 } from "@/types/offline";
 import {
   addToQueue,
-  getQueuedOperations,
+  getAllOperations,
   getPendingOperations,
+  drainableOperations,
   updateQueueOperation,
   removeFromQueue,
-  getQueueStats,
+  queueStatsOf,
   mergeOperations,
   updateLastSyncTime,
   recoverStaleSyncing,
+  STALE_SYNCING_MS,
+  cacheQueryData,
+  getCachedQueryData,
 } from "@/lib/offline-db";
-import { useOnlineStatus } from "./use-online-status";
+import { applyShoppingChange, sendShoppingChange } from "@/lib/shopping-sync";
+import { reportServerUnreachable } from "@/lib/server-connection";
+import { useServerConnection } from "./use-online-status";
 import { useFamilyStore } from "@/stores/family-store";
-import { createClient } from "@/lib/db/client";
 import { queryKeys } from "./use-queries";
-import type { TableInsert, TableUpdate } from "@/types/database";
+import type { ShoppingItem } from "@/types/database";
 
-interface UseOfflineQueueOptions {
-  // Auto-sync when coming back online
-  autoSync?: boolean;
-  // Max retries before marking as failed
-  maxRetries?: number;
-  // Delay between retries (ms)
-  retryDelay?: number;
-  // Callback on sync complete
-  onSyncComplete?: (result: SyncResult) => void;
-  // Callback on sync error
-  onSyncError?: (error: Error) => void;
-}
+/** Refusals after which a change is marked failed and waits for the banner's Retry. */
+const MAX_RETRIES = 3;
+/** The wait after a drain that left something behind; doubles each time. */
+const RETRY_DELAY_MS = 2_000;
+const SLOWEST_RETRY_MS = 60_000;
+/** Patient: with one bar of reception an answer may take a while, and nobody is waiting for it. */
+const SEND_TIMEOUT_MS = 15_000;
 
 /**
- * Families currently being drained, shared by every hook instance.
- *
- * `syncInProgressRef` below is a `useRef`, so it only ever guarded
- * re-entry *within one instance*. use-offline-shopping mounts five
- * instances in a single component tree, each with its own ref and its own
- * auto-sync effect — and `autoSync` defaults to true. On reconnect all
- * five saw `wasOffline && isOnline && pendingCount > 0` in the same
- * commit and all called processQueue(). Each read the pending list before
- * any of them had marked a row "syncing", so they executed the same
- * inserts: adding three items offline could produce up to fifteen copies,
- * while operations one processor removed made another throw and abandon
- * the rest of its batch.
- *
- * Module scope is the right shape here because the instances share a tab
- * and a database. It does NOT coordinate across tabs — two open boards
- * can still overlap. That needs a claim in IndexedDB itself, which is a
- * larger change; this removes the failure that happens on every
- * reconnect, not the one that needs two tabs.
+ * Families currently being drained, shared by every hook instance, so that
+ * two of them never send the same rows. Other tabs are kept out by a Web Lock
+ * where the browser has them (withDrainLock); where it has none (plain http),
+ * two tabs may send a change twice, which is harmless (lib/shopping-sync.ts).
  */
 const drainingFamilies = new Set<string>();
 
 /**
  * Told after a drain that sent something, whichever hook instance ran it.
- * Only one instance per family drains (see above), so watching one
- * instance's `isSyncing` misses the automatic reconnect drain, which the
- * first-mounted instance usually wins. The shopping pages use this to ask
- * Bring! for a sync once offline changes have reached the database.
+ * The shopping pages use this to ask Bring! for a sync once offline changes
+ * have reached the database.
  */
 type DrainListener = (familyId: string, syncedCount: number) => void;
 const drainListeners = new Set<DrainListener>();
@@ -79,355 +59,310 @@ export function onQueueDrained(listener: DrainListener): () => void {
   };
 }
 
-const DEFAULT_OPTIONS: Required<UseOfflineQueueOptions> = {
-  autoSync: true,
-  maxRetries: 3,
-  retryDelay: 2000,
-  onSyncComplete: () => {},
-  onSyncError: () => {},
+// ── the queue, as every component on the page sees it ───────────────────────
+
+interface QueueView {
+  familyId: string | null;
+  operations: OfflineQueueOperation[];
+  draining: boolean;
+}
+
+const EMPTY: QueueView = { familyId: null, operations: [], draining: false };
+let view: QueueView = EMPTY;
+/** Bumped by every change, so a slower read of the store never undoes a newer one. */
+let revision = 0;
+const viewListeners = new Set<() => void>();
+
+function publish(next: Partial<QueueView>): void {
+  view = { ...view, ...next };
+  for (const listener of viewListeners) listener();
+}
+
+const subscribeView = (listener: () => void) => {
+  viewListeners.add(listener);
+  return () => {
+    viewListeners.delete(listener);
+  };
 };
 
+const operationsOf = (familyId: string) => (view.familyId === familyId ? view.operations : []);
+
+/** Read the stored queue into the view. */
+async function refreshQueue(familyId: string): Promise<void> {
+  const started = ++revision;
+  try {
+    const operations = await getAllOperations(familyId);
+    if (started === revision) publish({ familyId, operations });
+  } catch (error) {
+    console.error("Failed to read the offline queue:", error);
+  }
+}
+
+let lastTimestamp = 0;
+
 /**
- * Core hook for managing the offline operation queue
+ * Put a change in the queue. It shows on the list at once; `stored` is false
+ * when the browser would not keep it (IndexedDB refused), so it only lives as
+ * long as this page.
  */
-export function useOfflineQueue(options: UseOfflineQueueOptions = {}) {
-  const opts = useMemo(
-    () => ({ ...DEFAULT_OPTIONS, ...options }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentionally only depend on specific option values
-    [options.autoSync, options.maxRetries, options.retryDelay, options.onSyncComplete, options.onSyncError]
-  );
-  const { family } = useFamilyStore();
-  const familyId = family?.id;
-  const { isOnline, wasOffline } = useOnlineStatus();
-  const queryClient = useQueryClient();
+export async function queueChange(
+  operation: Pick<OfflineQueueOperation, "type" | "familyId" | "data"> & { sending: boolean },
+): Promise<{ operation: OfflineQueueOperation; stored: boolean }> {
+  const { sending, ...change } = operation;
+  // Strictly later than the one before it: two changes in one millisecond
+  // still have an order.
+  lastTimestamp = Math.max(Date.now(), lastTimestamp + 1);
+  const op: OfflineQueueOperation = {
+    ...change,
+    id: generateOperationId(),
+    table: "shopping_items",
+    timestamp: lastTimestamp,
+    retryCount: 0,
+    status: sending ? "syncing" : "pending",
+    ...(sending ? { attempted: true, syncStartedAt: Date.now() } : {}),
+  };
+  revision++;
+  publish({ familyId: op.familyId, operations: [...operationsOf(op.familyId), op] });
+  try {
+    await addToQueue(op);
+    await refreshQueue(op.familyId);
+    return { operation: op, stored: true };
+  } catch (error) {
+    console.error("Failed to store an offline change:", error);
+    return { operation: op, stored: false };
+  }
+}
 
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [queueStats, setQueueStats] = useState<QueueStats>({
-    pendingCount: 0,
-    failedCount: 0,
+/** Take changes out of the queue: they arrived, or are not wanted any more. */
+export async function dropChanges(familyId: string, ids: readonly string[]): Promise<void> {
+  revision++;
+  publish({ operations: view.operations.filter((op) => !ids.includes(op.id)) });
+  try {
+    for (const id of ids) await removeFromQueue(id);
+  } catch (error) {
+    console.error("Failed to clear the offline queue:", error);
+  }
+  await refreshQueue(familyId);
+}
+
+/** A change nobody answered goes back in line. */
+export async function keepChange(op: OfflineQueueOperation): Promise<void> {
+  await updateQueueOperation(op.id, { status: "pending", syncStartedAt: undefined });
+  await refreshQueue(op.familyId);
+}
+
+/** The changes to one item that are still in the queue. */
+export function queuedChangesFor(familyId: string, itemId: string): OfflineQueueOperation[] {
+  return operationsOf(familyId).filter((op) => (op.data.serverId || op.data.localId) === itemId);
+}
+
+/**
+ * A change arrived: write it into the list this page and the offline copy
+ * hold, before it leaves the queue. Otherwise the item would jump back to
+ * what it was until the list has been fetched again.
+ */
+export async function foldIntoList(queryClient: QueryClient, op: OfflineQueueOperation): Promise<void> {
+  const queryKey = queryKeys.shoppingItems(op.familyId);
+  if (queryClient.getQueryData(queryKey)) {
+    // A fetch under way may have read the list before the change got there.
+    void queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData<ShoppingItem[]>(queryKey, (rows) => rows && applyShoppingChange(rows, op));
+  }
+  const cacheKey = JSON.stringify(queryKey);
+  try {
+    const cached = await getCachedQueryData<ShoppingItem[]>(cacheKey);
+    if (cached) await cacheQueryData(cacheKey, "shopping_items", applyShoppingChange(cached.data, op));
+  } catch {
+    // No offline copy to keep up to date.
+  }
+}
+
+// ── sending ─────────────────────────────────────────────────────────────────
+
+let unfinishedDrains = 0;
+let nextDrainAt = 0;
+
+/** Run `work` unless another tab of this browser is draining the same queue. */
+async function withDrainLock(familyId: string, work: () => Promise<void>): Promise<void> {
+  if (typeof navigator === "undefined" || !navigator.locks) return work();
+  await navigator.locks.request(`tiedenwerk-offline-queue-${familyId}`, { ifAvailable: true }, async (lock) => {
+    if (lock) await work();
   });
-  const syncInProgressRef = useRef(false);
+}
 
-  // Refresh queue stats
-  const refreshStats = useCallback(async () => {
-    if (!familyId) return;
-    try {
-      const stats = await getQueueStats(familyId);
-      setQueueStats(stats);
-    } catch (error) {
-      console.error("Failed to get queue stats:", error);
+interface DrainContext {
+  familyId: string;
+  deviceId: string | undefined;
+  queryClient: QueryClient;
+  /** Also send the rows that have used up their retries: only when someone asked (the banner's Retry). */
+  retryFailed: boolean;
+}
+
+async function drain({ familyId, deviceId, queryClient, retryFailed }: DrainContext): Promise<void> {
+  // Rows a closed page left on "syncing" go back in line first.
+  await recoverStaleSyncing(familyId);
+
+  const pending = await getPendingOperations(familyId, { retryFailed });
+  const { operations, discarded } = mergeOperations(pending);
+
+  // Rows that merged away to nothing — an item created and deleted while
+  // offline never reached the server, so there's nothing to send, but the
+  // rows still have to leave the queue.
+  if (discarded.length > 0) await dropChanges(familyId, discarded);
+
+  let syncedCount = 0;
+  let unfinished = false;
+  for (const operation of operations) {
+    // Every row this operation stands in for, not just the survivor.
+    const sourceIds = operation.mergedFrom ?? [operation.id];
+    for (const id of sourceIds) {
+      await updateQueueOperation(id, { status: "syncing", syncStartedAt: Date.now(), attempted: true });
     }
-  }, [familyId]);
+    await refreshQueue(familyId);
 
-  // Add a new operation to the queue
-  const addOperation = useCallback(
-    async (
-      type: OfflineOperationType,
-      table: OfflineSupportedTable,
-      data: OfflineQueueOperation["data"],
-      bringSync?: OfflineQueueOperation["bringSync"]
-    ): Promise<string> => {
-      if (!familyId) throw new Error("No family context");
+    const result = await sendShoppingChange(operation, { timeoutMs: SEND_TIMEOUT_MS, deviceId });
 
-      const operation: OfflineQueueOperation = {
-        id: generateOperationId(),
-        type,
-        table,
-        timestamp: Date.now(),
-        familyId,
-        data,
-        retryCount: 0,
-        status: "pending",
-        bringSync,
-      };
+    if (result.kind === "done" || result.kind === "gone") {
+      await foldIntoList(queryClient, operation);
+      await dropChanges(familyId, sourceIds);
+      syncedCount++;
+      continue;
+    }
 
-      await addToQueue(operation);
-      await refreshStats();
+    unfinished = true;
+    // Not reaching the server is not the change's fault and does not count
+    // against it.
+    const retryCount = operation.retryCount + (result.kind === "refused" ? 1 : 0);
+    for (const id of sourceIds) {
+      await updateQueueOperation(id, {
+        status: retryCount >= MAX_RETRIES ? "failed" : "pending",
+        retryCount,
+        lastError: result.error,
+      });
+    }
+    if (result.kind === "unanswered") {
+      reportServerUnreachable();
+      break;
+    }
+  }
 
-      return operation.id;
+  unfinishedDrains = unfinished ? unfinishedDrains + 1 : 0;
+  nextDrainAt = unfinished ? Date.now() + Math.min(RETRY_DELAY_MS * 2 ** (unfinishedDrains - 1), SLOWEST_RETRY_MS) : 0;
+
+  await updateLastSyncTime();
+  if (syncedCount > 0) {
+    queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(familyId) });
+    for (const listener of drainListeners) listener(familyId, syncedCount);
+  }
+}
+
+async function drainQueue(context: DrainContext): Promise<void> {
+  const { familyId } = context;
+  if (drainingFamilies.has(familyId)) return;
+  drainingFamilies.add(familyId);
+  publish({ draining: true });
+  try {
+    await withDrainLock(familyId, () => drain(context));
+  } catch (error) {
+    console.error("Failed to send the offline queue:", error);
+  } finally {
+    drainingFamilies.delete(familyId);
+    publish({ draining: false });
+    await refreshQueue(familyId);
+  }
+}
+
+/**
+ * The offline queue: what is in it, and sending it.
+ */
+export function useOfflineQueue() {
+  const { family, device } = useFamilyStore();
+  const familyId = family?.id;
+  const deviceId = device?.id;
+  const queryClient = useQueryClient();
+  const current = useSyncExternalStore(subscribeView, () => view, () => EMPTY);
+  const operations = current.familyId === familyId ? current.operations : EMPTY.operations;
+  const queueStats = useMemo(() => queueStatsOf(operations), [operations]);
+
+  const processQueue = useCallback(
+    async ({ retryFailed = false }: { retryFailed?: boolean } = {}) => {
+      if (familyId) await drainQueue({ familyId, deviceId, queryClient, retryFailed });
     },
-    [familyId, refreshStats]
+    [familyId, deviceId, queryClient],
   );
 
-  // Execute a single operation against the database
-  const executeOperation = useCallback(
-    async (operation: OfflineQueueOperation): Promise<{ success: boolean; serverId?: string; error?: string }> => {
-      const db = createClient();
-
-      try {
-        switch (operation.type) {
-          case "create": {
-             
-            const { data, error } = await db
-              .from(operation.table)
-              .insert({
-                // Queued by this hook's callers as a shopping_items row and
-                // read back from IndexedDB, so typed only as a record.
-                ...(operation.data.payload as TableInsert<"shopping_items">),
-                family_id: operation.familyId,
-              })
-              .select()
-              .single();
-
-            if (error) throw error;
-            return { success: true, serverId: data.id };
-          }
-
-          case "update": {
-            if (!operation.data.serverId) {
-              return { success: false, error: "No server ID for update" };
-            }
-             
-            const { error } = await db
-              .from(operation.table)
-              .update(operation.data.payload as TableUpdate<"shopping_items">)
-              .eq("id", operation.data.serverId);
-
-            if (error) throw error;
-            return { success: true };
-          }
-
-          case "delete": {
-            if (!operation.data.serverId) {
-              return { success: false, error: "No server ID for delete" };
-            }
-             
-            const { error } = await db
-              .from(operation.table)
-              .delete()
-              .eq("id", operation.data.serverId);
-
-            if (error) throw error;
-            return { success: true };
-          }
-
-          default:
-            return { success: false, error: `Unknown operation type: ${operation.type}` };
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return { success: false, error: message };
-      }
-    },
-    []
-  );
-
-  // Process the entire queue. `retryFailed`: also send the rows that have used
-  // up their retries — only when someone asked (the banner's Retry).
-  const processQueue = useCallback(async ({ retryFailed = false }: { retryFailed?: boolean } = {}): Promise<SyncResult> => {
-    // The module-level set is what actually prevents concurrent drains —
-    // the ref only ever covered this one instance, and there are five.
-    if (!familyId || syncInProgressRef.current || drainingFamilies.has(familyId)) {
-      return { success: false, syncedCount: 0, failedCount: 0, errors: [] };
-    }
-
-    drainingFamilies.add(familyId);
-    syncInProgressRef.current = true;
-    setIsSyncing(true);
-
-    const result: SyncResult = {
-      success: true,
-      syncedCount: 0,
-      failedCount: 0,
-      errors: [],
-    };
-
-    try {
-      // Rows a reloaded page left on "syncing" were never sent; they go
-      // back in line first. Under the lock, so this tab's own drain is not
-      // the one being recovered.
-      await recoverStaleSyncing(familyId);
-
-      // Get and merge pending operations
-      const pending = await getPendingOperations(familyId, { retryFailed });
-      const { operations, discarded } = mergeOperations(pending);
-
-      // Rows that merged away to nothing — an item created and deleted while
-      // offline never reached the server, so there's nothing to send, but the
-      // rows still have to leave the queue. They used to stay behind as
-      // "pending" for good.
-      for (const id of discarded) {
-        await removeFromQueue(id);
-      }
-
-      for (const operation of operations) {
-        // Mark every row this operation stands in for as syncing, not just
-        // the survivor, so the badge reflects what is actually happening.
-        const sourceIds = operation.mergedFrom ?? [operation.id];
-        for (const id of sourceIds) {
-          await updateQueueOperation(id, { status: "syncing", syncStartedAt: Date.now() });
-        }
-
-        const { success, error } = await executeOperation(operation);
-
-        if (success) {
-          // Remove every row that went into this request. Removing only the
-          // merged operation's own id left the rest pending forever, and the
-          // next drain re-merged and re-sent them.
-          for (const id of sourceIds) {
-            await removeFromQueue(id);
-          }
-          result.syncedCount++;
-        } else {
-          // Increment retry count or mark as failed
-          const newRetryCount = operation.retryCount + 1;
-          const newStatus = newRetryCount >= opts.maxRetries ? "failed" : "pending";
-
-          // Put every source row back, or the ones that aren't the survivor
-          // stay stuck on "syncing" and never retry.
-          for (const id of sourceIds) {
-            await updateQueueOperation(id, {
-              status: newStatus,
-              retryCount: newRetryCount,
-              lastError: error,
-            });
-          }
-
-          result.failedCount++;
-          result.errors.push({ operationId: operation.id, error: error || "Unknown error" });
-
-          if (newStatus === "failed") {
-            result.success = false;
-          }
-        }
-      }
-
-      // Update last sync time
-      await updateLastSyncTime();
-
-      // Invalidate relevant queries to refresh data
-      if (result.syncedCount > 0) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(familyId) });
-        for (const listener of drainListeners) listener(familyId, result.syncedCount);
-      }
-
-      await refreshStats();
-      opts.onSyncComplete(result);
-
-      return result;
-    } catch (error) {
-      const err = error instanceof Error ? error : new Error(String(error));
-      opts.onSyncError(err);
-      return { success: false, syncedCount: 0, failedCount: 0, errors: [] };
-    } finally {
-      drainingFamilies.delete(familyId);
-      syncInProgressRef.current = false;
-      setIsSyncing(false);
-    }
-  }, [familyId, executeOperation, opts, queryClient, refreshStats]);
-
-  // Clear all failed operations
+  // Give up on the changes the server keeps refusing.
   const clearFailedOperations = useCallback(async () => {
     if (!familyId) return;
-
-    const pending = await getQueuedOperations(familyId);
-    for (const op of pending) {
-      if (op.status === "failed") {
-        await removeFromQueue(op.id);
-      }
-    }
-    await refreshStats();
-  }, [familyId, refreshStats]);
-
-  // Retry a specific failed operation
-  const retryOperation = useCallback(
-    async (operationId: string) => {
-      await updateQueueOperation(operationId, {
-        status: "pending",
-        retryCount: 0,
-        lastError: undefined,
-      });
-      await refreshStats();
-
-      // Trigger sync if online
-      if (isOnline) {
-        processQueue();
-      }
-    },
-    [isOnline, processQueue, refreshStats]
-  );
-
-  // Initial stats load. Rows an earlier page left on "syncing" are put back
-  // first, so they count and get sent: with nothing else going on (online,
-  // no reconnect to trigger the auto-sync below) that is the only way they
-  // ever would.
-  useEffect(() => {
-    if (!familyId) return;
-    let cancelled = false;
-    void (async () => {
-      let recovered = 0;
-      try {
-        recovered = await recoverStaleSyncing(familyId);
-      } catch (error) {
-        console.error("Failed to recover the offline queue:", error);
-      }
-      if (cancelled) return;
-      await refreshStats();
-      if (recovered > 0 && opts.autoSync && isOnline) void processQueue();
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // Once per family: a later reconnect is the effect below's.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    await dropChanges(familyId, operationsOf(familyId).filter((op) => op.status === "failed").map((op) => op.id));
   }, [familyId]);
 
-  // Auto-sync when coming back online
+  return { operations, queueStats, isSyncing: current.draining, processQueue, clearFailedOperations };
+}
+
+/**
+ * Sends the queue by itself: as the app opens with changes left from last
+ * time, when the server can be reached again, when the app comes back to the
+ * front, and again after a while when something was left behind. Mounted once,
+ * for the whole app (providers.tsx), so it does not take the shopping list
+ * being open.
+ */
+export function useOfflineQueueAutoSync(): void {
+  const { family } = useFamilyStore();
+  const familyId = family?.id;
+  const { isConnected } = useServerConnection();
+  const { operations, processQueue } = useOfflineQueue();
+  const [returns, setReturns] = useState(0);
+  // When there is something to send: at once, or, with nothing but changes
+  // marked as being sent, once those would have to have ended (a page closed
+  // in the middle leaves them behind).
+  const sending = operations.filter((op) => op.status === "syncing").map((op) => op.syncStartedAt ?? 0);
+  const dueAt =
+    drainableOperations(operations, { retryFailed: false }).length > 0
+      ? 0
+      : sending.length > 0
+        ? Math.min(...sending) + STALE_SYNCING_MS + 1_000
+        : null;
+
   useEffect(() => {
-    if (opts.autoSync && wasOffline && isOnline && queueStats.pendingCount > 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- back online: sends the queued changes to the server, showing the sync while it runs
-      processQueue();
-    }
-  }, [opts.autoSync, wasOffline, isOnline, queueStats.pendingCount, processQueue]);
+    if (!familyId) return;
+    void refreshQueue(familyId);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      nextDrainAt = 0;
+      void refreshQueue(familyId);
+      setReturns((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [familyId]);
 
-  return {
-    // State
-    isSyncing,
-    isOnline,
-    queueStats,
-    hasPendingOperations: queueStats.pendingCount > 0 || queueStats.failedCount > 0,
-
-    // Actions
-    addOperation,
-    processQueue,
-    clearFailedOperations,
-    retryOperation,
-    refreshStats,
-  };
+  useEffect(() => {
+    if (!isConnected || dueAt === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const schedule = (earliest: number) => {
+      const wait = Math.max(earliest, nextDrainAt) - Date.now();
+      timer = setTimeout(run, Math.max(0, wait));
+    };
+    const run = async () => {
+      if (Date.now() < nextDrainAt) return schedule(0);
+      await processQueue();
+      if (!stopped) schedule(Date.now() + RETRY_DELAY_MS);
+    };
+    schedule(dueAt);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [isConnected, dueAt, processQueue, returns]);
 }
 
 /**
  * Simple hook to get queue status for UI display
  */
 export function useOfflineQueueStatus() {
-  const { family } = useFamilyStore();
-  const familyId = family?.id;
-  const { isOnline } = useOnlineStatus();
-  const [stats, setStats] = useState<QueueStats>({ pendingCount: 0, failedCount: 0 });
-
-  useEffect(() => {
-    if (!familyId) return;
-
-    const updateStats = async () => {
-      try {
-        const newStats = await getQueueStats(familyId);
-        setStats(newStats);
-      } catch {
-        // Ignore errors
-      }
-    };
-
-    updateStats();
-
-    // Poll for updates every 5 seconds
-    const interval = setInterval(updateStats, 5000);
-    return () => clearInterval(interval);
-  }, [familyId]);
-
-  return {
-    isOnline,
-    pendingCount: stats.pendingCount,
-    failedCount: stats.failedCount,
-    hasPending: stats.pendingCount > 0 || stats.failedCount > 0,
-  };
+  const { isOnline, isReachable, isConnected } = useServerConnection();
+  const { queueStats } = useOfflineQueue();
+  return { isOnline, isReachable, isConnected, ...queueStats };
 }

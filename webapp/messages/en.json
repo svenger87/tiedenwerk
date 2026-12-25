@@ -52,6 +52,8 @@
     },
     "offline": {
       "offlineMessage": "Offline — changes are saved locally",
+      "unreachableMessage": "Server out of reach — changes are saved locally",
+      "discard": "Discard",
       "syncing": "Syncing {count} changes…",
       "pending": "{count, plural, one {# change waiting to sync} other {# changes waiting to sync}}",
       "syncNow": "Sync now",

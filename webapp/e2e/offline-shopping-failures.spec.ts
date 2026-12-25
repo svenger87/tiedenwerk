@@ -2,25 +2,20 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { STALE_SYNCING_MS, drainableOperations, staleSyncingIds } from "../src/lib/offline-db";
-import { rollbackItem } from "../src/lib/optimistic-list";
 import type { OfflineQueueOperation } from "../src/types/offline";
 import { codeOnly } from "./source-helpers";
 
 /**
- * The shopping list's offline queue and its optimistic edits, where a failure
- * used to leave the screen showing something that never happened.
+ * The shopping list's offline queue: which rows a drain may send.
  *
  *  - A reload while a drain was sending left its rows on "syncing". Nothing
- *    ever looked at a syncing row again — the reads skipped them and no
- *    count showed them — so those edits were never sent.
+ *    ever looked at a syncing row again, so those edits were never sent.
  *  - A row that had failed `maxRetries` times was still sent by every
  *    automatic drain, because the drain read "failed" rows as pending.
- *  - A tick, quantity change or delete made online changed the list at once
- *    and, when the request failed, left it changed: in the cache and in the
- *    offline copy that survives a reload.
  *
- * The IndexedDB and React halves need a browser; the decisions are pure and
- * tested here, and a source check holds the hooks to calling them.
+ * What the list shows meanwhile is in offline-shopping-sync.spec.ts; the whole
+ * thing in a browser, over a line that breaks, a refused edit put back
+ * included, in offline-shopping-live.spec.ts.
  */
 
 const NOW = 1_800_000_000_000;
@@ -57,59 +52,25 @@ test.describe("the offline queue", () => {
     expect(drainableOperations(ops, { retryFailed: true }).map((o) => o.id)).toEqual(["a", "b"]);
   });
 
+  test("a change waits for the one before it, and for an item the server would not add", () => {
+    const later = op("later", "pending", { data: { serverId: "milk", payload: { checked: false } } });
+    const sending = op("now", "syncing", { syncStartedAt: NOW, data: { serverId: "milk", payload: { checked: true } } });
+    const refused = op("new", "failed", { type: "create", data: { localId: "bread", payload: { name: "Bread" } } });
+    const tick = op("tick", "pending", { data: { serverId: "bread", payload: { checked: true } } });
+    const ops = [sending, later, refused, tick, op("a", "pending")];
+    expect(drainableOperations(ops, { retryFailed: false }).map((o) => o.id)).toEqual(["a"]);
+    expect(drainableOperations(ops, { retryFailed: true }).map((o) => o.id)).toEqual(["new", "tick", "a"]);
+  });
+
   test("the hook recovers stale rows, stamps what it sends, and retries failed rows only on request", () => {
     const hook = codeOnly(readFileSync(join(__dirname, "..", "src", "hooks", "use-offline-queue.ts"), "utf8"));
     expect(hook).toMatch(/await recoverStaleSyncing\(familyId\)/);
-    expect(hook).toMatch(/status: "syncing", syncStartedAt: Date\.now\(\)/);
+    expect(hook).toMatch(/status: "syncing", syncStartedAt: Date\.now\(\), attempted: true/);
     expect(hook).toMatch(/getPendingOperations\(familyId, \{ retryFailed \}\)/);
     const shopping = codeOnly(readFileSync(join(__dirname, "..", "src", "hooks", "use-offline-shopping.ts"), "utf8"));
     expect(shopping).toMatch(/processQueue\(\{ retryFailed: true \}\)/);
     // The dead helper is gone: it deleted "syncing" rows, i.e. unsent edits.
     const db = readFileSync(join(__dirname, "..", "src", "lib", "offline-db.ts"), "utf8");
     expect(db).not.toMatch(/clearSyncedOperations/);
-  });
-});
-
-test.describe("an online edit whose request fails", () => {
-  type Item = { id: string; name: string; checked: boolean };
-  const milk: Item = { id: "1", name: "Milk", checked: false };
-  const bread: Item = { id: "2", name: "Bread", checked: false };
-  const eggs: Item = { id: "3", name: "Eggs", checked: false };
-
-  test("a tick is put back as it was, leaving other items' changes alone", () => {
-    const before = [milk, bread, eggs];
-    // Milk ticked (the failing edit); bread renamed by a change that succeeded meanwhile.
-    const now = [{ ...milk, checked: true }, { ...bread, name: "Rye bread" }, eggs];
-    expect(rollbackItem(now, before, "1")).toEqual([milk, { ...bread, name: "Rye bread" }, eggs]);
-  });
-
-  test("a delete brings the item back where it was", () => {
-    const before = [milk, bread, eggs];
-    expect(rollbackItem([milk, eggs], before, "2")).toEqual([milk, bread, eggs]);
-    expect(rollbackItem([milk], before, "3")).toEqual([milk, eggs]);
-  });
-
-  test("nothing to put back changes nothing", () => {
-    expect(rollbackItem(undefined, [milk], "1")).toBeUndefined();
-    const now = [milk];
-    expect(rollbackItem(now, undefined, "1")).toBe(now);
-    expect(rollbackItem(now, [bread], "1")).toBe(now);
-  });
-
-  test("the update and delete hooks roll back, refetch and report the failure", () => {
-    const src = codeOnly(readFileSync(join(__dirname, "..", "src", "hooks", "use-offline-shopping.ts"), "utf8"));
-    for (const name of ["useOfflineUpdateShoppingItem", "useOfflineDeleteShoppingItem"]) {
-      const start = src.indexOf(`export function ${name}(`);
-      const body = src.slice(start, src.indexOf("export function", start + 1));
-      expect(body, name).toMatch(/catch \(err\) \{[\s\S]*?undoOptimistic\(\);[\s\S]*?throw err;/);
-    }
-    expect(src).toMatch(/rollbackItem\(/);
-    expect(src).toMatch(/invalidateQueries\(\{ queryKey: qk \}\)/);
-    // The pages tell the user when an edit fails, as they do for a tick.
-    const actions = codeOnly(readFileSync(join(__dirname, "..", "src", "components", "shopping", "use-shopping-actions.ts"), "utf8"));
-    const save = actions.slice(actions.indexOf("const save = async"), actions.indexOf("const restore = async"));
-    // One toast per failed save: the generic one, or the caller's (a picture).
-    expect(save).toMatch(/failMessage = messages\.updateFailed/);
-    expect(save).toMatch(/catch \{\s*toast\.error\(failMessage\);/);
   });
 });

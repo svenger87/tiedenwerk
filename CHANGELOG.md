@@ -121,6 +121,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The shopping list keeps what you do in the shop.** When reception dropped with the list open, a tick didn't show, adding an item never finished, and closing the app lost both. With mobile data and a server that is only on the home network, every tick jumped back with an error. Now every change shows at once and is kept on the phone until the server has it. Without an answer for five seconds, the list says the server is out of reach and carries on, and it opens within seconds in that state instead of showing a blank screen.
+- **Shopping changes made offline are sent by themselves.** They waited for *Sync now* when the app had been closed in between. They now go out as soon as the server answers, on whatever page the app opens. An item whose confirmation got lost is no longer added twice, and unsent items and ticks no longer vanish from the list while it reloads. A change the server keeps refusing is named in the banner, with *Try again* and *Discard*.
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
 - **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.
 - **Reading and moving around the board.** Screen readers announce the weekly calendar link, slider values and savings progress. Calendar labels, checked shopping items and device states are easier to read.
