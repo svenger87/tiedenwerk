@@ -121,6 +121,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
+- **Cameras survive a hiccup.** When the camera list or its stored passwords can't be read, adding or changing a camera is refused with a message instead of removing the other cameras or their passwords. A failed load no longer looks like "no cameras".
+- **Countdowns are added and removed one at a time.** Adding one while the list had not loaded removed all the others, and two screens adding at the same moment lost one. The card also says when the countdowns could not be loaded.
+- **Home Assistant shows when it isn't answering.** Settings, its own page and the diagnostics said "Connected" as long as an address and a token were saved. They now show that it can't be reached, with a retry.
+- **Saving settings offline says so.** The form used to stay on "Saving…" and could send the change later, when the network came back. It now fails at once with a message, and Settings shows that the device is offline.
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
 - **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.
 - **Reading and moving around the board.** Screen readers announce the weekly calendar link, slider values and savings progress. Calendar labels, checked shopping items and device states are easier to read.

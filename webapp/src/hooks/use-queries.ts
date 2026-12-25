@@ -41,6 +41,7 @@ import { RequestError } from "@/lib/user-error";
 import { overlapFilter } from "@/lib/all-day";
 import { familyDayKeyOf } from "@/lib/family-wall-time";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { requireSettingRead } from "@/lib/setting-read";
 import { isValidTimeZone } from "@/lib/integration-event-input";
 
 // ===================
@@ -2579,12 +2580,18 @@ export function useSetting<T>(
   });
 }
 
+/**
+ * Saves a whole settings value. Refused while the value this screen reads has
+ * never loaded (lib/setting-read.ts). `ownRead` is for a caller that has just
+ * read the stored value itself, or deliberately resets it.
+ */
 export function useUpdateSetting<T>() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async ({ key, value }: { key: string; value: T }) => {
+    mutationFn: async ({ key, value, ownRead }: { key: string; value: T; ownRead?: boolean }) => {
+      if (!ownRead) requireSettingRead(queryClient, queryKeys.settings(requireFamilyId(family), key));
       const res = await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
