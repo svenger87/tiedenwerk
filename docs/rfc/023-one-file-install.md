@@ -1143,7 +1143,7 @@ The directory is `0750 root:0` and the files `0640 root:0`. Why not tighter:
 | Reader | Runs as | Needs | Verified |
 |---|---|---|---|
 | PostgreSQL entrypoint | root, then drops to `postgres` | read at first start | `0600 root:root` works |
-| PostgREST | uid 1000, gid 0 (the image sets `User: 1000` and nothing else) | read `jwt_secret` and `db_uri` | `0640 root:root` and `0644` work; **`0600 root:root` fails**: `FatalError … withBinaryFile: permission denied`, exit 1 |
+| PostgREST | uid 1000, gid 0 (`user: "1000:0"` in `compose.yml`: the image sets `User: 1000` and no group, which is group 0 on amd64 and group 1000 on arm64, where its `/etc/passwd` knows user 1000) | read `jwt_secret` and `db_uri` | `0640 root:root` and `0644` work; **`0600 root:root` fails**: `FatalError … withBinaryFile: permission denied`, exit 1 |
 | webapp entrypoint, db-init | root | read | — |
 
 Group 0 is the narrowest set that includes PostgREST. On the host, uid 1000 is

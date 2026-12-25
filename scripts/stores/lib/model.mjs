@@ -201,6 +201,7 @@ export function serviceModel(src, store) {
       image,
       entrypoint,
       command,
+      user: svc.user,
       restart: svc.restart,
       healthcheck: svc.healthcheck,
       logging: svc.logging,
