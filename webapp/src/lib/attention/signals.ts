@@ -65,7 +65,7 @@ export async function collectSignals(
       return await read;
     } catch (err) {
       unread.push(source);
-      console.error(`[attention] Could not read ${source} for family ${familyId}:`, errorText(err));
+      console.error(`[attention] Could not read ${source} for family ${familyId}: ${errorText(err)}`);
       return empty;
     }
   };

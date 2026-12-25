@@ -4,6 +4,9 @@ import { instanceVapidSubject } from "@/lib/instance-config";
 import { desktopRow, isDesktopTarget, oneTargetPerDevice } from "@/lib/notifications/desktop";
 import { desktopOutbox, type DesktopOutbox } from "@/lib/notifications/desktop-outbox";
 import { recordSent, type NotificationInbox } from "@/lib/notifications/inbox";
+import { getVapidConfig } from "@/lib/vapid";
+
+export { getPublicVapidKey, isVapidConfigured } from "@/lib/vapid";
 
 // Push subscription type (matches what the browser returns)
 export interface PushSubscriptionJSON {
@@ -60,23 +63,6 @@ export interface DatabaseSubscription {
  * - false     transient or ours. Never deactivates.
  */
 export type DeactivateVerdict = "gone" | "suspect" | false;
-
-/**
- * Read VAPID keys from the runtime environment, at call time.
- *
- * Through `env`, never as `process.env.NEXT_PUBLIC_*`: Next replaces that
- * expression at build time with whatever the build machine had, in server
- * code too, so a baked public key could pair with another install's private
- * one. The entrypoint may also take these from the secrets store at start
- * (image/secrets-store.mjs), which no build can know.
- */
-function getVapidConfig(env: Record<string, string | undefined> = process.env) {
-  // Try VAPID_PUBLIC_KEY first (server-only), fall back to NEXT_PUBLIC_ variant
-  const publicKey = env.VAPID_PUBLIC_KEY || env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = env.VAPID_PRIVATE_KEY;
-  const subject = env.VAPID_SUBJECT || "mailto:admin@example.com";
-  return { publicKey, privateKey, subject };
-}
 
 /**
  * How long one send may take, from connecting to the end of the answer. The
@@ -323,20 +309,4 @@ export async function deactivateGoneSubscriptions(db: unknown, ids: string[], co
   } catch (err) {
     console.error(`[${context}] Could not deactivate ${ids.length} expired subscription(s):`, err);
   }
-}
-
-/**
- * Check if VAPID keys are configured
- */
-export function isVapidConfigured(): boolean {
-  const { publicKey, privateKey } = getVapidConfig();
-  return !!(publicKey && privateKey);
-}
-
-/**
- * Get the public VAPID key (for client-side subscription)
- */
-export function getPublicVapidKey(): string | null {
-  const { publicKey } = getVapidConfig();
-  return publicKey || null;
 }
