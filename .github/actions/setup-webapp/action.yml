@@ -51,6 +51,7 @@ runs:
       run: |
         echo "v=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
         echo "engines=$(echo '${{ inputs.browsers }}' | xargs | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+        echo "os=$(. /etc/os-release && echo "$ID-$VERSION_ID")" >> "$GITHUB_OUTPUT"
         echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
     # Keyed on the engines and Playwright's own version, not the lockfile, so
@@ -63,8 +64,8 @@ runs:
         key: pw-${{ runner.os }}-${{ steps.pw.outputs.engines }}-${{ steps.pw.outputs.v }}
 
     # The browsers' system packages come from .deb files cached between runs,
-    # keyed by engines, Playwright version and ISO week (a fresh set weekly,
-    # for Ubuntu's updates). Restored and saved in steps of their own, so a
+    # keyed by the runner's release, engines, Playwright version and ISO week (a
+    # fresh set weekly, for Ubuntu's updates). Restored and saved in steps of their own, so a
     # run that fails later still keeps what it downloaded.
     - name: Restore system packages
       id: apt-cache
@@ -72,8 +73,8 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ~/apt-archives
-        key: apt-ubuntu-24.04-${{ steps.pw.outputs.engines }}-${{ steps.pw.outputs.v }}-${{ steps.pw.outputs.week }}
-        restore-keys: apt-ubuntu-24.04-${{ steps.pw.outputs.engines }}-
+        key: apt-${{ steps.pw.outputs.os }}-${{ steps.pw.outputs.engines }}-${{ steps.pw.outputs.v }}-${{ steps.pw.outputs.week }}
+        restore-keys: apt-${{ steps.pw.outputs.os }}-${{ steps.pw.outputs.engines }}-
 
     # They used to come with `playwright install --with-deps`, straight from
     # Ubuntu's mirror on every run. On 2026-11-19 the mirror took 10-30 s a
@@ -94,7 +95,7 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: ~/apt-archives
-        key: apt-ubuntu-24.04-${{ steps.pw.outputs.engines }}-${{ steps.pw.outputs.v }}-${{ steps.pw.outputs.week }}
+        key: apt-${{ steps.pw.outputs.os }}-${{ steps.pw.outputs.engines }}-${{ steps.pw.outputs.v }}-${{ steps.pw.outputs.week }}
 
     # The browsers themselves; cached above, so usually nothing to download.
     - name: Install Playwright browsers

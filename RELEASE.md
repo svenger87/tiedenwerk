@@ -122,6 +122,7 @@ Before tagging:
 - [ ] No uncommitted local changes; `git status` is clean
 - [ ] `npm run lint` passes locally
 - [ ] CI is green on `main`
+- [ ] The rigs are green on this code: `gh workflow run rigs.yml --ref main` (about 25 minutes), or the last scheduled run if no code changed since. An open issue labelled `rigs-red` means they are not
 - [ ] If schema changed: a `migrations/NNN_topic.sql` file landed and is idempotent
 - [ ] No new env vars without `.env.example` entries
 - [ ] If a breaking change: it's flagged prominently in CHANGELOG and a migration note exists in the wiki

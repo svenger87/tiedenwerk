@@ -173,14 +173,15 @@ export const defaultWriteThroughDeps: WriteThroughDeps = {
   async caldavEvents(familyId, calendar) {
     const credentials = await getCaldavCredentials(familyId, calendar.id);
     if (!credentials) return null;
+    const address = { caldavUrl: calendar.caldav_url!, serverUrl: calendar.caldav_server_url ?? calendar.caldav_url! };
     const client = await createCaldavClient({
-      serverUrl: calendar.caldav_server_url ?? calendar.caldav_url!,
+      serverUrl: address.serverUrl,
       username: credentials.username,
       password: credentials.password,
     });
     return {
-      update: (href, iCalString, etag) => updateCaldavEvent(client, href, iCalString, etag),
-      delete: (href, etag) => deleteCaldavEvent(client, href, etag),
+      update: (href, iCalString, etag) => updateCaldavEvent(client, address, href, iCalString, etag),
+      delete: (href, etag) => deleteCaldavEvent(client, address, href, etag),
       create: (calendarUrl, uid, iCalString) => createCaldavEvent(client, calendarUrl, uid, iCalString),
     };
   },

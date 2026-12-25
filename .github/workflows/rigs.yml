@@ -13,7 +13,10 @@ name: Rigs
 # these guard — a migration race, a backup that will not restore, an upgrade
 # path from a two-versions-old release — are broken by *changes*, and a week is
 # short enough to place the blame on a small range of them. Before cutting a
-# release, run it by hand.
+# release, run it by hand (RELEASE.md, "Pre-release checklist").
+#
+# A scheduled run that fails opens or updates one issue labelled `rigs-red`,
+# and the next green one closes it (the `report` job below).
 
 on:
   workflow_dispatch:
@@ -39,7 +42,8 @@ concurrency:
   cancel-in-progress: false
 
 # The rigs only check out the repository and build locally; nothing they do
-# writes to it, its packages or its issues.
+# writes to it, its packages or its issues. Only `report`, which runs none of
+# their code, may write issues.
 permissions:
   contents: read
 
@@ -69,7 +73,10 @@ jobs:
     # The stock PostgreSQL gates also run on arm64 (RFC-024 §6.5): the
     # database image is built for both, and a Raspberry Pi is arm64.
     # So does the all-in-one image's rig (RFC-024 §6.5, phase 5).
-    runs-on: ${{ (matrix.rig == 'stock-postgres-arm64' || matrix.rig == 'aio-arm64') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    # Pinned to 24.04, as e2e.yml is: ubuntu-latest is 26.04 by now, which
+    # Playwright 1.59 cannot install browsers on and whose Python 3.14 has no
+    # wheels for what the store tooling pins. Move them together.
+    runs-on: ${{ (matrix.rig == 'stock-postgres-arm64' || matrix.rig == 'aio-arm64') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     # The fresh-install rig at 20 iterations is a little over an hour on this
     # hardware; the default of 3 is far under. Generous rather than tight,
     # because a rig killed by a timeout looks exactly like a rig that hung.
@@ -225,3 +232,33 @@ jobs:
           # The migration rig: everything it makes is kbmig-*.
           docker ps -a --format '{{.Names}}' | grep -E '^kbmig-' | xargs -r docker rm -f >/dev/null 2>&1 || true
           docker volume ls --format '{{.Name}}' | grep -E '^kbmig-' | xargs -r docker volume rm >/dev/null 2>&1 || true
+
+  report:
+    name: Report
+    needs: [select, rig]
+    # Only the weekly run: whoever starts one by hand is watching it.
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # the script
+      actions: read # this run's jobs
+      issues: write # the one rigs-red issue
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci/rigs-report.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Open, update or close the rigs-red issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -o pipefail
+          node scripts/ci/rigs-report.mjs --run "$RUN_ID" --ignore Report | tee -a "$GITHUB_STEP_SUMMARY"

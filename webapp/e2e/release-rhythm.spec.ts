@@ -233,6 +233,7 @@ test.describe("user-visible changes and the verdict", () => {
     const due = r.renderIssue({ ...base, stable, rc, ageDays: 11.9, changes });
     expect(due.body).toContain("**Verdict: cut v1.52.0 from `v1.52.0-rc.2`.**");
     expect(due.body).not.toContain("under 3 days");
+    expect(due.body).toContain("- [ ] The [rigs](https://github.com/o/r/actions/workflows/rigs.yml) are green on that code");
     expect(due.body).toContain("- [ ] [Pre-release checklist](https://github.com/o/r/blob/main/RELEASE.md#pre-release-checklist)");
 
     const none = r.renderIssue({ ...base, stable, rc: null, ageDays: null, changes });
