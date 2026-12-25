@@ -10,7 +10,7 @@ import { stalePushes as staleTimerPushes, type TimerPushCheck } from "@/lib/time
 import { desktopOutbox } from "@/lib/notifications/desktop-outbox";
 import { databaseInbox, retentionCutoff } from "@/lib/notifications/inbox";
 import type { PushSubscription } from "@/types/database";
-import { clockTime, eligibleFromRead, getPreferenceColumn } from "@/lib/notifications/delivery";
+import { clockTime, eligibleFromRead, getPreferenceColumn, subscriptionsForLead, type DevicePreferences } from "@/lib/notifications/delivery";
 import { familyTimeZone } from "@/lib/family-time";
 import { NOTHING_SENT, deliverGroups, type GroupOutcome } from "@/lib/notifications/group-delivery";
 import {
@@ -335,11 +335,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Get active subscriptions for this family, excluding source devices
-    const { data: subsData } = await db
+    const { data: subsData, error: subsError } = await db
       .from("push_subscriptions")
       .select("*")
       .eq("family_id", familyId)
       .eq("is_active", true);
+
+    // Unreadable is not "no devices", which would retire the group unsent.
+    // Nothing is claimed yet, so throwing leaves it for the next tick.
+    if (subsError) throw new Error(`could not read the push subscriptions: ${subsError.message}`);
 
     let subscriptions = (subsData || []) as PushSubscription[];
 
@@ -382,14 +386,19 @@ export async function POST(request: NextRequest) {
     const prefColumn = getPreferenceColumn(notificationType);
     const prefsRead = await db
       .from("notification_preferences")
-      .select("device_id, quiet_hours_enabled, quiet_hours_start, quiet_hours_end" + (prefColumn ? `, ${prefColumn}` : ""))
+      .select("device_id, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, default_event_reminder_minutes" + (prefColumn ? `, ${prefColumn}` : ""))
       .eq("family_id", familyId);
 
     // Unreadable preferences: nobody, as for unreadable device owners above.
     // Quiet hours and switches cannot be honoured without them.
     // Quiet hours on the family's clock, not the server's.
     const timeZone = await zoneForFamily(familyId);
-    const eligible = eligibleFromRead(subscriptions, prefsRead, notificationType, clockTime(new Date(), timeZone));
+    const allowed = eligibleFromRead(subscriptions, prefsRead, notificationType, clockTime(new Date(), timeZone));
+    // An event reminder is for the devices that chose its lead time.
+    const eligible =
+      notificationType === "calendar_reminder"
+        ? subscriptionsForLead(allowed, (prefsRead.data ?? []) as unknown as DevicePreferences[], notifications[0].data?.reminder_minutes)
+        : allowed;
 
     if (eligible.length === 0) {
       return NOTHING_SENT;
@@ -405,7 +414,7 @@ export async function POST(request: NextRequest) {
     if (claimed.length === 0) return NOTHING_SENT;
 
     // Build notification payload
-    const { title, body, tag, url } = buildNotificationPayload(notificationType, claimed, t, intlLocale);
+    const { title, body, tag, url } = buildNotificationPayload(notificationType, claimed, t, intlLocale, timeZone);
 
     const result = await sendPushToMultiple(eligible as DatabaseSubscription[], {
       title,
@@ -456,6 +465,7 @@ function buildNotificationPayload(
   notifications: ScheduledNotification[],
   t: ReturnType<typeof getPushTranslator>,
   intlLocale: string,
+  timeZone: string,
 ): { title: string; body: string; tag: string; url: string } {
   switch (type) {
     case "shopping_collaborative": {
@@ -500,7 +510,7 @@ function buildNotificationPayload(
       if (notifications.length === 1) {
         const n = notifications[0];
         const eventTime = n.data?.start_at as string | undefined;
-        const timeStr = eventTime ? formatEventTime(eventTime, intlLocale) : null;
+        const timeStr = eventTime ? formatEventTime(eventTime, intlLocale, timeZone) : null;
         return {
           title: n.title || t("eventFallbackTitle"),
           body: timeStr ? t("eventStartsAt", { time: timeStr }) : t("eventStartsSoon"),

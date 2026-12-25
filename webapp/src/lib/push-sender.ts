@@ -77,6 +77,15 @@ function getVapidConfig(env: Record<string, string | undefined> = process.env) {
   return { publicKey, privateKey, subject };
 }
 
+/**
+ * How long a push service may stay silent before the send counts as failed.
+ * web-push sets no limit of its own, and the processor sends one group after
+ * another, so an endpoint that never answers held up every later one. Counted
+ * by the socket's idle timer, which Node restarts once during the TLS
+ * handshake: a silent endpoint costs up to twice this.
+ */
+const PUSH_TIMEOUT_MS = 10_000;
+
 let vapidConfigured = false;
 
 /**
@@ -156,6 +165,7 @@ export async function sendPushNotification(
       {
         TTL: 60 * 60, // 1 hour
         urgency: "normal",
+        timeout: PUSH_TIMEOUT_MS,
         // The contact push services see: VAPID_SUBJECT, else the one the
         // install's operator gave in the first-run sequence or Settings
         // (RFC-024 §8), else the old default. Per send, so a change in

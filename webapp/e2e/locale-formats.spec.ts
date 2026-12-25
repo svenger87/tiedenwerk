@@ -125,18 +125,12 @@ test.describe("what a family reads", () => {
     expect(formatDay(wed, "en-US", "weekdayDayMonthCompact")).toBe("Wed, Oct 7");
   });
 
-  test("a push's event time is the family's clock, not always German", () => {
-    const prev = process.env.TZ;
-    process.env.TZ = "UTC";
-    try {
-      expect(formatEventTime("2026-01-05T15:05:00Z", "de-DE")).toBe("15:05");
-      expect(plain(formatEventTime("2026-01-05T15:05:00Z", "en-US"))).toBe("03:05 PM");
-      expect(formatEventTime("2026-01-05T15:05:00Z", "en-GB")).toBe("15:05");
-      expect(formatEventTime("2026-01-05T15:05:00Z", "zh-CN")).toBe("15:05");
-    } finally {
-      if (prev === undefined) delete process.env.TZ;
-      else process.env.TZ = prev;
-    }
+  test("a push's event time is the family's clock, not always German and not the server's", () => {
+    const at = "2026-01-05T15:05:00Z";
+    expect(formatEventTime(at, "de-DE", "UTC")).toBe("15:05");
+    expect(plain(formatEventTime(at, "en-US", "UTC"))).toBe("03:05 PM");
+    expect(formatEventTime(at, "en-GB", "America/New_York")).toBe("10:05");
+    expect(formatEventTime(at, "zh-CN", "Asia/Tokyo")).toBe("00:05");
   });
 });
 

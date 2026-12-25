@@ -41,11 +41,11 @@ test.describe("quiet hours are the family's wall clock", () => {
     [23, 30, true, false],
     [0, 30, true, false],
     [6, 59, true, false],
-    [7, 0, true, false],
+    [7, 0, false, false],
     [7, 1, false, false],
     [11, 59, false, false],
     [12, 0, false, true],
-    [14, 0, false, true],
+    [14, 0, false, false],
     [14, 1, false, false],
   ];
 
@@ -76,7 +76,7 @@ test.describe("quiet hours are the family's wall clock", () => {
     expect(inQuietHours(night, clockTime(new Date("2026-12-04T13:00:00Z"), "America/New_York"))).toBe(false);
   });
 
-  test("every push route asks inQuietHours on the family's clock", () => {
+  test("every push route applies quiet hours on the family's clock", () => {
     for (const f of [
       "src/app/api/notifications/send-batch/route.ts",
       "src/app/api/notifications/send-todo/route.ts",
@@ -87,7 +87,7 @@ test.describe("quiet hours are the family's wall clock", () => {
       expect(src, f).not.toMatch(/getHours\(\)/);
       expect(src, f).not.toMatch(/quiet_hours_start \|\|/);
       expect(src, f).toMatch(/clockTime\(new Date\(\), [A-Za-z]+\)/);
-      if (!f.includes("process-notifications")) expect(src, f).toMatch(/inQuietHours\(prefs, currentTime\)/);
+      expect(src, f).toMatch(/eligibleFromRead\(/);
     }
   });
 });

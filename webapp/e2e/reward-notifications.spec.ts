@@ -197,9 +197,9 @@ test.describe("quiet hours and the Rewards switch apply, per device", () => {
     expect(logged).toHaveLength(4);
   });
 
-  test("the rule itself, unchanged: both ends quiet, windows across midnight and within a day", () => {
+  test("the rule itself: quiet from the start up to the end, windows across midnight and within a day", () => {
     const night = { device_id: "x", quiet_hours_enabled: true, quiet_hours_start: "22:00", quiet_hours_end: "07:00" };
-    for (const [time, quiet] of [["21:59", false], ["22:00", true], ["03:00", true], ["07:00", true], ["07:01", false]] as const) {
+    for (const [time, quiet] of [["21:59", false], ["22:00", true], ["03:00", true], ["06:59", true], ["07:00", false]] as const) {
       expect(inQuietHours(night, time), time).toBe(quiet);
     }
     const lunch = { device_id: "x", quiet_hours_enabled: true, quiet_hours_start: "12:00", quiet_hours_end: "14:00" };
@@ -214,7 +214,7 @@ test.describe("quiet hours and the Rewards switch apply, per device", () => {
     expect(route).toContain("const key = batchKey(notif);");
     expect(route).toContain("audienceFor(notificationType, notifications[0].data)");
     expect(route).toMatch(/subscriptions = filterAudience\(/);
-    expect(route).toMatch(/const eligible = eligibleFromRead\(subscriptions, prefsRead, notificationType,/);
+    expect(route).toMatch(/const allowed = eligibleFromRead\(subscriptions, prefsRead, notificationType,/);
     expect(route).not.toMatch(/const \{ data: prefsData \}/);
     expect(route).toContain("case REWARD_REQUESTED:");
     expect(route).toContain("case REWARD_DECIDED:");

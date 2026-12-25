@@ -7,7 +7,9 @@ import {
   type PackItemConfig,
 } from "@/lib/schedule-pack-items";
 import { fetchHome, fetchVehicles, fetchWeather } from "./external-signals";
-import { familyHolidayRegion } from "@/lib/family-time";
+import { familyHolidayRegion, familyTimeZone } from "@/lib/family-time";
+import { zonedWallTimeToUtc } from "@/lib/integration-event-input";
+import { errorText } from "@/lib/api-error";
 import { calendarDayKey, calendarDayOf, nextBirthdayOn } from "@/lib/birthday";
 import { fetchSchoolBreaks as fetchSchoolBreaksBetween, loadTimetables, localDayString } from "@/lib/school-days";
 import type {
@@ -16,6 +18,7 @@ import type {
   SignalLesson,
   SignalMeal,
   SignalSchoolBreak,
+  SignalSource,
   SignalTodo,
   Signals,
 } from "./types";
@@ -46,53 +49,49 @@ export interface CollectOptions {
  *
  * Each source is fetched independently and degrades to empty on failure. A
  * family whose calendar sync is broken should still be told to pack the sports
- * kit — one dead signal must not silence the whole board.
+ * kit — one dead signal must not silence the whole board. Which ones failed is
+ * in `unread`, so the runner does not take their emptiness for an answer.
  */
 export async function collectSignals(
   familyId: string,
   options: CollectOptions = {}
 ): Promise<Signals> {
   const now = options.now ?? new Date();
-  const timeZone = options.timeZone ?? (await familyTimeZone(familyId)) ?? "Europe/Berlin";
+  const timeZone = options.timeZone ?? (await familyTimeZone(familyId));
+
+  const unread: SignalSource[] = [];
+  const orElse = async <T>(source: SignalSource, read: Promise<T>, empty: T): Promise<T> => {
+    try {
+      return await read;
+    } catch (err) {
+      unread.push(source);
+      console.error(`[attention] Could not read ${source} for family ${familyId}:`, errorText(err));
+      return empty;
+    }
+  };
 
   const [events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion, vehicles] = await Promise.all([
-    fetchEvents(familyId, now).catch(() => [] as SignalEvent[]),
-    fetchTodos(familyId).catch(() => [] as SignalTodo[]),
-    fetchLessons(familyId).catch(() => [] as SignalLesson[]),
+    orElse("events", fetchEvents(familyId, now), [] as SignalEvent[]),
+    orElse("todos", fetchTodos(familyId, timeZone), [] as SignalTodo[]),
+    orElse("lessons", fetchLessons(familyId), [] as SignalLesson[]),
     // Degrades to "term time" on failure, which is the safe direction: a
     // missed reminder is worse than one during the holidays.
     fetchSchoolBreaks(familyId, now, timeZone).catch(() => [] as SignalSchoolBreak[]),
-    fetchMeals(familyId, now).catch(() => [] as SignalMeal[]),
-    fetchBirthdays(familyId, now, timeZone).catch(() => [] as SignalBirthday[]),
-    fetchShoppingCount(familyId).catch(() => 0),
+    orElse("meals", fetchMeals(familyId, now), [] as SignalMeal[]),
+    orElse("birthdays", fetchBirthdays(familyId, now, timeZone), [] as SignalBirthday[]),
+    orElse("shoppingItemCount", fetchShoppingCount(familyId), 0),
     // Both already swallow their own failures; the catch is belt-and-braces
     // so a change in there can never take the whole board down.
     fetchWeather(familyId).catch(() => undefined),
     fetchHome(familyId).catch(() => undefined),
-    familyHolidayRegion(familyId).catch(() => undefined),
+    orElse<Signals["holidayRegion"]>("holidayRegion", familyHolidayRegion(familyId), undefined),
     fetchVehicles(familyId).catch(() => undefined),
   ]);
 
   // weather, home and vehicles stay optional: a household with none of them
   // configured loses nothing, because the rules that read them (umbrella,
   // lock-up, plug-in reminder) degrade to silence.
-  return { now, timeZone, events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion, vehicles };
-}
-
-async function familyTimeZone(familyId: string): Promise<string | null> {
-  try {
-    const db = createAdminClient();
-    const { data } = await db
-      .from("settings")
-      .select("value")
-      .eq("family_id", familyId)
-      .eq("key", "timezone")
-      .maybeSingle();
-    const value = data?.value;
-    return typeof value === "string" ? value : null;
-  } catch {
-    return null;
-  }
+  return { now, timeZone, events, todos, lessons, schoolBreaks, meals, birthdays, shoppingItemCount, weather, home, holidayRegion, vehicles, unread };
 }
 
 /**
@@ -105,12 +104,13 @@ async function familyTimeZone(familyId: string): Promise<string | null> {
 async function fetchEvents(familyId: string, now: Date): Promise<SignalEvent[]> {
   const db = createAdminClient();
 
-  const { data: calendars } = await db
+  const { data: calendars, error: calendarsError } = await db
     .from("calendars")
     .select("id")
     .eq("family_id", familyId)
     // Not an unticked Google calendar (lib/google-calendar-reconcile.ts).
     .or(VISIBLE_CALENDARS);
+  if (calendarsError) throw calendarsError;
   const calendarIds = (calendars ?? []).map((c: { id: string }) => c.id);
   if (calendarIds.length === 0) return [];
 
@@ -119,13 +119,14 @@ async function fetchEvents(familyId: string, now: Date): Promise<SignalEvent[]> 
   const from = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
   const to = new Date(now.getTime() + 2 * DAY_MS).toISOString();
 
-  const { data } = await db
+  const { data, error } = await db
     .from("events")
     .select("id, title, start_at, end_at, all_day, location, person_id")
     .in("calendar_id", calendarIds)
     .gte("start_at", from)
     .lte("start_at", to)
     .order("start_at", { ascending: true });
+  if (error) throw error;
 
   const people = await peopleNames(familyId);
 
@@ -143,14 +144,20 @@ async function fetchEvents(familyId: string, now: Date): Promise<SignalEvent[]> 
   );
 }
 
-async function fetchTodos(familyId: string): Promise<SignalTodo[]> {
+/** The last second of a calendar date (`YYYY-MM-DD`) in `timeZone`. */
+function endOfDay(day: string, timeZone: string): Date {
+  return zonedWallTimeToUtc(Date.parse(`${day}T00:00:00Z`) / DAY_MS, DAY_MS - 1000, timeZone);
+}
+
+async function fetchTodos(familyId: string, timeZone: string): Promise<SignalTodo[]> {
   const db = createAdminClient();
-  const { data } = await db
+  const { data, error } = await db
     .from("todos")
     .select("id, title, due_date, completed, person_id")
     .eq("family_id", familyId)
     .is("deleted_at", null)
     .eq("completed", false);
+  if (error) throw error;
 
   const people = await peopleNames(familyId);
 
@@ -159,8 +166,9 @@ async function fetchTodos(familyId: string): Promise<SignalTodo[]> {
       id: String(row.id),
       title: String(row.title ?? ""),
       // A date-only column. Treated as end-of-day, because a task due "today"
-      // is not overdue at one minute past midnight — it is overdue tomorrow.
-      dueDate: row.due_date ? new Date(`${String(row.due_date)}T23:59:59`) : null,
+      // is not overdue at one minute past midnight — it is overdue tomorrow,
+      // on the family's clock.
+      dueDate: row.due_date ? endOfDay(String(row.due_date), timeZone) : null,
       completed: Boolean(row.completed),
       personId: (row.person_id as string) ?? null,
       personName: row.person_id ? people.get(String(row.person_id)) ?? null : null,
@@ -251,23 +259,25 @@ async function fetchPackItems(familyId: string): Promise<PackItemConfig[]> {
 async function fetchMeals(familyId: string, now: Date): Promise<SignalMeal[]> {
   const db = createAdminClient();
 
-  const { data: plans } = await db
+  const { data: plans, error: plansError } = await db
     .from("meal_plans")
     .select("id")
     .eq("family_id", familyId);
+  if (plansError) throw plansError;
   const planIds = (plans ?? []).map((p: { id: string }) => p.id);
   if (planIds.length === 0) return [];
 
   const from = new Date(now.getTime() - DAY_MS).toISOString().slice(0, 10);
   const to = new Date(now.getTime() + 3 * DAY_MS).toISOString().slice(0, 10);
 
-  const { data } = await db
+  const { data, error } = await db
     .from("meal_plan_entries")
     .select("date, meal_type, note, recipe_id, recipes(title)")
     .in("meal_plan_id", planIds)
     .is("deleted_at", null)
     .gte("date", from)
     .lte("date", to);
+  if (error) throw error;
 
   return (data ?? []).map((row: Record<string, any>): SignalMeal => ({
     date: new Date(`${String(row.date)}T12:00:00`),
@@ -284,11 +294,12 @@ async function fetchBirthdays(
   timeZone: string
 ): Promise<SignalBirthday[]> {
   const db = createAdminClient();
-  const { data } = await db
+  const { data, error } = await db
     .from("birthdays")
     .select("id, name, date")
     .eq("family_id", familyId)
     .is("deleted_at", null);
+  if (error) throw error;
 
   const todayKey = localDayString(now, timeZone);
 
@@ -319,11 +330,12 @@ export function birthdaySignal(row: { id: string; name: string; date: string }, 
 
 async function fetchShoppingCount(familyId: string): Promise<number> {
   const db = createAdminClient();
-  const { count } = await db
+  const { count, error } = await db
     .from("shopping_items")
     .select("id", { head: true, count: "exact" })
     .eq("family_id", familyId)
     .eq("checked", false);
+  if (error) throw error;
   return count ?? 0;
 }
 

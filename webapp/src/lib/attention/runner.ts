@@ -46,6 +46,7 @@ export interface RunResult {
 interface StoredItem {
   id: string;
   item_key: string;
+  rule_id: string;
   state: string;
   snoozed_until: string | null;
 }
@@ -89,7 +90,7 @@ export async function runAttentionForFamily(
 
   const { data: existingRows } = await db
     .from("attention_items")
-    .select("id, item_key, state, snoozed_until")
+    .select("id, item_key, rule_id, state, snoozed_until")
     .eq("family_id", familyId)
     .is("resolved_at", null);
 
@@ -203,7 +204,14 @@ export async function runAttentionForFamily(
   }
 
   // -- no longer true ------------------------------------------------------
-  const goneKeys = [...existing.keys()].filter((k) => !proposedByKey.has(k));
+  // A rule whose source could not be read proposed nothing because nobody
+  // could look, so what it said before stands until a run that can.
+  const blind = new Set(
+    RULES.filter((r) => r.reads?.some((source) => signals.unread?.includes(source))).map((r) => r.id),
+  );
+  const goneKeys = [...existing.values()]
+    .filter((row) => !proposedByKey.has(row.item_key) && !blind.has(row.rule_id))
+    .map((row) => row.item_key);
   if (goneKeys.length > 0) {
     // Resolved, not deleted. "Three things you have already dealt with today"
     // is worth showing, and keeping the row also stops a flapping signal from
