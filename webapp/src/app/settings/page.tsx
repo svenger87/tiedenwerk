@@ -29,9 +29,10 @@ import { useKeyboardShortcuts, useSwipeNavigation, useIsOnline, useDeleteDevice,
 } from "@/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVersionCheck } from "@/hooks/use-version-check";
-import { useUpdateHold, useUpdatePull, useUpdateStatus } from "@/hooks/use-update-status";
+import { useUpdateBackup, useUpdateHold, useUpdatePull, useUpdateStatus } from "@/hooks/use-update-status";
 import { UpdateStatusNotice } from "@/components/settings/update-status-notice";
 import { UpdatePullNotice } from "@/components/settings/update-pull-notice";
+import { UpdateBackupNotice } from "@/components/settings/update-backup-notice";
 import { usePushReset } from "@/hooks/use-push-reset";
 import { PushResetNotice } from "@/components/settings/push-reset-notice";
 import { useComposeRevision } from "@/hooks/use-compose-revision";
@@ -117,6 +118,7 @@ export default function SettingsPage() {
   const { data: version } = useVersionCheck();
   const { data: updateStatus } = useUpdateStatus();
   const { data: updatePull } = useUpdatePull();
+  const { data: updateBackup } = useUpdateBackup();
   const { data: updateHold } = useUpdateHold();
   const { data: pushReset } = usePushReset(!!family);
   const { data: composeRevision } = useComposeRevision();
@@ -253,12 +255,20 @@ export default function SettingsPage() {
   // streamed straight to the browser's own download, which shows its
   // progress: a photo library is gigabytes, and a fetch would hold all of it
   // in memory first. The button stays busy for a moment so it isn't pressed
-  // twice while the download starts.
-  const handleExport = () => {
+  // twice while the download starts. Asked first (HEAD) whether it would
+  // work: of a download that is refused the browser shows no reason.
+  const handleExport = async () => {
     if (!family?.id || isExporting) return;
     setIsExporting(true);
+    const href = `/api/export/archive?family_id=${encodeURIComponent(family.id)}`;
+    const status = await fetch(href, { method: "HEAD" }).then((r) => r.status, () => 0);
+    if (status !== 200) {
+      toast.error(t(status === 413 ? "exportTooLarge" : "exportFailed"), { duration: 20_000 });
+      setIsExporting(false);
+      return;
+    }
     const a = document.createElement("a");
-    a.href = `/api/export/archive?family_id=${encodeURIComponent(family.id)}`;
+    a.href = href;
     a.download = `tiedenwerk-backup-${format(new Date(), "yyyy-MM-dd")}.zip`;
     document.body.appendChild(a);
     a.click();
@@ -854,6 +864,7 @@ export default function SettingsPage() {
     updateHold?.status === "held_compose" ||
     !!oldDatabase ||
     !!updatePull ||
+    !!updateBackup ||
     showsRollbackNotice(updateStatus);
 
   const categories: SettingsCategoryItem[] = [
@@ -958,6 +969,7 @@ export default function SettingsPage() {
           {/* An automatic update that did not start and was rolled back (RFC-023 §4.11.4). */}
           <UpdateStatusNotice status={updateStatus} />
           <UpdatePullNotice failure={updatePull} />
+          <UpdateBackupNotice failure={updateBackup} />
           <ScheduledBackupNotice status={scheduledBackup} />
           {/* The server's push key changed: devices that need push turned on again (RFC-023 §6.4). */}
           <PushResetNotice devices={pushReset} currentDeviceId={device?.id} />

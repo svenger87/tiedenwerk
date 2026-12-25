@@ -1,4 +1,5 @@
-import { ownStorageObject } from "@/lib/backup/archive";
+import { MAX_JSON_BYTES, documentTooLarge, ownStorageObject } from "@/lib/backup/archive";
+import { isForArchive } from "@/lib/backup/archive-context";
 import { withSourceAddresses } from "@/lib/recipe-image-keep";
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, logApiError } from "@/lib/api-error";
@@ -419,9 +420,18 @@ export async function GET(request: NextRequest) {
       },
     };
 
+    const text = JSON.stringify(payload);
+    // A file the restore would refuse for its size is refused here, while the
+    // family is still there. The archive holds a larger document, and checks
+    // the one it writes itself.
+    if (!isForArchive(request) && Buffer.byteLength(text) > MAX_JSON_BYTES) {
+      return documentTooLarge(MAX_JSON_BYTES, "Use Download backup in Settings instead: its .zip file holds more.");
+    }
+
     const filenameDate = exportedAt.slice(0, 10);
-    return NextResponse.json(payload, {
+    return new NextResponse(text, {
       headers: {
+        "Content-Type": "application/json",
         "Content-Disposition": `attachment; filename="tiedenwerk-export-${filenameDate}.json"`,
       },
     });
@@ -435,6 +445,10 @@ export async function GET(request: NextRequest) {
 // windows so large families export completely.
 const PAGE_SIZE = 1000;
 
+// Ids per `in.(…)` filter. PostgREST repeats the whole query in the
+// Content-Location header of its answer, and Node's fetch refuses an answer
+// with more than 16 KB of headers: about 410 ids.
+const IDS_PER_QUERY = 100;
 
 async function fetchAll(
 
@@ -468,12 +482,17 @@ async function fetchAllByIds(
   ids: string[],
   orderColumns: string[] = ["id"]
 ): Promise<Record<string, unknown>[]> {
-  if (ids.length === 0) return [];
-  return fetchAll(db, (q, from, to) => {
-    let query = q.from(table).select("*").in(column, ids);
-    for (const orderColumn of orderColumns) {
-      query = query.order(orderColumn);
-    }
-    return query.range(from, to);
-  });
+  const rows: Record<string, unknown>[] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_QUERY) {
+    const chunk = ids.slice(i, i + IDS_PER_QUERY);
+    const found = await fetchAll(db, (q, from, to) => {
+      let query = q.from(table).select("*").in(column, chunk);
+      for (const orderColumn of orderColumns) {
+        query = query.order(orderColumn);
+      }
+      return query.range(from, to);
+    });
+    for (const row of found) rows.push(row);
+  }
+  return rows;
 }
