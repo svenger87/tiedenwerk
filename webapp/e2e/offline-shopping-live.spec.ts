@@ -233,6 +233,29 @@ test("an item whose answer was lost is on the list once", async ({ browser }) =>
   await expect(done(page, "Butter")).toHaveCount(1);
 });
 
+test("a delete can be undone, in reach of the server and out of it", async ({ browser }) => {
+  const page = await phone(browser, { serviceWorkers: "block" });
+  await openList(page, { worker: false });
+  const undo = page.getByRole("button", { name: "Rückgängig" });
+
+  await page.getByRole("button", { name: "Milch entfernen" }).click();
+  await expect.poll(rows).toEqual(["Gouda|false", "Äpfel|false"]);
+  await undo.click();
+  await expect.poll(rows).toEqual(["Gouda|false", "Milch|false", "Äpfel|false"]);
+  await expect(todo(page, "Milch")).toBeVisible();
+  await expect(undo).toHaveCount(0);
+
+  link.set("hang");
+  await page.getByRole("button", { name: "Gouda entfernen" }).click();
+  await expect(todo(page, "Gouda")).toHaveCount(0);
+  await undo.click({ timeout: 15_000 });
+  await expect(todo(page, "Gouda")).toBeVisible({ timeout: 10_000 });
+  link.set("pass");
+  await expect(banner(page)).not.toContainText("Server nicht erreichbar", { timeout: 60_000 });
+  await expect.poll(rows, { timeout: 30_000 }).toEqual(["Gouda|false", "Milch|false", "Äpfel|false"]);
+  await expect(todo(page, "Gouda")).toHaveCount(1);
+});
+
 test("a change the server keeps refusing stays visible, is named, and can be discarded", async ({ browser }) => {
   const page = await phone(browser, { serviceWorkers: "block" });
   await openList(page, { worker: false });

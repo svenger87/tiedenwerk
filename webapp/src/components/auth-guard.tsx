@@ -22,9 +22,9 @@ import { BrandLogo } from "@/components/brand-logo";
 // The dev fixtures (src/app/dev) are public outside production; the pages 404 in production.
 const PUBLIC_PATHS = process.env.NODE_ENV === "production" ? ["/join"] : ["/join", "/dev/"];
 
-// The shopping list works without the server, from the copy this device keeps.
-const OFFLINE_PATHS = ["/einkaufen", "/shopping"];
-/** How long those pages wait for the server to confirm the stored family. */
+// The shopping app works without the server, from the copy this device keeps.
+const OFFLINE_PATH = "/einkaufen";
+/** How long it waits for the server to confirm the stored family. */
 const OFFLINE_CHECK_WAIT_MS = 3_000;
 
 /**
@@ -213,7 +213,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   // at all, not even a refusal. The list opens without it then; the answer
   // still counts when it comes.
   const [checkOverdue, setCheckOverdue] = useState(false);
-  const awaitingCheck = !!family && !validateFamily.isFetched && OFFLINE_PATHS.some((path) => pathname.startsWith(path));
+  const awaitingCheck = !!family && !validateFamily.isFetched && pathname.startsWith(OFFLINE_PATH);
   useEffect(() => {
     if (!awaitingCheck) return;
     const timer = setTimeout(() => setCheckOverdue(true), OFFLINE_CHECK_WAIT_MS);
