@@ -22,8 +22,8 @@ import yaml from "js-yaml";
 const REPO = resolve(__dirname, "../..");
 const read = (p: string) => readFileSync(join(REPO, p), "utf8");
 
-type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string };
-type Job = { steps?: Step[]; needs?: string[]; if?: string };
+type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown> };
+type Job = { steps?: Step[]; needs?: string | string[]; if?: string; permissions?: Record<string, string> };
 type Workflow = { concurrency: { group: string; "cancel-in-progress": string | boolean }; jobs: Record<string, Job> };
 
 /* ------------------------------------------------------------ docker.yml */
@@ -46,6 +46,170 @@ test.describe("docker.yml: a code commit always gets its images", () => {
       expect(wf.jobs.release.needs, job).toContain(job);
     }
     expect(wf.jobs.release.if ?? "").not.toMatch(/\b(always|failure|cancelled)\(\)/);
+  });
+});
+
+/* ---------------------------------------- a tag publishes only a tested commit */
+
+test.describe("docker.yml: a tag is published only from a tested commit", () => {
+  const wf = yaml.load(read(".github/workflows/docker.yml")) as Workflow;
+
+  /** The jobs that write an image tag: a manifest list, or a build pushed under tags instead of by digest. */
+  const tagWriters = (w: Workflow) =>
+    Object.entries(w.jobs)
+      // By hand only, never started by a tag.
+      .filter(([name]) => name !== "copy-existing")
+      .filter(([, job]) =>
+        (job.steps ?? []).some(
+          (s) =>
+            /imagetools create/.test(s.run ?? "") ||
+            (s.uses?.startsWith("docker/build-push-action@") && s.with?.push === true && !!s.with?.tags),
+        ),
+      )
+      .map(([name]) => name);
+
+  const ungated = (w: Workflow) =>
+    tagWriters(w).filter((n) => {
+      const job = w.jobs[n];
+      return ![job.needs ?? []].flat().includes("tag-ready") || /\b(always|failure|cancelled)\(\)/.test(job.if ?? "");
+    });
+
+  test("every job that writes an image tag waits for tag-ready", () => {
+    expect(tagWriters(wf).sort()).toEqual(["aio-merge", "merge", "postgres-merge", "updater", "webhook"]);
+    expect(ungated(wf)).toEqual([]);
+  });
+
+  test("red: any of them without it, or run regardless, is found", () => {
+    for (const name of tagWriters(wf)) {
+      const gone = structuredClone(wf);
+      gone.jobs[name].needs = [gone.jobs[name].needs ?? []].flat().filter((n) => n !== "tag-ready");
+      expect(ungated(gone)).toEqual([name]);
+      const always = structuredClone(wf);
+      always.jobs[name].if = `always() && ${always.jobs[name].if}`;
+      expect(ungated(always)).toEqual([name]);
+    }
+  });
+
+  test("tag-ready runs on every build, checks only tags, and may read the CI runs", () => {
+    const job = wf.jobs["tag-ready"];
+    // A skipped job would skip main's publishing with it, so only its steps are conditional.
+    expect(job.if).toBe(wf.jobs.build.if);
+    expect(job.steps?.every((s) => s.if === "github.ref_type == 'tag'")).toBe(true);
+    expect(job.steps?.[0].with?.["fetch-depth"]).toBe(0);
+    expect(job.steps?.[1].run).toBe('scripts/ci/tag-ready.sh "${{ github.ref_name }}" "${{ github.sha }}"');
+    expect(job.permissions).toEqual({ contents: "read", actions: "read" });
+  });
+
+  test("CI runs where a tag may be cut: main, and a hotfix branch", () => {
+    const ci = yaml.load(read(".github/workflows/ci.yml")) as { on: { push: { branches: string[] } } };
+    expect(ci.on.push.branches).toEqual(["main", "hotfix/**"]);
+  });
+});
+
+test.describe("tag-ready.sh: on main, and CI passed", () => {
+  type Run = { status: string; conclusion: string; url?: string };
+  const running: Run = { status: "in_progress", conclusion: "" };
+  const passed: Run = { status: "completed", conclusion: "success" };
+  const ended = (conclusion: string): Run => ({ status: "completed", conclusion, url: "https://ci.invalid/1" });
+
+  /**
+   * Runs the script in a clone whose origin has main, hotfix/1.2.4 and a
+   * branch "side". `answers` is what the fake `gh run list` says, call by
+   * call, the last one repeated; "down" fails like an unreachable GitHub.
+   */
+  function check(tag: string, on: "main" | "old-main" | "hotfix/1.2.4" | "side", answers: (Run[] | "down")[], timeout = 20) {
+    const dir = mkdtempSync(join(tmpdir(), "tag-ready-"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
+          cwd: dir,
+          encoding: "utf8",
+        }).trim();
+      git("init", "-q", "-b", "main");
+      const commit = (branch: string) => {
+        git("commit", "-q", "--allow-empty", "-m", branch);
+        const sha = git("rev-parse", "HEAD");
+        git("update-ref", `refs/remotes/origin/${branch}`, sha);
+        return sha;
+      };
+      const shas: Record<string, string> = { "old-main": commit("main") };
+      for (const b of ["side", "hotfix/1.2.4"]) {
+        git("checkout", "-q", "-b", b, shas["old-main"]);
+        shas[b] = commit(b);
+      }
+      git("checkout", "-q", "main");
+      shas.main = commit("main");
+
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      answers.forEach((a, i) => writeFileSync(join(dir, `answer.${i}`), a === "down" ? "down" : JSON.stringify(a)));
+      writeFileSync(
+        join(bin, "gh"),
+        `#!/usr/bin/env bash
+echo "$*" >> "${dir}/calls"
+n=$(($(wc -l < "${dir}/calls") - 1)); [ "$n" -lt ${answers.length} ] || n=${answers.length - 1}
+[ "$(cat "${dir}/answer.$n")" != down ] || { echo "connection refused" >&2; exit 1; }
+cat "${dir}/answer.$n"
+`,
+        { mode: 0o755 },
+      );
+      const r = spawnSync(join(REPO, "scripts/ci/tag-ready.sh"), [tag, shas[on]], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, REPO: "owner/repo", TAG_READY_INTERVAL: "0", TAG_READY_TIMEOUT: String(timeout) },
+      });
+      const calls = existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").trim().split("\n") : [];
+      return { status: r.status, out: r.stdout + r.stderr, calls, sha: shas[on] };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("a commit on main with green CI passes, asked for by its own sha", () => {
+    const r = check("v1.3.0", "main", [[passed]]);
+    expect(r.status, r.out).toBe(0);
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]).toContain(`run list --repo owner/repo --workflow ci.yml --commit ${r.sha} --event push`);
+  });
+
+  test("a commit main has moved past still counts as on main", () => {
+    expect(check("v1.3.0", "old-main", [[passed]]).status).toBe(0);
+  });
+
+  test("a release candidate tagged seconds after its bump waits for CI, also through a hiccup of GitHub's", () => {
+    const r = check("v1.3.0-rc.1", "main", [[], [running], "down", [running], [passed]]);
+    expect(r.status, r.out).toBe(0);
+    expect(r.calls).toHaveLength(5);
+  });
+
+  test("CI that failed or was cancelled refuses at once, and says how to go on", () => {
+    for (const conclusion of ["failure", "cancelled"]) {
+      const r = check("v1.3.0-rc.1", "main", [[ended(conclusion)]]);
+      expect(r.status).toBe(1);
+      expect(r.calls).toHaveLength(1);
+      expect(r.out).toContain(`CI ended as ${conclusion}, https://ci.invalid/1. Nothing is published. Re-run CI`);
+    }
+  });
+
+  test("CI that never answers is not a pass", () => {
+    for (const answer of [[], [running], "down"] as (Run[] | "down")[]) {
+      const r = check("v1.3.0", "main", [answer], 0);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain("Nothing is published");
+    }
+  });
+
+  test("a commit that is not on main is refused before CI is asked", () => {
+    const r = check("v1.3.0", "side", [[passed]]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("neither on main nor on hotfix/1.3.0");
+    expect(r.calls).toEqual([]);
+  });
+
+  test("a hotfix branch publishes its own version only, and needs green CI too", () => {
+    expect(check("v1.2.4", "hotfix/1.2.4", [[passed]]).status).toBe(0);
+    expect(check("v1.2.4", "hotfix/1.2.4", [[ended("failure")]]).status).toBe(1);
+    expect(check("v1.3.0", "hotfix/1.2.4", [[passed]]).status).toBe(1);
   });
 });
 

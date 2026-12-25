@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # hotfix/X.Y.Z too: a patch release may be tagged there, and docker.yml
+    # publishes a tag only when this workflow passed for its commit.
+    branches: [main, "hotfix/**"]
   pull_request:
     branches: [main]
 

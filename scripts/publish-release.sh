@@ -10,8 +10,10 @@
 #     the changelog (scripts/release-notes.sh), else GitHub's generated notes;
 #   - stable (vX.Y.Z): the owner writes these by hand, "Upgrading" first.
 #     With docs/release-notes/vX.Y.Z.md in the tagged tree it is published
-#     with that file as its body. Without it, it is created as a DRAFT with
-#     the changelog section, to be edited and published by hand.
+#     with that file as its body. While that file still says it is a draft
+#     ("(draft)" in its title, or a comment starting "Draft"), it is created
+#     as a GitHub DRAFT with the file, to be finished and published by hand.
+#     Without the file, a DRAFT with the changelog section, the same way.
 #
 # Every new release also carries compose.yml as an asset (RFC-023 §4.6), so
 # releases/latest/download/compose.yml is a stable link: the repository's file
@@ -55,7 +57,10 @@ if [[ "$tag" == *-* ]]; then
 else
   args=(--title "Tiedenwerk $tag")
   handwritten="$root/docs/release-notes/$tag.md"
-  if [ -s "$handwritten" ]; then
+  if [ -s "$handwritten" ] && grep -qiE '^#+ .*\(draft\)|<!--[[:space:]]*draft' "$handwritten"; then
+    args+=(--draft --notes-file "$handwritten")
+    echo "::warning::docs/release-notes/$tag.md is still marked as a draft: $tag created as a DRAFT with it; finish it and publish it by hand"
+  elif [ -s "$handwritten" ]; then
     args+=(--notes-file "$handwritten")
     echo "publishing $tag with docs/release-notes/$tag.md"
   elif "$here/release-notes.sh" "$tag" "$root/CHANGELOG.md" > "$notes"; then

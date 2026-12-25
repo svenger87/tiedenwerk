@@ -38,12 +38,12 @@ Integration credentials get their own locked-down table, with no browser access 
 
 If something goes wrong, these categories are at risk:
 
-- **OAuth refresh tokens** for Google Calendar, and **CalDAV account passwords** (both in `integration_secrets`, encrypted at rest by Postgres only if you enable disk encryption — Tiedenwerk itself does not encrypt the column, but the table is locked down from anon/authenticated reads; see [Integration credentials](#integration-credentials)). Prefer a provider-issued app password over your main account password for CalDAV: it can be revoked on its own if a backup leaks.
+- **OAuth refresh tokens** for Google Calendar, and **CalDAV account passwords** (both in `integration_secrets`, stored unencrypted in a table only the server's own role can read; see [Integration credentials](#integration-credentials)). Prefer a provider-issued app password over your main account password for CalDAV: it can be revoked on its own if a backup leaks.
 - **Long-lived access tokens** for Home Assistant
-- **API keys** for Immich, OpenWeatherMap, Bring! account credentials
-- **VAPID push notification keys** at host level (in `webapp/docker/.env`)
+- **API keys** for Immich, Unsplash and OpenWeatherMap, and Bring! sign-in tokens
+- **VAPID push notification keys** at host level (where: [Self-hosting → Secrets](Self-hosting#secrets))
 - **Family content**: events, todos, shopping lists, recipe library, uploaded avatars, screensaver photo URLs, camera RTSP URLs (and embedded credentials), HA entity history
-- **The Supabase JWT secret** (`JWT_SECRET`) and service role key — host-level, in `webapp/docker/.env`
+- **The JWT secret** (`JWT_SECRET`), which signs every screen's database token, and the service role key made from it — host-level, in the same place
 
 A vulnerability that lets an unauthenticated client read or write any of the above qualifies as high-severity. See [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md) in the repo for disclosure.
 
@@ -174,9 +174,9 @@ restart, restore, then remove it again and restart.
 
 Settings → **Settings PIN** sets a 4-digit code that's required to enter `/settings/*`. It's a "keep curious kids out" feature, not a real auth boundary — there's no per-user identity behind it, just a shared 4-digit code for the whole family.
 
-As of v1.4.0, the PIN is checked and stored **server-side**: the value lives in `integration_secrets` (not the `settings` table every screen of the family can read) and verification happens in `/api/pin`, rate-limited to 5 failed attempts per minute per family. Before v1.4.0 the PIN was compared client-side against a plaintext value any device on the network could read via PostgREST — that's fixed now; existing PINs migrated automatically on upgrade.
+As of v1.4.0, the PIN is checked and stored **server-side**: the value lives in `integration_secrets` (not the `settings` table every screen of the family can read) and verification happens in `/api/pin`, limited to 5 failed attempts per minute and 20 per hour for the whole family, whichever device they come from. The PIN is stored unencrypted, like the credentials beside it. Before v1.4.0 the PIN was compared client-side against a plaintext value any device on the network could read via PostgREST — that's fixed now; existing PINs migrated automatically on upgrade.
 
-Once set, the PIN persists for the browser session via `sessionStorage`. Closing the tab requires re-entry; navigating between settings sub-pages does not.
+Entering the PIN opens Settings on that screen only. It locks again when you leave Settings for another page, 10 minutes after the PIN was entered (even while you are using it), or when the tab is closed; moving between settings pages does not ask again. The server keeps its own record for that device, for 15 minutes from the moment the PIN was entered, and the routes that change protected settings check that record rather than what the browser says. If it runs out while a page is still open, the next such change brings the PIN screen back.
 
 ## The desktop app
 
@@ -215,7 +215,7 @@ What keeps that bridge for your server only:
 
 ## Integration credentials
 
-OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. Before v1.4.0 these lived in the same `settings` table as everything else, which every screen of the family can read by design (so the dashboard can live-sync); that meant any device on the network could read another family member's Google refresh token or Home Assistant long-lived token via PostgREST. Settings pages now read a merged, secret-stripped view to show "connected" status without the browser ever receiving the actual token. Existing installs migrate their previously-exposed credentials into the locked-down table automatically on upgrade — no reconnecting required.
+OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. The values are **not encrypted**: whoever has the database has them in clear text. So treat a `pg_dump`, a full backup or a copy of the data folder like a list of passwords: keep it private, and encrypt it before it goes to a cloud drive or another machine. The family backup (Settings → Data & safety → **Download backup**) leaves credentials out. Before v1.4.0 these lived in the same `settings` table as everything else, which every screen of the family can read by design (so the dashboard can live-sync); that meant any device on the network could read another family member's Google refresh token or Home Assistant long-lived token via PostgREST. Settings pages now read a merged, secret-stripped view to show "connected" status without the browser ever receiving the actual token. Existing installs migrate their previously-exposed credentials into the locked-down table automatically on upgrade — no reconnecting required.
 
 ## How device recognition works
 
@@ -239,11 +239,11 @@ Source: `webapp/src/lib/device-id.ts` (the device id), `webapp/src/app/api/sessi
 - [ ] If using Traefik publicly, an auth middleware sits in front of it
 - [ ] `setup.sh` was run with no manual edits to the generated secrets
 - [ ] `webapp/docker/.env` is mode 600 and belongs to your own user, not root. `setup.sh` creates it that way and keeps both on every run; an older install's file may need `chmod 600` once; one an earlier automatic update gave to root, the automatic update gives back to the folder's owner by itself
-- [ ] Backups encrypt the `pg_dump` output
+- [ ] Database dumps and full backups are encrypted or kept where only you can read them; they contain working credentials in clear text
 - [ ] `GO2RTC_HTTP_BIND` left at `127.0.0.1` if you use cameras — go2rtc's `/api/streams` lists the sources it holds, and a camera added through Tiedenwerk's settings appears there as a full `rtsp://user:pass@…` URL (see [Cameras](Cameras))
 - [ ] No real production data lives in development checkouts (`webapp/.env.local` should be empty or have non-prod values)
 - [ ] If multiple families share a host, each runs in its own Compose project (`PROJECT_NAME` differs)
 
 ## Reporting a vulnerability
 
-Email **security@tiedenwerk.com**. Don't open public issues. Acknowledgement within 7 days, fix targeted within 30 days for high-severity. Full text in [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md).
+Use [**Report a vulnerability**](https://github.com/svenger87/tiedenwerk/security/advisories/new) on GitHub (private), or email **security@tiedenwerk.com**. Don't open public issues. Acknowledgement within 7 days, fix targeted within 30 days for high-severity. Full text in [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md).
