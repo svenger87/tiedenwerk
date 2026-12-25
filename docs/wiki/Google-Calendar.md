@@ -81,7 +81,7 @@ Rules are evaluated in priority order; first match wins. Higher-priority rules o
 
 ## Auto-sync
 
-Enable the **Automatic synchronization** toggle to have Tiedenwerk poll Google every 15 minutes. The schedule is `google-sync` in `webapp/src/lib/schedule/jobs.ts` (see [Notifications → Server-side cron](Notifications#server-side-cron) for who runs it). When auto-sync errors (token expired, network blip, etc.), the badge on the Settings page surfaces it.
+Connected during the first-run setup, this is on from the start. Otherwise enable the **Automatic synchronization** toggle to have Tiedenwerk poll Google every 15 minutes. The schedule is `google-sync` in `webapp/src/lib/schedule/jobs.ts` (see [Notifications → Server-side cron](Notifications#server-side-cron) for who runs it). When auto-sync errors (token expired, network blip, etc.), the badge on the Settings page surfaces it.
 
 ## Birthdays from Google Contacts
 

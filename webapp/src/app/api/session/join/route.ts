@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
  */
 
 export async function POST(request: NextRequest) {
-  let body: { joinCode?: string; deviceName?: string; hardwareId?: string; fingerprint?: string };
+  let body: { joinCode?: string; deviceName?: string; hardwareId?: string; fingerprint?: string; wallScreen?: boolean };
   try {
     body = await request.json();
   } catch {
@@ -140,6 +140,10 @@ export async function POST(request: NextRequest) {
         hardware_id: hardwareId,
         fingerprint: body.fingerprint ?? null,
         user_agent: userAgent,
+        // "This is the wall screen" on the join page, for a new device only: a
+        // known one keeps what a parent chose in Settings, behind the PIN
+        // (api/devices/[id]/kiosk).
+        ...(body.wallScreen === true ? { is_kiosk: true } : {}),
       })
       .select()
       .single();

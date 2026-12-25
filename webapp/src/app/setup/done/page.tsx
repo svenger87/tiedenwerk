@@ -1,17 +1,25 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useMarkSetupCompleted } from "@/hooks";
+import { useFamilyStore } from "@/stores/family-store";
 
 export default function SetupDonePage() {
   const t = useTranslations("setup.done");
   const common = useTranslations("common");
   const { mutate, isSuccess, isError } = useMarkSetupCompleted();
+
+  const { family } = useFamilyStore();
+  // The family code itself only as the end of a first run, to whoever just
+  // set the family up. Opened later, on a wall screen say, this page points
+  // to Settings, which may ask for the PIN.
+  const [firstRun] = useState(() => family?.setup_completed === false);
+  const joinCode = firstRun ? family?.join_code : null;
 
   const submitted = useRef(false);
 
@@ -65,10 +73,16 @@ export default function SetupDonePage() {
             <KeyRound className="size-5 shrink-0 text-primary" aria-hidden="true" />
             {t("connectTitle")}
           </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground">{t("connectHint")}</p>
-          <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal" asChild>
-            <Link href="/settings#join-code">{t("connectAction")}</Link>
-          </Button>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t(joinCode ? "connectHintCode" : "connectHint")}</p>
+          {joinCode ? (
+            <p className="py-1 text-center font-mono text-3xl font-medium tracking-[0.3em]" data-testid="setup-join-code">
+              {joinCode}
+            </p>
+          ) : (
+            <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal" asChild>
+              <Link href="/settings#join-code">{t("connectAction")}</Link>
+            </Button>
+          )}
         </CardContent>
       </Card>
     </div>

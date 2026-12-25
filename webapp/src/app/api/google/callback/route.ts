@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { googleRedirectUri } from "@/lib/google-redirect";
+import { decodeGoogleState, googleReturnPath } from "@/lib/google-return";
 import { publicOrigin } from "@/lib/oauth/origin";
 import { mergeReconnectedGoogleSettings } from "@/lib/google-calendar-reconcile";
 import { resolveGoogleClient } from "@/lib/api-keys";
@@ -33,35 +34,35 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const error = searchParams.get("error");
+  // Back to where Connect was pressed: Settings, or the first-run wizard.
+  const stateData = decodeGoogleState(state);
+  const from = stateData?.from ?? null;
+  const returnPath = googleReturnPath(from);
 
   // Handle OAuth errors
   if (error) {
     console.error("Google OAuth error:", error);
     return NextResponse.redirect(
-      new URL(`/settings/google?error=${encodeURIComponent(error)}`, publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${returnPath}?error=${encodeURIComponent(error)}`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
   if (!code || !state) {
     return NextResponse.redirect(
-      new URL("/settings/google?error=missing_params", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${returnPath}?error=missing_params`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
-  // Decode state to get family_id
-  let familyId: string;
-  try {
-    const stateData = JSON.parse(Buffer.from(state, "base64").toString());
-    familyId = stateData.family_id;
-  } catch {
+  if (!stateData) {
     return NextResponse.redirect(
       new URL("/settings/google?error=invalid_state", publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
+  const familyId = stateData.familyId;
 
   if (!familyMatchesSession(auth.session, familyId)) {
     return NextResponse.redirect(
-      new URL("/settings/google?error=not_authenticated", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${returnPath}?error=not_authenticated`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
   const client = await resolveGoogleClient(familyId);
   if (!client) {
     return NextResponse.redirect(
-      new URL("/settings/google?error=not_configured", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${returnPath}?error=not_configured`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
@@ -122,7 +123,7 @@ export async function GET(request: NextRequest) {
     if (existingError) {
       console.error("Error reading Google settings:", existingError);
       return NextResponse.redirect(
-        new URL("/settings/google?error=save_failed", publicOrigin(request.headers, request.nextUrl.origin))
+        new URL(`${returnPath}?error=save_failed`, publicOrigin(request.headers, request.nextUrl.origin))
       );
     }
 
@@ -138,6 +139,10 @@ export async function GET(request: NextRequest) {
       scopes: typeof tokens.scope === "string" ? tokens.scope.split(/\s+/).filter(Boolean) : [],
     });
 
+    // Connected in the wizard: the calendars ticked there keep themselves up
+    // to date, unless the family has decided about that before.
+    if (from === "setup" && typeof googleSettings.auto_sync !== "boolean") googleSettings.auto_sync = true;
+
     // Split tokens into the secrets table; everything else stays in settings.
     const { publicValue, secretValue } = splitSecrets("google_calendar", googleSettings);
 
@@ -148,7 +153,7 @@ export async function GET(request: NextRequest) {
     } catch (secretsError) {
       console.error("Error saving Google secrets:", secretsError);
       return NextResponse.redirect(
-        new URL("/settings/google?error=save_failed", publicOrigin(request.headers, request.nextUrl.origin))
+        new URL(`${returnPath}?error=save_failed`, publicOrigin(request.headers, request.nextUrl.origin))
       );
     }
 
@@ -171,18 +176,18 @@ export async function GET(request: NextRequest) {
     if (upsertError) {
       console.error("Error saving Google credentials:", upsertError);
       return NextResponse.redirect(
-        new URL("/settings/google?error=save_failed", publicOrigin(request.headers, request.nextUrl.origin))
+        new URL(`${returnPath}?error=save_failed`, publicOrigin(request.headers, request.nextUrl.origin))
       );
     }
 
-    // Success - redirect back to settings
+    // Success - back to where it started
     return NextResponse.redirect(
-      new URL("/settings/google?success=true", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${returnPath}?success=true`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   } catch (err) {
     console.error("Google OAuth callback error:", err);
     return NextResponse.redirect(
-      new URL("/settings/google?error=token_exchange_failed", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${returnPath}?error=token_exchange_failed`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 }

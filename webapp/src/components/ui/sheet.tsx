@@ -6,6 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useReturnFocus } from "@/lib/return-focus"
 import { CloseLabel } from "./close-label"
 
 const Sheet = SheetPrimitive.Root
@@ -30,6 +31,16 @@ const SheetOverlay = React.forwardRef<
   />
 ))
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName
+
+// The content itself, mounted only while the dialog is: focus goes back to the
+// control that opened it, also without a trigger (lib/return-focus.ts).
+const FocusReturningContent = React.forwardRef<
+  React.ElementRef<typeof SheetPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>
+>(({ onCloseAutoFocus, ...props }, ref) => (
+  <SheetPrimitive.Content ref={ref} onCloseAutoFocus={useReturnFocus(onCloseAutoFocus)} {...props} />
+))
+FocusReturningContent.displayName = "FocusReturningContent"
 
 // The panel is FULLY OPAQUE on purpose. It used to be a 95%-opacity background with
 // backdrop-blur-xl — frosted glass, where the blur diffused whatever sat behind
@@ -89,7 +100,7 @@ const SheetContent = React.forwardRef<
 >(({ side = "right", className, children, ...props }, ref) => (
   <SheetPortal>
     <SheetOverlay />
-    <SheetPrimitive.Content
+    <FocusReturningContent
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
       {...props}
@@ -100,7 +111,7 @@ const SheetContent = React.forwardRef<
         <CloseLabel />
       </SheetPrimitive.Close>
       {children}
-    </SheetPrimitive.Content>
+    </FocusReturningContent>
   </SheetPortal>
 ))
 SheetContent.displayName = SheetPrimitive.Content.displayName

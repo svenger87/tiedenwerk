@@ -6,6 +6,7 @@ import { X } from "lucide-react"
 
 import { dialogPadding, dialogHeader, dialogTitle, dialogDescription, dialogFooter } from "./dialog-styles"
 import { cn } from "@/lib/utils"
+import { useReturnFocus } from "@/lib/return-focus"
 import { CloseLabel } from "./close-label"
 
 const Dialog = DialogPrimitive.Root
@@ -31,6 +32,16 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+// The content itself, mounted only while the dialog is: focus goes back to the
+// control that opened it, also without a trigger (lib/return-focus.ts).
+const FocusReturningContent = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ onCloseAutoFocus, ...props }, ref) => (
+  <DialogPrimitive.Content ref={ref} onCloseAutoFocus={useReturnFocus(onCloseAutoFocus)} {...props} />
+))
+FocusReturningContent.displayName = "FocusReturningContent"
+
 // The panel is FULLY OPAQUE on purpose. It used to be a 95%-opacity background with
 // backdrop-blur-xl — frosted glass, where the blur diffused whatever sat behind
 // it. When the blur was removed (blur is banned on a wall display, see the
@@ -47,7 +58,7 @@ const DialogContent = React.forwardRef<
 >(({ className, overlayClassName, children, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className={overlayClassName} />
-    <DialogPrimitive.Content
+    <FocusReturningContent
       ref={ref}
       aria-describedby={undefined}
       className={cn(
@@ -93,7 +104,7 @@ const DialogContent = React.forwardRef<
         <X className="h-5 w-5" />
         <CloseLabel />
       </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+    </FocusReturningContent>
   </DialogPortal>
 ))
 DialogContent.displayName = DialogPrimitive.Content.displayName

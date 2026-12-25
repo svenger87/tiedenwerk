@@ -17,7 +17,8 @@
  *   - **On leaving Settings.** Walking away from the settings screen ends the
  *     visit. This is what stops the board sitting unlocked on the dashboard.
  *   - **After an idle window.** Leaving is not always a navigation — a board
- *     left open on a settings sub-page needs to lapse on its own.
+ *     left open on a settings sub-page needs to lapse on its own. Idle means
+ *     untouched: PinGuard renews the unlock on every tap and key.
  *
  * The window matches `useReturnToDashboard`'s ten minutes, which is the
  * existing answer to "how long may a wall display sit untouched". Using a
@@ -83,6 +84,17 @@ export function grantUnlock(familyId: string, now: number = Date.now()): void {
   }
 }
 
+/**
+ * Somebody touched the screen: the idle window starts again. False, and
+ * nothing changed, when the unlock has already lapsed — a touch keeps an
+ * unlock going, it never brings one back.
+ */
+export function renewUnlock(familyId: string, now: number = Date.now()): boolean {
+  if (!isUnlocked(familyId, now)) return false;
+  grantUnlock(familyId, now);
+  return true;
+}
+
 export function clearUnlock(): void {
   try {
     sessionStorage.removeItem(SESSION_KEY);
@@ -95,7 +107,8 @@ export function clearUnlock(): void {
  * The server said no: `{ error: "pin_required" }` with a 403.
  *
  * Since RFC-010 §3.5 the routes behind Settings check a server-side unlock
- * that a correct PIN entry records on the device session for 15 minutes.
+ * that a correct PIN entry records on the device session for 15 minutes,
+ * renewed along with the one above while Settings is in use.
  * The browser's unlock above normally lapses first, so this is the fallback
  * — a PIN set on another device, or a server unlock that expired while the
  * screen was still open. Either way the answer is the PIN screen again.

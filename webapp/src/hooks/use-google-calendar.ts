@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import type { GoogleReturn } from "@/lib/google-return";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
 interface GoogleCalendarSettings {
@@ -353,7 +354,8 @@ export function useUpdateAutoSync() {
   });
 }
 
-// Get OAuth URL for connecting
-export function getGoogleAuthUrl(familyId: string): string {
-  return `/api/google/auth?family_id=${encodeURIComponent(familyId)}`;
+// Get OAuth URL for connecting. "setup" leads back to the first-run wizard
+// instead of Settings (lib/google-return.ts).
+export function getGoogleAuthUrl(familyId: string, from?: GoogleReturn): string {
+  return `/api/google/auth?family_id=${encodeURIComponent(familyId)}${from ? `&from=${from}` : ""}`;
 }

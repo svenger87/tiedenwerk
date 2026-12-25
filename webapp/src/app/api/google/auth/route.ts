@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { googleRedirectUri } from "@/lib/google-redirect";
+import { encodeGoogleState, googleReturnPath, parseGoogleReturn } from "@/lib/google-return";
 import { publicOrigin } from "@/lib/oauth/origin";
 import { resolveGoogleClient } from "@/lib/api-keys";
 import { CONTACTS_SCOPE } from "@/lib/google-contacts";
@@ -24,6 +25,9 @@ export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
 
+  // ?from=setup: started in the first-run wizard, and back there afterwards.
+  const from = parseGoogleReturn(request.nextUrl.searchParams.get("from"));
+
   // The family's own OAuth client from Settings, else the server's
   // (lib/api-keys.ts). The session's family: a family_id that names another
   // is refused below anyway.
@@ -32,7 +36,7 @@ export async function GET(request: NextRequest) {
     // The settings page renders ?error= codes as a toast; a JSON 500 on a
     // full-page navigation would strand the user on a raw error body.
     return NextResponse.redirect(
-      new URL("/settings/google?error=not_configured", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(`${googleReturnPath(from)}?error=not_configured`, publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
@@ -59,7 +63,7 @@ export async function GET(request: NextRequest) {
   );
 
   // Create state with family_id for callback
-  const state = Buffer.from(JSON.stringify({ family_id: familyId })).toString("base64");
+  const state = encodeGoogleState(familyId, from);
 
   // Birthdays from Google Contacts (#625) need one scope more. It is asked
   // for only when the family turns that on (Settings sends ?contacts=1), so
