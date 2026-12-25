@@ -1365,7 +1365,7 @@
     "deleteFamilyConfirm": "Supprimer définitivement",
     "deleteFamilyFailed": "Impossible de supprimer la famille. Veuillez réessayer.",
     "dataCardTitle": "Données & sauvegarde",
-    "dataCardDescription": "Téléchargez tout ce que votre famille a enregistré — événements, recettes, listes, notes, photos et les autres images téléversées, et plus — dans un seul fichier .zip. Les identifiants ne sont jamais inclus. Pour restaurer, ouvrez Tiedenwerk sur un nouvel appareil et choisissez « Restaurer depuis une sauvegarde ».",
+    "dataCardDescription": "Téléchargez tout ce que votre famille a enregistré — événements, recettes, listes, notes, photos et les autres images téléversées, et plus — dans un seul fichier .zip. Les mots de passe et clés d'accès enregistrés n'y sont pas, mais une adresse que vous avez collée, par exemple celle d'une caméra, y figure avec le mot de passe qu'elle contient. Pour restaurer, ouvrez Tiedenwerk sur un nouvel appareil et choisissez « Restaurer depuis une sauvegarde ».",
     "exportButton": "Télécharger la sauvegarde",
     "exportStarted": "Votre sauvegarde est en cours de téléchargement. Votre navigateur en affiche la progression ; une grande photothèque prend un moment.",
     "feedTitle": "Flux de calendrier (ICS)",
@@ -1971,7 +1971,7 @@
       "notConnectedTitle": "Connectez-vous à Bring!",
       "notConnectedDescription": "Connectez votre compte Bring! pour synchroniser vos listes de courses et faire vos courses ensemble.",
       "infoHeading": "Remarque",
-      "infoDescription": "Bring! est un service gratuit. Vos identifiants sont chiffrés sur le serveur pour que la synchronisation en arrière-plan puisse fonctionner."
+      "infoDescription": "Bring! est un service gratuit. Votre connexion est enregistrée sur le serveur pour que la synchronisation en arrière-plan puisse fonctionner."
     },
     "devices": {
       "title": "Appareils",
@@ -3277,13 +3277,13 @@
       "runNow": "Sauvegarder maintenant",
       "download": "Télécharger la plus récente ({size})",
       "downloadNone": "Aucune sauvegarde à télécharger pour l’instant",
-      "private": "Chaque sauvegarde contient les données de toutes les familles et les clés qui signent leurs connexions. Gardez-les privées.",
+      "private": "Chaque sauvegarde contient les données de toutes les familles, les mots de passe et clés d'accès enregistrés (Home Assistant, Google, caméras et autres) sous forme lisible, et les clés qui signent les connexions des familles. Gardez-les privées.",
       "saveTitle": "Modifier les sauvegardes automatiques ?",
       "saveBody": "Saisissez le code PIN des réglages pour enregistrer.",
       "runTitle": "Sauvegarder maintenant ?",
       "runBody": "Tiedenwerk continue de fonctionner pendant la sauvegarde. Saisissez le code PIN des réglages pour la lancer.",
       "downloadTitle": "Télécharger la sauvegarde la plus récente ?",
-      "downloadBody": "Le fichier contient les données de toutes les familles et les clés qui signent leurs connexions. Rangez-le là où vous seul pouvez le lire. Saisissez le code PIN des réglages pour le télécharger.",
+      "downloadBody": "Le fichier contient les données de toutes les familles, les mots de passe et clés d'accès enregistrés (Home Assistant, Google, caméras et autres) sous forme lisible, et les clés qui signent les connexions des familles. Rangez-le là où vous seul pouvez le lire. Saisissez le code PIN des réglages pour le télécharger.",
       "pinLabel": "Code PIN des réglages",
       "cancel": "Annuler",
       "confirm": "Continuer",
