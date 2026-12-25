@@ -15,6 +15,8 @@ interface GoogleCalendarSettings {
   auto_sync?: boolean;
   last_auto_sync?: string;
   auto_sync_error?: string | null;
+  /** Names of the calendars the last sync could not read. */
+  failed_calendars?: string[];
   needs_reauth?: boolean;
 }
 
@@ -52,6 +54,8 @@ interface SyncResult {
   created: number;
   updated: number;
   deleted: number;
+  /** Names of the calendars that could not be read; the others were synced. */
+  failed_calendars?: string[];
   message: string;
 }
 
@@ -226,7 +230,8 @@ export function useGoogleCalendarSync() {
 
       return response.json();
     },
-    onSuccess: () => {
+    // Settled, not only on success: a failed sync is recorded in the status.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["google-calendar-status", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["google-events", family?.id] });
       queryClient.invalidateQueries({ queryKey: ["events", family?.id] });

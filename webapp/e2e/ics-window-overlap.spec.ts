@@ -148,3 +148,33 @@ test.describe("a repeating event fills the whole window", () => {
     expect(events.length).toBeLessThanOrEqual(1 + 2 * (30 + 365));
   });
 });
+
+test.describe("an event the feed calls off is not in the calendar", () => {
+  const december = icsSyncWindow(new Date("2026-12-01T10:00:00Z"), 60);
+
+  test("a single event with STATUS:CANCELLED", () => {
+    const vevent = ["UID:party@spec", "DTSTART:20261228T170000Z", "DTEND:20261228T190000Z", "SUMMARY:Party"];
+    expect(parseIcsEvents(calendar(...vevent), december)).toHaveLength(1);
+    expect(parseIcsEvents(calendar(...vevent, "STATUS:CONFIRMED"), december)).toHaveLength(1);
+    expect(parseIcsEvents(calendar(...vevent, "STATUS:CANCELLED"), december)).toEqual([]);
+  });
+
+  const training = ["UID:training@spec", "SUMMARY:Training"];
+  const weekly = ["DTSTART:20261201T170000Z", "DTEND:20261201T180000Z", "RRULE:FREQ=WEEKLY;COUNT=4"];
+
+  test("one date of a series: that date goes, the others stay", () => {
+    const events = parseIcsEvents(
+      calendar(
+        ...training, ...weekly,
+        "END:VEVENT", "BEGIN:VEVENT", "DTSTAMP:20260101T000000Z",
+        ...training, "RECURRENCE-ID:20261208T170000Z", "DTSTART:20261208T170000Z", "DTEND:20261208T180000Z", "STATUS:CANCELLED",
+      ),
+      december,
+    );
+    expect(events.map((e) => e.start_at.slice(0, 10))).toEqual(["2026-12-01", "2026-12-15", "2026-12-22"]);
+  });
+
+  test("a whole series", () => {
+    expect(parseIcsEvents(calendar(...training, ...weekly, "STATUS:CANCELLED"), december)).toEqual([]);
+  });
+});
