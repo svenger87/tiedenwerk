@@ -83,7 +83,7 @@ In a git install, all driven from `webapp/docker/.env`. The shipped `.env.exampl
 | `TIEDENWERK_ALLOW_INSECURE_WAN` | empty | `true` accepts sign-ins and access tokens over plain http from the internet. Not recommended. See [Security](Security-and-Threat-Model#use-https) |
 | `TRAEFIK_CERT_RESOLVER` | `letsencrypt` | Name of your Traefik cert resolver |
 | `TRAEFIK_NETWORK` | `proxy` | External network Traefik watches |
-| `PHOTON_URL` | *(empty)* | The place search behind the calendar's Location field. Empty: komoot's public [Photon](https://photon.komoot.io) (free, no key). Point it at your own Photon to keep those searches on your network |
+| `PHOTON_URL` | *(empty)* | The place search behind the calendar's Location field, and the place names of photos (sent as positions rounded to about 100 m; see [Photos](Photos#place-names-and-your-privacy)). Empty: komoot's public [Photon](https://photon.komoot.io) (free, no key). Point it at your own Photon to keep both on your network |
 | `PUID`, `PGID` | *(empty)* | The numeric user and group the webapp runs as and the uploaded files (`DATA_DIR/storage/files`) belong to, for a NAS share owned by your own user: `99`/`100` on Unraid, usually `1000`/`1000` elsewhere. Empty keeps `1001:1001`. After a change, the next start hands the uploaded files over once. PostgreSQL and PostgREST keep their images' own users |
 
 The desktop app finds the server on the home network through an mDNS

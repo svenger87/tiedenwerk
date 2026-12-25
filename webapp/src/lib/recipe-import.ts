@@ -14,9 +14,10 @@
 
 // ── durations ───────────────────────────────────────────────────────────────
 
-const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i;
+const ISO_DURATION =
+  /^P(?:(\d+(?:[.,]\d+)?)D)?(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?(?:(\d+(?:[.,]\d+)?)S)?)?$/i;
 
-/** ISO 8601 duration ("PT30M", "PT1H30M", "P0DT1H30M", "P1D") to minutes. */
+/** ISO 8601 duration ("PT30M", "PT1H30M", "PT1.5H", "P0DT1H30M", "P1D") to minutes. */
 export function parseDuration(duration: string | undefined | null): number | null {
   if (!duration || typeof duration !== "string") return null;
   const value = duration.trim();
@@ -24,12 +25,9 @@ export function parseDuration(duration: string | undefined | null): number | nul
   // "P" and "PT" match the pattern with every part empty; they say nothing.
   if (!match || !/\d/.test(value)) return null;
 
-  const days = parseInt(match[1] || "0", 10);
-  const hours = parseInt(match[2] || "0", 10);
-  const minutes = parseInt(match[3] || "0", 10);
-  const seconds = parseFloat(match[4] || "0");
+  const [days, hours, minutes, seconds] = match.slice(1, 5).map((part) => parseFloat((part ?? "0").replace(",", ".")));
 
-  return days * 24 * 60 + hours * 60 + minutes + Math.round(seconds / 60);
+  return Math.round(days * 24 * 60 + hours * 60 + minutes) + Math.round(seconds / 60);
 }
 
 // ── image ───────────────────────────────────────────────────────────────────
@@ -65,13 +63,23 @@ export function getImageUrl(image: unknown, pageUrl: string): string | null {
 
 // ── instructions ────────────────────────────────────────────────────────────
 
-/** Schema.org HowToStep/HowToSection, as far as we read them. */
+/** Schema.org HowToStep/HowToSection/ItemList, as far as we read them. */
 interface HowToStep {
-  "@type"?: string;
+  "@type"?: string | string[];
   text?: string;
   name?: string;
   description?: string;
-  itemListElement?: HowToStep[];
+  itemListElement?: Instructions;
+  /** A ListItem's content. */
+  item?: Instructions;
+}
+
+/** Schema.org allows one value wherever it allows a list of them. */
+type Instructions = string | HowToStep | (string | HowToStep)[];
+
+function asList<T>(value: T | T[] | undefined | null): T[] {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
 }
 
 /**
@@ -89,41 +97,48 @@ function splitPlainText(text: string): string[] {
     .filter((part) => part.length > 0);
 }
 
-/** recipeInstructions in its various shapes, as numbered steps. */
-export function parseInstructions(
-  instructions: string | (string | HowToStep)[] | undefined | null,
-): { step: number; text: string }[] {
+const isSection = (item: string | HowToStep) =>
+  typeof item === "object" && item !== null && asList(item["@type"]).includes("HowToSection");
+
+/**
+ * recipeInstructions in its various shapes, as numbered steps. Where the page
+ * splits them into sections ("Teig", "Belag"), a section's first step says
+ * which it is: "Teig: Mehl sieben". One section alone names nothing worth
+ * repeating ("Zubereitung").
+ */
+export function parseInstructions(instructions: Instructions | undefined | null): { step: number; text: string }[] {
   if (!instructions) return [];
 
   if (typeof instructions === "string") {
     return splitPlainText(instructions).map((text, i) => ({ step: i + 1, text }));
   }
 
-  if (!Array.isArray(instructions)) return [];
-
   const result: { step: number; text: string }[] = [];
-  let stepNumber = 1;
 
   const extractSteps = (items: (string | HowToStep)[]): void => {
+    const nameSections = items.filter(isSection).length > 1;
     for (const item of items) {
       if (typeof item === "string") {
         const trimmed = item.trim();
-        if (trimmed.length > 0) result.push({ step: stepNumber++, text: trimmed });
+        if (trimmed.length > 0) result.push({ step: result.length + 1, text: trimmed });
       } else if (typeof item === "object" && item !== null) {
-        if (item["@type"] === "HowToSection" && Array.isArray(item.itemListElement)) {
-          extractSteps(item.itemListElement);
-        } else if (item.text || item.name || item.description) {
-          const text = (item.text || item.description || item.name || "").trim();
-          if (text.length > 0) result.push({ step: stepNumber++, text });
-        } else if (Array.isArray(item.itemListElement)) {
-          // Some sites nest the steps without saying it's a section.
-          extractSteps(item.itemListElement);
+        const nested = asList(item.itemListElement ?? item.item);
+        if (nested.length > 0 && (isSection(item) || !item.text)) {
+          const first = result.length;
+          extractSteps(nested);
+          const name = typeof item.name === "string" ? item.name.trim().replace(/:$/, "") : "";
+          if (nameSections && isSection(item) && name && result[first]) {
+            result[first].text = `${name}: ${result[first].text}`;
+          }
+        } else {
+          const text = [item.text, item.description, item.name].find((t) => typeof t === "string" && t.trim())?.trim();
+          if (text) result.push({ step: result.length + 1, text });
         }
       }
     }
   };
 
-  extractSteps(instructions);
+  extractSteps(asList(instructions));
   return result;
 }
 
@@ -281,6 +296,35 @@ export function parseIngredient(text: string): ParsedIngredient {
   }
 
   return { name: rest, quantity, unit, notes: notes.length ? notes.join(", ") : null };
+}
+
+/** "Für den Teig:" — a line that names the ingredients under it, not one itself. */
+const GROUP_HEADING = /^(?!\d).+:$/;
+
+/**
+ * recipeIngredient as rows: a list, or the one string schema.org allows in its
+ * place (one ingredient per line). A heading among them becomes the group of
+ * the lines that follow; one with nothing under it stays a line, so nothing
+ * the page said is lost.
+ */
+export function parseIngredientLines(value: unknown): (ParsedIngredient & { group_name: string | null })[] {
+  const lines = asList(value as string | string[])
+    .filter((line) => typeof line === "string")
+    .flatMap((line) => line.split(/\r?\n/))
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  const isHeading = (line: string | undefined) => line !== undefined && GROUP_HEADING.test(line);
+  let group: string | null = null;
+  const rows: (ParsedIngredient & { group_name: string | null })[] = [];
+  lines.forEach((line, i) => {
+    if (isHeading(line) && i + 1 < lines.length && !isHeading(lines[i + 1])) {
+      group = line.slice(0, -1).trim();
+    } else {
+      rows.push({ ...parseIngredient(line), group_name: group });
+    }
+  });
+  return rows;
 }
 
 // ── saving ──────────────────────────────────────────────────────────────────

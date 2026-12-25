@@ -118,6 +118,22 @@ it** (a source connected, with something in it). A nav button that opens an
 empty screen is worse than no button, so it waits. A source that is failing or
 a NAS that is asleep keeps the entry; the page says what is wrong.
 
+## Place names and your privacy
+
+Phone photos usually carry the position where they were taken. To show
+"Hannover" instead of coordinates, Tiedenwerk's server looks the position up at
+a map service: [Photon](https://photon.komoot.io), run by komoot, and
+OpenStreetMap's public Nominatim when Photon has no answer. What is sent is
+the position, rounded to about 100 m, and the language for the name. The photo,
+its file name and your family's name are not sent.
+
+This happens for **your own photos** and for **iCloud** photos that carry a
+position, and it is on until you switch it off: **Settings → Screensaver →
+Photo information**. Off, no position is looked up, and the date and place also
+disappear from the screensaver. To keep the names and the lookups at home, run
+your own Photon or Nominatim and set `PHOTON_URL` and `NOMINATIM_URL`
+([Self-hosting](Self-hosting)).
+
 ## The dashboard widget
 
 One picture from the library, changing every twenty seconds; tapping it opens

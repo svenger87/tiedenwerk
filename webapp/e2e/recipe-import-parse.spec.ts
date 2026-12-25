@@ -3,6 +3,7 @@ import {
   getImageUrl,
   parseDuration,
   parseIngredient,
+  parseIngredientLines,
   parseInstructions,
   saveImportedRecipe,
 } from "../src/lib/recipe-import";
@@ -88,6 +89,8 @@ test.describe("parseDuration", () => {
     ["P1D", 1440],
     ["P1DT2H", 1560],
     ["PT0M", 0],
+    ["PT1.5H", 90],
+    ["PT0,5H", 30],
     [undefined, null],
     ["", null],
     ["30 Minuten", null],
@@ -144,6 +147,67 @@ test.describe("parseInstructions — schema.org", () => {
       { step: 2, text: "Backen" },
       { step: 3, text: "Servieren" },
     ]);
+  });
+});
+
+test.describe("parseInstructions — one value where a list is allowed", () => {
+  const texts = (value: Parameters<typeof parseInstructions>[0]) => parseInstructions(value).map((s) => s.text);
+
+  test("a single HowToStep", () => {
+    expect(parseInstructions({ "@type": "HowToStep", text: "Alles verrühren." })).toEqual([{ step: 1, text: "Alles verrühren." }]);
+  });
+
+  test("an ItemList, of steps or of ListItems, named or not", () => {
+    expect(texts({ "@type": "ItemList", name: "Zubereitung", itemListElement: [{ "@type": "HowToStep", text: "Rühren" }, "Backen"] })).toEqual(["Rühren", "Backen"]);
+    expect(texts({ "@type": "ItemList", itemListElement: [{ "@type": "ListItem", item: { "@type": "HowToStep", text: "Rühren" } }] })).toEqual(["Rühren"]);
+  });
+
+  test("a section whose steps are one object", () => {
+    expect(texts({ "@type": "HowToSection", name: "Teig", itemListElement: { "@type": "HowToStep", text: "Kneten" } })).toEqual(["Kneten"]);
+  });
+
+  test("a step's own text wins over the directions nested in it", () => {
+    expect(texts([{ "@type": "HowToStep", text: "Kneten und ruhen lassen", itemListElement: [{ "@type": "HowToDirection", text: "Kneten" }] }])).toEqual(["Kneten und ruhen lassen"]);
+  });
+
+  test("several sections: the first step of each says which part it is", () => {
+    expect(
+      parseInstructions([
+        { "@type": "HowToSection", name: "Teig:", itemListElement: [{ "@type": "HowToStep", text: "Kneten" }, { "@type": "HowToStep", text: "Ruhen lassen" }] },
+        { "@type": "HowToSection", name: "Belag", itemListElement: [{ "@type": "HowToStep", text: "Schneiden" }] },
+      ]),
+    ).toEqual([
+      { step: 1, text: "Teig: Kneten" },
+      { step: 2, text: "Ruhen lassen" },
+      { step: 3, text: "Belag: Schneiden" },
+    ]);
+  });
+});
+
+test.describe("parseIngredientLines", () => {
+  const rows = (value: unknown) => parseIngredientLines(value).map((r) => [r.group_name, r.quantity, r.unit, r.name]);
+
+  test("one string instead of a list", () => {
+    expect(rows("200 g Mehl")).toEqual([[null, 200, "g", "Mehl"]]);
+    expect(rows("200 g Mehl\n2 Eier\n")).toEqual([[null, 200, "g", "Mehl"], [null, 2, null, "Eier"]]);
+  });
+
+  test("nothing, and things that are not text", () => {
+    expect(rows(undefined)).toEqual([]);
+    expect(rows([null, 3, "Salz"])).toEqual([[null, null, null, "Salz"]]);
+  });
+
+  test("a heading is the group of what follows, not an ingredient", () => {
+    expect(rows(["1 Prise Salz", "Für den Teig:", "200 g Mehl", "2 Eier", "Für den Belag:", "1 Dose Tomaten"])).toEqual([
+      [null, 1, "Prise", "Salz"],
+      ["Für den Teig", 200, "g", "Mehl"],
+      ["Für den Teig", 2, null, "Eier"],
+      ["Für den Belag", 1, "Dose", "Tomaten"],
+    ]);
+  });
+
+  test("a heading with nothing under it stays a line", () => {
+    expect(rows(["Salz", "Außerdem:"])).toEqual([[null, null, null, "Salz"], [null, null, null, "Außerdem:"]]);
   });
 });
 

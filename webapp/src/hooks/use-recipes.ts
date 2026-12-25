@@ -532,6 +532,8 @@ export interface ParsedRecipe {
     unit: string | null;
     notes: string | null;
     category: string | null;
+    /** The heading it stood under on the page ("Für den Teig"). */
+    group_name: string | null;
     sort_order: number;
   }[];
 }
@@ -587,6 +589,7 @@ export function useSaveParsedRecipe() {
                 unit: ing.unit,
                 notes: ing.notes,
                 category: ing.category,
+                group_name: ing.group_name,
                 sort_order: ing.sort_order,
               })),
             );
