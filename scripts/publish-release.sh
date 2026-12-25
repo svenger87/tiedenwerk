@@ -45,6 +45,12 @@ if [ -n "$existing" ]; then
   exit 0
 fi
 
+# "(draft)" in a heading, or a comment that starts with "Draft", on the same
+# line or the next one.
+still_draft() {
+  grep -qiE '^#+ .*\(draft\)' "$1" || grep -qiE '<!--[[:space:]]*draft' <<< "$(tr '\n' ' ' < "$1")"
+}
+
 if [[ "$tag" == *-* ]]; then
   args=(--title "$tag" --prerelease)
   if "$here/release-notes.sh" "$tag" "$root/CHANGELOG.md" > "$notes"; then
@@ -57,7 +63,7 @@ if [[ "$tag" == *-* ]]; then
 else
   args=(--title "Tiedenwerk $tag")
   handwritten="$root/docs/release-notes/$tag.md"
-  if [ -s "$handwritten" ] && grep -qiE '^#+ .*\(draft\)|<!--[[:space:]]*draft' "$handwritten"; then
+  if [ -s "$handwritten" ] && still_draft "$handwritten"; then
     args+=(--draft --notes-file "$handwritten")
     echo "::warning::docs/release-notes/$tag.md is still marked as a draft: $tag created as a DRAFT with it; finish it and publish it by hand"
   elif [ -s "$handwritten" ]; then

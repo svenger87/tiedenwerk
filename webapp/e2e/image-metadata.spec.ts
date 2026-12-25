@@ -604,6 +604,7 @@ echo "unexpected gh $*" >&2; exit 9
     for (const handwritten of [
       "# Tiedenwerk 1.18.0 (draft)\n\nSome of it.\n",
       "# Tiedenwerk 1.18.0 (Draft)\n",
+      "# Tiedenwerk 1.18.0\n\n<!--\n  Draft, not finished.\n-->\n\nSome of it.\n",
       // One of the two marks left behind is enough.
       "# Tiedenwerk 1.18.0\n\n<!-- Draft started 2026-12-02; the rest\n     is added later. -->\n\nSome of it.\n",
     ]) {
