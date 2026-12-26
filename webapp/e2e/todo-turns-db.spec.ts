@@ -36,7 +36,8 @@ let migrated = false;
 function applyMigration(): void {
   if (migrated) return;
   // instance_settings first: family_time_zone() reads it.
-  for (const file of ["migrations/065_instance_settings.sql", "migrations/066_todo_turns.sql"]) {
+  // 140 last: it replaces a function of 066's, which another spec's restore relies on.
+  for (const file of ["migrations/065_instance_settings.sql", "migrations/066_todo_turns.sql", "migrations/140_todo_schedule_restore.sql"]) {
     for (let attempt = 1; ; attempt++) {
       try {
         execFileSync("bash", ["-c",
