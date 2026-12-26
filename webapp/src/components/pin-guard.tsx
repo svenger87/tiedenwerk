@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { motion } from "framer-motion";
 import { Lock, ArrowLeft } from "lucide-react";
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useFamilyStore } from "@/stores/family-store";
 import { useRouter } from "next/navigation";
-import { isPinRequired, isUnlocked, grantUnlock, relockSettings, renewUnlock, RELOCK_EVENT } from "@/lib/pin-session";
+import { isPinRequired, isUnlocked, grantUnlock, relockSettings, renewUnlock, RELOCK_EVENT, UNLOCK_EVENT } from "@/lib/pin-session";
 import { useReturnFocus } from "@/lib/return-focus";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { readPinCheck } from "@/lib/sign-in-failures";
@@ -185,6 +185,26 @@ export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
   }, [queryClient, family?.id, t]);
 
   /*
+    The PIN was accepted: here, or in the dialog a refused save opens over the
+    page (settings-pin-retry.tsx). Both can be up at once when the PIN was
+    changed on another device, and one entry answers both.
+  */
+  const letIn = useCallback(() => {
+    setError(null);
+    setDigits(Array(PIN_LENGTH).fill(""));
+    setUnlocked(true);
+    // What the page behind failed to load for want of the PIN.
+    void queryClient.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" });
+  }, [queryClient]);
+  useEffect(() => {
+    const unlock = () => {
+      if (isUnlocked(family?.id)) letIn();
+    };
+    window.addEventListener(UNLOCK_EVENT, unlock);
+    return () => window.removeEventListener(UNLOCK_EVENT, unlock);
+  }, [letIn, family?.id]);
+
+  /*
     The same refusal, arriving as a page load: signing in at Google comes back
     to /settings/google?error=pin_required. It is handled here and not on the
     page, because the page mounts only once the PIN has been entered, and would
@@ -221,12 +241,9 @@ export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
     inputRefs,
     familyId: familyId ?? "",
     onSuccess: () => {
+      // Heard above, except where the browser has no storage to keep it in.
       if (familyId) grantUnlock(familyId);
-      setError(null);
-      setDigits(Array(PIN_LENGTH).fill(""));
-      setUnlocked(true);
-      // What the page behind failed to load for want of the PIN.
-      void queryClient.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" });
+      if (!isUnlocked(familyId)) letIn();
     },
     onCancel: () => router.push(cancelHref),
   };

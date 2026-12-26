@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PinDigits, type PinDigitsHandle } from "@/components/settings/pin-digits";
-import { grantUnlock } from "@/lib/pin-session";
+import { grantUnlock, UNLOCK_EVENT } from "@/lib/pin-session";
 import { readPinCheck, type PinCheck } from "@/lib/sign-in-failures";
 import { useFamilyStore } from "@/stores/family-store";
 import { useQuery } from "@tanstack/react-query";
@@ -61,6 +61,14 @@ export function useSettingsPinRetry(): {
     setOpen(false);
     resolve?.(entered);
   }, []);
+
+  // PinGuard can ask at the same time (a tap on Save also renews the unlock,
+  // which is refused too). The PIN entered there counts here.
+  useEffect(() => {
+    const onUnlock = () => settle(true);
+    window.addEventListener(UNLOCK_EVENT, onUnlock);
+    return () => window.removeEventListener(UNLOCK_EVENT, onUnlock);
+  }, [settle]);
 
   const withSettingsPin = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
     try {
