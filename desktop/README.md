@@ -162,7 +162,10 @@ job for every version tag:
 - writes `latest.json` (`dev/make-update-manifest.py`; the AppImage, the
   installer and the macOS archive, listed for `darwin-aarch64` and
   `darwin-x86_64`) and `SHA256SUMS-desktop`, and attaches everything to the
-  tag's release, a draft included. A re-run replaces its own files.
+  tag's release, a draft included. A re-run replaces its own files. Without
+  a macOS build it does so for Linux and Windows alone;
+- publishes a stable release whose notes are finished, and checks that
+  `latest.json` can be downloaded (`scripts/finish-release.sh`).
 
 So a release candidate carries packages to test by hand but reaches no
 installed app, and a stable release reaches them once it is published. Run
