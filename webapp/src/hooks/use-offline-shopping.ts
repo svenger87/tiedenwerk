@@ -5,11 +5,11 @@ import { useMemo, useCallback, useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShoppingItem } from "@/types/database";
 import type { OfflineOperationType, OfflineQueueOperation } from "@/types/offline";
-import { queryKeys, requireFamilyId } from "./use-queries";
+import { queryKeys, requireFamilyId, useShoppingItems } from "./use-queries";
 import { useOfflineCachedQuery } from "./use-offline-cache";
 import {
+  changeArrived,
   dropChanges,
-  foldIntoList,
   keepChange,
   queueChange,
   queuedChangesFor,
@@ -100,6 +100,17 @@ export function useOfflineShoppingItems() {
   };
 }
 
+/**
+ * The list for the Home cards: the server's rows with the changes that are
+ * still in the queue on top, so Home and the shopping page show the same.
+ */
+export function useShoppingItemsWithQueue() {
+  const { data, isLoading, isError } = useShoppingItems();
+  const { operations } = useOfflineQueue();
+  const items = useMemo(() => data && withQueuedChanges(data, operations), [data, operations]);
+  return { items, isLoading, isError };
+}
+
 /** How long a change may take before it is put in the queue instead. */
 const SEND_TIMEOUT_MS = 5_000;
 
@@ -155,8 +166,8 @@ function useShoppingChange() {
           return { sent: false };
         }
       }
-      if (result.kind === "done") await foldIntoList(queryClient, operation);
-      await dropChanges(familyId, [operation.id]);
+      if (result.kind === "done") await changeArrived(queryClient, operation, [operation.id]);
+      else await dropChanges(familyId, [operation.id]);
       void queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(familyId) });
       if (result.kind === "done") return { sent: true, item: result.row };
       throw new Error(result.kind === "gone" ? "The item is no longer on the list" : result.error);

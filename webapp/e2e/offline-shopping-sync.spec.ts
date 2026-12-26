@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { isUnanswered, sendShoppingChange, withQueuedChanges } from "../src/lib/shopping-sync";
 import { clearFamilyToken, primeFamilyToken } from "../src/lib/db/family-token";
+import { drainableOperations, mergeOperations, supersededBy } from "../src/lib/offline-db";
 import type { OfflineQueueOperation } from "../src/types/offline";
 import type { ShoppingItem } from "../src/types/database";
 
@@ -44,6 +45,48 @@ test("a change that failed for good is marked, and an item whose delete failed i
   const failed = { status: "failed" as const };
   const rows = withQueuedChanges([row("1", "Milk"), row("2", "Bread")], [op("update", "1", { checked: true }, failed), op("delete", "2", {}, failed)]);
   expect(shown(rows)).toEqual(["Milk|true|error", "Bread|false|error"]);
+});
+
+/** The queue once `arrived` has reached the server. */
+function after(arrived: OfflineQueueOperation, queue: OfflineQueueOperation[]) {
+  const { dropped, trimmed } = supersededBy(arrived, queue);
+  return queue
+    .filter((o) => o !== arrived && !dropped.includes(o.id))
+    .map((o) => ({ ...o, data: trimmed.find((t) => t.id === o.id)?.data ?? o.data }));
+}
+const retried = (queue: OfflineQueueOperation[]) =>
+  mergeOperations(drainableOperations(queue, { retryFailed: true })).operations.map((o) => [o.type, o.data.payload]);
+const FAILED = { status: "failed" as const };
+
+test("a newer change that arrived is not undone by an older one that had failed", () => {
+  const tick = op("update", "1", { checked: true }, FAILED);
+  const untick = op("update", "1", { checked: false });
+  const left = after(untick, [tick, untick]);
+  expect(shown(withQueuedChanges([row("1", "Milk")], left))).toEqual(["Milk|false|synced"]);
+  expect(retried(left)).toEqual([]);
+});
+
+test("what the newer change did not touch can still be tried again", () => {
+  const edit = op("update", "1", { checked: true, quantity: 3 }, FAILED);
+  const untick = op("update", "1", { checked: false });
+  expect(retried(after(untick, [edit, untick]))).toEqual([["update", { quantity: 3 }]]);
+});
+
+test("a change that arrived leaves other items, later changes and unsent ones alone", () => {
+  const other = op("update", "2", { checked: true }, FAILED);
+  const waiting = op("update", "1", { checked: true });
+  const arrived = op("update", "1", { checked: false });
+  const later = op("update", "1", { checked: true }, FAILED);
+  expect(after(arrived, [other, waiting, arrived, later])).toEqual([other, waiting, later]);
+});
+
+test("a delete that arrived ends older edits, and a later edit ends a failed delete", () => {
+  const edit = op("update", "1", { quantity: 3 }, FAILED);
+  const gone = op("delete", "1");
+  expect(after(gone, [edit, gone])).toEqual([]);
+  const refused = op("delete", "2", {}, FAILED);
+  const tick = op("update", "2", { checked: true });
+  expect(after(tick, [refused, tick])).toEqual([]);
 });
 
 test("nobody answering is told from the server saying no", () => {

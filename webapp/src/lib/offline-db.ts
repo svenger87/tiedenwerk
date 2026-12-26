@@ -126,6 +126,29 @@ export function drainableOperations(
   );
 }
 
+/**
+ * What is left of the older, failed changes to an item once a newer change to
+ * it has arrived. Left as they are, they would lie over the server's row
+ * again, and Retry would write the old value over the newer one. A failed
+ * edit keeps only the fields the newer one did not set; after a delete, or
+ * when a delete is what had failed, nothing is left to try again.
+ */
+export function supersededBy(
+  arrived: Pick<OfflineQueueOperation, "id" | "type" | "timestamp" | "data">,
+  operations: readonly OfflineQueueOperation[]
+): { dropped: string[]; trimmed: { id: string; data: OfflineQueueOperation["data"] }[] } {
+  const dropped: string[] = [];
+  const trimmed: { id: string; data: OfflineQueueOperation["data"] }[] = [];
+  for (const op of operations) {
+    if (op.status !== "failed" || op.timestamp >= arrived.timestamp || shownItemId(op) !== shownItemId(arrived)) continue;
+    const fields = Object.entries(op.data.payload);
+    const left = fields.filter(([field]) => !(field in arrived.data.payload));
+    if (arrived.type === "delete" || op.type === "delete" || left.length === 0) dropped.push(op.id);
+    else if (left.length < fields.length) trimmed.push({ id: op.id, data: { ...op.data, payload: Object.fromEntries(left) } });
+  }
+  return { dropped, trimmed };
+}
+
 // Get pending operations that need to be synced
 export async function getPendingOperations(
   familyId: string,

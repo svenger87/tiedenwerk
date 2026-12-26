@@ -383,6 +383,7 @@ export {
 // Offline Shopping Hooks
 export {
   useOfflineShoppingItems,
+  useShoppingItemsWithQueue,
   useOfflineCreateShoppingItem,
   useOfflineUpdateShoppingItem,
   useOfflineDeleteShoppingItem,

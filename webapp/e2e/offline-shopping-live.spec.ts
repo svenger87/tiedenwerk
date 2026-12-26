@@ -53,7 +53,8 @@ let context: BrowserContext;
 test.beforeAll(() => {
   purge();
   psql(`INSERT INTO families (id, name, join_code, setup_completed) VALUES ('${FAMILY}', 'claude-offline-shopping', '${JOIN_CODE}', true);
-    INSERT INTO settings (family_id, key, value) VALUES ('${FAMILY}', 'locale', '"de"');`);
+    INSERT INTO settings (family_id, key, value) VALUES ('${FAMILY}', 'locale', '"de"'),
+      ('${FAMILY}', 'widget_visibility', '{"shopping": true}');`);
 });
 test.afterAll(() => {
   purge();
@@ -295,4 +296,62 @@ test("a tick the server refuses while online is undone and said", async ({ brows
   await expect(page.locator("[data-sonner-toast]")).toBeVisible({ timeout: 10_000 });
   await expect(todo(page, "Milch")).toBeVisible();
   expect(refused).toBe(1);
+});
+
+test("a newer change that arrives is not undone by an older one that had failed", async ({ browser }) => {
+  const page = await phone(browser, { serviceWorkers: "block" });
+  await openList(page, { worker: false });
+  let refused = 0;
+  await page.route("**/rest/v1/shopping_items?*", (route) => {
+    if (route.request().method() !== "PATCH" || route.request().postDataJSON().checked !== true) return route.fallback();
+    refused++;
+    return route.fulfill({ status: 400, json: { message: "refused", code: "22000", details: null, hint: null } });
+  });
+  await reception(page, false);
+  await expect(banner(page)).toContainText("Offline");
+  await todo(page, "Milch").click();
+  await expect(done(page, "Milch")).toBeVisible({ timeout: 5_000 });
+  await reception(page, true);
+  await expect(banner(page)).toContainText("Milch", { timeout: 40_000 });
+  expect(refused).toBe(3);
+
+  // Marks the row, so the arrival of the untick can be seen in the database.
+  psql(`UPDATE shopping_items SET checked = true WHERE family_id = '${FAMILY}' AND name = 'Milch'`);
+  await done(page, "Milch").getByRole("button", { name: /Milch/ }).first().click();
+  await expect.poll(rows, { timeout: 30_000 }).toContain("Milch|false");
+  await expect(banner(page)).not.toContainText("Verwerfen", { timeout: 10_000 });
+  await expect(todo(page, "Milch")).toBeVisible();
+  await page.waitForTimeout(2_000); // the list has been fetched again
+  await expect(todo(page, "Milch")).toBeVisible();
+  expect(refused).toBe(3);
+});
+
+test("Home shows the changes that are still waiting, and a tick there waits with them", async ({ browser }) => {
+  const page = await phone(browser, { serviceWorkers: "block" });
+  await openList(page, { worker: false });
+  let held = 0;
+  // Only changes get no answer, so that Home itself can be opened.
+  await page.route("**/rest/v1/shopping_items*", (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    held++;
+    return route.abort();
+  });
+  await todo(page, "Milch").click();
+  await expect(done(page, "Milch")).toBeVisible({ timeout: 5_000 });
+  await add(page, "Brot");
+
+  await expect(async () => void (await page.goto("/", { waitUntil: "commit" }))).toPass({ timeout: 60_000 });
+  const onHome = (name: string) => page.locator("main").getByRole("checkbox", { name });
+  await expect(onHome("Gouda")).toBeVisible({ timeout: 120_000 });
+  await expect(onHome("Brot")).toBeVisible();
+  await expect(onHome("Milch")).toHaveCount(0);
+  await page.locator("main").getByText("Brot", { exact: true }).click(); // the box itself is visually hidden
+  await expect(onHome("Brot")).toHaveCount(0);
+  expect(held).toBeGreaterThan(1);
+  expect(rows()).toEqual(["Gouda|false", "Milch|false", "Äpfel|false"]);
+
+  await page.unroute("**/rest/v1/shopping_items*");
+  await expect.poll(rows, { timeout: 90_000 }).toEqual(["Brot|true", "Gouda|false", "Milch|true", "Äpfel|false"]);
+  await expect(onHome("Brot")).toHaveCount(0);
+  await expect(onHome("Gouda")).toBeVisible();
 });

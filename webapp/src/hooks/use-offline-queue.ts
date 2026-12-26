@@ -11,6 +11,7 @@ import {
   getAllOperations,
   getPendingOperations,
   drainableOperations,
+  supersededBy,
   updateQueueOperation,
   removeFromQueue,
   queueStatsOf,
@@ -161,7 +162,7 @@ export function queuedChangesFor(familyId: string, itemId: string): OfflineQueue
  * hold, before it leaves the queue. Otherwise the item would jump back to
  * what it was until the list has been fetched again.
  */
-export async function foldIntoList(queryClient: QueryClient, op: OfflineQueueOperation): Promise<void> {
+async function foldIntoList(queryClient: QueryClient, op: OfflineQueueOperation): Promise<void> {
   const queryKey = queryKeys.shoppingItems(op.familyId);
   if (queryClient.getQueryData(queryKey)) {
     // A fetch under way may have read the list before the change got there.
@@ -175,6 +176,24 @@ export async function foldIntoList(queryClient: QueryClient, op: OfflineQueueOpe
   } catch {
     // No offline copy to keep up to date.
   }
+}
+
+/**
+ * A change arrived: into the list with it, and out of the queue, together
+ * with what it makes of older changes to the same item that had failed.
+ * `ids`: every row it was sent for.
+ */
+export async function changeArrived(queryClient: QueryClient, op: OfflineQueueOperation, ids: readonly string[]): Promise<void> {
+  await foldIntoList(queryClient, op);
+  let dropped: string[] = [];
+  try {
+    const older = supersededBy(op, (await getAllOperations(op.familyId)).filter(({ id }) => !ids.includes(id)));
+    for (const { id, data } of older.trimmed) await updateQueueOperation(id, { data });
+    dropped = older.dropped;
+  } catch (error) {
+    console.error("Failed to clear older changes from the offline queue:", error);
+  }
+  await dropChanges(op.familyId, [...dropped, ...ids]);
 }
 
 // ── sending ─────────────────────────────────────────────────────────────────
@@ -223,8 +242,7 @@ async function drain({ familyId, deviceId, queryClient, retryFailed }: DrainCont
     const result = await sendShoppingChange(operation, { timeoutMs: SEND_TIMEOUT_MS, deviceId });
 
     if (result.kind === "done" || result.kind === "gone") {
-      await foldIntoList(queryClient, operation);
-      await dropChanges(familyId, sourceIds);
+      await changeArrived(queryClient, operation, sourceIds);
       syncedCount++;
       continue;
     }
