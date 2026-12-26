@@ -1,17 +1,17 @@
-import type { Candle } from "./types";
+import type { Timeframe } from "./types";
 
 /** lightweight-charts' TickMarkType, by value: importing the enum would pull the library in here. */
 const TICK = { year: 0, month: 1, day: 2 } as const;
 
-const DAY_SECONDS = 24 * 60 * 60;
+/**
+ * Whether a range's candles are finer than a day, i.e. whether their time of
+ * day says anything; yahoo.ts picks the interval. The candles can't tell:
+ * Yahoo ends a daily or weekly series with a live row stamped with the time
+ * of the quote, a few hours after the candle before it.
+ */
+const INTRADAY: Record<Timeframe, boolean> = { "1d": true, "1w": true, "1m": true, "3m": false, "1y": false, max: false };
 
-/** Whether the candles are finer than a day, i.e. whether their time of day says anything. */
-export function isIntraday(candles: readonly Pick<Candle, "time">[]): boolean {
-  let gap = Infinity;
-  for (let i = 1; i < candles.length; i++) gap = Math.min(gap, candles[i].time - candles[i - 1].time);
-  // A day is 23 hours long when the clocks change.
-  return gap < DAY_SECONDS - 3600;
-}
+export const isIntraday = (timeframe: Timeframe): boolean => INTRADAY[timeframe];
 
 /**
  * How the chart writes its times and prices. Left to itself the library

@@ -125,7 +125,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
         {chartLoading ? (
           <Skeleton className="h-[400px] w-full" />
         ) : candles.length > 0 ? (
-          <CandleChart candles={candles} height={400} />
+          <CandleChart candles={candles} timeframe={timeframe} height={400} />
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-muted-foreground">
             {t("chartUnavailable")}

@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { createChart, CandlestickSeries, type IChartApi, type ISeriesApi } from "lightweight-charts";
-import type { Candle } from "@/lib/stonks/types";
+import type { Candle, Timeframe } from "@/lib/stonks/types";
 import { chartFormatters, isIntraday } from "@/lib/stonks/chart-format";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
 
 interface Props {
   candles: Candle[];
+  /** The range the candles were fetched for. */
+  timeframe: Timeframe;
   height?: number;
 }
 
@@ -18,13 +20,13 @@ interface Props {
  * changes (rather than re-creating every render). React can't render
  * canvas directly so this is the conventional shape.
  */
-export function CandleChart({ candles, height = 400 }: Props) {
+export function CandleChart({ candles, timeframe, height = 400 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const { clockLocale } = useTimeFormat();
   const timeZone = useFamilyDisplayZone();
-  const intraday = isIntraday(candles);
+  const intraday = isIntraday(timeframe);
   const write = useMemo(() => chartFormatters(clockLocale, timeZone, intraday), [clockLocale, timeZone, intraday]);
 
   useEffect(() => {

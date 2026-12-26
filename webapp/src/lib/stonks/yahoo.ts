@@ -99,7 +99,7 @@ export async function fetchQuotes(symbols: string[]): Promise<Quote[]> {
 
 /** Map our timeframe string to a Yahoo `period1`/`interval` pair.
  *  Tuned for chart legibility — ~50–250 candles per view. */
-function timeframeToParams(tf: Timeframe): { period1: Date; interval: "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo" } {
+export function timeframeToParams(tf: Timeframe): { period1: Date; interval: "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo" } {
   const now = new Date();
   switch (tf) {
     case "1d": {
