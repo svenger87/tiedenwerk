@@ -21,7 +21,7 @@ const keyOf = (c: Countdown) => c.id;
 export function CountdownHomeWidget({ editing }: HomeWidgetProps) {
   const t = useTranslations("countdownWidget");
   const countdowns = useCountdowns();
-  const { sorted, daysLeft, remove } = countdowns;
+  const { sorted, daysLeft, remove, isEmpty, loadFailed } = countdowns;
   const [adding, setAdding] = useState(false);
 
   const renderItem = (entry: Countdown) => {
@@ -56,7 +56,7 @@ export function CountdownHomeWidget({ editing }: HomeWidgetProps) {
           </Button>
         }
       >
-        <HomeList items={sorted} keyOf={keyOf} renderItem={renderItem} empty={<HomeEmptyLine text={t("empty")} />} />
+        <HomeList items={sorted} keyOf={keyOf} renderItem={renderItem} empty={isEmpty ? <HomeEmptyLine text={t("empty")} /> : loadFailed ? <HomeEmptyLine text={t("loadFailed")} /> : null} />
       </HomeCard>
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent>

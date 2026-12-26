@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownConfig, type Inspect } from "./helpers/updater-container-stub";
 import { AIO1, AIO2, AIO3, AioRig, D2, D3, NAME, NEXT } from "./helpers/updater-aio-stub";
@@ -188,6 +188,9 @@ test.describe("kinboard-updater and the all-in-one image (RFC-024 §4.7)", () =>
       expect(gone.log).toContain("is not there after it was verified — refusing to update");
       expect(r.container(NAME)!.Id).toBe(r.original[NAME]);
       r.edit((s) => (s.dumpMissing = false));
+      // The next try waits after a failed backup; that wait is over.
+      const state = join(r.updaterDir, "state");
+      writeFileSync(state, readFileSync(state, "utf8").replace(/^backoff_until \d+$/m, "backoff_until 1"));
       const zero = r.run({ BACKUP_KEEP: "0" });
       expect(zero.status, zero.out).toBe(0);
       expect(zero.calls.find((c) => c.includes("kinboard-backup.sh"))).toContain("-e BACKUP_KEEP=5 ");

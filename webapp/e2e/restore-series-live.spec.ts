@@ -289,6 +289,7 @@ test("a backup made before the series were exported restores, its events let go 
   const { status, json } = await restore(old);
   expect(status, JSON.stringify(json)).toBe(200);
   expect(json.warnings).toContainEqual(expect.stringContaining(`events: ${source.occurrences} occurrence(s)`));
+  expect(json.notices).toContainEqual({ kind: "single_events", count: source.occurrences });
 
   expect(await rows("event_series", "family_id", json.family_id)).toHaveLength(0);
   const calendars = await rows("calendars", "family_id", json.family_id, "id");
@@ -353,6 +354,7 @@ test("a restore not signed in to a family that still exists here leaves its phot
   const { status, json } = await restore(backup);
   expect(status, JSON.stringify(json)).toBe(200);
   expect(json.warnings).toEqual([expect.stringContaining("photos: skipped 2 photo(s)")]);
+  expect(json.notices, "for the restore page: the kind and the real number").toEqual([{ kind: "photos_sign_in", count: 2 }]);
   expect(await rows("family_photos", "family_id", json.family_id)).toHaveLength(0);
   expect(await rows("rooms", "family_id", json.family_id)).toHaveLength(1);
 });

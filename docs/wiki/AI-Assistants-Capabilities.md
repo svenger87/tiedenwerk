@@ -299,7 +299,7 @@ See [Birthdays](Birthdays).
 | Tool | What it does | Permission | Notes |
 |---|---|---|---|
 | `list_countdowns` | The countdowns on the countdown widget, the soonest first, with how many days are left | `family:read` | Reads. Passed dates are not listed |
-| `add_countdown` | Add a countdown: a title of up to 60 characters, a date (today or later) and one of the widget's seven icons (🎉 🎄 🎂 🏖️ 🎒 🚗 ⭐) | `calendar:write` | Adds. Two added at the same moment are both kept, but a screen saving an out-of-date list can still drop one. It disappears by itself once the date has passed |
+| `add_countdown` | Add a countdown: a title of up to 60 characters, a date (today or later) and one of the widget's seven icons (🎉 🎄 🎂 🏖️ 🎒 🚗 ⭐) | `calendar:write` | Adds. Two added at the same moment are both kept, from a screen or an assistant. It disappears by itself once the date has passed |
 | `delete_countdown` | Take a countdown off the widget | `calendar:write` | Changes. Permanent: countdowns have no recycle bin |
 
 > "Add a countdown to the summer holidays on 23 July." ·

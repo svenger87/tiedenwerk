@@ -108,6 +108,7 @@ export function useBringLogin() {
 
       await updateSetting.mutateAsync({
         key: SETTINGS_KEYS.bringSettings,
+        ownRead: true,
         value: {
           ...currentSettings,
           credentials,
@@ -138,6 +139,7 @@ export function useBringLogout() {
       }
       await updateSetting.mutateAsync({
         key: SETTINGS_KEYS.bringSettings,
+        ownRead: true,
         value: DEFAULT_SETTINGS,
       });
     },
@@ -334,6 +336,7 @@ export function useUpdateBringSettings() {
 
       await updateSetting.mutateAsync({
         key: SETTINGS_KEYS.bringSettings,
+        ownRead: true,
         value: { ...currentSettings, ...updates },
       });
     },
