@@ -50,7 +50,8 @@ export function useDlnaStatus() {
       const r = await fetch(
         `/api/settings?family_id=${family.id}&key=${SETTINGS_KEYS.dlna}`,
       );
-      if (!r.ok) return null;
+      // A read that failed is not "no NAS connected".
+      if (!r.ok) throw new Error(`dlna_settings_${r.status}`);
       const data = (await r.json()) as { value?: DlnaSettings | null };
       return data.value ?? null;
     },

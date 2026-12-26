@@ -18,6 +18,7 @@ import {
   useDisconnectDlna,
   type DlnaSettings,
 } from "@/hooks/use-dlna";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /**
  * Connecting a DLNA media server, and choosing which folder the photos come
@@ -32,9 +33,9 @@ import {
  */
 export function DlnaSection() {
   const t = useTranslations("settings.photos.dlna");
-  const tCommon = useTranslations("common");
 
-  const { data: settings, isLoading } = useDlnaStatus();
+  const settingsQuery = useDlnaStatus();
+  const { data: settings } = settingsQuery;
   const connected = Boolean(settings?.control_url);
 
   const testConnection = useTestDlnaConnection();
@@ -84,14 +85,7 @@ export function DlnaSection() {
     toast.success(t("folderChosen", { folder: title }));
   };
 
-  if (isLoading) {
-    return (
-      <Card className="p-6 flex items-center gap-2 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        {tCommon("loading")}
-      </Card>
-    );
-  }
+  if (isUnread(settingsQuery)) return <SettingsLoadGate queries={[settingsQuery]} />;
 
   return (
     <motion.div

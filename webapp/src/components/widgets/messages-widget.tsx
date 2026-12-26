@@ -32,7 +32,8 @@ const MAX_BODY = 200;
  */
 export function useWaitingMessages() {
   const { device } = useFamilyStore();
-  const { data: messages = [] } = useMessages();
+  const { data, isError } = useMessages();
+  const messages = data ?? [];
   const boardMessage = useBoardMessage();
   const acknowledge = useAcknowledgeMessage();
 
@@ -60,7 +61,10 @@ export function useWaitingMessages() {
   const isMine = (message: { sender_device_id: string | null }) =>
     myDeviceId !== null && message.sender_device_id === myDeviceId;
 
-  return { waiting, isMine, acknowledge: (id: string) => acknowledge.mutate(id) };
+  // An empty list only means "nothing to pass on" once it has been read.
+  const read = { loading: !data, failed: isError && !data };
+
+  return { waiting, read, isMine, acknowledge: (id: string) => acknowledge.mutate(id) };
 }
 
 /** "Say something": the dialog that sends a message, opened by `trigger`. */
@@ -120,7 +124,8 @@ export function ComposeMessage({ trigger }: { trigger: ReactNode }) {
 
 export function MessagesWidget() {
   const t = useTranslations("messages");
-  const { waiting, isMine, acknowledge } = useWaitingMessages();
+  const tCommon = useTranslations("common");
+  const { waiting, read, isMine, acknowledge } = useWaitingMessages();
 
   return (
     <WidgetCard title={t("title")} icon={MessageSquare}>
@@ -162,7 +167,9 @@ export function MessagesWidget() {
         })}
 
         {waiting.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+          <p className="text-sm text-muted-foreground" aria-busy={read.loading || undefined}>
+            {read.failed ? tCommon("loadFailed") : read.loading ? tCommon("loading") : t("empty")}
+          </p>
         )}
 
         <ComposeMessage

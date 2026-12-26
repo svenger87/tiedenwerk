@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
 import type { GoogleReturn } from "@/lib/google-return";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
@@ -329,6 +330,7 @@ export function useUpdateAutoSync() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async (enabled: boolean) => {
       if (!family?.id) throw new Error("No family");
 
