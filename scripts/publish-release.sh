@@ -15,6 +15,12 @@
 #     as a GitHub DRAFT with the file, to be finished and published by hand.
 #     Without the file, a DRAFT with the changelog section, the same way.
 #
+# HOLD_FOR_DESKTOP=true (docker.yml, where the desktop packages follow): a
+# stable release with finished notes is created as a draft too, with a marker
+# in its body, and scripts/finish-release.sh publishes it once the packages
+# are attached. Published before that, it would be the "latest" release
+# without the latest.json that installed desktop apps read.
+#
 # Every new release also carries compose.yml as an asset (RFC-023 §4.6), so
 # releases/latest/download/compose.yml is a stable link: the repository's file
 # at the tag, made by scripts/release-compose.mjs with the image name from
@@ -34,6 +40,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="${RELEASE_ROOT:-$here/..}"
 notes="$(mktemp)"
 assets="$(mktemp -d)"
+# The same line as in finish-release.sh (e2e/release-pipeline.spec.ts).
+held_marker='<!-- Held back until the desktop packages are attached; the release workflow then publishes it. -->'
 trap 'rm -rf "$notes" "$assets"' EXIT
 
 # `gh release view <tag>` does not find drafts (a draft has no release under
@@ -66,6 +74,10 @@ else
   if [ -s "$handwritten" ] && still_draft "$handwritten"; then
     args+=(--draft --notes-file "$handwritten")
     echo "::warning::docs/release-notes/$tag.md is still marked as a draft: $tag created as a DRAFT with it; finish it and publish it by hand"
+  elif [ -s "$handwritten" ] && [ "${HOLD_FOR_DESKTOP:-}" = true ]; then
+    { cat "$handwritten"; printf '\n%s\n' "$held_marker"; } > "$notes"
+    args+=(--draft --notes-file "$notes")
+    echo "$tag created as a draft with docs/release-notes/$tag.md; published once the desktop packages are attached"
   elif [ -s "$handwritten" ]; then
     args+=(--notes-file "$handwritten")
     echo "publishing $tag with docs/release-notes/$tag.md"
