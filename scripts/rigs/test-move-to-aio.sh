@@ -223,9 +223,11 @@ fam_of() { jq -r ".$2" "$STATE/family-$1.json"; }
 session_cookie() { jq -r '.cookies[] | select(.name == "tiedenwerk_session" or .name == "kinboard_session") | "\(.name)=\(.value)"' "$1"; }
 wait_http() { local i; for i in $(seq 1 120); do curl -sf -m 3 "$1/api/health" | jq -e '.db == true' >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
 # A poller: $1 every 0.5 s (curl args after it); up = 200 with hasFamilies true.
+# No `trap exit TERM` in it: bash now and then loses a trapped signal that lands
+# while a command substitution starts, and poll_stop then waits for ever.
 poll_start() {
   local out="$1"; shift
-  ( trap exit TERM; while :; do r="$(curl -sk -m 2 -w ' %{http_code}' "$@" 2>/dev/null)"; echo "$(now) ${r##* } $(jq -r '.hasFamilies // "x"' <<<"${r% *}" 2>/dev/null)"; sleep 0.5; done ) >"$out" 2>/dev/null &
+  ( while :; do r="$(curl -sk -m 2 -w ' %{http_code}' "$@" 2>/dev/null)"; echo "$(now) ${r##* } $(jq -r '.hasFamilies // "x"' <<<"${r% *}" 2>/dev/null)"; sleep 0.5; done ) >"$out" 2>/dev/null &
   echo $! >"$out.pid"
 }
 poll_stop() { kill "$(cat "$1.pid")" 2>/dev/null; wait "$(cat "$1.pid")" 2>/dev/null; rm -f "$1.pid"; }
