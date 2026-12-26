@@ -40,6 +40,7 @@ import {
   useHomeAssistantStatus,
   useHomeAssistantConfig,
   useHomeAssistantConnectionCheck,
+  isHaUnreachable,
   useTestHomeAssistantConnection,
   useSaveHomeAssistantSettings,
   useDisconnectHomeAssistant,
@@ -80,8 +81,12 @@ export default function HomeAssistantSettingsPage() {
 
   // Live probe: a saved token that HA rejects (401) means the user must
   // reconnect — distinct from HA being unreachable.
-  const { data: connectionState, refetch: checkConnection } = useHomeAssistantConnectionCheck(isConnected);
-  const needsReauth = isConnected && connectionState === "unauthorized";
+  const connectionCheck = useHomeAssistantConnectionCheck(isConnected);
+  const { refetch: checkConnection } = connectionCheck;
+  const needsReauth = isConnected && connectionCheck.data === "unauthorized";
+  // Saved is not the same as answering: a Home Assistant that is off or moved
+  // to another address must not show as connected.
+  const unreachable = isConnected && isHaUnreachable(connectionCheck);
 
   // Show loading state
   if (loadingSettings || (status.isError && !settings)) {
@@ -206,6 +211,17 @@ export default function HomeAssistantSettingsPage() {
           className="settings-service"
           connected={isConnected && !needsReauth}
           needsReauth={needsReauth}
+          unreachable={
+            unreachable
+              ? {
+                  title: t("unreachableTitle"),
+                  body: t("unreachableBody"),
+                  retryLabel: common("serverUnreachableRetry"),
+                  onRetry: () => void handleResync(),
+                  retrying: resyncing,
+                }
+              : undefined
+          }
           icon={<Home className="size-6" strokeWidth={1.75} />}
           serviceName={t("title")}
           connectedLabel={t("connectedLabel")}

@@ -4,12 +4,14 @@ import { useTranslations } from "next-intl";
 import { format } from "date-fns";
 import { CalendarIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WeekdayPicker } from "@/components/weekday-picker";
 import {
+  MAX_INTERVAL,
   REPEAT_CHOICES,
   choiceForRule,
   dayFromKey,
@@ -17,18 +19,24 @@ import {
   parseRepeatRule,
   ruleForChoice,
   type RepeatChoice,
+  type RepeatFreq,
   type RepeatRule,
 } from "@/lib/event-repeat";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 
-/** What the event dialog holds for a repeat: the choice, the chosen weekdays, and an end date if any. */
+/** What the event dialog holds for a repeat: the choice, its weekdays or its "every N weeks", and an end date if any. */
 export interface RepeatValue {
   choice: RepeatChoice;
   days: number[];
+  /** "Every N …": the number, NaN while the field is empty, and what it counts. */
+  every: number;
+  unit: RepeatFreq;
   until: Date | null;
 }
 
-export const NO_REPEAT: RepeatValue = { choice: "never", days: [], until: null };
+const UNITS: RepeatFreq[] = ["daily", "weekly", "monthly", "yearly"];
+
+export const NO_REPEAT: RepeatValue = { choice: "never", days: [], every: 3, unit: "weekly", until: null };
 
 /** The dialog's value for a stored rule, to edit an occurrence's repeat. */
 export function repeatValueFromRule(ruleText: string | null | undefined): RepeatValue {
@@ -39,13 +47,21 @@ export function repeatValueFromRule(ruleText: string | null | undefined): Repeat
     const [y, m, d] = rule.until.split("-").map(Number);
     until = new Date(y, m - 1, d);
   }
-  return { choice: choiceForRule(rule), days: rule.weekdays ?? [], until };
+  const choice = choiceForRule(rule);
+  return {
+    choice,
+    days: rule.weekdays ?? [],
+    ...(choice === "interval" ? { every: rule.interval, unit: rule.freq } : { every: NO_REPEAT.every, unit: NO_REPEAT.unit }),
+    until,
+  };
 }
 
-/** The rule a dialog value makes: null for no repeat, or for custom days with none picked. */
+/** The rule a dialog value makes: null for no repeat, custom days with none picked, or an interval without a usable number. */
 export function ruleFromRepeatValue(value: RepeatValue): RepeatRule | null {
   return ruleForChoice(value.choice, {
     weekdays: value.days,
+    freq: value.unit,
+    interval: value.every,
     until: value.until ? format(value.until, "yyyy-MM-dd") : null,
   });
 }
@@ -59,8 +75,8 @@ export function sameRepeat(a: RepeatValue, b: RepeatValue): boolean {
 
 /**
  * The repeat part of the event dialog: never, daily, weekly, every two weeks,
- * monthly, yearly or custom days (the task dialog's weekday toggles), and an
- * optional last day. Only Tiedenwerk's own calendars take repeats; for any
+ * monthly, yearly, every N days, weeks, months or years, or custom days (the
+ * task dialog's weekday toggles), and an optional last day. Only Tiedenwerk's own calendars take repeats; for any
  * other the choice is off and says why.
  */
 export function RepeatFields({
@@ -109,6 +125,33 @@ export function RepeatFields({
       {!disabled && value.choice === "custom" && (
         <WeekdayPicker value={value.days} onChange={(days) => onChange({ ...value, days })} />
       )}
+      {!disabled && value.choice === "interval" && (
+        <div className="flex gap-2">
+          <Input
+            id={`${idPrefix}-repeat-every`}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_INTERVAL}
+            aria-label={t("repeatEvery")}
+            className="h-11 w-24"
+            value={Number.isNaN(value.every) ? "" : value.every}
+            onChange={(e) => onChange({ ...value, every: e.target.valueAsNumber })}
+          />
+          <Select value={value.unit} onValueChange={(unit) => onChange({ ...value, unit: unit as RepeatFreq })}>
+            <SelectTrigger id={`${idPrefix}-repeat-unit`} className="h-11 min-w-0 flex-1" aria-label={t("repeatUnitLabel")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {UNITS.map((unit) => (
+                <SelectItem key={unit} value={unit}>
+                  {t(`repeatUnit.${unit}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {!disabled && value.choice !== "never" && (
         <div className="flex flex-col gap-2">
           <Label>{t("repeatEnds")}</Label>
@@ -151,7 +194,12 @@ export function useRepeatSummary(): (ruleText: string | null | undefined) => str
     if (!rule) return null;
     const choice = choiceForRule(rule);
     const days = (rule.weekdays ?? []).map((d) => format(new Date(2026, 9, 4 + d), "EEE", { locale: dateLocale })).join(", ");
-    const what = choice === "custom" ? t("repeatSummary.custom", { days }) : t(`repeatSummary.${choice === "never" ? "daily" : choice}`);
+    const what =
+      choice === "custom"
+        ? t("repeatSummary.custom", { days })
+        : choice === "interval"
+          ? t(`repeatSummaryEvery.${rule.freq}`, { count: rule.interval })
+          : t(`repeatSummary.${choice === "never" ? "daily" : choice}`);
     const untilDay = rule.until ? dayFromKey(rule.until) : null;
     if (untilDay === null) return what;
     const [y, m, d] = rule.until!.split("-").map(Number);

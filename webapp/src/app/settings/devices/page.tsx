@@ -204,6 +204,7 @@ export default function DevicesSettingsPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
         >
+          <p id="wall-screen-hint" className="mb-3 px-1 text-sm text-muted-foreground">{t("wallScreenHint")}</p>
           <Card className="divide-y divide-border/50">
             {error ? (
               <div className="p-8 text-center">
@@ -418,26 +419,18 @@ export default function DevicesSettingsPage() {
                       </SelectContent>
                     </Select>
 
-                    {/* Kiosk Toggle */}
+                    {/* Wall screen (devices.is_kiosk) */}
                     {!isEditing && (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <div className="flex min-h-11 items-center gap-2">
-                              <span className="text-sm">{t("kioskBadge")}</span>
-                              <Switch
-                                aria-label={t("kioskToggleAria", { name: device.name })}
-                                checked={device.is_kiosk ?? false}
-                                onCheckedChange={(checked) => handleToggleKiosk(device.id, checked)}
-                                disabled={setKiosk.isPending}
-                              />
-                            </div>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>{device.is_kiosk ? t("kioskTooltipDisable") : t("kioskTooltipEnable")}</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+                      <div className="flex min-h-11 items-center gap-2">
+                        <span className="text-sm">{t("kioskBadge")}</span>
+                        <Switch
+                          aria-label={t("kioskToggleAria", { name: device.name })}
+                          aria-describedby="wall-screen-hint"
+                          checked={device.is_kiosk ?? false}
+                          onCheckedChange={(checked) => handleToggleKiosk(device.id, checked)}
+                          disabled={setKiosk.isPending}
+                        />
+                      </div>
                     )}
 
                     {/* Presence Sensor Toggle (only shown for kiosk devices) */}

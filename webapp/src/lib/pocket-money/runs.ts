@@ -6,10 +6,11 @@
  * each one asks the database to do.
  *
  * Every balance change here is one SQL call
- * (`docker/migrations/063_pocket_money_booking.sql`):
+ * (`docker/migrations/063_pocket_money_booking.sql`, the allowance's in
+ * `134_allowance_pay_days.sql`):
  *
- * - the allowance: `pay_pocket_money_allowance()` claims the period and books
- *   it in one transaction;
+ * - the allowance: `pay_pocket_money_allowance_for()` claims the pay day and
+ *   books it in one transaction;
  * - interest: `accrue_pocket_money_interest()` adds to pending as a delta,
  *   once a day; `commit_pocket_money_interest()` books what is pending under
  *   the row lock;
@@ -18,20 +19,21 @@
  */
 
 import { applyDailyAccrual } from "@/lib/pocket-money/interest";
-import { allowanceDue } from "@/lib/pocket-money/allowance";
+import { allowanceDue, allowanceSchedule } from "@/lib/pocket-money/allowance";
+import { familyDateKey, familyTimeZone } from "@/lib/family-time";
 import { accruePendingInterest, commitPendingInterest, type RpcClient } from "@/lib/pocket-money/booking";
 
 /** The admin client, as far as these runs use it: table reads and RPCs. */
 export type PocketMoneyClient = RpcClient & { from: (table: string) => any };
 
-/** Pay every account whose allowance falls due today (UTC weekday). */
+/**
+ * Pay every account whose allowance has fallen due, by its family's calendar:
+ * today's pay day, or once for one that passed while the server was off.
+ */
 export async function processAllowance(client: PocketMoneyClient, now: Date): Promise<{ deposited: number } | { error: string }> {
-  const dow = now.getUTCDay();
-
   const { data: accounts, error } = await client
     .from("pocket_money_accounts")
-    .select("id, family_id, weekly_allowance_cents, allowance_interval_days, last_allowance_at, people!inner(deleted_at)")
-    .eq("allowance_day_of_week", dow)
+    .select("id, family_id, weekly_allowance_cents, allowance_day_of_week, allowance_interval_days, allowance_month_day, allowance_since, last_allowance_at, last_allowance_due, people!inner(deleted_at)")
     .gt("weekly_allowance_cents", 0)
     // A child in the recycle bin is paid nothing until restored.
     .is("people.deleted_at", null);
@@ -41,37 +43,50 @@ export async function processAllowance(client: PocketMoneyClient, now: Date): Pr
     return { error: error.message };
   }
 
+  const todayOf = new Map<string, string>();
   let deposited = 0;
   for (const acct of accounts ?? []) {
-    // The interval is the cadence the parent set (7=weekly, 14=biweekly,
-    // etc.). Whether this account is due is allowanceDue's answer
-    // (lib/pocket-money/allowance.ts) — the same function the "next
-    // allowance" date on the widget, /pocket-money and the settings page
-    // is worked out with, so the two cannot drift apart again: at most one
-    // pay per period, and after a parent moves the pay day, nothing more
-    // until over half the interval has passed since the last pay.
-    const intervalDays = acct.allowance_interval_days ?? 7;
-    if (!allowanceDue({ lastAllowanceAt: acct.last_allowance_at ?? null, intervalDays, dayOfWeek: dow, now })) {
-      continue;
-    }
+    // One account that cannot be worked out must not cost the others their pay day.
+    try {
+      let today = todayOf.get(acct.family_id);
+      if (!today) {
+        today = familyDateKey(now, await familyTimeZone(acct.family_id, client as unknown as Parameters<typeof familyTimeZone>[1]));
+        todayOf.set(acct.family_id, today);
+      }
+      // Whether a pay day is open is allowanceDue's answer
+      // (lib/pocket-money/allowance.ts) — the same rule the "next allowance"
+      // date on the widget, /pocket-money and the settings page is worked out
+      // with, so the two cannot drift apart.
+      const schedule = allowanceSchedule(acct);
+      const due = allowanceDue(schedule, today);
+      if (!due) continue;
 
-    // Paid and marked paid in one transaction (pay_pocket_money_allowance):
-    // the period is claimed only if last_allowance_at still holds what was
-    // read above, and the allowance is booked as a delta in the same call.
-    // A failure undoes both, so a retry never pays twice, and a booking made
-    // at the same moment is never overwritten.
-    const { data: paid, error: payErr } = await client.rpc("pay_pocket_money_allowance", {
-      p_account_id: acct.id,
-      p_amount_cents: acct.weekly_allowance_cents,
-      p_note: intervalDays === 7 ? "Weekly allowance" : `Allowance (every ${intervalDays} days)`,
-      p_expected_last: acct.last_allowance_at ?? null,
-    });
-    if (payErr) {
-      console.error("[cron/process-allowance] payment error:", payErr.message);
-      continue;
+      // Paid and marked paid in one transaction (pay_pocket_money_allowance_for):
+      // the pay day is claimed only if last_allowance_at still holds what was
+      // read above and no payment was made for it or a later one, and the
+      // allowance is booked as a delta in the same call. A failure undoes both,
+      // so a retry never pays twice, and a booking made at the same moment is
+      // never overwritten.
+      const note = schedule.monthDay !== null
+        ? "Monthly allowance"
+        : schedule.intervalDays === 7 ? "Weekly allowance" : `Allowance (every ${schedule.intervalDays} days)`;
+      const { data: paid, error: payErr } = await client.rpc("pay_pocket_money_allowance_for", {
+        p_account_id: acct.id,
+        p_amount_cents: acct.weekly_allowance_cents,
+        // Paid late: the history says for which day.
+        p_note: due === today ? note : `${note} for ${due}`,
+        p_expected_last: acct.last_allowance_at ?? null,
+        p_due: due,
+      });
+      if (payErr) {
+        console.error("[cron/process-allowance] payment error:", payErr.message);
+        continue;
+      }
+      if ((paid as { ok?: unknown } | null)?.ok !== true) continue; // another run paid this day
+      deposited++;
+    } catch (err) {
+      console.error(`[cron/process-allowance] account ${acct.id} skipped:`, err);
     }
-    if ((paid as { ok?: unknown } | null)?.ok !== true) continue; // another run paid this period
-    deposited++;
   }
 
   return { deposited };

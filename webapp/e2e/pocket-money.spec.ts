@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { nextAllowanceDate, daysUntil } from "../src/lib/pocket-money/allowance";
+import { allowanceDue, allowanceSchedule, nextAllowanceDay, daysUntil } from "../src/lib/pocket-money/allowance";
 import {
   tierFromBalance,
   nextTierThreshold,
@@ -18,9 +18,6 @@ import {
  *   - the next-allowance prediction must agree with the cron, which is
  *     what makes a quiet fortnight legible instead of looking broken.
  */
-
-const iso = (y: number, m: number, d: number, h = 0) =>
-  new Date(Date.UTC(y, m - 1, d, h)).toISOString();
 
 test.describe("avatar stage tracks the current balance", () => {
   test("stage rises with the balance", () => {
@@ -80,85 +77,73 @@ test.describe("next allowance prediction", () => {
   // Real values from a live account: €5 every 14 days, Fridays
   // (getUTCDay 5), last paid Friday 24 July 2026. This is the account
   // whose "missing" allowance turned out to be simply not due yet.
-  const LIVE = {
-    lastAllowanceAt: "2026-07-24T00:00:00.183Z",
-    intervalDays: 14,
-    dayOfWeek: 5,
-  };
+  const LIVE = { lastDue: "2026-07-24", since: "2026-01-01", intervalDays: 14, dayOfWeek: 5, monthDay: null };
 
   test("predicts the real account's next payment", () => {
-    const next = nextAllowanceDate({ ...LIVE, now: new Date(iso(2026, 8, 3)) });
     // 24 Jul + 14 days = 7 Aug, which is a Friday.
-    expect(next?.toISOString().slice(0, 10)).toBe("2026-08-07");
-  });
-
-  test("a fortnight in, the payment is still 4 days out", () => {
-    const now = new Date(iso(2026, 8, 3));
-    const next = nextAllowanceDate({ ...LIVE, now })!;
-    expect(daysUntil(next, now)).toBe(4);
+    expect(nextAllowanceDay(LIVE, "2026-08-03")).toBe("2026-08-07");
+    expect(daysUntil("2026-08-07", "2026-08-03")).toBe(4);
   });
 
   test("does not pay on the intervening Friday", () => {
-    // 31 July is a Friday but only 7 days after the last payment, so
-    // the cron skips it. The prediction must skip it too, or a
-    // fortnightly allowance would look weekly.
-    const now = new Date(iso(2026, 7, 31));
-    const next = nextAllowanceDate({ ...LIVE, now })!;
-    expect(next.toISOString().slice(0, 10)).toBe("2026-08-07");
+    // 31 July is a Friday but only 7 days after the last payment. The
+    // prediction must skip it too, or a fortnightly allowance would look weekly.
+    expect(nextAllowanceDay(LIVE, "2026-07-31")).toBe("2026-08-07");
+    expect(allowanceDue(LIVE, "2026-07-31")).toBeNull();
   });
 
   test("weekly lands on the following configured weekday", () => {
-    const next = nextAllowanceDate({
-      lastAllowanceAt: "2026-07-24T00:00:00Z",
-      intervalDays: 7,
-      dayOfWeek: 5,
-      now: new Date(iso(2026, 7, 27)),
-    })!;
-    expect(next.toISOString().slice(0, 10)).toBe("2026-07-31");
+    expect(nextAllowanceDay({ ...LIVE, intervalDays: 7 }, "2026-07-27")).toBe("2026-07-31");
   });
 
   test("an interval that isn't a multiple of 7 waits for the weekday", () => {
-    // 10 days after Friday 24 Jul is Monday 3 Aug, but the cron only
-    // pays on Fridays — so the real date is Friday 7 Aug.
-    const next = nextAllowanceDate({
-      lastAllowanceAt: "2026-07-24T00:00:00Z",
-      intervalDays: 10,
-      dayOfWeek: 5,
-      now: new Date(iso(2026, 8, 1)),
-    })!;
-    expect(next.toISOString().slice(0, 10)).toBe("2026-08-07");
-    expect(next.getUTCDay()).toBe(5);
+    // 10 days after Friday 24 Jul is Monday 3 Aug: the pay day is Friday 7 Aug.
+    expect(nextAllowanceDay({ ...LIVE, intervalDays: 10 }, "2026-08-01")).toBe("2026-08-07");
+  });
+
+  test("an interval of a day still pays once per pay day, not every hour of it", () => {
+    const s = { ...LIVE, intervalDays: 1 };
+    expect(allowanceDue(s, "2026-07-24")).toBeNull();
+    expect(nextAllowanceDay(s, "2026-07-24")).toBe("2026-07-31");
   });
 
   test("a never-paid account gets the next matching weekday", () => {
-    const next = nextAllowanceDate({
-      lastAllowanceAt: null,
-      intervalDays: 14,
-      dayOfWeek: 5,
-      now: new Date(iso(2026, 8, 3)), // Monday
-    })!;
-    expect(next.toISOString().slice(0, 10)).toBe("2026-08-07");
+    expect(nextAllowanceDay({ ...LIVE, lastDue: null, since: "2026-08-03" }, "2026-08-03")).toBe("2026-08-07");
+    expect(nextAllowanceDay({ ...LIVE, lastDue: null, since: null }, "2026-08-03")).toBe("2026-08-07");
   });
 
   test("an overdue allowance is due now, not in the past", () => {
-    // Cron was down for a month. The answer must never be historical.
-    const now = new Date(iso(2026, 9, 4)); // a Friday
-    const next = nextAllowanceDate({ ...LIVE, now })!;
-    expect(next.getTime()).toBeGreaterThanOrEqual(
-      new Date(iso(2026, 9, 4)).getTime(),
-    );
-    expect(daysUntil(next, now)).toBe(0);
+    expect(nextAllowanceDay(LIVE, "2026-08-10")).toBe("2026-08-10");
+    expect(allowanceDue(LIVE, "2026-08-10")).toBe("2026-08-07");
+    // Four fortnights missed: one payment, for the latest of them.
+    expect(allowanceDue(LIVE, "2026-09-20")).toBe("2026-09-18");
+    expect(allowanceDue({ ...LIVE, lastDue: "2026-09-18" }, "2026-09-20")).toBeNull();
   });
 
   test("payment day itself reads as 0 days", () => {
-    const now = new Date(iso(2026, 8, 7, 9));
-    const next = nextAllowanceDate({ ...LIVE, now })!;
-    expect(daysUntil(next, now)).toBe(0);
+    expect(nextAllowanceDay(LIVE, "2026-08-07")).toBe("2026-08-07");
+    expect(daysUntil("2026-08-07", "2026-08-07")).toBe(0);
   });
 
-  test("an invalid weekday yields no prediction rather than a wrong one", () => {
-    expect(
-      nextAllowanceDate({ ...LIVE, dayOfWeek: 9, now: new Date(iso(2026, 8, 3)) }),
-    ).toBeNull();
+  test("a schedule that names no day yields no prediction rather than a wrong one", () => {
+    expect(nextAllowanceDay({ ...LIVE, dayOfWeek: 9 }, "2026-08-03")).toBeNull();
+    expect(nextAllowanceDay({ ...LIVE, monthDay: 32 }, "2026-08-03")).toBeNull();
+  });
+
+  test("an account from before pay days were stored counts from the UTC day it was paid", () => {
+    expect(allowanceSchedule({ allowance_day_of_week: 5, last_allowance_at: "2026-07-24T00:00:00.183Z" }).lastDue).toBe("2026-07-24");
+  });
+
+  test("monthly: the 31st is the last day of a shorter month, twelve times a year", () => {
+    let s = { ...LIVE, lastDue: null as string | null, since: "2027-01-01", monthDay: 31 };
+    const paid: string[] = [];
+    for (let d = Date.UTC(2027, 0, 1); d <= Date.UTC(2027, 11, 31); d += 86_400_000) {
+      const due = allowanceDue(s, new Date(d).toISOString().slice(0, 10));
+      if (due) { paid.push(due); s = { ...s, lastDue: due }; }
+    }
+    expect(paid).toEqual([
+      "2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31", "2027-06-30",
+      "2027-07-31", "2027-08-31", "2027-09-30", "2027-10-31", "2027-11-30", "2027-12-31",
+    ]);
   });
 });

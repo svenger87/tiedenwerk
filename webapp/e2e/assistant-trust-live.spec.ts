@@ -301,7 +301,10 @@ async function signIn(page: Page) {
     value: encodeURIComponent(JSON.stringify({ state: { family: data.family, device: data.device }, version: 0 })),
     url: BASE,
   }]);
-  // The settings PIN screen, already passed on this tab.
+  // The settings PIN screen, already passed on this tab: on the server, which
+  // is asked again as soon as the page is used, and in the browser.
+  const unlock = await page.request.post(`${BASE}/api/pin`, { data: { family_id: FAMILY, action: "verify", pin: PIN } });
+  expect(await unlock.json()).toMatchObject({ valid: true });
   await page.addInitScript((familyId) => {
     sessionStorage.setItem("tiedenwerk_settings_unlock", JSON.stringify({ familyId, at: Date.now() }));
   }, FAMILY);

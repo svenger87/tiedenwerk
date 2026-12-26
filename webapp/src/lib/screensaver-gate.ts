@@ -60,6 +60,8 @@ export function screensaverAllowed(state: {
   safetyAllClear?: boolean;
   /** A Diashow is running in the photo viewer (lib/slideshow-hold.ts): somebody is watching. */
   slideshow?: boolean;
+  /** A recipe is open in cooking mode (lib/cooking-hold.ts): its cook has their hands full. */
+  cooking?: boolean;
 }): boolean {
   return state.isIdle
     && !state.skipPath
@@ -71,7 +73,8 @@ export function screensaverAllowed(state: {
     && !state.cameraTakeover
     && !state.safetyAlert
     && !state.safetyAllClear
-    && !state.slideshow;
+    && !state.slideshow
+    && !state.cooking;
 }
 
 /**

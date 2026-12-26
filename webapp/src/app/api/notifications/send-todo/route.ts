@@ -3,10 +3,10 @@ import { createAdminClient } from "@/lib/db/server";
 import { sendPushToMultiple, isVapidConfigured, DatabaseSubscription, deactivateGoneSubscriptions } from "@/lib/push-sender";
 import { getPushTranslator } from "@/lib/notifications/messages";
 import { getFamilyLocale } from "@/lib/family-locale";
-import type { PushSubscription, NotificationPreferences } from "@/types/database";
+import type { PushSubscription } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { familyTimeZone } from "@/lib/family-time";
-import { clockTime, inQuietHours } from "@/lib/notifications/delivery";
+import { readFamilyTimeZone } from "@/lib/family-time";
+import { clockTime, eligibleFromRead } from "@/lib/notifications/delivery";
 
 export const dynamic = "force-dynamic";
 
@@ -77,34 +77,18 @@ export async function POST(request: NextRequest) {
     }
 
     // Check preferences
-    const { data: preferencesData } = await db
+    const prefsRead = await db
       .from("notification_preferences")
       .select("device_id, todo_collaborative, quiet_hours_enabled, quiet_hours_start, quiet_hours_end")
       .eq("family_id", familyId);
 
-    const preferences = preferencesData as Pick<NotificationPreferences,
-      "device_id" | "todo_collaborative" | "quiet_hours_enabled" | "quiet_hours_start" | "quiet_hours_end"
-    >[] | null;
-
-    const prefsMap = new Map(
-      (preferences || []).map((p) => [p.device_id, p])
-    );
-
     // Quiet hours on the family's clock (lib/notifications/delivery.ts).
-    const timeZone = await familyTimeZone(familyId, db);
+    // An unreadable zone throws: nobody is pushed to.
+    const timeZone = await readFamilyTimeZone(familyId, db);
     const currentTime = clockTime(new Date(), timeZone);
 
-    const eligibleSubscriptions = subscriptions.filter((sub) => {
-      const prefs = prefsMap.get(sub.device_id);
-      if (!prefs) return true;
-
-       
-      if ((prefs as any).todo_collaborative === false) return false;
-
-      if (inQuietHours(prefs, currentTime)) return false;
-
-      return true;
-    });
+    // Unreadable preferences mean nobody, never everybody.
+    const eligibleSubscriptions = eligibleFromRead(subscriptions, prefsRead, "todo_created", currentTime);
 
     if (eligibleSubscriptions.length === 0) {
       return NextResponse.json({ sent: 0, skipped: "quiet_hours_or_disabled" });

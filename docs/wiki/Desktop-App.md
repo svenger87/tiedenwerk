@@ -153,7 +153,7 @@ asks). With them on, closing the window
 keeps the app running in the notification area (Windows) or the Dock (Mac);
 see [Notifications → Desktop app](Notifications#desktop-app).
 
-To turn this PC into a wall screen, switch on **kiosk mode** for it under
+To turn this PC into a wall screen, switch on **Wall screen** for it under
 **Settings → Devices**; see [Wall screen](Wall-Screen).
 
 ## Updates

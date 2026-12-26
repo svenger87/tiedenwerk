@@ -116,6 +116,22 @@ export async function apiError(
 }
 
 /**
+ * What a log line says about an error. The database client's errors are plain
+ * objects (`{ code, message, details, hint }`), not Error instances, so
+ * String() made "[object Object]" of the most common failure there is.
+ * `details` is left out: it can quote the row, which is family data.
+ */
+export function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "object" && err !== null) {
+    const { code, message } = err as { code?: unknown; message?: unknown };
+    const parts = [code, message].filter((p): p is string => typeof p === "string" && p !== "");
+    if (parts.length > 0) return parts.join(": ");
+  }
+  return String(err);
+}
+
+/**
  * Log an error against the current request.
  *
  * Prefixed so the ID can be grepped straight out of `docker logs`, which is
@@ -132,7 +148,6 @@ export async function logApiError(
   id?: string,
 ): Promise<string> {
   const cid = id ?? (await correlationId());
-  const detail = err instanceof Error ? err.message : String(err);
-  console.error(`[${cid}] ${scope}: ${detail}`);
+  console.error(`[${cid}] ${scope}: ${errorText(err)}`);
   return cid;
 }

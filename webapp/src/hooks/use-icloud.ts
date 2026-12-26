@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
+import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 
 /** The family's iCloud Shared Album, as configured and as read. */
@@ -67,7 +68,7 @@ export function useIcloudPhotos(limit = 100, enabled = true) {
     // remount), so the screensaver ran into dead links after an hour and
     // stopped on one photo: the interval is what actually refetches.
     staleTime: 30 * 60 * 1000,
-    refetchInterval: 30 * 60 * 1000,
+    refetchInterval: photoRefetchInterval(30 * 60 * 1000),
   });
 }
 

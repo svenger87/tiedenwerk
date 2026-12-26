@@ -124,7 +124,7 @@ test.describe("the route", () => {
 
   test("reading needs a session, and anyone but the operator gets nothing, before anything is read", () => {
     expect(get).toContain("requireSession(request)");
-    const gate = get.indexOf("if (!(await operator(auth.session.familyId))) return NextResponse.json({ status: null, hold: null, pull: null })");
+    const gate = get.indexOf("if (!(await operator(auth.session.familyId))) return NextResponse.json({ status: null, hold: null, pull: null, backup: null })");
     expect(gate, "the operator gate").toBeGreaterThan(-1);
     expect(gate).toBeLessThan(get.indexOf("readKey("));
   });

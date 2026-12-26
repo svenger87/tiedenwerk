@@ -1,6 +1,5 @@
 // Offline Queue Types for Shopping List Sync
 
-import { ShoppingItem } from "./database";
 import { safeRandomUUID } from "@/lib/uuid";
 
 // Operation types supported by offline queue
@@ -17,8 +16,8 @@ export interface OfflineQueueOperation {
   timestamp: number; // When operation was queued (ms since epoch)
   familyId: string; // Family context
   data: {
-    localId?: string; // Temp UUID for creates (before server assigns ID)
-    serverId?: string; // Real server ID for updates/deletes
+    localId?: string; // The new item's id, made here (creates)
+    serverId?: string; // The item's id (updates, deletes)
     payload: Record<string, unknown>; // The actual data
   };
   retryCount: number;
@@ -30,6 +29,18 @@ export interface OfflineQueueOperation {
    * (offline-db.ts staleSyncingIds) and is put back to "pending".
    */
   syncStartedAt?: number;
+  /**
+   * It has been sent at least once, so it may have arrived even though no
+   * answer came back. A new item deleted again before that can simply be
+   * forgotten; after it, the delete has to be sent.
+   */
+  attempted?: boolean;
+  /**
+   * Set by mergeOperations on a create: the edits made to the new item since,
+   * already part of the payload. Sent on their own when it turns out that the
+   * create had arrived without them.
+   */
+  laterChanges?: Record<string, unknown>;
   /**
    * Queue rows this operation was merged from, including its own id.
    *
@@ -53,14 +64,6 @@ export interface OfflineQueueOperation {
 // Sync status for items
 export type SyncStatus = "synced" | "pending" | "error";
 
-// Extended shopping item with offline metadata
-export interface LocalShoppingItem extends ShoppingItem {
-  _localId?: string; // Present if item is not yet synced to server
-  _pendingDelete?: boolean; // True if deletion is queued
-  _pendingUpdate?: Partial<ShoppingItem>; // Pending field updates
-  _syncStatus?: SyncStatus;
-}
-
 // Result of a sync operation
 export interface SyncResult {
   success: boolean;
@@ -73,7 +76,6 @@ export interface SyncResult {
 export interface QueueStats {
   pendingCount: number;
   failedCount: number;
-  oldestPending?: number; // Timestamp of oldest pending operation
 }
 
 // Cached data entry for offline reads
@@ -90,7 +92,7 @@ export const OFFLINE_DB_VERSION = 2;
 
 export const OFFLINE_STORES = {
   QUEUE: "offlineQueue",
-  LOCAL_ITEMS: "localItems",
+  LOCAL_ITEMS: "localItems", // no longer used; dropping it needs a version bump that open tabs would trip over
   METADATA: "syncMetadata",
   DATA_CACHE: "dataCache",
 } as const;
@@ -104,9 +106,4 @@ export const METADATA_KEYS = {
 // Generate a unique ID for operations
 export function generateOperationId(): string {
   return safeRandomUUID();
-}
-
-// Generate a local ID for optimistic creates
-export function generateLocalId(): string {
-  return `local_${safeRandomUUID()}`;
 }

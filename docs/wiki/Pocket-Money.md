@@ -12,15 +12,22 @@ Nothing. The plugin is purely local — no external bank API. Parents control ev
 
 1. Toggle a person on `/settings/people` to "Is a child". Existing rows default to false.
 2. Open `/settings/pocket-money` and tap **Create** next to the kid's name. (A creature for the child is switched on separately, under Settings → Creatures & rewards.)
-3. Set the APR (default 10%), weekly allowance, allowance day-of-week, interest commit day-of-week, max-eligible balance cap.
+3. Set the APR (default 10%) and the allowance: how much, how often (every week, every 2 or 4 weeks, every month) and on which day.
 4. The `/pocket-money` page now shows up; the kid can add goals, propose spends, and watch their avatar grow.
+
+## When the allowance is paid
+
+- On the chosen weekday, or on the chosen day of the month. In a month without that day (the 31st in April) it is paid on the last day.
+- The day is the family's own, by the time zone in Settings → Language, and it is paid shortly after midnight.
+- If the server was off on the pay day, the allowance is paid once when it is back, and the history says for which day. After several missed pay days it is still one payment: add the others by hand if you want to. The next pay day does not move.
+- Changing the day never pays twice within a few days: the new day counts once more than half the interval has passed.
 
 ## How interest works
 
 - Daily cron at 00:30 UTC computes `min(balance, max_eligible) × (apr_bps ÷ 10000) ÷ 365` per account, accumulates into `pending_interest_cents`. Floor-rounded so the system never overpays.
 - Hourly cron commits the pending amount **daily** (was weekly in earlier versions — kids and parents felt the long lag as "interest is broken"). A 23h per-account dedup guard prevents double-commit if the cron re-fires inside the same UTC day. Each commit drops a single `interest` transaction and triggers the coin-shower animation on next kid-view load.
 
-The forecast panel on `/settings/pocket-money` shows projected balance at 1 / 3 / 6 / 12 months at the current APR + allowance, simulated day-by-day with the same math. Use it to dial APR up or down before the kid notices.
+The forecast panel on `/settings/pocket-money` shows projected balance at 1 / 3 / 6 / 12 months at the current APR + allowance, simulated day by day with the same rules the server pays by. Use it to dial APR up or down before the kid notices.
 
 ## Interest when the kid withdraws
 

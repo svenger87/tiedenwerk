@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { isUnlocked, grantUnlock, clearUnlock, isSettingsPath, UNLOCK_TTL_MS } from "../src/lib/pin-session";
+import { isUnlocked, grantUnlock, renewUnlock, clearUnlock, isSettingsPath, UNLOCK_TTL_MS } from "../src/lib/pin-session";
 
 /**
  * The settings PIN stopped being asked after the first time.
@@ -73,6 +73,26 @@ test.describe("the unlock", () => {
     // This is the whole bug: before, this was still true.
     expect(isUnlocked(FAMILY, t0 + UNLOCK_TTL_MS)).toBe(false);
     expect(isUnlocked(FAMILY, t0 + UNLOCK_TTL_MS * 100)).toBe(false);
+  });
+
+  test("lasts while the screen is in use: each touch starts the window again", () => {
+    let now = 1_000_000;
+    grantUnlock(FAMILY, now);
+    for (let i = 0; i < 6; i++) {
+      now += UNLOCK_TTL_MS - 1000;
+      expect(renewUnlock(FAMILY, now)).toBe(true);
+    }
+    expect(isUnlocked(FAMILY, now + UNLOCK_TTL_MS - 1)).toBe(true);
+    // Untouched, it lapses all the same.
+    expect(isUnlocked(FAMILY, now + UNLOCK_TTL_MS)).toBe(false);
+  });
+
+  test("is not brought back by a touch after it lapsed, nor started by one", () => {
+    expect(renewUnlock(FAMILY, 1_000_000)).toBe(false);
+    grantUnlock(FAMILY, 1_000_000);
+    expect(renewUnlock(OTHER, 1_000_001)).toBe(false);
+    expect(renewUnlock(FAMILY, 1_000_000 + UNLOCK_TTL_MS)).toBe(false);
+    expect(isUnlocked(FAMILY, 1_000_000 + UNLOCK_TTL_MS)).toBe(false);
   });
 
   test("does not survive a clock that jumps backwards", () => {
