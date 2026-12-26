@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEventHandler } from "react";
 import { toast } from "sonner";
-import { motion, AnimatePresence, Reorder } from "framer-motion";
+import { AnimatePresence, Reorder, useDragControls } from "framer-motion";
 import { useTranslations } from "next-intl";
 import {
   ArrowRight,
@@ -12,8 +12,10 @@ import {
   Home,
   Boxes,
   X,
+  GripVertical,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { reorderWithKeys } from "@/components/settings/reorder-keys";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -159,6 +161,7 @@ function RoomEditorDialog({
                 className="w-14 h-10 p-1 cursor-pointer"
               />
               <Input
+                aria-label={t("colorLabel")}
                 value={color}
                 onChange={(e) => setColor(e.target.value)}
                 placeholder={t("colorPlaceholder")}
@@ -191,22 +194,58 @@ function RoomEditorDialog({
   );
 }
 
-// Room card component
-function RoomCard({
+/**
+ * One room in the list. Only the grip moves it, by drag or with the arrow
+ * keys, as in settings/widgets: a drag that starts anywhere on the card
+ * takes the swipe that should scroll the page, and has no keyboard way.
+ */
+function RoomRow({
   room,
+  saving,
+  onDragStart,
+  onDragEnd,
+  onMove,
   onEdit,
   onDelete,
 }: {
   room: Room;
+  /** An order is being saved: the grip waits (see isSavingOrder). */
+  saving: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onMove: KeyboardEventHandler<HTMLButtonElement>;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const t = useTranslations("settings.homeassistantRooms");
+  const controls = useDragControls();
   const Icon = iconFor(room.icon);
 
   return (
-    <motion.div layout className="bg-card rounded-xl border overflow-hidden">
-      <div className="flex items-center gap-3 p-4">
+    <Reorder.Item
+      value={room}
+      dragListener={false}
+      dragControls={controls}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      className={`bg-card rounded-xl border overflow-hidden ${saving ? "opacity-80" : ""}`}
+    >
+      <div className="flex items-center gap-3 p-4 pl-2">
+        <button
+          type="button"
+          onPointerDown={(event) => {
+            if (!saving) controls.start(event);
+          }}
+          onKeyDown={onMove}
+          aria-disabled={saving || undefined}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          aria-label={t("reorderAria", { name: room.name })}
+          className={`-mr-2 grid size-11 shrink-0 touch-none place-items-center rounded-xl text-muted-foreground hover:bg-muted ${
+            saving ? "cursor-wait" : "cursor-grab active:cursor-grabbing"
+          }`}
+        >
+          <GripVertical className="size-5" aria-hidden="true" />
+        </button>
         <div
           className="p-2 rounded-lg"
           style={{
@@ -240,7 +279,7 @@ function RoomCard({
           </ConfirmDestructive>
         </div>
       </div>
-    </motion.div>
+    </Reorder.Item>
   );
 }
 
@@ -336,8 +375,8 @@ export default function RoomsSettingsPage() {
   // (whichever response lands last wins, regardless of which drag the
   // household actually meant last), and a wall panel losing the ability to
   // grab a card for the ~200-500ms a batch takes is a far smaller cost than
-  // that. `dragListener={false}` on every item is what actually enforces
-  // it below — this flag also gates the revert logic in persistOrder.
+  // that. RoomRow's grip, which starts no drag and ignores the arrow keys
+  // while `saving`, is what actually enforces it — this flag also gates the revert logic in persistOrder.
   const [isSavingOrder, setIsSavingOrder] = useState(false);
 
   // Snapshot of orderIds from just before the current drag gesture, so a
@@ -393,6 +432,15 @@ export default function RoomsSettingsPage() {
   const handleReorder = (next: Room[]) => {
     setOrderIds(next.map((r) => r.id));
   };
+
+  // The arrow keys on a grip: one step, saved the way a drop is.
+  const moveWithKeys = (room: Room): KeyboardEventHandler<HTMLButtonElement> => (event) =>
+    reorderWithKeys(event, order, room, (next) => {
+      if (isSavingOrder) return;
+      dragStartIdsRef.current = orderIds;
+      handleReorder(next);
+      void persistOrder(next);
+    });
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -454,24 +502,16 @@ export default function RoomsSettingsPage() {
           >
             <AnimatePresence mode="popLayout">
               {order.map((room) => (
-                <Reorder.Item
+                <RoomRow
                   key={room.id}
-                  value={room}
-                  dragListener={!isSavingOrder}
+                  room={room}
+                  saving={isSavingOrder}
                   onDragStart={handleDragStart}
                   onDragEnd={() => void persistOrder(order)}
-                  className={
-                    isSavingOrder
-                      ? "cursor-wait opacity-80"
-                      : "cursor-grab active:cursor-grabbing"
-                  }
-                >
-                  <RoomCard
-                    room={room}
-                    onEdit={() => handleEditRoom(room)}
-                    onDelete={() => handleDeleteRoom(room.id)}
-                  />
-                </Reorder.Item>
+                  onMove={moveWithKeys(room)}
+                  onEdit={() => handleEditRoom(room)}
+                  onDelete={() => handleDeleteRoom(room.id)}
+                />
               ))}
             </AnimatePresence>
           </Reorder.Group>

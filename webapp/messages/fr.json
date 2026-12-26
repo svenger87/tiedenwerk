@@ -1385,6 +1385,7 @@
     "deleteFamilyButton": "Supprimer la famille…",
     "deleteFamilyTitle": "Supprimer cette famille ?",
     "deleteFamilyDescription": "Cela efface définitivement la famille et TOUTES ses données — événements, recettes, listes, notes, réglages — pour tous les appareils. C'est irréversible. Saisissez le nom de la famille pour confirmer.",
+    "deleteFamilyNameLabel": "Nom de la famille, pour confirmer",
     "deleteFamilyConfirm": "Supprimer définitivement",
     "deleteFamilyFailed": "Impossible de supprimer la famille. Veuillez réessayer.",
     "dataCardTitle": "Données & sauvegarde",
@@ -2299,6 +2300,7 @@
       "headerTitle": "Gérer les pièces",
       "headerSubtitle": "Ajoutez, renommez et réorganisez vos pièces",
       "addRoomButton": "Pièce",
+      "reorderAria": "Réorganiser {name}",
       "devicesMovedTitle": "Les appareils sont assignés depuis la page des appareils",
       "devicesMovedBody": "Chaque appareil porte désormais sa pièce, pour que vous la définissiez à un seul endroit au lieu de deux.",
       "devicesMovedLink": "Ouvrir Les objets de la maison",
@@ -5302,6 +5304,7 @@
     },
     "entityBrowser": {
       "searchPlaceholder": "Rechercher des appareils…",
+      "filterAria": "Filtrer par type",
       "filterAll": "Tous",
       "filterSensor": "Capteurs",
       "filterSwitch": "Interrupteurs",
@@ -6223,6 +6226,7 @@
     "title": "Actions",
     "emptyState": "Votre liste de suivi est vide. Ajoutez un symbole pour commencer.",
     "addFirst": "Ajouter votre premier ticker",
+    "timeframeLabel": "Période",
     "manage": "Gérer",
     "driverMissing": "Aucun pilote de données enregistré pour ce symbole.",
     "marketState": {

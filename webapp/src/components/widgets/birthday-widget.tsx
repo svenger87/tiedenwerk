@@ -162,7 +162,7 @@ export function BirthdayWidget({
                 {birthday.imageUrl ? (
                   <PersonAvatar name={birthday.name} color={birthday.personColor ?? "hsl(var(--primary))"} avatarUrl={birthday.imageUrl} size={40} />
                 ) : (
-                  <span className={`rounded-lg p-2 ${isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground"}`}>
+                  <span className={`rounded-lg p-2 ${isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/10 text-warning-strong" : "bg-muted text-muted-foreground"}`}>
                     {isToday ? <PartyPopper className="size-4" strokeWidth={1.75} /> : isSoon ? <Gift className="size-4" strokeWidth={1.75} /> : <Cake className="size-4" strokeWidth={1.75} />}
                   </span>
                 )}

@@ -91,7 +91,7 @@ export function BirthdayRow({
               )}
             </p>
             <span
-              className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 tabular-nums ${TYPE.chip} ${today ? "bg-primary text-primary-foreground" : soon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}
+              className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 tabular-nums ${TYPE.chip} ${today ? "bg-primary text-primary-foreground" : soon ? "bg-warning/15 text-warning-strong" : "bg-muted text-muted-foreground"}`}
             >
               {t(when.key, { count: when.count })}
             </span>

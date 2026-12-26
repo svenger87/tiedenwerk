@@ -1385,6 +1385,7 @@
     "deleteFamilyButton": "删除家庭…",
     "deleteFamilyTitle": "删除这个家庭？",
     "deleteFamilyDescription": "这将永久抹除该家庭及其所有数据 — 活动、食谱、清单、笔记、照片设置 — 对所有设备生效。此操作无法撤销。输入家庭名称以确认。",
+    "deleteFamilyNameLabel": "输入家庭名称以确认",
     "deleteFamilyConfirm": "永久删除",
     "deleteFamilyFailed": "无法删除家庭。请重试。",
     "dataCardTitle": "数据与备份",
@@ -2299,6 +2300,7 @@
       "headerTitle": "管理房间",
       "headerSubtitle": "添加、重命名和重新排序你的房间",
       "addRoomButton": "房间",
+      "reorderAria": "重新排序 {name}",
       "devicesMovedTitle": "设备在设备屏幕上分配",
       "devicesMovedBody": "每个设备现在都带有自己的房间，因此在一处设置，而不是两处。",
       "devicesMovedLink": "打开家里的物品",
@@ -5302,6 +5304,7 @@
     },
     "entityBrowser": {
       "searchPlaceholder": "搜索设备…",
+      "filterAria": "按类型筛选",
       "filterAll": "全部",
       "filterSensor": "传感器",
       "filterSwitch": "开关",
@@ -6223,6 +6226,7 @@
     "title": "Stonks",
     "emptyState": "你的自选列表为空。添加一个代码来开始。",
     "addFirst": "添加你的第一个代码",
+    "timeframeLabel": "时间范围",
     "manage": "管理",
     "driverMissing": "未为此代码注册数据驱动。",
     "marketState": {

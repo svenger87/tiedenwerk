@@ -74,6 +74,7 @@ export function RecipeTagInput({
       )}
 
       <Input
+        aria-label={t("form.fieldTags")}
         ref={inputRef}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}

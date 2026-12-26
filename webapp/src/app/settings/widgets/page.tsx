@@ -322,6 +322,7 @@ export default function WidgetSettingsPage() {
                             {/* Three long labels: full width, and they wrap on a
                                 phone instead of pushing the page sideways. */}
                             <SegmentedControl
+                              aria-label={t("pocketMoneyDisplayLabel")}
                               className="flex w-full h-auto"
                               value={pmMode}
                               onValueChange={(v) =>
@@ -336,6 +337,7 @@ export default function WidgetSettingsPage() {
                           <div>
                             <p className="text-sm font-medium mb-2">{t("pocketMoneyRecentLabel")}</p>
                             <SegmentedControl
+                              aria-label={t("pocketMoneyRecentLabel")}
                               value={String(pmRecent)}
                               onValueChange={(v) => setPm({ recentTransactions: Number(v) })}
                             >

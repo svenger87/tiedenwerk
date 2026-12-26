@@ -704,9 +704,9 @@ export default function GoogleSettingsPage() {
                     </DialogHeader>
                     <div className="flex flex-col gap-4 pt-4">
                       <div className="flex flex-col gap-2">
-                        <Label className="text-sm font-medium">{t("rulePersonLabel")}</Label>
+                        <Label htmlFor="rule-person" className="text-sm font-medium">{t("rulePersonLabel")}</Label>
                         <Select value={newRulePerson} onValueChange={setNewRulePerson}>
-                          <SelectTrigger>
+                          <SelectTrigger id="rule-person">
                             <SelectValue placeholder={t("rulePersonPlaceholder")} />
                           </SelectTrigger>
                           <SelectContent>
@@ -726,8 +726,8 @@ export default function GoogleSettingsPage() {
                       </div>
 
                       <div className="flex flex-col gap-2">
-                        <Label className="text-sm font-medium">{t("rulePatternLabel")}</Label>
-                        <Input
+                        <Label htmlFor="rule-pattern" className="text-sm font-medium">{t("rulePatternLabel")}</Label>
+                        <Input id="rule-pattern"
                           placeholder={t("rulePatternPlaceholder")}
                           value={newRulePattern}
                           onChange={(e) => setNewRulePattern(e.target.value)}
@@ -735,12 +735,12 @@ export default function GoogleSettingsPage() {
                       </div>
 
                       <div className="flex flex-col gap-2">
-                        <Label className="text-sm font-medium">{t("ruleMatchTypeLabel")}</Label>
+                        <Label htmlFor="rule-match-type" className="text-sm font-medium">{t("ruleMatchTypeLabel")}</Label>
                         <Select
                           value={newRuleMatchType}
                           onValueChange={(v) => setNewRuleMatchType(v as MatchType)}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger id="rule-match-type">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -888,7 +888,7 @@ export default function GoogleSettingsPage() {
             <div className="flex gap-3">
               <AlertCircle className="size-5 text-info shrink-0" />
               <div className="text-sm">
-                <p className="font-medium text-info mb-1">{t("infoHeading")}</p>
+                <p className="font-medium text-info-strong mb-1">{t("infoHeading")}</p>
                 <p className="text-muted-foreground">
                   {t("infoDescription")}
                 </p>

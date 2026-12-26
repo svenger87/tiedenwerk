@@ -285,7 +285,7 @@ export default function SetupCalendarPage() {
               <span
                 role="status"
                 className={`text-sm flex items-center gap-2 [overflow-wrap:anywhere] ${
-                  testResult.ok ? "text-success" : "text-destructive"
+                  testResult.ok ? "text-success-strong" : "text-destructive"
                 }`}
               >
                 {testResult.ok ? (

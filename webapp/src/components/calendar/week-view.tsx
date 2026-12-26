@@ -430,7 +430,7 @@ export function WeekView({
                       data-school-break={entry.title}
                       title={`${entry.title} · ${range}`}
                       aria-hidden={named ? undefined : true}
-                      className={`${look.bar} px-1.5 py-1 sm:py-0.5 truncate font-semibold border-y border-dashed border-amber-400/60 bg-amber-400/15 text-amber-400 ${
+                      className={`${look.bar} px-1.5 py-1 sm:py-0.5 truncate font-semibold border-y border-dashed border-amber-400/60 bg-amber-400/15 text-warning-strong ${
                         first && last ? "rounded border-x" :
                         first ? "rounded-l border-l -mr-0.5" :
                         last ? "rounded-r border-r -ml-0.5" :

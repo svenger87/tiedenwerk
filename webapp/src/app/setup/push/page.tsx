@@ -13,6 +13,7 @@ import { PushContactField } from "@/components/setup/instance-fields";
 import { useFinishInstanceSteps, useInstanceSetup, useSaveInstanceSetup } from "@/hooks/use-instance-setup";
 import { normaliseVapidSubject, subjectForDisplay } from "@/lib/first-run";
 import { HttpsGuideLink } from "@/components/https-guide-link";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 /**
  * Push (RFC-024 §8, step 2): it works already, because the install made its
@@ -22,6 +23,7 @@ import { HttpsGuideLink } from "@/components/https-guide-link";
  */
 export default function SetupPushPage() {
   const t = useTranslations("setup.push");
+  usePageTitle(t("title"));
   const router = useRouter();
   const { data: instance, isLoading } = useInstanceSetup();
   const save = useSaveInstanceSetup();

@@ -67,7 +67,7 @@ import { useInstanceSetup } from "@/hooks/use-instance-setup";
 import { useEnabledPlugins, isPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { getPlugin } from "@/plugins/registry";
 import { copyText } from "@/lib/clipboard";
-import { useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
@@ -92,7 +92,7 @@ function DiagnosticsPushRow({
       <span className="text-sm text-muted-foreground">{label}</span>
       <span className="flex items-center gap-2 text-sm font-medium">
         {pushServerConfigured ? (
-          <span className="text-success">{okLabel}</span>
+          <span className="text-success-strong">{okLabel}</span>
         ) : (
           <span className="text-muted-foreground">{notConfiguredLabel}</span>
         )}
@@ -189,7 +189,7 @@ export default function SettingsPage() {
   // The join-code confirmation opens from the TTL picker, which is gone by
   // then; focus goes back to the button that started it.
   const regenButtonRef = useRef<HTMLButtonElement>(null);
-  const dateLocale = useDateFnsLocale();
+  const { formatDateTime } = useTimeFormat();
   const regenerateJoinCode = useRegenerateJoinCode();
   const renameFamily = useRenameFamily();
   const [regenDialogOpen, setRegenDialogOpen] = useState(false);
@@ -316,7 +316,7 @@ export default function SettingsPage() {
     }
     if (connected) {
       return {
-        node: <span className="text-success font-medium">{t("statusConnected")}</span>,
+        node: <span className="text-success-strong font-medium">{t("statusConnected")}</span>,
         right: statusDot("bg-success"),
       };
     }
@@ -528,6 +528,7 @@ export default function SettingsPage() {
         {editingName ? (
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Input
+              aria-label={t("renameFamilyAria")}
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               className="h-9"
@@ -590,7 +591,7 @@ export default function SettingsPage() {
           <p className="text-xs text-muted-foreground mt-1">
             {family.join_code_expires_at
               ? t("joinCodeExpiresAt", {
-                  date: format(new Date(family.join_code_expires_at), "Pp", { locale: dateLocale }),
+                  date: formatDateTime(family.join_code_expires_at),
                 })
               : t("joinCodeNoExpiry")}
           </p>
@@ -636,7 +637,7 @@ export default function SettingsPage() {
 
       {feedUrl && (
         <div className="mt-3 flex items-center gap-2">
-          <Input readOnly value={feedUrl} className="text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <Input aria-label={t("feedTitle")} readOnly value={feedUrl} className="text-xs" onFocus={(e) => e.currentTarget.select()} />
           <Button variant="outline" size="icon" aria-label={t("feedCopy")} onClick={handleFeedCopy} className="shrink-0">
             {feedCopied ? (
               <Check className="size-4 text-success" strokeWidth={1.75} />
@@ -804,6 +805,7 @@ export default function SettingsPage() {
         description={t("deleteFamilyDescription")}
         body={
           <Input
+            aria-label={t("deleteFamilyNameLabel")}
             value={deleteConfirmName}
             onChange={(e) => setDeleteConfirmName(e.target.value)}
             placeholder={family?.name ?? ""}
@@ -845,7 +847,7 @@ export default function SettingsPage() {
       {diagRow(
         t("diagnosticsBundleLabel"),
         bundleIsStale ? (
-          <button onClick={updateServiceWorker} className="text-warning underline underline-offset-2">
+          <button onClick={updateServiceWorker} className="text-warning-strong underline underline-offset-2">
             {t("diagnosticsBundleStale", { version: bundleVersion })}
           </button>
         ) : (
@@ -856,7 +858,7 @@ export default function SettingsPage() {
       {diagRow(
         t("diagnosticsNetworkLabel"),
         isOnline ? (
-          <span className="text-success">{t("diagnosticsStatusOk")}</span>
+          <span className="text-success-strong">{t("diagnosticsStatusOk")}</span>
         ) : (
           <span className="text-destructive">{t("diagnosticsStatusOffline")}</span>
         ),
@@ -865,9 +867,9 @@ export default function SettingsPage() {
       {diagRow(
         t("diagnosticsRealtimeLabel"),
         realtimeStatus === "connected" ? (
-          <span className="text-success">{t("diagnosticsStatusOk")}</span>
+          <span className="text-success-strong">{t("diagnosticsStatusOk")}</span>
         ) : realtimeStatus === "connecting" ? (
-          <span className="text-warning">{t("diagnosticsStatusReconnecting")}</span>
+          <span className="text-warning-strong">{t("diagnosticsStatusReconnecting")}</span>
         ) : (
           <span className="text-destructive">{t("diagnosticsStatusOffline")}</span>
         ),
@@ -1069,7 +1071,7 @@ export default function SettingsPage() {
         </SettingsSearch>
 
         {/* App info footer */}
-        <div className="mt-6 [@media(max-height:960px)]:mt-3 pb-4 [@media(max-height:960px)]:pb-1 text-center text-2xs text-muted-foreground/60 space-y-0.5">
+        <div className="mt-6 [@media(max-height:960px)]:mt-3 pb-4 [@media(max-height:960px)]:pb-1 text-center text-2xs text-muted-foreground space-y-0.5">
           {/* The mark beside the name and version; 24px, the brand's
               smallest size for it. alt is empty: the text names it. */}
           <BrandLogo variant="mark" alt="" className="mx-auto mb-1.5 size-6" />
@@ -1120,7 +1122,7 @@ export default function SettingsPage() {
             <p data-testid="settings-updated-line">
               {t("updateStatus.updatedLine", {
                 version: updateStatus.to,
-                date: format(new Date(updateStatus.at), "PPp", { locale: dateLocale }),
+                date: formatDateTime(updateStatus.at),
               })}
             </p>
           )}

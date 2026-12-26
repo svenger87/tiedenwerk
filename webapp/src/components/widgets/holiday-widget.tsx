@@ -101,7 +101,7 @@ export function HolidayWidget({ maxItems = 3, className = "" }: HolidayWidgetPro
                   <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground wall-portrait:text-sm tabular-nums">
                     <span className="whitespace-nowrap">{day(holiday.date)}</span>
                     {holiday.dayOff && (
-                      <span className="inline-flex min-w-0 items-start gap-1 text-success">
+                      <span className="inline-flex min-w-0 items-start gap-1 text-success-strong">
                         <TreePalm className="mt-px size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                         <span className="min-w-0">
                           {holiday.observed ? t("dayOffOn", { date: day(holiday.observed) }) : t("dayOff")}

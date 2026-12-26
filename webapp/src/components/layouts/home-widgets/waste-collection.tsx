@@ -53,7 +53,7 @@ export function WasteCollectionHomeWidget({ editing }: HomeWidgetProps) {
             </p>
           </div>
           <span
-            className={`shrink-0 home-meta tabular-nums ${urgent ? "rounded-full bg-warning/15 px-[0.6em] py-[0.15em] font-semibold text-warning" : "text-muted-foreground"}`}
+            className={`shrink-0 home-meta tabular-nums ${urgent ? "rounded-full bg-warning/15 px-[0.6em] py-[0.15em] font-semibold text-warning-strong" : "text-muted-foreground"}`}
           >
             {urgent ? (e.daysUntil === 0 ? t("todayBadge") : t("tomorrowBadge")) : t("daysSuffix", { count: e.daysUntil })}
           </span>

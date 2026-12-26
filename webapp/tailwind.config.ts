@@ -112,6 +112,7 @@ const config: Config = {
   			'warning-strong': 'hsl(var(--warning-strong))',
   			'info-strong': 'hsl(var(--info-strong))',
   			'success-strong': 'hsl(var(--success-strong))',
+  			'destructive-strong': 'hsl(var(--destructive-strong))',
   			state: {
   				on: 'hsl(var(--state-on))',
   				light: 'hsl(var(--state-light))',

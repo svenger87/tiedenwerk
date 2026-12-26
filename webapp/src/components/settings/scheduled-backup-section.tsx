@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,8 @@ import {
 import { formatSize } from "@/components/settings/old-database-notice";
 import type { ScheduledBackupStatus } from "@/lib/scheduled-backup/runner";
 import type { Frequency } from "@/lib/scheduled-backup/schedule";
-import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useDraft } from "@/hooks/use-draft";
 
 /** What the route's refusals mean, as the key of their words. */
@@ -39,12 +39,8 @@ const ERRORS: Record<string, string> = {
 type Action = "save" | "run" | "download";
 
 function useWhen() {
-  const dateLocale = useDateFnsLocale();
-  return (iso: string | null | undefined) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? iso : format(d, "PPp", { locale: dateLocale });
-  };
+  const { formatDateTime } = useTimeFormat();
+  return (iso: string | null | undefined) => (iso ? formatDateTime(iso) : "");
 }
 
 /** The form's fields, as typed. */
