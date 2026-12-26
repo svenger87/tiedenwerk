@@ -50,7 +50,7 @@ import {
 } from "@/hooks";
 import type { DiscoveredCaldavCalendar } from "@/hooks";
 import type { Calendar } from "@/types/database";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { errorMessageKey, RequestError } from "@/lib/user-error";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
@@ -112,7 +112,7 @@ export default function CaldavSettingsPage() {
   const tCommon = useTranslations("common");
   const tSettings = useTranslations("settings");
   const tComponents = useTranslations("components");
-  const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
 
   const { data: allCalendars = [], isLoading } = useCalendars();
   const { data: people = [] } = usePeople();
@@ -191,6 +191,11 @@ export default function CaldavSettingsPage() {
         });
         added++;
       } catch (err) {
+        // The PIN screen is back up; the rest would be refused the same way.
+        if (err instanceof Error && err.message === "pin_required") {
+          setIsSaving(false);
+          return;
+        }
         console.error(`CalDAV: adding ${cal.displayName} failed`, err);
         // The name alone, or with the one reason worth saying; the server's
         // own text stays in the console.
@@ -240,6 +245,7 @@ export default function CaldavSettingsPage() {
           setEditing(null);
         },
         onError: (err) => {
+          if (err.message === "pin_required") return;
           console.error("CalDAV calendar update failed", err);
           toast.error(t("toastError"));
         },
@@ -251,6 +257,7 @@ export default function CaldavSettingsPage() {
     deleteCalendar.mutate(calId, {
       onSuccess: () => toast.success(t("toastDeleted")),
       onError: (err) => {
+        if (err.message === "pin_required") return;
         console.error("CalDAV calendar delete failed", err);
         toast.error(t("toastError"));
       },
@@ -274,7 +281,7 @@ export default function CaldavSettingsPage() {
 
   const formatLastSynced = (ts: string | null) => {
     if (!ts) return t("neverSynced");
-    return t("lastSynced", { time: new Date(ts).toLocaleString(intlLocale) });
+    return t("lastSynced", { time: new Date(ts).toLocaleString(clockLocale) });
   };
 
   const toggleSelected = (url: string) => {
@@ -626,14 +633,14 @@ export default function CaldavSettingsPage() {
               </div>
 
               <div className="grid gap-1.5">
-                <Label>{t("personLabel")}</Label>
+                <Label htmlFor="caldav-person">{t("personLabel")}</Label>
                 <Select
                   value={editForm.person_id ?? "none"}
                   onValueChange={(v) =>
                     setEditForm((f) => f && { ...f, person_id: v === "none" ? null : v })
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="caldav-person">
                     <SelectValue placeholder={t("personPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -661,6 +668,7 @@ export default function CaldavSettingsPage() {
                     }
                   />
                 </div>
+                <p className="text-xs text-muted-foreground">{t("isHolidaysHint")}</p>
                 <div className="flex items-center justify-between gap-4">
                   <Label htmlFor="caldav-waste" className="font-normal">
                     {t("isWasteLabel")}

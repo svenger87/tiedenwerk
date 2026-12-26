@@ -26,6 +26,7 @@ while :; do
 done
 
 at="$(date -u +%FT%TZ)"
+# shellcheck disable=SC2154  # version, revision and pg_major: the build record common.sh sources
 if kv_write "$STATE/last-good" "version=$version" "revision=$revision" "pg_major=$pg_major" "at=$at"; then
   log "healthy for a minute: $version recorded as the last version that ran healthy on this data"
 else

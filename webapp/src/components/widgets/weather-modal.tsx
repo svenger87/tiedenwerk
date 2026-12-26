@@ -358,6 +358,7 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
                 <h3 className="text-sm font-medium text-muted-foreground whitespace-nowrap">{t("sectionMap")}</h3>
                 <SegmentedControl
+                  aria-label={t("sectionMap")}
                   value={selectedLayer}
                   onValueChange={(v) => setSelectedLayer(v as MapLayer)}
                   className="grid w-full grid-cols-5 h-auto min-h-11 sm:inline-flex sm:w-auto"
@@ -644,7 +645,7 @@ function SunArc({
             ordinary day: the arc was guarded for that, but this label still
             printed "-2h -47m daylight". */}
         {hasNormalDay && (
-          <span className="text-xs text-muted-foreground/50">
+          <span className="text-xs text-muted-foreground">
             {t("daylightLabel", { hours: Math.floor(dayLength / 60), minutes: dayLength % 60 })}
           </span>
         )}
@@ -783,7 +784,7 @@ function ClothingAdvisor({
             style={{ left: `${comfort.position}%`, backgroundColor: comfort.color }}
           />
         </div>
-        <div className="flex justify-between mt-1.5 text-3xs text-muted-foreground/50">
+        <div className="flex justify-between mt-1.5 text-3xs text-muted-foreground">
           <span>{t("comfortScaleCold")}</span>
           <span>{t("comfortScalePleasant")}</span>
           <span>{t("comfortScaleHot")}</span>

@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { clockLocaleFor } from "@/lib/clock-locale";
 
 /**
  * The 12/24-hour switch has now been ignored twice.
@@ -14,9 +15,9 @@ import { join } from "node:path";
  * of it failed a build, because a hardcoded time format is valid code.
  *
  * So this reads the source. A screen that draws a time has to get the format
- * from somewhere, and there are only two legitimate somewheres: `useTimeFormat`
- * (the household setting) or the browser locale via `toLocaleTimeString`.
- * Anything else is a decision made at author-time about somebody else's clock.
+ * from the household setting: `useTimeFormat`. The language alone is no answer
+ * either (#915): "en-US" says 6:42 PM to a household on a 24-hour clock, so an
+ * Intl call that prints a time takes `clockLocale`, which carries the setting.
  */
 
 const SRC = join(__dirname, "..", "src");
@@ -94,6 +95,40 @@ test.describe("the 12/24-hour setting", () => {
     }
 
     expect(offenders, `Hardcoded 24-hour formatting:\n  ${offenders.join("\n  ")}`).toEqual([]);
+  });
+
+  test("no UI file lets the language alone choose the clock", () => {
+    const LANGUAGE_CLOCK = [
+      /toLocaleTimeString\((?!clockLocale\b)/,
+      // A date with its time: Date#toLocaleString, or Intl with a time in its options.
+      /(?:[dD]ate|Changed|new Date\([^)]*\)|\bd)\.toLocaleString\((?!clockLocale\b)(?![^)]*month:)/,
+      /timeStyle:(?!.*hourCycle)/,
+      /DateTimeFormat\((?!clockLocale\b)[^)]*\bhour:/,
+      // date-fns' localized time tokens: "p", "Pp", "PPp".
+      /format\([^;]*,\s*["']P{0,4}p{1,4}["']/,
+    ];
+    const offenders: string[] = [];
+    for (const file of uiSources().filter((f) => f.endsWith(".tsx"))) {
+      for (const [i, line] of withoutComments(readFileSync(file, "utf8")).entries()) {
+        if (LANGUAGE_CLOCK.some((pattern) => pattern.test(line))) {
+          offenders.push(`${file.replace(SRC, "src")}:${i + 1}  ${line.trim().slice(0, 90)}`);
+        }
+      }
+    }
+    expect(offenders, `Use useTimeFormat's formatDateTime or clockLocale:\n  ${offenders.join("\n  ")}`).toEqual([]);
+  });
+
+  test("clockLocale puts the household's clock on any language", () => {
+    const at = new Date(2026, 11, 26, 18, 42);
+    const time = (locale: string, use24Hour: boolean) =>
+      at.toLocaleTimeString(clockLocaleFor(locale, use24Hour), { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+    // en-US is what English resolves to for a family in Germany.
+    expect(time("en-US", true)).toBe("18:42");
+    expect(time("en-US", false)).toBe("6:42 PM");
+    expect(time("de-DE", true)).toBe("18:42");
+    expect(time("de-DE", false)).toBe("6:42 PM");
+    // The language still writes the date.
+    expect(at.toLocaleString(clockLocaleFor("en-US", true), { dateStyle: "medium", timeStyle: "short" })).toBe("Dec 26, 2026, 18:42");
   });
 
   test("useClock is always given the setting", () => {

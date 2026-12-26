@@ -27,8 +27,11 @@ export interface RepeatRule {
 }
 
 /** What the event dialog offers. */
-export const REPEAT_CHOICES = ["never", "daily", "weekly", "biweekly", "monthly", "yearly", "custom"] as const;
+export const REPEAT_CHOICES = ["never", "daily", "weekly", "biweekly", "monthly", "yearly", "interval", "custom"] as const;
 export type RepeatChoice = (typeof REPEAT_CHOICES)[number];
+
+/** The longest interval a rule holds (parseRepeatRule), so the longest the dialog takes. */
+export const MAX_INTERVAL = 99;
 
 /** How far ahead occurrences are kept, by frequency; a daily job tops them up. */
 export const HORIZON_DAYS: Record<RepeatFreq, number> = {
@@ -81,10 +84,10 @@ export function wallParts(instant: Date, timeZone: string): { day: WallDay; msIn
   return { day, msIntoDay };
 }
 
-/** The rule for a choice in the event dialog; null for "never". */
+/** The rule for a choice in the event dialog; null for "never", or for a choice that is missing its days or its number. */
 export function ruleForChoice(
   choice: RepeatChoice,
-  options: { weekdays?: number[]; until?: string | null } = {},
+  options: { weekdays?: number[]; until?: string | null; freq?: RepeatFreq; interval?: number } = {},
 ): RepeatRule | null {
   const until = options.until ? { until: options.until } : {};
   switch (choice) {
@@ -100,6 +103,10 @@ export function ruleForChoice(
       return { freq: "monthly", interval: 1, ...until };
     case "yearly":
       return { freq: "yearly", interval: 1, ...until };
+    case "interval": {
+      const { freq = "weekly", interval = NaN } = options;
+      return Number.isInteger(interval) && interval >= 1 && interval <= MAX_INTERVAL ? { freq, interval, ...until } : null;
+    }
     case "custom": {
       const weekdays = [...new Set(options.weekdays ?? [])].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b);
       return weekdays.length > 0 ? { freq: "weekly", interval: 1, weekdays, ...until } : null;
@@ -111,8 +118,8 @@ export function ruleForChoice(
 export function choiceForRule(rule: RepeatRule | null): RepeatChoice {
   if (!rule) return "never";
   if (rule.freq === "weekly" && rule.weekdays && rule.weekdays.length > 0) return "custom";
-  if (rule.freq === "weekly") return rule.interval === 2 ? "biweekly" : "weekly";
-  return rule.freq;
+  if (rule.freq === "weekly" && rule.interval === 2) return "biweekly";
+  return rule.interval > 1 ? "interval" : rule.freq;
 }
 
 /** The rule as iCalendar RRULE text, the form stored with the series and its occurrences. */
@@ -142,7 +149,7 @@ export function parseRepeatRule(text: string | null | undefined): RepeatRule | n
   if (freq !== "daily" && freq !== "weekly" && freq !== "monthly" && freq !== "yearly") return null;
   for (const key of fields.keys()) if (!["FREQ", "INTERVAL", "BYDAY", "UNTIL"].includes(key)) return null;
   const interval = fields.has("INTERVAL") ? Number(fields.get("INTERVAL")) : 1;
-  if (!Number.isInteger(interval) || interval < 1 || interval > 99) return null;
+  if (!Number.isInteger(interval) || interval < 1 || interval > MAX_INTERVAL) return null;
   const rule: RepeatRule = { freq, interval };
   if (fields.has("BYDAY")) {
     if (freq !== "weekly") return null;

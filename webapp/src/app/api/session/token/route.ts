@@ -21,6 +21,7 @@ export const dynamic = "force-dynamic";
  * Deliberately not cacheable: it's a bearer credential with an expiry.
  */
 export async function GET(request: NextRequest) {
+  const askedAt = Date.now();
   const check = await checkSession(sessionTokenFrom(request.cookies));
   // Never let a proxy or the browser keep any of these answers.
   const headers = { "Cache-Control": "no-store, private" };
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const { token, expiresAt } = mintFamilyToken(check.session.familyId, check.session.deviceId);
+  const { token, expiresAt } = mintFamilyToken(check.session.familyId, check.session.deviceId, askedAt);
 
   return NextResponse.json({ token, expiresAt, familyId: check.session.familyId, session: "ok" }, { headers });
 }

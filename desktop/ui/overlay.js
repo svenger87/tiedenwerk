@@ -19,6 +19,7 @@ function render(next) {
   switch (overlay.kind) {
     case 'reconnect':
       $('reconnect-title').textContent = t('reconnecting', { address: view.server ?? '' });
+      $('reconnect-body').textContent = t(view.unproven ? 'unproven' : 'reconnectBody');
       show('reconnect');
       break;
     case 'menu':

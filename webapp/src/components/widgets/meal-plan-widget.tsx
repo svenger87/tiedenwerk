@@ -169,7 +169,7 @@ export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
           >
             <Utensils className="mb-2 size-8 text-primary/20" strokeWidth={1.75} />
             <p className="text-sm">{t("emptyTitle")}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground/60">{t("emptyDescription")}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("emptyDescription")}</p>
           </Link>
         ) : (
           <div className="flex flex-col gap-2">

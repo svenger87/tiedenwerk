@@ -152,7 +152,7 @@ test.describe("plugin and widget copy", () => {
       } catch {
         continue;
       }
-      if (!/dashboardWidget:\s*(?!undefined)\w/.test(source)) continue;
+      if (!/hasDashboardWidget:\s*true/.test(source)) continue;
       const id = source.match(/\bid:\s*"([^"]+)"/)?.[1];
       if (id) withWidgets.push(id);
     }

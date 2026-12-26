@@ -118,7 +118,9 @@ test.describe("OCI labels and annotations, from one place", () => {
     // (UPDATER_, WEBHOOK_, POSTGRES_ and AIO_IMAGE_NAME are the other images' one places, beside it,
     // and LEGACY_* each one's old name.)
     const place = /^\s*(LEGACY_)?(UPDATER_|WEBHOOK_|POSTGRES_|AIO_)?IMAGE_NAME:/;
-    expect(code.filter((l) => /\/(kinboard|tiedenwerk)\b(?![./])/.test(l) && !place.test(l))).toEqual([]);
+    // `github.repository == 'owner/name'` asks which repository this is, not for an image.
+    const whichRepo = /github\.repository == '[^']+'/g;
+    expect(code.filter((l) => /\/(kinboard|tiedenwerk)\b(?![./])/.test(l.replace(whichRepo, "")) && !place.test(l))).toEqual([]);
     for (const v of ["IMAGE_NAME", "UPDATER_IMAGE_NAME", "WEBHOOK_IMAGE_NAME", "POSTGRES_IMAGE_NAME", "AIO_IMAGE_NAME"]) {
       expect(text.match(new RegExp(`^\\s*LEGACY_${v}:`, "gm")), `LEGACY_${v}`).toHaveLength(1);
     }
@@ -544,7 +546,7 @@ test.describe("publishing the release", () => {
   const changelog = "# Changelog\n\n## [Unreleased]\n\n- **Next.**\n\n## [1.18.0] - 2026-12-01\n\n- **Stable entry.**\n";
 
   /** Runs publish-release.sh with a fake `gh`; returns what it asked gh to create. */
-  const publish = (tag: string, opts: { handwritten?: string; existing?: "draft" | "published"; compose?: string } = {}) => {
+  const publish = (tag: string, opts: { handwritten?: string; existing?: "draft" | "published"; compose?: string; hold?: boolean } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), "publish-"));
     try {
       const bin = join(dir, "bin");
@@ -576,6 +578,7 @@ echo "unexpected gh $*" >&2; exit 9
       execFileSync("bash", [script, tag], {
         env: cleanEnv({ PATH: `${bin}:${process.env.PATH}`, REPO: "owner/repo", RELEASE_ROOT: root,
           REGISTRY: "ghcr.io", IMAGE_NAME: "owner/kinboard", UPDATER_IMAGE_NAME: "owner/kinboard-updater",
+          ...(opts.hold ? { HOLD_FOR_DESKTOP: "true" } : {}),
           FAKE_RELEASES: JSON.stringify([
             { tagName: "v1.17.0", isDraft: false },
             ...(opts.existing ? [{ tagName: tag, isDraft: opts.existing === "draft" }] : []),
@@ -598,6 +601,18 @@ echo "unexpected gh $*" >&2; exit 9
     expect(log).not.toContain("--draft");
     expect(log).not.toContain("--prerelease");
     expect(log).toContain("NOTES\n## Upgrading\n\nRun it.\n");
+  });
+
+  test("held for the desktop packages: finished notes are a draft with the marker, nothing else changes", () => {
+    const held = publish("v1.18.0", { handwritten: "## Upgrading\n\nRun it.\n", hold: true });
+    expect(held).toMatch(/^ARGS release create v1\.18\.0 .*--draft --notes-file /m);
+    expect(held).toContain("NOTES\n## Upgrading\n\nRun it.\n\n<!-- Held back until");
+    // The owner's own drafts carry no marker, so nothing publishes them; a candidate is out at once.
+    for (const log of [publish("v1.18.0", { hold: true }), publish("v1.18.0", { handwritten: "# X (draft)\n", hold: true })]) {
+      expect(log).toContain("--draft");
+      expect(log).not.toContain("Held back");
+    }
+    expect(publish("v1.18.1-rc.1", { hold: true })).not.toMatch(/--draft|Held back/);
   });
 
   test("stable with notes still marked as a draft: a GitHub draft with them, never published", () => {

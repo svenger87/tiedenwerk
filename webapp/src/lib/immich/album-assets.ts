@@ -45,6 +45,8 @@ export const MAX_ALBUM_ASSETS = 10_000;
 
 const TIMEOUT_MS = 20_000;
 
+const serverFailed = (response: Response) => response.status >= 500 || response.status === 429;
+
 export async function readImmichAlbumAssets(
   baseUrl: string,
   apiKey: string,
@@ -57,6 +59,9 @@ export async function readImmichAlbumAssets(
     headers,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  // Immich restarting or overloaded says nothing about the album: an error,
+  // so a screen keeps the photos it has, where [] would take them away.
+  if (serverFailed(albumResponse)) throw new Error(`Immich: album ${albumId} could not be read (HTTP ${albumResponse.status})`);
   if (!albumResponse.ok) {
     // `${albumId}` is interpolated as a value, not a format specifier.
     console.error(`Immich: album ${albumId} could not be read (HTTP ${albumResponse.status}); showing no photos from it`);
@@ -88,6 +93,9 @@ export async function readImmichAlbumAssets(
       body: JSON.stringify({ albumIds: [albumId], type: "IMAGE", page, size: PAGE_SIZE }),
     });
 
+    if (serverFailed(searchResponse) && !listed) {
+      throw new Error(`Immich: searching album ${albumId} failed (HTTP ${searchResponse.status})`);
+    }
     if (!searchResponse.ok) {
       console.error(
         `Immich: searching album ${albumId} failed (HTTP ${searchResponse.status}); ` +

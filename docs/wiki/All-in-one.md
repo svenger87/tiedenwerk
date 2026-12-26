@@ -427,14 +427,14 @@ and refuses when there are two: one updater for each, each with its name.
 folder. **To check now** instead of waiting for the next half hour:
 
 ```bash
-docker exec tiedenwerk-updater kinboard-updater --check-now
+docker exec tiedenwerk-updater tiedenwerk-updater --check-now
 ```
 
 That runs one check, the same one the loop runs and behind the same lock (if a
 check is already running it says so and leaves it to finish), prints its log
-and exits. `kinboard-updater --help` lists the options. Only the container's
-own start runs the 30-minute loop: `kinboard-updater` run any other way
-without an option, or with one it doesn't know, prints the usage and changes
+and exits. `tiedenwerk-updater --help` lists the options. Only the container's
+own start runs the 30-minute loop: `tiedenwerk-updater` run any other
+way without an option, or with one it doesn't know, prints the usage and changes
 nothing (in the earliest release candidates every call started a second loop). **To pause it**, set `TIEDENWERK_UPDATE_TICK=off` on the updater and
 recreate it; **to remove it**, remove its container. **Updating the updater
 itself:** pull its image and recreate it (Unraid: *Apply Update* on it, or the
@@ -481,7 +481,8 @@ other. Both images have the same two commands:
 ```bash
 # on the compose install: one archive with the database, the files and the keys
 # (umask 077: the archive holds the keys that sign every login; only you may read it)
-(umask 077; docker exec kinboard-webapp tiedenwerk export - > tiedenwerk-export.tar.gz)
+# (kinboard-webapp on an install from before the rename: `docker ps` shows which)
+(umask 077; docker exec tiedenwerk-webapp tiedenwerk export - > tiedenwerk-export.tar.gz)
 # start the all-in-one image on an empty folder (Start it, above: the
 # container tiedenwerk), wait until it is healthy, then
 docker exec -i tiedenwerk tiedenwerk import - < tiedenwerk-export.tar.gz

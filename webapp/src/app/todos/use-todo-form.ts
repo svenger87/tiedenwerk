@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { useCreateTodo, useUpdateTodo } from "@/hooks";
 import type { Todo } from "@/types/database";
-import { EMPTY_TODO_FORM, cannotSave, fieldsFromTodo, todoPayload, usesMore, type TodoFormFields } from "./todo-options";
+import { EMPTY_TODO_FORM, cannotSave, fieldsFromTodo, todoChanges, todoPayload, usesMore, type TodoFormFields } from "./todo-options";
 
 /**
  * The task sheet's state: new or editing which task, its fields, whether
@@ -48,7 +48,8 @@ export function useTodoForm({
     if (cannotSave(fields) || pending) return;
     try {
       if (editing) {
-        await updateTodo.mutateAsync({ id: editing.id, ...todoPayload(fields) });
+        const changes = todoChanges(fieldsFromTodo(editing), fields);
+        if (Object.keys(changes).length > 0) await updateTodo.mutateAsync({ id: editing.id, ...changes });
       } else {
         await createTodo.mutateAsync(todoPayload(fields));
       }

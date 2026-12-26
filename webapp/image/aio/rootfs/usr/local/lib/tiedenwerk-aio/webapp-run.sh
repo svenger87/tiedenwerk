@@ -6,5 +6,5 @@
 exec 2>&1
 . "$(dirname "$0")/common.sh"
 umask "${UMASK:-022}"
-cd /app
+cd /app || exit 1
 exec /app/webapp-entrypoint.sh

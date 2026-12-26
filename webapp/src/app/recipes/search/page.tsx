@@ -25,9 +25,9 @@ import { RecipeImportSheet } from "@/components/recipes/recipe-import-sheet";
 import { cn } from "@/lib/utils";
 
 const DIFFICULTY_COLORS: Record<string, string> = {
-  einfach: "bg-success/15 text-success",
-  mittel: "bg-warning/15 text-warning",
-  schwer: "bg-destructive/15 text-destructive",
+  einfach: "bg-success/15 text-success-strong",
+  mittel: "bg-warning/15 text-warning-strong",
+  schwer: "bg-destructive/15 text-destructive-strong",
 };
 
 /**

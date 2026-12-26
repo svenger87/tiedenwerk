@@ -121,6 +121,25 @@ test("a timed trip over three days keeps its end, in the database and in what go
   expect(row(googleEventId)).toEqual({ title: "Klassenfahrt Harz (Bus 7:15)", start: TRIP_START, end: TRIP_END });
 });
 
+test("an event whose first push to Google failed is sent on the next edit", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  // No google_event_id: the create never got through. Every later edit was
+  // skipped, without a word.
+  const unsent = psql(`INSERT INTO events (calendar_id, title, start_at, end_at, all_day)
+    SELECT calendar_id, 'Schwimmkurs', start_at, end_at, false FROM events WHERE id = '${googleEventId}' RETURNING id`).split("\n")[0];
+  const patches: Record<string, unknown>[] = [];
+  await page.route("**/api/google/events", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    patches.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+  const form = await openEdit(page, testInfo, unsent);
+  await form.locator("#edit-title").fill("Schwimmkurs Seepferdchen");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden({ timeout: 15_000 });
+  await expect.poll(() => patches.map((p) => p.event_id), { message: "the edit was sent on" }).toEqual([unsent]);
+});
+
 test("a CalDAV event keeps its end too: the server re-reads the row it pushes", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const pushes: Record<string, unknown>[] = [];

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
 import type { BringState } from "./use-bring-link";
 
@@ -15,7 +15,7 @@ import type { BringState } from "./use-bring-link";
  */
 export function BringStatus({ state }: { state: BringState }) {
   const t = useTranslations("shopping.bring");
-  const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
   const timeZone = useFamilyDisplayZone();
 
   if (state.kind === "off") return null;
@@ -32,13 +32,13 @@ export function BringStatus({ state }: { state: BringState }) {
   if (state.kind === "ok") {
     let time = "";
     try {
-      time = new Intl.DateTimeFormat(intlLocale, { hour: "2-digit", minute: "2-digit", timeZone }).format(state.at);
+      time = new Intl.DateTimeFormat(clockLocale, { hour: "2-digit", minute: "2-digit", timeZone }).format(state.at);
     } catch {
       // An unknown time zone: the family's clock is unavailable, the device's will do.
-      time = new Intl.DateTimeFormat(intlLocale, { hour: "2-digit", minute: "2-digit" }).format(state.at);
+      time = new Intl.DateTimeFormat(clockLocale, { hour: "2-digit", minute: "2-digit" }).format(state.at);
     }
     return (
-      <span className="inline-flex items-center gap-1.5 text-success" data-testid="bring-status" data-state="ok">
+      <span className="inline-flex items-center gap-1.5 text-success-strong" data-testid="bring-status" data-state="ok">
         <Check className="size-3.5" aria-hidden="true" />
         {t("ok", { time })}
       </span>
@@ -49,7 +49,7 @@ export function BringStatus({ state }: { state: BringState }) {
   return (
     <Link
       href="/settings/bring"
-      className="inline-flex min-h-11 items-center gap-1.5 font-medium text-warning underline-offset-4 hover:underline sm:min-h-0"
+      className="inline-flex min-h-11 items-center gap-1.5 font-medium text-warning-strong underline-offset-4 hover:underline sm:min-h-0"
       data-testid="bring-status"
       data-state={state.kind}
     >

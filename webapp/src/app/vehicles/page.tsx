@@ -70,7 +70,7 @@ export default function VehiclesPage() {
         <>
           {/* A phone: the cars as tabs, scrolling when there are many. */}
           <div className="sm:hidden" data-testid="vehicle-tabs">
-            <SegmentedControl value={active.id} onValueChange={setActiveId} className="household-switch h-auto w-full justify-start overflow-x-auto">
+            <SegmentedControl aria-label={t("title")} value={active.id} onValueChange={setActiveId} className="household-switch h-auto w-full justify-start overflow-x-auto">
               {vehicles.map((v) => (
                 <SegmentedControlItem key={v.id} value={v.id} className="min-h-11 shrink-0">
                   {v.nickname}

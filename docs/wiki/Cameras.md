@@ -11,10 +11,12 @@ Live security-camera streams from RTSP / WebRTC / MJPEG sources, displayed on th
 - Render MJPEG streams (legacy IP cameras) as `<img>`
 - Show snapshot thumbnails (HTTP image URL) when WebRTC isn't established yet
 - Get an RTSP camera's live picture back by itself: a failed or lost connection, no video, or a picture that stops moving for 8 seconds goes back to the stills and tries again (after 2, 4, 8, 15, then every 30 seconds), and at once when the page is shown again or comes back online
+- Try a WebRTC or MJPEG camera again by itself on the same schedule after its connection was lost (WebRTC) or its stream could not be opened (MJPEG); the error card stays up until the picture is back
 - Digest + Basic auth for cameras that need credentials
 
 ## What it does not
 
+- Doesn't notice when an MJPEG stream that was already playing stops, for example because the camera or the router restarts. The browser reports no error for it, so the picture stays frozen or blank, still marked LIVE, until you tap **Refresh** in full screen or reload the page. RTSP and WebRTC cameras come back by themselves.
 - Doesn't record. go2rtc supports RTSP recording but Tiedenwerk doesn't expose it.
 - Doesn't do PTZ control. Plain stream display only.
 - Doesn't substitute for a proper NVR. Use Frigate / Scrypted / BlueIris if you need motion detection / object detection / longer retention.

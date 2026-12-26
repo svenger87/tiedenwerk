@@ -6,24 +6,24 @@
   53 of the 123 browser specs ran in no job at all, skipping green in the
   stack-free "Specs" check for want of FAMILY_CODE. Every spec that needs a
   stack is now found from the same classification that splits the
-  Playwright projects (spec-projects.ts), and runs in one of two tiers:
+  Playwright projects (spec-projects.ts), and runs in one of three places.
+  A failure in any of them fails the run:
 
   - blocking: the specs the jobs ran by hand before (BLOCKING_SERIAL,
-    BLOCKING_CHROMIUM, WEBKIT), proven on CI's production-build stack. A
-    failure here fails the pull request.
-  - extended: every other stack spec. It runs in jobs that report and never
-    fail the workflow (continue-on-error), because the first runs showed a
-    different newly covered spec failing on each push. Failures and flaky
-    tests land in the job summary and the Playwright report artefact.
+    BLOCKING_CHROMIUM, WEBKIT), on CI's production-build stack.
+  - extended: every other stack spec, in two halves on stacks of their own.
+    A new spec lands here without being registered. For its first three
+    weeks the tier only reported, and up to 21 of its tests then failed for
+    eight days on runs that showed green; hence it fails the run now.
+  - dev server: the specs of pages only `next dev` serves, and the first run
+    on an empty database (FIRST_RUN, ON_NEXT_DEV).
 
-  A spec moves from extended to blocking after PROMOTE_AFTER consecutive
-  green extended runs on main: one line added to BLOCKING_CHROMIUM (or
-  BLOCKING_SERIAL). Leaving a spec out of both takes NOT_ON_THE_CI_STACK
-  with the reason; one known-broken test takes QUARANTINE, in both tiers.
+  Leaving a spec out of all three takes NOT_ON_THE_CI_STACK with the reason;
+  one known-broken test takes QUARANTINE, which every job leaves out.
 
   scripts/ci-stack-specs.mjs prints a list; e2e/ci-stack.spec.ts checks that
   the workflow asks it rather than naming specs, that every stack spec is in
-  exactly one tier or opted out, and that every entry names a spec that
+  exactly one place or opted out, and that every entry names a spec that
   exists.
 
   This file imports nothing from e2e/: the script loads it with Node's own
@@ -37,11 +37,8 @@ import { dirname, join, resolve } from "node:path";
 export type StackJob = "serial" | "chromium" | "mobile" | "webkit";
 
 /** The lists the workflow asks scripts/ci-stack-specs.mjs for: see ciList. */
-export const CI_LISTS = ["serial", "chromium", "webkit", "extended-serial", "extended", "extended-mobile"] as const;
+export const CI_LISTS = ["serial", "chromium", "webkit", "extended-serial", "extended", "extended-mobile", "first-run", "dev-server"] as const;
 export type CiList = (typeof CI_LISTS)[number];
-
-/** Consecutive green extended runs on main after which a spec moves to blocking. */
-export const PROMOTE_AFTER = 10;
 
 /**
  * Blocking, one at a time before the rest: the migration specs the job ran
@@ -54,8 +51,9 @@ export const BLOCKING_SERIAL: readonly string[] = [
 
 /**
  * Blocking, in the Chromium job (desktop and unit projects): the specs it
- * ran by hand on 2026-12-05 (main 08df15da). Promote an extended spec by
- * adding its name here.
+ * ran by hand on 2026-12-05 (main 08df15da). A spec added here also runs
+ * with "Boot stack + smoke", and may join WEBKIT; the extended jobs fail the
+ * run just the same.
  */
 export const BLOCKING_CHROMIUM: readonly string[] = [
   "dialog-actions-layout.spec.ts", "screensaver-transitions.spec.ts",
@@ -86,7 +84,7 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "pwa-no-service-worker.spec.ts", "desktop-notifications-db.spec.ts", "desktop-notifications-live.spec.ts",
   "birthday-year-known-db.spec.ts", "birthday-contact-source-db.spec.ts", "news-session-family-live.spec.ts",
   "notification-area-db.spec.ts", "notification-area-live.spec.ts", "session-states-live.spec.ts",
-  "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "todo-plain-tick-db.spec.ts",
+  "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "connection-pin-live.spec.ts", "todo-plain-tick-db.spec.ts",
   "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts", "vehicles-layout.spec.ts",
   "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
   // Security, not layout: who may decide a reward request, that a decision PIN
@@ -98,6 +96,22 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // Layout, blocking from the start: notification rows, toasts and bottom
   // sheets measured against each other, the nav and the alarm banner (#876).
   "notification-overlaps.spec.ts",
+  // Names, labels, titles and contrast on the main pages. Blocking from the
+  // start: it brings its own family with fixed content, and a report nobody
+  // has to read is how the unlabelled fields came back (#915).
+  "a11y-pages.spec.ts",
+];
+
+/** Empties the database it is given, so it has the dev server job's to itself, first. */
+export const FIRST_RUN: readonly string[] = ["first-run-flow.spec.ts"];
+
+/**
+ * Specs of pages under /dev, which a production build does not serve, on the
+ * family fixtures/home-lists-seed.sql makes; and the install that already
+ * has families.
+ */
+export const ON_NEXT_DEV: readonly string[] = [
+  "first-run-existing.spec.ts", "home-list-widgets-ui.spec.ts", "layouts-boxes-ui.spec.ts", "layouts-home-rest-ui.spec.ts",
 ];
 
 /**
@@ -108,19 +122,14 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
  */
 export const NOT_ON_THE_CI_STACK: Readonly<Record<string, string>> = {
   "api-keys-ui.spec.ts": "needs a server started with keys in its own environment (KEYS_UI_ENV=1); CI's has none",
-  "first-run-existing.spec.ts": "needs FIRST_RUN_EXISTING=1: a stack holding families of its own, not the seeded one",
-  "first-run-flow.spec.ts": "empties the database it is given (FIRST_RUN_DB_CONTAINER): a throwaway stack only",
-  "home-list-widgets-ui.spec.ts": "needs HOME_LISTS_CODE: a family seeded with long lists for every widget",
-  "layouts-boxes-ui.spec.ts": "renders /dev/layout-boxes, which only `next dev` serves; the CI stack is a production build",
-  "layouts-home-rest-ui.spec.ts": "renders /dev/home-rest-widgets, which only `next dev` serves; the CI stack is a production build",
   "migration-aio.spec.ts": "driven phase by phase by scripts/rigs/test-migration-aio.sh and test-move-to-aio.sh",
   "visual-audit.spec.ts": "a screenshot tool for the wiki (npm run visual-audit), not a test",
 };
 
 /**
- * Tests the stack jobs leave out for now, one by one: each failed on the CI
- * stack for a reason the test cannot fix (a product problem, or one not
- * understood yet), and is tracked in #711 until it is fixed and comes back
+ * Tests the stack jobs leave out for now, one by one: each failed there for
+ * a reason the test cannot fix (a product problem, or one not understood
+ * yet), and is tracked in an open issue until it is fixed and comes back
  * off this list. The jobs set E2E_QUARANTINE=1, and playwright.config.ts
  * then leaves these titles out (grepInvert); a local run still has them.
  */
@@ -129,7 +138,24 @@ export interface Quarantined {
   readonly test: string;
   readonly failure: string;
 }
-export const QUARANTINE: readonly Quarantined[] = [];
+const HOME_LISTS = "home-list-widgets-ui.spec.ts";
+export const QUARANTINE: readonly Quarantined[] = [
+  ...["min", "large"].flatMap((size) => ["light", "dark"].map((theme) => ({
+    spec: HOME_LISTS,
+    test: `${size} boxes, text S, ${theme}: whole entries, "+n" to the page, 48px targets`,
+    failure: "a meal's row is a link 42px tall at text size S, under the 48px the test asks for; tracked in #916",
+  }))),
+  ...["S", "M", "XL"].map((text) => ({
+    spec: HOME_LISTS,
+    test: `every list's minimum holds its entries and "+n" at text ${text} on every screen`,
+    failure: "some lists need one step more than their minimum on some screens, and which depends on the day's holidays; tracked in #916",
+  })),
+  ...["S", "M", "XL"].map((text) => ({
+    spec: HOME_LISTS,
+    test: `the clock block and the fixed cards are whole at their minimum, text ${text}, on every screen`,
+    failure: "the energy card and the family members shrink to fit at their minimum on most screens; tracked in #916",
+  })),
+];
 
 /** The titles in QUARANTINE as one pattern for Playwright's grepInvert, which matches the end of a test's title path. */
 export function quarantinePattern(list: readonly Quarantined[] = QUARANTINE): RegExp | undefined {
@@ -223,18 +249,20 @@ export interface SpecFile {
 
 /**
  * The files a list of the workflow runs, as names inside e2e/, sorted.
- * Blocking: the hand-proven lists. Extended: what the classification finds
- * (stackSpecs) less everything blocking.
+ * Blocking, first-run and dev-server: the lists above. Extended: what the
+ * classification finds (stackSpecs) less all of those.
  */
 export function ciList(list: CiList, specs: readonly SpecFile[]): string[] {
-  const blocking = new Set([...BLOCKING_SERIAL, ...BLOCKING_CHROMIUM]);
-  const rest = (names: string[]) => names.filter((n) => !blocking.has(n));
+  const listed = new Set([...BLOCKING_SERIAL, ...BLOCKING_CHROMIUM, ...FIRST_RUN, ...ON_NEXT_DEV]);
+  const rest = (names: string[]) => names.filter((n) => !listed.has(n));
   switch (list) {
     case "serial": return [...BLOCKING_SERIAL].sort();
     case "chromium": return [...BLOCKING_CHROMIUM].sort();
     case "webkit": return stackSpecs("webkit", specs);
     case "extended-serial": return rest(stackSpecs("serial", specs));
     case "extended": return rest(stackSpecs("chromium", specs));
+    case "first-run": return [...FIRST_RUN].sort();
+    case "dev-server": return [...ON_NEXT_DEV].sort();
     case "extended-mobile": return stackSpecs("mobile", specs);
   }
 }

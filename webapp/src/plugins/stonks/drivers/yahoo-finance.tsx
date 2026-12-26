@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { TrendingUp, TrendingDown, Minus, LineChart } from "lucide-react";
 import type { Ticker } from "@/types/database";
@@ -13,10 +14,15 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CandleChart } from "@/components/stonks/candle-chart";
 import type { StonksDriver } from "./types";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatNumber } from "@/i18n/format-number";
+
+// The driver also draws the Home widget; the charting library comes only with the ticker's own page.
+const CandleChart = dynamic(() => import("@/components/stonks/candle-chart").then((m) => m.CandleChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[400px] w-full" />,
+});
 
 const TIMEFRAMES: Timeframe[] = ["1d", "1w", "1m", "3m", "1y", "max"];
 
@@ -47,7 +53,7 @@ export function formatPercent(n: number, locale?: string): string {
 }
 
 export function changeColor(delta: number): string {
-  if (delta > 0) return "text-success";
+  if (delta > 0) return "text-success-strong";
   if (delta < 0) return "text-destructive";
   return "text-muted-foreground";
 }
@@ -87,7 +93,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
               variant="outline"
               className={
                 quote.marketState === "REGULAR"
-                  ? "border-success/50 text-success"
+                  ? "border-success/50 text-success-strong"
                   : "text-muted-foreground"
               }
             >
@@ -115,7 +121,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
       <Card className="p-4">
         {/* Six equal parts of the card's width: at their natural width the six
             ranges ran 76 px past a 320 px phone screen. */}
-        <SegmentedControl value={timeframe} onValueChange={(v) => setTimeframe(v as Timeframe)} className="mb-4 flex w-full">
+        <SegmentedControl aria-label={tCommon("timeframeLabel")} value={timeframe} onValueChange={(v) => setTimeframe(v as Timeframe)} className="mb-4 flex w-full">
           {TIMEFRAMES.map((tf) => (
             <SegmentedControlItem key={tf} value={tf} className="min-w-0 flex-1 px-1">
               {tCommon(`timeframe.${tf}` as never)}
@@ -125,7 +131,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
         {chartLoading ? (
           <Skeleton className="h-[400px] w-full" />
         ) : candles.length > 0 ? (
-          <CandleChart candles={candles} height={400} />
+          <CandleChart candles={candles} timeframe={timeframe} height={400} />
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-muted-foreground">
             {t("chartUnavailable")}

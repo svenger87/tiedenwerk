@@ -1,110 +1,84 @@
 # School schedule
 
-The `/schedule` page — kids' weekly school timetable, with per-day pack-list reminders.
+The `/schedule` page: what each child has at school today or tomorrow, what goes in the bag, and the week below it.
 
-![School schedule — Mon-Fri grid with per-period subjects](images/schedule-week-grid.png)
+![School schedule, from an earlier version: Monday to Friday with each lesson](images/schedule-week-grid.png)
 
-Configured via [Settings → Family members](People-and-Devices) (mark people as "child / student") and [Settings → School schedule](Architecture#settings-keys-at-a-glance) (period definitions, pack lists). The `/schedule` view is the **consumer** surface — kids check it before leaving for school.
+> This page describes 1.52. The day at the top of the page, today's packing list and bell times per child are new in it; 1.51 shows the week with one set of bell times for the whole family.
 
-## Layout
+You look things up on `/schedule` and change them in **Settings → School schedule**. The **Edit** button (a pencil) at the top of the page goes straight there, to the child you are looking at.
 
-The page renders the active child's week in a grid:
+## Setting it up
 
-- **Rows**: configured periods (1, 2, 3, ...)
-- **Columns**: Mon / Tue / Wed / Thu / Fri
-- **Cells**: subject + room + start/end time
+1. **Mark the children.** In [Settings → Family members](People-and-Devices), switch on *Child / student* for each child with a timetable.
+2. **Check the bell times.** In Settings → School schedule, **Bell times** opens the list of periods.
+3. **Add the subjects**, each with a name, a colour and an icon. The family shares one list.
+4. **Fill in the week.** Pick the child, tap an empty box in their week, and choose the subject and, if you like, the room.
+5. **Fill in the pack list**: what each subject needs.
 
-The current period is highlighted. Empty periods (free hours) show as subtle gray.
+### Bell times, for each child if needed
 
-## Per-child view
+A new family starts with eight periods of 45 minutes from 08:00 to 15:35. Change the times, or add and remove periods.
 
-If you have multiple kids in school, the page header has a person-picker. Tap a child's avatar → their schedule appears.
+Children at different schools can have different times. In the **Bell times** dialog, pick the child and choose:
 
-The dashboard's **schedule widget** also picks one child (the one who's most-actively using the kiosk based on touch-fingerprint correlation, or the first child you marked). To see the others, navigate to `/schedule`.
+- **Same as the family**: the shared list. A change here applies to every child without times of their own.
+- **Own times for …**: only this child's.
 
-## Pack list
+When you change a time, the lessons already entered move with it.
 
-Below the schedule grid, a **pack list** shows what to bring for tomorrow's classes. Pulled from:
+### Pack list
 
-- **Per-subject pack items** — "Bring sportswear for PE" — configured in [Settings → School schedule → Pack list](Architecture#settings-keys-at-a-glance)
-- **Tomorrow's actual classes** — only items relevant to subjects in tomorrow's grid show up
+One entry per subject, with the things separated by commas: `Sportswear, sneakers, water bottle` for PE. An entry also counts for longer subject names that contain it, so *Sport* covers *Sport (Halle)*. The list is shared by all children, and starts with a few German examples you can change or delete.
 
-Example: tomorrow has PE → pack list shows "Sportswear, Sneakers, Water bottle". Reset every morning.
+Rename a subject and its lessons and its pack list entry follow.
 
-## Configuration
+### Changing a lesson
 
-Three things to configure in **Settings → School schedule**:
+In the child's week in Settings → School schedule, tap the lesson. A small window shows its time and room, with **Edit** and a button to delete it.
 
-### 1. Periods (the time grid)
+There is one regular week. A change stays until you change it back, so when only this Tuesday is different, undo it afterwards.
 
-The default is 8 periods, 45 min each, with German-school-style breaks:
+## The day comes first
 
-```
-1. 08:00–08:45
-2. 08:50–09:35
-   (break 15 min)
-3. 09:50–10:35
-4. 10:40–11:25
-   (break 15 min)
-5. 11:40–12:25
-6. 12:30–13:15
-   (lunch)
-7. 14:00–14:45
-8. 14:50–15:35
-```
+The page leads with the day that matters:
 
-Edit these via the **gear icon** in the page header → **Edit period grid**. Each period has start + end time. Add / remove rows as your school's bell schedule requires.
+- **Before and during school**: today. The lesson that is on now is marked, and a line at the top says what comes next.
+- **After the last lesson**, at weekends and in the holidays: the next school day.
 
-### 2. Subjects
+Next to the lessons is the bag for that day: the pack list of the subjects on it. Tick things off as they go in. The ticks are kept per child while the page stays open; they aren't saved, so a reload starts afresh.
 
-Each unique subject is a row in `public.subjects` with:
-- **Name**
-- **Color** (per-subject visual differentiation)
-- **Icon** (Lucide icon name; Math → Calculator, English → BookOpen, etc.)
+If you set a time for **Show next school day from** (see [On the Home screen](#on-the-home-screen)), the page turns to the next day at that time instead.
 
-Configure in Settings → School schedule. Subjects are family-wide — if both kids share a school, share their subjects.
+## The week below
 
-### 3. Pack lists
+Monday to Friday with subject, room and times: a table on a wide screen, a card per day on a phone. A gap between two lessons is shown as a free period. At the weekend it shows the coming week.
 
-Per-subject "what to bring". Each pack list is a comma-separated list of items, e.g. `Sportswear, Sneakers, Water bottle` for PE.
+Days without school say so. Public and school holidays come from **Settings → Holidays**: see [Calendar → Holidays](Calendar#holidays).
 
-Pack lists are family-wide so all kids' schedules read from the same lookup. If different schools require different items per subject, customize via per-subject names (e.g. "PE - Anna's school" vs "PE - Tom's school").
+## More than one child
 
-## Day-detail panel
+With several children, their names are at the top of the page: tap one to see that timetable. It opens on the first child.
 
-Tap a cell → side panel showing:
+## On the Home screen
 
-- Subject name + color/icon
-- Time range
-- Room (if recorded)
-- Edit button to change subject / room / time
+The **School schedule** widget shows one child, with names to tap for the others. Under **Settings → Widgets → School schedule** you can choose:
 
-Tap an empty cell → "Add lesson" dialog.
+- **One widget per child**: a card for every child who has a timetable
+- **Show all classes equally**: every lesson the same size
+- **Show next school day from**: a time in the evening from which it shows the next school day. Off unless you switch it on.
 
-## Patterns that work well
-
-- **Morning routine**: kids glance at the kiosk while eating breakfast → "okay, today is Math first period in Room A12"
-- **Friday-night-prep**: parent + kid review next week's schedule together, pre-pack anything weird
-- **Substitute schedule**: when school sends a one-off "no Math today, German instead" note, edit the cell directly. Reverts to the regular schedule by default the next week.
-
-## Persistence
-
-- `public.subjects` — subjects per family
-- `public.schedules` — one row per (child, day-of-week) with `time_slots` JSONB array
-- `public.settings.schedule_periods` — period grid (12 periods × start/end)
-- `public.settings.schedule_pack_items` — pack list per subject
-
-Real-time published, so editing on a phone propagates to the kitchen wall in ~1 s.
+The [screensaver](Screensaver) can show the children's lessons and what to bring as well: **Settings → Screensaver → Children's lessons**.
 
 ## What's not supported
 
-- **Multi-week / rotating schedules** (A/B weeks). Workaround: edit the whole week each Sunday for the next week.
-- **Substitute / cancellation tracking.** Edit cells directly when changes happen; no historical record.
-- **Homework tracking per subject.** Use [Tasks](Tasks) tagged with the subject name as a workaround.
-- **Multiple schools per family with different period grids.** One grid for the whole family.
+- **A/B weeks** or other timetables that alternate. Change the week by hand when it switches.
+- **Substitute lessons and cancellations** for a single day (see [Changing a lesson](#changing-a-lesson)).
+- **Lessons on Saturday or Sunday.**
+- **Homework.** Use [Tasks](Tasks).
 
 ## Related
 
-- [People-and-Devices](People-and-Devices) — mark a person as "child" to enable schedule features
-- [Dashboard](Dashboard) — schedule widget shows today's lessons
-- [Tasks](Tasks) — homework / project assignments
+- [People & devices](People-and-Devices): marking a person as a child
+- [Dashboard](Dashboard): the widgets on the Home screen
+- [Tasks](Tasks): homework and projects

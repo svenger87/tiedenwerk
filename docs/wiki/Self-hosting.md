@@ -83,7 +83,7 @@ In a git install, all driven from `webapp/docker/.env`. The shipped `.env.exampl
 | `TIEDENWERK_ALLOW_INSECURE_WAN` | empty | `true` accepts sign-ins and access tokens over plain http from the internet. Not recommended. See [Security](Security-and-Threat-Model#use-https) |
 | `TRAEFIK_CERT_RESOLVER` | `letsencrypt` | Name of your Traefik cert resolver |
 | `TRAEFIK_NETWORK` | `proxy` | External network Traefik watches |
-| `PHOTON_URL` | *(empty)* | The place search behind the calendar's Location field. Empty: komoot's public [Photon](https://photon.komoot.io) (free, no key). Point it at your own Photon to keep those searches on your network |
+| `PHOTON_URL` | *(empty)* | The place search behind the calendar's Location field, and the place names of photos (sent as positions rounded to about 100 m; see [Photos](Photos#place-names-and-your-privacy)). Empty: komoot's public [Photon](https://photon.komoot.io) (free, no key). Point it at your own Photon to keep both on your network |
 | `PUID`, `PGID` | *(empty)* | The numeric user and group the webapp runs as and the uploaded files (`DATA_DIR/storage/files`) belong to, for a NAS share owned by your own user: `99`/`100` on Unraid, usually `1000`/`1000` elsewhere. Empty keeps `1001:1001`. After a change, the next start hands the uploaded files over once. PostgreSQL and PostgREST keep their images' own users |
 
 The desktop app finds the server on the home network through an mDNS
@@ -333,10 +333,12 @@ Open Tiedenwerk on a device that isn't signed in, choose **Restore from a backup
 - **Who can restore.** On a server with no family yet, anyone who can reach it — the same as creating the first family. On a server that already has one, only when `TIEDENWERK_ALLOW_NEW_FAMILIES=true` is set, and then a `.zip` only from a device signed in to this server (so a stranger can't fill its disk with uploads). One restore runs at a time, and a restore that would leave less than 1 GB free on the disk is refused before it starts.
 - **What is checked.** Every file in the archive must be listed in its `tiedenwerk-backup.json` with exactly that size and SHA-256, and the archive must be complete. A download that was cut short, a changed file, a file the list doesn't name or a name pointing outside its folder is refused, and nothing is restored: no family, no files. The archive is a plain, uncompressed `.zip` (photos are already compressed), so Windows Explorer and macOS Finder open it to look inside, but a backup that was unpacked and zipped again is no longer one Tiedenwerk restores — keep the file you downloaded.
 - **Backups from before.** A `.json` backup from an earlier release still restores as it did. Its photos are not in the file: they come from this server's files folder when the family's files are there (a restore on the same server, or on one the old files folder was copied to), otherwise they are left out and the restore says how many. Deleting a family deletes its photos and pictures from the server too, so a `.json` backup of a family that has since been deleted restores without them; a `.zip` backup carries its files and restores whole. The same holds for a family that still exists: a `.json` backup of it restored as a copy shows a picture that was replaced or removed since the backup as missing, because the nightly clean-up has removed the old file; the `.zip` backup carries it.
+- **What didn't come back.** When something could not be restored, Tiedenwerk lists it with the numbers (photos, entries, integrations to connect again) after the restore, and the list stays until you close it. Sign-ins and keys, such as those for Home Assistant, Immich, Google or a CalDAV calendar, are never in a backup; it only notes which there were. A backup from an earlier release has no such note, so its restore does not mention them.
+- **How large the data may be.** Pictures don't count here: the limit is on the data itself, the `tiedenwerk-backup.json`. In a `.zip` it may be up to 100 MB, as a plain `.json` file up to 25 MB. A family with more than that is told so when it asks for the download, instead of getting a file that can't be restored; use the full backup for it. A `.zip` whose data is over 25 MB restores only on a release that has the 100 MB limit.
 
 ### Behind a reverse proxy
 
-Tiedenwerk itself takes an archive of any size, streamed to disk, but the upload has to arrive within five minutes (Node's limit for one request, the same for every request to the server). On your home network that is several gigabytes; over a slow internet uplink it may not be, so restore from a device on the same network as the server. A proxy in front of Tiedenwerk often has limits of its own, and the upload then fails part way with *HTTP 413* or a broken connection:
+Tiedenwerk itself sets no limit on the pictures in an archive (the data in it has [one](#restoring-a-family-backup)) and streams it to disk, but the upload has to arrive within five minutes (Node's limit for one request, the same for every request to the server). On your home network that is several gigabytes; over a slow internet uplink it may not be, so restore from a device on the same network as the server. A proxy in front of Tiedenwerk often has limits of its own, and the upload then fails part way with *HTTP 413* or a broken connection:
 
 - **nginx, SWAG, Nginx Proxy Manager, Synology**: nginx refuses bodies over 1 MB unless told otherwise. Set `client_max_body_size 0;` (no limit) in the server block (SWAG's example on [HTTPS](HTTPS#swag-or-nginx-proxy-manager-on-unraid) has it; in Nginx Proxy Manager it goes in the host's *Advanced* tab). `proxy_request_buffering off;` beside it passes the upload through instead of writing it to the proxy's own disk first, and long uploads need `proxy_read_timeout 600s;` and `client_body_timeout 600s;`.
 - **Traefik v3**: the entrypoint's `respondingTimeouts.readTimeout` is 60 seconds by default and ends any upload that takes longer. Raise it, for example `--entrypoints.websecure.transport.respondingTimeouts.readTimeout=10m`.
@@ -595,11 +597,11 @@ script of your own that checks a dump for `CREATE SCHEMA auth` rejects every
 good dump of such an install. Check for Tiedenwerk's own tables instead:
 
 ```bash
-docker exec -i kinboard-db pg_restore -l < /backups/kinboard-$(date +%F).pgdump | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public '
+docker exec -i tiedenwerk-db pg_restore -l < /backups/tiedenwerk-$(date +%F).pgdump | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public '
 # a healthy dump lists about 63; a failed one, none
 ```
 
-A database folder belongs to the image that created it. `kinboard-postgres`
+A database folder belongs to the image that created it. `tiedenwerk-postgres`
 refuses a folder written by `supabase/postgres` (another PostgreSQL version,
 built against another C library, whose text indexes would be silently out of
 order) and says so in the database container's log, changing nothing.
@@ -659,15 +661,15 @@ Tiedenwerk has 18 scheduled jobs: calendar syncs, reminders and notifications, p
 
 | | Git install (`webapp/docker/docker-compose.yml`) | One-file install (`compose.yml`) |
 |---|---|---|
-| Runs the jobs | the `kinboard-cron` container (ofelia), which calls into the webapp | the webapp itself (`TIEDENWERK_SCHEDULER=internal`, set in the file) |
+| Runs the jobs | the `tiedenwerk-cron` container (ofelia), which calls into the webapp | the webapp itself (`TIEDENWERK_SCHEDULER=internal`, set in the file) |
 | Where the job list comes from | labels on the webapp container, read when `cron` starts | the image |
 | After an update | `cron` has to be recreated after the webapp (above) | nothing: a new image is a new job list |
 | Docker socket | `cron` has it | no container has it |
-| Its log | `docker logs kinboard-cron` | `docker logs kinboard-webapp 2>&1 \| grep internal-scheduler` |
+| Its log | `docker logs tiedenwerk-cron` | `docker logs tiedenwerk-webapp 2>&1 \| grep internal-scheduler` |
 
 Both run the jobs at the same times: the fixed-time ones (`todo-reminders` at 08:00, `birthday-reminders` at 07:00) in UTC, whatever `TZ` says. The internal scheduler never starts a job while its previous run is still going, and after the server was down it does not make up the runs it missed; a job that fails is logged and runs again at its next time.
 
-**Never set `TIEDENWERK_SCHEDULER=internal` in a git install while `kinboard-cron` runs**: every job would run twice, and every reminder arrive twice.
+**Never set `TIEDENWERK_SCHEDULER=internal` in a git install while `tiedenwerk-cron` runs**: every job would run twice, and every reminder arrive twice.
 
 Schema changes ship as numbered files in `webapp/docker/migrations/` (`NNN_topic.sql`). **You do not normally need to run them**: the webapp container applies every migration it has not applied before when it starts, records it (with a checksum) in `tiedenwerk.schema_migrations`, and refuses to start rather than serve against a half-applied schema. Pulling a new image and restarting is enough.
 
@@ -680,17 +682,17 @@ cd webapp/docker
 
 ### Still the old version after updating
 
-Settings still shows the old version after the update. In almost every case the update did run, just not where the running containers come from. Three commands tell you which case you are in:
+Settings still shows the old version after the update. In almost every case the update did run, just not where the running containers come from. Three commands tell you which case you are in (an install from before the rename has `kinboard-webapp` instead of `tiedenwerk-webapp`; the first command shows which):
 
 ```bash
-docker ps --format '{{.Names}}  {{.Image}}' | grep kinboard
-docker inspect kinboard-webapp --format '{{.Config.Image}}'
-docker inspect kinboard-webapp --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}  {{ index .Config.Labels "com.docker.compose.project.config_files" }}'
+docker ps --format '{{.Names}}  {{.Image}}' | grep -E 'tiedenwerk|kinboard'
+docker inspect tiedenwerk-webapp --format '{{.Config.Image}}'
+docker inspect tiedenwerk-webapp --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}  {{ index .Config.Labels "com.docker.compose.project.config_files" }}'
 ```
 
 | What they show | What it means | What to do |
 |---|---|---|
-| `kinboard-webapp` with a bare image id (such as `9ce8c0e45da6`) instead of `ghcr.io/svenger87/tiedenwerk:…` | The new image was pulled, but the container still runs the old one: nothing recreated it | Up again in the place it came from (next row). From the git folder: `cd webapp/docker && docker compose up -d --force-recreate webapp`, then `docker compose up -d --no-deps --force-recreate cron`, with your `-f` files |
+| `tiedenwerk-webapp` with a bare image id (such as `9ce8c0e45da6`) instead of `ghcr.io/svenger87/tiedenwerk:…` | The new image was pulled, but the container still runs the old one: nothing recreated it | Up again in the place it came from (next row). From the git folder: `cd webapp/docker && docker compose up -d --force-recreate webapp`, then `docker compose up -d --no-deps --force-recreate cron`, with your `-f` files |
 | The folder in the third line is not the one you updated, or the file is not the one you think (an OpenMediaVault, Portainer, Dockge or Unraid folder, say) | The containers were started from somewhere else, and `git pull` or `./start.sh` in another folder doesn't touch them | Update where they come from: in a Compose UI, Pull, then Up there ([Compose UIs](Compose-UIs)). A git folder next to it is a second, unused copy |
 | The second line ends in a version (`:1.16.0`) or a `sha-…` tag | The tag is pinned, and a pinned tag never moves | Set `TIEDENWERK_TAG=latest` (in `.env`, or your tool's variables), or remove it, then Up |
 | `.env` in `webapp/docker` has `PROJECT_NAME=kbupg` (or `kbinstall`, `kbbak`), or `kbupg-…` containers run | A developer test (`test-upgrade.sh` before 1.50) rewrote `.env` to point at its own throwaway copy. Your data is untouched, but `docker compose` and `./start.sh` there act on the test copy, and a fresh start would come up empty | Remove the test copy: `docker compose -p kbupg down -v --remove-orphans` (only the test's containers go). Put your own values back into `.env`; from 1.50 `./start.sh up` stops on such an `.env` and lists the lines. Then update as usual |
@@ -699,7 +701,7 @@ docker inspect kinboard-webapp --format '{{ index .Config.Labels "com.docker.com
 To check the result, read the version off the running container:
 
 ```bash
-docker inspect kinboard-webapp --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
+docker inspect tiedenwerk-webapp --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
 ```
 
 A Tiedenwerk on another machine updates the same way, on that machine: the published image, pulled there by the steps above or by the auto-update below. Don't build an image from a working copy and copy it across: Next.js bakes the `NEXT_PUBLIC_*` values of a `webapp/.env.local` into the page at build time, and such a page loads and then never gets past "Loading…". To build from source on purpose, use `docker-compose.build.yml` from a clean checkout.
@@ -716,6 +718,19 @@ A Tiedenwerk on another machine updates the same way, on that machine: the publi
 > `pre-upgrade-<timestamp>-storage.tar.gz`; set `TIEDENWERK_BACKUP_DIR` to put
 > them elsewhere, and `BACKUP_KEEP` (default 5) for how many to keep. Nothing
 > is dumped on a run where no image changed.
+>
+> **When the backup fails**, the update does not happen, and the failed
+> attempt removes the files it wrote itself; earlier backups stay. Before it
+> writes anything it checks that the backup folder has room for the uploaded
+> files and the dump, with 256 MB left over. Settings says that an update is
+> waiting for its backup and, for lack of room, how much is needed and how
+> much is free. Where the updater looks for updates itself (the all-in-one
+> image and compose UIs), it tries again on its own, waiting longer each time,
+> at most six hours. On a git install the next try comes with the next
+> announced image, or when you run the update yourself; after an update by
+> hand, the notice goes with the next half-hourly check. What a run that was
+> cut short left half-written in the backup folder (`.pre-upgrade-*.partial`)
+> is removed at the start of the next backup.
 >
 > An install that keeps its secrets in a [config folder](#the-config-folder-installs-that-have-one)
 > gets a third file, `pre-upgrade-<timestamp>-config.tar.gz`: readable by root

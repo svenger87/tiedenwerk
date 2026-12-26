@@ -34,7 +34,7 @@ servers:
   - url: "{tiedenwerk_url}/api/integration/v1"
     variables:
       tiedenwerk_url:
-        default: "http://tiedenwerk.local:3000"
+        default: "http://tiedenwerk.local:3001"
         description: The address of the Tiedenwerk instance.
 
 security:
@@ -101,6 +101,11 @@ paths:
         They shipped earlier as null/false placeholders rather than being
         absent, precisely so entities built on them kept working when the
         engine arrived — which is what happened.
+
+        If part of it cannot be read the whole call answers `500`, never a
+        summary with zeros in it: keep the last values, or show them as
+        unavailable, and ask again. Only `school_tomorrow` can fail on its own;
+        its `school_day` is `null` then.
       x-required-scope: family:read
       responses:
         "200":
@@ -117,6 +122,11 @@ paths:
                   tomorrow: { type: string, format: date }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "500":
+          description: Part of the summary could not be read. Ask again at the next poll.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /energy/current:
     get:
@@ -2843,6 +2853,18 @@ paths:
 
         Events are produced by database triggers, so an action taken in the
         Tiedenwerk UI emits one just as an API call does.
+
+        An event is handed out about five seconds after it happened. Ids are
+        given out before the change is committed, so without the wait a slower
+        change could appear below a cursor that had already passed it.
+
+        If `after` is higher than the newest event there is, the answer has
+        `reset: true` and `cursor` is the newest id already handed out (`0`
+        when there is none).
+        That happens after an older backup was restored, or when every event up
+        to `after` has expired. Store the `cursor` as usual, even though it is
+        lower: a client that keeps its old one receives nothing until the ids
+        have caught up.
       x-required-scope: events:read
       parameters:
         - name: after
@@ -2876,7 +2898,12 @@ paths:
                   events:
                     type: array
                     items: { $ref: "#/components/schemas/DomainEvent" }
-                  cursor: { type: integer }
+                  cursor:
+                    type: integer
+                    description: The `after` to send next time.
+                  reset:
+                    type: boolean
+                    description: True when `after` was ahead of the log and `cursor` has gone back.
                   has_more:
                     type: boolean
                     description: True when the page was truncated — fetch again immediately rather than waiting for the next poll.
@@ -3235,6 +3262,12 @@ paths:
         points, while the day is still open. A day already closed can no
         longer be changed.
 
+        A `status` sent together with other fields is ignored when it is the
+        one the task already has (as `GET /lists/tasks` reports it), so a
+        client can send a whole item back to rename or re-date it. Sent on its
+        own, `completed` marks a recurring task done for today even when it is
+        not due yet.
+
         `person_id` (tasks only) assigns or unassigns the task; it must be a
         person in the same family, or `null`. `recurrence`, `priority`, `icon`,
         `points`, `rotation_person_ids` and `track_completion` (tasks only)
@@ -3319,7 +3352,8 @@ paths:
             A recurring task on the `tasks` list cannot be reopened with
             `status: needs_action`, unless it takes turns or tracks whether
             it was done; and such a task cannot be completed before its
-            first due day.
+            first due day. Completing a recurring task and changing its `due`
+            or `recurrence` also takes two requests.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -4531,6 +4565,34 @@ components:
         - tiedenwerk_device_joined
         - tiedenwerk_context_changed
 
+    MealOfTheDay:
+      type: object
+      description: |
+        `state` is the dish. A planned meal is either a free-text note or a
+        recipe, and both resolve to a name here — the recipe case once
+        reported the literal string "recipe", which read as "Dinner: recipe"
+        on a wall display.
+
+        With several meals planned it is dinner, else lunch, breakfast or
+        snack, in that order. `meal_type` says which; `meals` has them all.
+      properties:
+        state: { type: [string, "null"] }
+        meal: { type: [string, "null"] }
+        recipe_id: { type: [string, "null"], format: uuid }
+        meal_type:
+          type: [string, "null"]
+          enum: [breakfast, lunch, dinner, snack, null]
+          description: Which meal `state` is. Null when nothing is planned.
+        meals:
+          type: array
+          description: Everything planned that day, breakfast to snack.
+          items:
+            type: object
+            properties:
+              meal_type: { type: string, enum: [breakfast, lunch, dinner, snack] }
+              meal: { type: [string, "null"] }
+              recipe_id: { type: [string, "null"], format: uuid }
+
     FamilySummary:
       type: object
       required:
@@ -4592,19 +4654,13 @@ components:
         shopping_items:
           type: integer
           description: Open (unchecked) items.
-        meal_today:
-          type: object
-          description: |
-            `state` is the dish. A planned meal is either a free-text note or a
-            recipe, and both resolve to a name here — the recipe case once
-            reported the literal string "recipe", which read as "Dinner: recipe"
-            on a wall display.
-          properties:
-            state: { type: [string, "null"] }
-            meal: { type: [string, "null"] }
-            recipe_id: { type: [string, "null"], format: uuid }
+        meal_today: { $ref: "#/components/schemas/MealOfTheDay" }
         tasks_due:
           type: object
+          description: |
+            Counted as the task page counts. A repeating task is open only
+            while it is due, and overdue from the day after it came due until
+            it is done.
           properties:
             state: { type: integer }
             open: { type: integer }
@@ -4656,12 +4712,7 @@ components:
         tasks_overdue:
           type: integer
           description: Its own value, not only an attribute of tasks_due, so "something is overdue" is a trivial automation.
-        meal_tomorrow:
-          type: object
-          properties:
-            state: { type: [string, "null"] }
-            meal: { type: [string, "null"] }
-            recipe_id: { type: [string, "null"], format: uuid }
+        meal_tomorrow: { $ref: "#/components/schemas/MealOfTheDay" }
         pocket_money:
           type: array
           description: One entry per child with an account. Balances are in currency units, not cents.
@@ -4750,6 +4801,13 @@ components:
             type:
               type: [string, "null"]
               enum: [rest, bio, paper, recyclable, packaging, null]
+            types:
+              type: array
+              description: |
+                Every bin the entry names, for an entry that covers two
+                ("Restmüll und Biotonne"). `type` is one of them. Empty when
+                the entry names no known bin; its own words are in `state`.
+              items: { type: string, enum: [rest, bio, paper, recyclable, packaging] }
             date: { type: [string, "null"], format: date }
             days_until: { type: [integer, "null"] }
             upcoming:
@@ -4759,4 +4817,7 @@ components:
                 properties:
                   title: { type: string }
                   type: { type: [string, "null"] }
+                  types:
+                    type: array
+                    items: { type: string, enum: [rest, bio, paper, recyclable, packaging] }
                   date: { type: string, format: date }

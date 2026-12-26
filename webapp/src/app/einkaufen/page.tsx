@@ -41,9 +41,11 @@ import { readEinkaufenEntry } from "@/lib/einkaufen-entry";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useBringLink } from "@/components/shopping/use-bring-link";
 import { useShoppingActions } from "@/components/shopping/use-shopping-actions";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 export default function EinkaufenPage() {
   const t = useTranslations("einkaufen");
+  usePageTitle(t("title"));
   // Drives whether the out-of-scope "back" link is rendered at all (see below).
   const isStandalone = useIsStandalone();
   // Where in Tiedenwerk this tab came from, if it came from Tiedenwerk at all.
@@ -56,7 +58,7 @@ export default function EinkaufenPage() {
 
   // Fetch items with offline support
   const shopping = useOfflineShopping();
-  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow } = shopping;
+  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow, failedItems, discardFailed } = shopping;
 
   // The shop app is not a Bring! view and never mentions it, but it syncs as
   // it opens and after each change, like /shopping: what a partner adds in
@@ -390,7 +392,7 @@ export default function EinkaufenPage() {
               <p className="text-sm text-muted-foreground">
                 {t("subtitleProgress", { unchecked: uncheckedItems.length, total: totalItems })}
                 {progress === 100 && totalItems > 0 && (
-                  <span className="text-success ml-1">{t("allDoneSuffix")}</span>
+                  <span className="text-success-strong ml-1">{t("allDoneSuffix")}</span>
                 )}
               </p>
             </div>
@@ -398,7 +400,7 @@ export default function EinkaufenPage() {
           {backLink}
         </div>
 
-        <OfflineBanner onSyncClick={syncNow} isSyncing={isSyncing} />
+        <OfflineBanner onSyncClick={syncNow} isSyncing={isSyncing} failedItems={failedItems} onDiscardClick={discardFailed} />
 
         <div className="h-1 bg-secondary relative">
           <motion.div

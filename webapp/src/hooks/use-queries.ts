@@ -35,12 +35,14 @@ import type {
   TableUpdate,
 } from "@/types/database";
 import { asJson } from "@/lib/db/json";
+import { saveScheduleDay } from "@/lib/schedule-day";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { DEVICE_SELECT } from "@/lib/device-columns";
 import { RequestError } from "@/lib/user-error";
 import { overlapFilter } from "@/lib/all-day";
 import { familyDayKeyOf } from "@/lib/family-wall-time";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { requireSettingRead } from "@/lib/setting-read";
 import { isValidTimeZone } from "@/lib/integration-event-input";
 
 // ===================
@@ -304,9 +306,12 @@ export function useJoinFamily() {
     mutationFn: async ({
       joinCode,
       deviceName,
+      wallScreen,
     }: {
       joinCode: string;
       deviceName: string;
+      /** This device hangs on the wall (devices.is_kiosk); only counts for a device the family does not know yet. */
+      wallScreen?: boolean;
     }) => {
       const hardwareId = await getDeviceId();
       const fingerprint = getDeviceFingerprint();
@@ -324,7 +329,7 @@ export function useJoinFamily() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ joinCode, deviceName, hardwareId, fingerprint }),
+        body: JSON.stringify({ joinCode, deviceName, hardwareId, fingerprint, wallScreen }),
       });
 
       // The reason travels with the error, so the join page can tell a wrong
@@ -370,9 +375,12 @@ export function useCreateFamilyWithDevice() {
     mutationFn: async ({
       familyName,
       deviceName,
+      wallScreen,
     }: {
       familyName: string;
       deviceName: string;
+      /** This device hangs on the wall (devices.is_kiosk). */
+      wallScreen?: boolean;
     }) => {
       const hardwareId = await getDeviceId();
       const fingerprint = getDeviceFingerprint();
@@ -385,7 +393,7 @@ export function useCreateFamilyWithDevice() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ familyName, deviceName, hardwareId, fingerprint }),
+        body: JSON.stringify({ familyName, deviceName, hardwareId, fingerprint, wallScreen }),
       });
 
       if (!response.ok) {
@@ -993,6 +1001,8 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  // A route behind the settings PIN: the PIN screen comes back up.
+  if (await isPinRequired(response)) relockSettings();
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) {
     throw new RequestError(data.error ?? `Request failed: ${response.status}`, { status: response.status });
@@ -1079,6 +1089,7 @@ export function useUpdateCaldavCalendar() {
           ...updates,
         }),
       });
+      if (await isPinRequired(response)) relockSettings();
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? `Update failed: ${response.status}`);
       return data;
@@ -1103,6 +1114,7 @@ export function useDeleteCaldavCalendar() {
           calendar_id: calendarId,
         }),
       });
+      if (await isPinRequired(response)) relockSettings();
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? `Delete failed: ${response.status}`);
       return data;
@@ -1300,7 +1312,7 @@ export function useCreateEvent() {
   const tGoogle = useTranslations("calendar.googleToast");
 
   return useMutation({
-    mutationFn: async (event: {
+    mutationFn: async ({ mustReachProvider = false, ...event }: {
       calendar_id: string;
       title: string;
       description?: string;
@@ -1312,6 +1324,12 @@ export function useCreateEvent() {
       starts_on?: string;
       ends_on?: string;
       person_id?: string | null;
+      /**
+       * A move to another calendar: the original is deleted next, so an
+       * event its Google or CalDAV calendar did not take is removed again
+       * and the create fails, instead of staying here only.
+       */
+      mustReachProvider?: boolean;
     }) => {
        
       const { data, error } = await db
@@ -1332,12 +1350,28 @@ export function useCreateEvent() {
         event.calendar_id,
       );
       const pushTarget = eventPushTarget(calendar);
+      const takeBack = async (reason: string): Promise<never> => {
+        // A push that failed only on the way back may have reached the
+        // provider; one that never did has nothing to delete there.
+        await fetch(`/api/${pushTarget}/events`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ family_id: requireFamilyId(family), event_id: createdEvent.id }),
+        }).catch(() => undefined);
+        const { error: removeError } = await db.from("events").delete().eq("id", createdEvent.id);
+        queryClient.invalidateQueries({ queryKey: ["events", requireFamilyId(family)] });
+        throw removeError ?? new Error(reason);
+      };
       if (pushTarget === "caldav") {
         const caldavError = await pushToCaldav("POST", {
           family_id: requireFamilyId(family),
           event_id: createdEvent.id,
           calendar_id: event.calendar_id,
         });
+        if (caldavError && mustReachProvider) {
+          toast.error(tCaldav("moveFailed"), { description: caldavError });
+          return takeBack(caldavError);
+        }
         // Deliberately not thrown: the event exists locally and must
         // still appear. The toast tells the user it hasn't reached the
         // server; the next sync will retry nothing, so the repair path
@@ -1347,7 +1381,8 @@ export function useCreateEvent() {
       }
       if (pushTarget === "none") return createdEvent;
 
-      // Push to Google Calendar (non-blocking)
+      // Push to Google Calendar (non-blocking, but for a move)
+      let pushed = false;
       try {
         const response = await fetch("/api/google/events", {
           method: "POST",
@@ -1369,6 +1404,7 @@ export function useCreateEvent() {
           }),
         });
         if (response.ok) {
+          pushed = true;
           const result = await response.json();
           if (result.google_event_id) {
             createdEvent.google_event_id = result.google_event_id;
@@ -1378,11 +1414,15 @@ export function useCreateEvent() {
           // only logged, so an event that never reached the phone looked
           // exactly like one that did.
           console.warn("Failed to push event to Google Calendar");
-          toast.warning(tGoogle("pushFailed"));
+          if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
         }
       } catch (err) {
         console.warn("Error pushing event to Google:", err);
-        toast.warning(tGoogle("pushFailed"));
+        if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
+      }
+      if (mustReachProvider && !pushed) {
+        toast.error(tGoogle("moveFailed"));
+        return takeBack("the event did not reach Google Calendar");
       }
 
       return createdEvent;
@@ -1522,8 +1562,10 @@ export function useUpdateEvent() {
         return updatedEvent;
       }
 
-      // Push update to Google Calendar (non-blocking)
-      if (updatedEvent.google_event_id) {
+      // Push update to Google Calendar (non-blocking). Also for an event of a
+      // Google calendar that has no id there yet: its first push failed, and
+      // the route creates it now.
+      if (updatedEvent.google_event_id || calendar?.google_calendar_id) {
         try {
           const response = await fetch("/api/google/events", {
             method: "PATCH",
@@ -1779,92 +1821,6 @@ export function useShoppingItems() {
   // Pictures taken from the web are brought onto this server in the background.
   useKeepRemoteImages("shopping", result.data, ["shopping"]);
   return result;
-}
-
-export function useCreateShoppingItem() {
-  const db = createClient();
-  const queryClient = useQueryClient();
-  const { family, device } = useFamilyStore();
-
-  return useMutation({
-    mutationFn: async (item: {
-      name: string;
-      category?: string;
-      quantity?: number | null;
-      unit?: string | null;
-      notes?: string | null;
-      image_url?: string | null;
-      catalog_item_id?: string | null;
-      recipe_id?: string | null;
-      added_by?: string | null;
-    }) => {
-       
-      const { data, error } = await db
-        .from("shopping_items")
-        .insert({ ...item, family_id: requireFamilyId(family), source_device_id: device?.id })
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data as ShoppingItem;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.shoppingItems(requireFamilyId(family)),
-      });
-    },
-  });
-}
-
-export function useUpdateShoppingItem() {
-  const db = createClient();
-  const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
-
-  return useMutation({
-    mutationFn: async ({
-      id,
-      ...updates
-    }: Partial<ShoppingItem> & { id: string }) => {
-       
-      const { data, error } = await db
-        .from("shopping_items")
-        .update(updates)
-        .eq("id", id)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data as ShoppingItem;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.shoppingItems(requireFamilyId(family)),
-      });
-    },
-  });
-}
-
-export function useDeleteShoppingItem() {
-  const db = createClient();
-  const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
-
-  return useMutation({
-    mutationFn: async (id: string) => {
-       
-      const { error } = await db
-        .from("shopping_items")
-        .delete()
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.shoppingItems(requireFamilyId(family)),
-      });
-    },
-  });
 }
 
 // ===================
@@ -2146,44 +2102,8 @@ export function useUpsertSchedule() {
       day_of_week: number;
       change: (current: unknown[]) => unknown[];
     }) => {
-      const { data: existingData } = await db
-        .from("schedules")
-        .select("id, time_slots")
-        .eq("family_id", requireFamilyId(family))
-        .eq("person_id", schedule.person_id)
-        .eq("day_of_week", schedule.day_of_week)
-        .single();
-      const existing = existingData as { id: string; time_slots: unknown } | null;
-      const current = Array.isArray(existing?.time_slots) ? (existing.time_slots as unknown[]) : [];
-      const time_slots = schedule.change(current);
-
-      if (existing) {
-        const { data, error } = await db
-          .from("schedules")
-          .update({ time_slots: asJson(time_slots) })
-          .eq("id", existing.id)
-          .select()
-          .single();
-
-        if (error) throw error;
-        return data as Schedule;
-      } else {
-        // Insert
-         
-        const { data, error } = await db
-          .from("schedules")
-          .insert({
-            person_id: schedule.person_id,
-            day_of_week: schedule.day_of_week,
-            time_slots: asJson(time_slots),
-            family_id: requireFamilyId(family),
-          })
-          .select()
-          .single();
-
-        if (error) throw error;
-        return data as Schedule;
-      }
+      const row = await saveScheduleDay(db, requireFamilyId(family), schedule);
+      return row as Schedule;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -2579,12 +2499,18 @@ export function useSetting<T>(
   });
 }
 
+/**
+ * Saves a whole settings value. Refused while the value this screen reads has
+ * never loaded (lib/setting-read.ts). `ownRead` is for a caller that has just
+ * read the stored value itself, or deliberately resets it.
+ */
 export function useUpdateSetting<T>() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async ({ key, value }: { key: string; value: T }) => {
+    mutationFn: async ({ key, value, ownRead }: { key: string; value: T; ownRead?: boolean }) => {
+      if (!ownRead) requireSettingRead(queryClient, queryKeys.settings(requireFamilyId(family), key));
       const res = await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

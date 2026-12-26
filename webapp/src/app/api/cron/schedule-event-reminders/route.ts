@@ -5,10 +5,11 @@ import { formatEventTime } from "@/lib/notifications/format";
 import { getFamilyFormat } from "@/lib/family-locale";
 import { getPushTranslator } from "@/lib/notifications/messages";
 import { requireCronAuth } from "@/lib/cron-auth";
+import { familyTimeZone } from "@/lib/family-time";
+import { eventReminderLeads, type DevicePreferences } from "@/lib/notifications/delivery";
 
 export const dynamic = "force-dynamic";
 
-const DEFAULT_REMINDER_MINUTES = 30;
 // Half the cron interval (5 min) as the scan window buffer on each side
 const WINDOW_BUFFER_MINUTES = 5;
 
@@ -23,17 +24,22 @@ interface EventRow {
 /**
  * POST /api/cron/schedule-event-reminders
  * Runs every 5 minutes via Ofelia. For each family with active push subscriptions,
- * finds events starting within the configured reminder window and inserts rows
- * into scheduled_notifications. Idempotent — skips events that already have ANY
- * scheduled_notifications row (processed or not) for this exact occurrence
- * (matched on start_at). We deliberately don't filter on processed = false: the
- * 10-minute scan window overlaps process-notifications' delivery time (it flips
+ * and for each lead time its devices chose, finds events starting that far ahead
+ * and inserts a row into scheduled_notifications, which process-notifications
+ * sends to the devices with that lead time. Idempotent — skips events that
+ * already have a scheduled_notifications row (processed or not) for this exact
+ * occurrence (matched on start_at) and lead time. We deliberately don't filter
+ * on processed = false: the 10-minute scan window overlaps
+ * process-notifications' delivery time (it flips
  * processed = true at start_at - reminderMinutes, 5 min before the event exits
  * the window), so an unprocessed-only check let the next 5-min tick re-insert
  * and double-send. Scoping on start_at instead of "any row ever" still lets a
  * rescheduled event (new start_at) get a fresh reminder.
  *
  * All-day events are skipped — "in 30 min" is semantically meaningless for them.
+ *
+ * A failed read is a failed run (500), never "nothing to do": the job log is
+ * the only place anyone would see it. The next tick looks again.
  */
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
@@ -42,152 +48,163 @@ export async function POST(request: NextRequest) {
   const db = createAdminClient();
 
   // Collect families that have at least one active push subscription
-  const { data: familySubs } = await db
+  const { data: subsData, error: subsError } = await db
     .from("push_subscriptions")
-    .select("family_id")
+    .select("family_id, device_id")
     .eq("is_active", true);
 
-  if (!familySubs || familySubs.length === 0) {
-    return NextResponse.json({ scheduled: 0, skipped: 0 });
+  if (subsError) {
+    console.error("[schedule-event-reminders] Could not read push subscriptions:", subsError);
+    return NextResponse.json({ error: "Failed to read push subscriptions" }, { status: 500 });
   }
 
-  const familyIdSet = new Set<string>();
-  for (const s of familySubs as { family_id: string }[]) {
-    familyIdSet.add(s.family_id);
+  const subsByFamily = new Map<string, { device_id: string }[]>();
+  for (const sub of (subsData ?? []) as { family_id: string; device_id: string }[]) {
+    subsByFamily.set(sub.family_id, [...(subsByFamily.get(sub.family_id) ?? []), sub]);
   }
-  const familyIds = Array.from(familyIdSet);
 
   let totalScheduled = 0;
   let totalSkipped = 0;
+  let totalFailed = 0;
 
-  for (const familyId of familyIds) {
-    // process-notifications words the push itself again; the stored body was
-    // German for everyone ("Beginnt um …") and is now the family's.
-    const { locale, intlLocale } = await getFamilyFormat(familyId, db);
-    const t = getPushTranslator(locale);
-    // Read the family's configured reminder offset (take MAX across all device rows
-    // to be conservative — every device gets a fair chance to receive the reminder).
-    const { data: prefsData } = await db
+  for (const [familyId, subscriptions] of subsByFamily) {
+    const { data: prefsData, error: prefsError } = await db
       .from("notification_preferences")
-      .select("calendar_reminders, default_event_reminder_minutes")
+      .select("device_id, calendar_reminders, default_event_reminder_minutes")
       .eq("family_id", familyId);
 
-    const prefs = (prefsData || []) as {
-      calendar_reminders: boolean;
-      default_event_reminder_minutes: number | null;
-    }[];
-
-    // If every device has the toggle off, skip this family entirely
-    const anyEnabled = prefs.length === 0 || prefs.some((p) => p.calendar_reminders !== false);
-    if (!anyEnabled) {
+    // Unreadable preferences say nothing about who wants a reminder, or when.
+    if (prefsError) {
+      console.error(`[schedule-event-reminders] Could not read preferences of family ${familyId}:`, prefsError);
+      totalFailed++;
       continue;
     }
 
-    const reminderMinutes = prefs.reduce((max, p) => {
-      const val = p.default_event_reminder_minutes ?? DEFAULT_REMINDER_MINUTES;
-      return val > max ? val : max;
-    }, DEFAULT_REMINDER_MINUTES);
+    const leads = eventReminderLeads(subscriptions, (prefsData ?? []) as DevicePreferences[]);
+    if (leads.length === 0) continue;
 
-    // Scan window: events starting in [reminderMinutes - BUFFER, reminderMinutes + BUFFER]
-    // from now. This catches events regardless of which 5-min tick fires first.
-    const windowMinStart = reminderMinutes - WINDOW_BUFFER_MINUTES;
-    const windowMinEnd = reminderMinutes + WINDOW_BUFFER_MINUTES;
+    // process-notifications words the push itself again; the stored body was
+    // German for everyone ("Beginnt um …") and is now the family's.
+    const { locale, clockLocale } = await getFamilyFormat(familyId, db);
+    const t = getPushTranslator(locale);
+    const timeZone = await familyTimeZone(familyId, db);
 
-    const now = new Date();
-    const rangeStart = new Date(now.getTime() + windowMinStart * 60 * 1000);
-    const rangeEnd = new Date(now.getTime() + windowMinEnd * 60 * 1000);
+    for (const reminderMinutes of leads) {
+      // Scan window: events starting in [reminderMinutes - BUFFER, reminderMinutes + BUFFER]
+      // from now. This catches events regardless of which 5-min tick fires first.
+      const windowMinStart = reminderMinutes - WINDOW_BUFFER_MINUTES;
+      const windowMinEnd = reminderMinutes + WINDOW_BUFFER_MINUTES;
 
-    // Fetch upcoming non-all-day events for this family within the window
-    const { data: eventsData, error: eventsError } = await db
-      .from("events")
-      .select("id, calendar_id, title, start_at, calendars!inner(family_id)")
-      .eq("calendars.family_id", familyId)
-      // Not an unticked Google calendar (lib/google-calendar-reconcile.ts).
-      .or(VISIBLE_CALENDARS, { referencedTable: "calendars" })
-      .eq("all_day", false)
-      .gte("start_at", rangeStart.toISOString())
-      .lte("start_at", rangeEnd.toISOString());
+      const now = new Date();
+      const rangeStart = new Date(now.getTime() + windowMinStart * 60 * 1000);
+      const rangeEnd = new Date(now.getTime() + windowMinEnd * 60 * 1000);
 
-    if (eventsError) {
-      console.error(`[schedule-event-reminders] Error fetching events for family ${familyId}:`, eventsError);
-      continue;
-    }
+      // Fetch upcoming non-all-day events for this family within the window
+      const { data: eventsData, error: eventsError } = await db
+        .from("events")
+        .select("id, calendar_id, title, start_at, calendars!inner(family_id)")
+        .eq("calendars.family_id", familyId)
+        // Not an unticked Google calendar (lib/google-calendar-reconcile.ts).
+        .or(VISIBLE_CALENDARS, { referencedTable: "calendars" })
+        .eq("all_day", false)
+        .gte("start_at", rangeStart.toISOString())
+        .lte("start_at", rangeEnd.toISOString());
 
-    if (!eventsData || eventsData.length === 0) {
-      continue;
-    }
-
-    // Flatten the joined result into a typed array
-    const events: EventRow[] = (eventsData as unknown as Array<{
-      id: string;
-      calendar_id: string;
-      title: string;
-      start_at: string;
-      calendars: { family_id: string };
-    }>).map((e) => ({
-      id: e.id,
-      calendar_id: e.calendar_id,
-      title: e.title,
-      start_at: e.start_at,
-      family_id: e.calendars.family_id,
-    }));
-
-    for (const event of events) {
-      // Idempotency: check for any scheduled_notifications row already enqueued
-      // for this exact event occurrence (see doc comment above for why we don't
-      // filter on processed = false here).
-      const { data: existing } = await db
-        .from("scheduled_notifications")
-        .select("id")
-        .eq("notification_type", "calendar_reminder")
-        .eq("related_entity_id", event.id)
-        .eq("data->>start_at", event.start_at)
-        .limit(1)
-        .maybeSingle();
-
-      if (existing) {
-        totalSkipped++;
+      if (eventsError) {
+        console.error(`[schedule-event-reminders] Error fetching events for family ${familyId}:`, eventsError);
+        totalFailed++;
         continue;
       }
 
-      // scheduled_for = event.start_at - reminderMinutes
-      const scheduledFor = new Date(
-        new Date(event.start_at).getTime() - reminderMinutes * 60 * 1000
-      );
-
-      const timeStr = formatEventTime(event.start_at, intlLocale);
-
-      const { error: insertError } = await db
-        .from("scheduled_notifications")
-        .insert({
-          family_id: familyId,
-          notification_type: "calendar_reminder",
-          scheduled_for: scheduledFor.toISOString(),
-          title: event.title,
-          body: t("eventStartsAt", { time: timeStr }),
-          data: {
-            event_id: event.id,
-            calendar_id: event.calendar_id,
-            start_at: event.start_at,
-          },
-          related_entity_type: "event",
-          related_entity_id: event.id,
-        });
-
-      if (insertError) {
-        console.error(`[schedule-event-reminders] Insert failed for event ${event.id}:`, insertError);
+      if (!eventsData || eventsData.length === 0) {
         continue;
       }
 
-      totalScheduled++;
+      // Flatten the joined result into a typed array
+      const events: EventRow[] = (eventsData as unknown as Array<{
+        id: string;
+        calendar_id: string;
+        title: string;
+        start_at: string;
+        calendars: { family_id: string };
+      }>).map((e) => ({
+        id: e.id,
+        calendar_id: e.calendar_id,
+        title: e.title,
+        start_at: e.start_at,
+        family_id: e.calendars.family_id,
+      }));
+
+      for (const event of events) {
+        // Idempotency: check for a scheduled_notifications row already enqueued
+        // for this exact event occurrence (see doc comment above for why we don't
+        // filter on processed = false here) and this lead time. A row without one
+        // was queued before reminders carried it, and is for every device.
+        const { data: existing, error: existingError } = await db
+          .from("scheduled_notifications")
+          .select("data")
+          .eq("notification_type", "calendar_reminder")
+          .eq("related_entity_id", event.id)
+          .eq("data->>start_at", event.start_at);
+
+        if (existingError) {
+          // Not known to be new: queueing it anyway could remind twice.
+          console.error(`[schedule-event-reminders] Could not check event ${event.id}:`, existingError);
+          totalFailed++;
+          continue;
+        }
+
+        const queuedLeads = ((existing ?? []) as { data: { reminder_minutes?: string } | null }[]).map((q) => q.data?.reminder_minutes);
+        if (queuedLeads.some((lead) => lead === undefined || lead === String(reminderMinutes))) {
+          totalSkipped++;
+          continue;
+        }
+
+        // scheduled_for = event.start_at - reminderMinutes
+        const scheduledFor = new Date(
+          new Date(event.start_at).getTime() - reminderMinutes * 60 * 1000
+        );
+
+        const timeStr = formatEventTime(event.start_at, clockLocale, timeZone);
+
+        const { error: insertError } = await db
+          .from("scheduled_notifications")
+          .insert({
+            family_id: familyId,
+            notification_type: "calendar_reminder",
+            scheduled_for: scheduledFor.toISOString(),
+            title: event.title,
+            body: t("eventStartsAt", { time: timeStr }),
+            data: {
+              event_id: event.id,
+              calendar_id: event.calendar_id,
+              start_at: event.start_at,
+              reminder_minutes: String(reminderMinutes),
+            },
+            related_entity_type: "event",
+            related_entity_id: event.id,
+          });
+
+        if (insertError) {
+          console.error(`[schedule-event-reminders] Insert failed for event ${event.id}:`, insertError);
+          totalFailed++;
+          continue;
+        }
+
+        totalScheduled++;
+      }
     }
   }
 
-  console.log(`[schedule-event-reminders] Done. Scheduled ${totalScheduled}, skipped ${totalSkipped} (already queued)`);
+  console.log(`[schedule-event-reminders] Done. Scheduled ${totalScheduled}, skipped ${totalSkipped} (already queued), failed ${totalFailed}`);
 
-  return NextResponse.json({
-    scheduled: totalScheduled,
-    skipped: totalSkipped,
-    timestamp: new Date().toISOString(),
-  });
+  return NextResponse.json(
+    {
+      scheduled: totalScheduled,
+      skipped: totalSkipped,
+      failed: totalFailed,
+      timestamp: new Date().toISOString(),
+    },
+    { status: totalFailed > 0 ? 500 : 200 },
+  );
 }

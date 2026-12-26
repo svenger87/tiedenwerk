@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { requireCronAuth } from "@/lib/cron-auth";
 import { sweepFilesNow } from "@/lib/files/sweep-db";
 import { sweepReport } from "@/lib/files/sweep";
+import { purgeTechnicalHistory } from "@/lib/technical-history";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,13 @@ export async function POST(request: NextRequest) {
     console.log(`[purge-recycle-bin] purged ${purgedEvents} task log entr${purgedEvents === 1 ? "y" : "ies"}`);
   }
 
+  // Resolved hints and ended sign-ins, which nothing shows. Logged, not fatal.
+  const history = await purgeTechnicalHistory(db);
+  for (const error of history.errors) console.error("[purge-recycle-bin] history not purged:", error);
+  if (history.hints + history.sessions > 0) {
+    console.log(`[purge-recycle-bin] purged ${history.hints} resolved hint(s) and ${history.sessions} ended sign-in(s)`);
+  }
+
   // Stored files no row names any more (#705), in two phases
   // (lib/files/sweep.ts): after the purge, so a picture whose row has just
   // left the bin is written down tonight and removed a night later if
@@ -62,5 +70,5 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("[purge-recycle-bin] file sweep skipped, nothing removed:", err instanceof Error ? err.message : err);
   }
-  return NextResponse.json({ purged, purged_task_log: purgedEvents, files_removed: filesRemoved });
+  return NextResponse.json({ purged, purged_task_log: purgedEvents, purged_history: history.hints + history.sessions, files_removed: filesRemoved });
 }

@@ -49,6 +49,7 @@ function num(config: Record<string, unknown>, key: string, fallback: number): nu
 
 const leaveSoon: Rule = {
   id: "leave-soon",
+  reads: ["events"],
   title: "Time to leave",
   description: "Says when the next appointment is close enough to start moving.",
   defaultConfig: { minutesBefore: 45 },
@@ -88,6 +89,7 @@ const leaveSoon: Rule = {
 
 const packTheSchoolBag: Rule = {
   id: "pack-the-school-bag",
+  reads: ["lessons"],
   title: "Pack the school bag",
   description:
     "The evening before, lists what tomorrow's lessons need — sports kit, swimming things. Asks again in the morning if nobody answered it.",
@@ -150,6 +152,7 @@ const packTheSchoolBag: Rule = {
 
 const schoolTomorrow: Rule = {
   id: "school-tomorrow",
+  reads: ["lessons"],
   title: "School tomorrow",
   description: "In the evening, says which children have school in the morning.",
   contexts: ["evening"],
@@ -187,6 +190,7 @@ const schoolTomorrow: Rule = {
 
 const overdueTasks: Rule = {
   id: "overdue-tasks",
+  reads: ["todos"],
   title: "Overdue tasks",
   description: "Raises tasks whose due date has passed.",
   evaluate(signals) {
@@ -216,6 +220,7 @@ const overdueTasks: Rule = {
 
 const birthdayToday: Rule = {
   id: "birthday-today",
+  reads: ["birthdays"],
   title: "Birthday today",
   description: "Names whose birthday it is, first thing.",
   contexts: ["morning"],
@@ -237,6 +242,7 @@ const birthdayToday: Rule = {
 
 const birthdaySoon: Rule = {
   id: "birthday-soon",
+  reads: ["birthdays"],
   title: "Birthday coming up",
   description: "Gives enough warning to buy a present.",
   defaultConfig: { daysAhead: 7 },
@@ -262,6 +268,7 @@ const birthdaySoon: Rule = {
 
 const nothingPlannedForDinner: Rule = {
   id: "nothing-planned-for-dinner",
+  reads: ["meals"],
   title: "No dinner planned",
   description: "In the evening, says if tomorrow has nothing planned to eat.",
   contexts: ["evening"],
@@ -290,6 +297,7 @@ const nothingPlannedForDinner: Rule = {
 
 const shoppingBeforeTheWeekend: Rule = {
   id: "shopping-before-the-weekend",
+  reads: ["shoppingItemCount"],
   title: "Shopping list before the weekend",
   description: "On Friday evening, mentions the list while the shops are still open.",
   contexts: ["afternoon", "evening"],
@@ -312,6 +320,7 @@ const shoppingBeforeTheWeekend: Rule = {
 
 const takeAnUmbrella: Rule = {
   id: "take-an-umbrella",
+  reads: ["events"],
   title: "Take an umbrella",
   description: "Mentions rain when somebody is due out of the house.",
   contexts: ["morning"],
@@ -578,6 +587,7 @@ const unavailableLong: Rule = {
  */
 const holidayRegion: Rule = {
   id: "holiday-region",
+  reads: ["holidayRegion"],
   title: "Which state are you in?",
   description:
     "Once, for a family whose holiday region nobody has picked, and once more if only the country was picked: asks for the country and state, so public holidays and school days match where it lives.",

@@ -3,7 +3,9 @@
 //! - **Crashes.** The process that starts is a small supervisor; the app runs
 //!   as its child. A child that dies (any exit but a clean one) is started
 //!   again within a second. Three deaths in five minutes: the next start
-//!   shows a plain message with "Restart" instead of looping.
+//!   shows a plain message with "Restart" instead of looping. On a wall
+//!   screen, where nobody may come by for days, it also starts again by
+//!   itself after ten minutes, then twenty, up to an hour (`pause_after`).
 //! - **A hung page.** The injected script beats every ten seconds; thirty
 //!   seconds without a beat while the server is reachable, the page reloads.
 //!   A page whose script never yields doesn't reload (the engine waits for
@@ -25,8 +27,13 @@ use tauri::{AppHandle, Manager};
 
 /// Set on the child: it is the app, not the supervisor.
 const CHILD: &str = "TIEDENWERK_WATCHDOG_CHILD";
-/// Set on the child after three deaths in five minutes.
+/// Set on the child after three deaths in five minutes: a plain flag. Until
+/// the PC restarts after an update, a supervisor of the version before can
+/// start this one, so what this says stays the same.
 const CRASHED: &str = "TIEDENWERK_CRASHED";
+/// Set along with it on a wall screen: the seconds until it starts again by
+/// itself. Without it the message waits for someone.
+const CRASH_PAUSE: &str = "TIEDENWERK_CRASH_PAUSE";
 /// How the previous child ended, for the next one's log.
 const LAST_CRASH: &str = "TIEDENWERK_LAST_CRASH";
 static AFTER_CRASH: Mutex<Option<String>> = Mutex::new(None);
@@ -34,6 +41,10 @@ static AFTER_CRASH: Mutex<Option<String>> = Mutex::new(None);
 const PARENT: &str = "TIEDENWERK_SUPERVISOR_PID";
 const CRASH_WINDOW: Duration = Duration::from_secs(300);
 const CRASH_LIMIT: usize = 3;
+/// How the "it keeps crashing" start ends when its pause is over.
+const TRY_AGAIN: i32 = 102;
+const FIRST_PAUSE: Duration = Duration::from_secs(600);
+const LONGEST_PAUSE: Duration = Duration::from_secs(3600);
 const HANG: Duration = Duration::from_secs(30);
 
 static BEAT: AtomicU64 = AtomicU64::new(0);
@@ -42,6 +53,8 @@ static PONG: AtomicU64 = AtomicU64::new(0);
 /// background for notifications) and not minimised. Read on the event loop.
 static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 static CRASHED_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// When this start, after too many crashes, tries again by itself.
+static TRY_AGAIN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -50,6 +63,30 @@ fn now() -> u64 {
 /// Whether too many crashes in a row: decides the next start.
 pub(crate) fn too_many(deaths: &[Instant], at: Instant) -> bool {
     deaths.iter().filter(|d| at.duration_since(**d) < CRASH_WINDOW).count() >= CRASH_LIMIT
+}
+
+/// How long a wall screen waits after three crashes in a row, the
+/// `earlier`th time that happens without a calm run in between.
+fn pause_after(earlier: u32) -> Duration {
+    // Debug builds only, for dev/test-shell.sh.
+    #[cfg(debug_assertions)]
+    if let Some(seconds) = std::env::var("TIEDENWERK_TEST_CRASH_PAUSE").ok().and_then(|s| s.parse().ok()) {
+        return Duration::from_secs(seconds);
+    }
+    (FIRST_PAUSE * 2u32.pow(earlier.min(3))).min(LONGEST_PAUSE)
+}
+
+/// What the supervisor tells a child that starts after too many crashes.
+fn crash_env(pause: Option<Duration>) -> Vec<(&'static str, String)> {
+    let mut env = vec![(CRASHED, "1".to_string())];
+    env.extend(pause.map(|p| (CRASH_PAUSE, p.as_secs().to_string())));
+    env
+}
+
+/// What the child makes of it: None for an ordinary start, else its pause.
+fn crash_start(var: impl Fn(&str) -> Option<String>) -> Option<Option<Duration>> {
+    var(CRASHED)?;
+    Some(var(CRASH_PAUSE).and_then(|s| s.parse().ok()).filter(|s| *s > 0).map(Duration::from_secs))
 }
 
 /// Called first in `main`. In the supervisor it never returns: it runs the
@@ -66,9 +103,19 @@ pub(crate) fn supervise_or_continue() {
             *AFTER_CRASH.lock().unwrap_or_else(|e| e.into_inner()) = Some(status);
         }
         end_with_parent(parent);
-        if std::env::var_os(CRASHED).is_some() {
+        if let Some(pause) = crash_start(|name| std::env::var(name).ok()) {
             std::env::remove_var(CRASHED);
+            std::env::remove_var(CRASH_PAUSE);
             CRASHED_START.store(true, Ordering::SeqCst);
+            if let Some(pause) = pause {
+                *TRY_AGAIN_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + pause);
+                // A thread, not the page: the page may be what is broken.
+                let _ = std::thread::Builder::new().name("try-again".into()).spawn(move || {
+                    std::thread::sleep(pause);
+                    shell::trace("crash-retry", json!({ "after": pause.as_secs() }));
+                    end_now(TRY_AGAIN);
+                });
+            }
         }
         return;
     }
@@ -79,12 +126,16 @@ pub(crate) fn supervise_or_continue() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let mut deaths: Vec<Instant> = Vec::new();
     let mut last_crash: Option<String> = None;
+    let mut pauses: u32 = 0;
     loop {
-        let crashed = too_many(&deaths, Instant::now());
+        let started = Instant::now();
+        let crashed = too_many(&deaths, started);
+        // A wall screen tries again by itself; elsewhere someone is there.
+        let pause = (crashed && crate::server::was_wall_screen()).then(|| pause_after(pauses));
         let mut command = std::process::Command::new(&exe);
         command.args(&args).env(CHILD, "1").env(PARENT, std::process::id().to_string());
         if crashed {
-            command.env(CRASHED, "1");
+            command.envs(crash_env(pause));
         }
         if let Some(status) = &last_crash {
             command.env(LAST_CRASH, status);
@@ -94,10 +145,23 @@ pub(crate) fn supervise_or_continue() {
             std::process::exit(1);
         };
         let status = child.wait();
-        if status.as_ref().is_ok_and(|s| s.success()) || crashed {
+        if status.as_ref().is_ok_and(|s| s.success()) || (crashed && pause.is_none()) {
             // Quit on purpose, or the "it keeps crashing" start ended
             // (Restart there starts a fresh supervisor).
             std::process::exit(status.ok().and_then(|s| s.code()).unwrap_or(0));
+        }
+        if let Some(pause) = pause {
+            // Its pause is over, or not even the message could be shown: then
+            // the rest of the pause passes here.
+            if status.ok().and_then(|s| s.code()) != Some(TRY_AGAIN) {
+                std::thread::sleep(pause.saturating_sub(started.elapsed()));
+            }
+            pauses += 1;
+            deaths.clear();
+            continue;
+        }
+        if started.elapsed() >= CRASH_WINDOW {
+            pauses = 0;
         }
         let status = status.map_or_else(|e| e.to_string(), |s| s.to_string());
         // The supervisor has no log of its own: the next child writes it.
@@ -147,6 +211,12 @@ pub(crate) fn after_crash() -> Option<String> {
 /// message instead of connecting.
 pub(crate) fn crashed_start() -> bool {
     CRASHED_START.load(Ordering::SeqCst)
+}
+
+/// Seconds until this start tries again by itself (a wall screen).
+pub(crate) fn tries_again_in() -> Option<u64> {
+    let at = (*TRY_AGAIN_AT.lock().unwrap_or_else(|e| e.into_inner()))?;
+    Some(at.saturating_duration_since(Instant::now()).as_secs())
 }
 
 /// The message's "Restart": a fresh start under a fresh supervisor.
@@ -206,7 +276,7 @@ pub(crate) fn start(app: &AppHandle) {
                 }
                 Some(r) if t.saturating_sub(r) > HANG.as_secs() => {
                     shell::trace("page-still-hung", json!({ "quiet": quiet }));
-                    end_now();
+                    end_now(101);
                 }
                 Some(_) => {}
             },
@@ -219,25 +289,43 @@ pub(crate) fn start(app: &AppHandle) {
         let frozen = t.saturating_sub(PONG.load(Ordering::SeqCst));
         if shell::is_kiosk(&app) && frozen > HANG.as_secs() {
             shell::trace("app-frozen", json!({ "frozen": frozen }));
-            end_now();
+            end_now(101);
         }
     });
 }
 
 /// Ends the process at once for the supervisor to start it again. Not
 /// `abort`: on Windows that can bring up a crash report dialog on the wall.
-fn end_now() -> ! {
+fn end_now(code: i32) -> ! {
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
-        TerminateProcess(GetCurrentProcess(), 101);
+        TerminateProcess(GetCurrentProcess(), code as u32);
     }
-    std::process::exit(101)
+    std::process::exit(code)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wall_screen_tries_again_with_growing_pauses_up_to_an_hour() {
+        let minutes: Vec<u64> = (0..6).map(|n| pause_after(n).as_secs() / 60).collect();
+        assert_eq!(minutes, [10, 20, 40, 60, 60, 60]);
+    }
+
+    #[test]
+    fn a_crashed_start_waits_for_someone_unless_it_is_told_a_pause() {
+        let told = |env: Vec<(&'static str, String)>| {
+            crash_start(move |name| env.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone()))
+        };
+        assert_eq!(told(vec![]), None);
+        assert_eq!(told(crash_env(None)), Some(None));
+        assert_eq!(told(crash_env(Some(FIRST_PAUSE))), Some(Some(FIRST_PAUSE)));
+        // From a supervisor of the version before: the flag alone.
+        assert_eq!(told(vec![(CRASHED, "1".into())]), Some(None));
+    }
 
     #[test]
     fn three_deaths_in_five_minutes() {

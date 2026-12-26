@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # env-names.sh: the renamed settings, for every shell script that reads them.
 #
 # Sourced (POSIX sh: busybox ash, dash, bash), never run. Every setting that

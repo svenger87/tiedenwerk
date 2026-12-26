@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: ./.github/actions/setup-webapp
 
@@ -41,7 +41,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: ./.github/actions/setup-webapp
 
@@ -58,7 +58,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The checker parses every message with @formatjs/icu-messageformat-parser.
       - uses: ./.github/actions/setup-webapp
@@ -77,7 +77,17 @@ jobs:
     name: Shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Every tracked shell script, the all-in-one image's service scripts
+      # among them. SC2034 (unused variable) is off: nearly all of its
+      # findings are settings a script reads from the file that sources it.
+      - name: ShellCheck
+        run: |
+          git ls-files -z '*.sh' 'webapp/image/aio/rootfs/etc/s6-overlay/s6-rc.d/*/run' 'webapp/image/aio/rootfs/etc/s6-overlay/s6-rc.d/*/finish' \
+            | xargs -0 docker run --rm -v "$PWD:/mnt:ro" \
+                koalaman/shellcheck:v0.10.0@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb \
+                --severity=warning --exclude=SC2034 --format=gcc
+      # And each shell's own parser.
       - name: bash -n on shipped scripts
         run: |
           for f in install.sh setup.sh webapp/docker/start.sh webapp/docker/move-to-aio.sh webapp/docker/adopt.sh webapp/docker/test-upgrade.sh; do
@@ -103,8 +113,8 @@ jobs:
     name: Migration order
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -125,6 +135,12 @@ jobs:
       # live updates come from the kinboard_change_feed trigger since 1.15.
       - name: Check migrations are additive and add nothing to a publication
         run: node scripts/ci/check-additive-migrations.mjs
+      # An edited migration runs again on every install, with every file after
+      # it. Compared with the release tags, which a checkout does not bring.
+      - name: Check released migrations are unchanged
+        run: |
+          git fetch --quiet --depth=1 --filter=blob:none origin 'refs/tags/v*:refs/tags/v*'
+          node scripts/ci/check-released-migrations.mjs
 
   # RFC-024 §4.6 step 4: src/types/database.generated.ts is what the
   # migrations build, never a hand edit. This starts a throwaway PostgreSQL
@@ -140,7 +156,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup-webapp
       - name: Generated types match the migrated schema
         run: npm run db:check
@@ -153,7 +169,7 @@ jobs:
     # user-visible behavior — see CONTRIBUTING.md).
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'skip-changelog')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Require a CHANGELOG entry for user-facing changes
@@ -180,8 +196,8 @@ jobs:
     # release bump, a hand-edit). Checking both is what keeps it from
     # drifting back.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
       # No `npm ci` and no corepack: the script imports only node:fs/url/path,
@@ -190,8 +206,20 @@ jobs:
         run: node scripts/check-changelog-sections.mjs
 
   specs:
-    name: Specs
+    name: Specs (${{ matrix.name }})
     runs-on: ubuntu-latest
+    # Three runners: one took 19 minutes, the longest wait on a pull request.
+    # The self-update specs run the real updater script and are a third of the
+    # work, so they have a runner of their own; the rest is halved by
+    # Playwright. `only` and `skip` are the same pattern, so together the three
+    # run every spec exactly once.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: updater, only: "/self-update-", skip: "^$", args: "" }
+          - { name: 1 of 2, only: ".", skip: "/self-update-", args: "--shard=1/2" }
+          - { name: 2 of 2, only: ".", skip: "/self-update-", args: "--shard=2/2" }
     defaults:
       run:
         working-directory: webapp
@@ -200,14 +228,14 @@ jobs:
     # reviewed and merged, and then only ever ran if somebody ran them by hand:
     # e2e.yml executes two files, and every security spec written for the
     # pentest (rest-gate, rate-limit, security-headers, family-scope) sat
-    # dormant. They belong here, where they gate a PR in seconds, rather than
+    # dormant. They belong here, where they gate a PR in minutes, rather than
     # behind the E2E job's Docker boot.
     #
     # Deliberately no Playwright browser install: `playwright test` is being
     # used as a plain test runner. Adding one would put a 200MB download on the
     # critical path of every PR for tests that never open a page.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # History and tags: git-install-images-published.spec.ts reads the
           # latest stable tag's docker.yml (what a git install's images are)
@@ -229,17 +257,23 @@ jobs:
       #                            which needs FAMILY_CODE
       # e2e.yml boots a stack and runs the first four, with every other spec
       # that needs one (scripts/ci-stack-specs.mjs). Everything else is pure
-      # functions and source assertions, and runs here in seconds.
+      # functions, source assertions and scripts run against stand-ins.
       #
       # No --project on purpose: that is all four. The specs that never open a
       # browser run once, in `unit`; desktop, mobile and webkit get the ones
       # that do, which skip here without a stack (e2e/spec-projects.ts).
+      #
+      # Four workers, one per core of the runner (Playwright's own default is half).
       - name: Run the stack-free specs
-        run: npx playwright test $(ls e2e/*.spec.ts | grep -vE '/(smoke|secrets|restore|health-endpoint|visual-audit)\.spec\.ts$' | tr '\n' ' ')
+        run: >-
+          npx playwright test --workers=4 ${{ matrix.args }}
+          $(ls e2e/*.spec.ts | grep -vE '/(smoke|secrets|restore|health-endpoint|visual-audit)\.spec\.ts$'
+          | grep -e '${{ matrix.only }}' | grep -v -e '${{ matrix.skip }}')
       # Built-in holidays are local calendar days (RFC-014 §4.6). The runner is
       # UTC, where a day read through an instant cannot slip; west and far east
       # of it, it would. One project is enough: these are pure functions.
       - name: Holiday dates hold west and east of UTC
+        if: matrix.name == '1 of 2'
         run: |
           for tz in America/Los_Angeles Pacific/Auckland; do
             TZ=$tz npx playwright test e2e/holiday-sources.spec.ts e2e/holiday-countdown.spec.ts --project=unit || exit 1
@@ -257,12 +291,17 @@ jobs:
     # green and break the image build on main, where it is found later and by
     # somebody else.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup-webapp
       - name: Build
         # No NEXT_PUBLIC_* values: nothing in the app reads one that a build
         # could bake in (RFC-024 §4.6 step 3), so the build needs none.
         run: npm run build
+      # The JavaScript every page loads before it is usable, and the largest
+      # server file, against scripts/ci/first-load-limits.json. The table is
+      # in the job summary.
+      - name: First-load size
+        run: node ../scripts/ci/check-first-load-js.mjs
 
   # RFC-024 §6.5 and §7: every app-store listing is generated from one
   # metadata file (dist/<app>.yaml) with compose.yml and docker.yml, and
@@ -279,7 +318,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -303,7 +342,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Reclaim disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
       # js-yaml, which the generator reads the inputs with.
@@ -335,7 +374,7 @@ jobs:
       run: ${{ steps.decide.outputs.run }}
       arm64: ${{ steps.decide.outputs.arm64 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -374,7 +413,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build and start the arm64 image
         env:
           SMOKE_TIMEOUT: "600"
@@ -393,7 +432,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -418,7 +457,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Main's image with this checkout's init step
         run: |
           printf '%s\n' 'FROM ghcr.io/svenger87/tiedenwerk:main' \
@@ -438,7 +477,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Reclaim disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
       # Playwright only as a test runner (the rls-matrix spec opens no browser).
@@ -454,7 +493,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -480,7 +519,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Reclaim disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
       # Playwright only as a test runner: the specs here open no browser.

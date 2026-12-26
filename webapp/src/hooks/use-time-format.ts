@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { format, type Locale } from "date-fns";
 import { useSetting } from "./use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "./use-theme-settings";
-import { useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
+import { clockLocaleFor } from "@/lib/clock-locale";
 
 /**
  * Format a time according to the household's 24-hour setting.
@@ -62,6 +63,7 @@ export function useTimeFormat() {
     DEFAULT_THEME_SETTINGS,
   );
   const dateLocale = useDateFnsLocale();
+  const intlLocale = useIntlLocale();
 
   // Default to 24-hour, matching DEFAULT_THEME_SETTINGS — an install that
   // has never opened the settings page keeps the behaviour it has always
@@ -97,10 +99,24 @@ export function useTimeFormat() {
     [use24Hour, dateLocale],
   );
 
+  /** For Intl calls that print a time: the screen's language with the household's clock. */
+  const clockLocale = useMemo(() => clockLocaleFor(intlLocale, use24Hour), [intlLocale, use24Hour]);
+
+  /** A date with its time, "Dec 26, 2026, 18:42". Text that is no date comes back as it is. */
+  const formatDateTime = useCallback(
+    (value: Date | string | number) => {
+      const at = new Date(value);
+      return Number.isNaN(at.getTime())
+        ? String(value)
+        : at.toLocaleString(clockLocale, { dateStyle: "medium", timeStyle: "short" });
+    },
+    [clockLocale],
+  );
+
   const formatWallClock = useCallback(
     (hhmm: string) => renderWallClock(hhmm, use24Hour, dateLocale),
     [use24Hour, dateLocale],
   );
 
-  return { use24Hour, timePattern, formatTime, formatHourLabel, formatWallClock };
+  return { use24Hour, timePattern, clockLocale, formatTime, formatDateTime, formatHourLabel, formatWallClock };
 }

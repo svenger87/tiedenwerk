@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getPublicVapidKey, isVapidConfigured } from "@/lib/push-sender";
+import { getPublicVapidKey, isVapidConfigured } from "@/lib/vapid";
 
 export const dynamic = "force-dynamic";
 

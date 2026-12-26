@@ -476,6 +476,7 @@ test_rollback() {
   # has whose content HEAD changed (its runner re-applies those, and every
   # file after them, in its own older version).
   local newer edited
+  # shellcheck disable=SC2010  # migration names are ours
   newer=$(comm -13 <(git -C "$REPO_ROOT" ls-tree --name-only "v$prev" webapp/docker/migrations/ 2>/dev/null | xargs -rn1 basename | sort) \
                    <(ls "$DOCKER_DIR"/migrations/ | grep -E '^[0-9]+_.*\.sql$' | sort) | tr '\n' ' ')
   edited=$(git -C "$REPO_ROOT" diff --name-only --diff-filter=M "v$prev" -- webapp/docker/migrations/ 2>/dev/null | xargs -rn1 basename | tr '\n' ' ')

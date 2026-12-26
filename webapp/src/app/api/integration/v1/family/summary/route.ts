@@ -9,10 +9,15 @@ import { resolveDayContext } from "@/lib/attention/engine";
 import { RULES_BY_ID } from "@/lib/attention/rules";
 import { familyLanguage, presentAttention } from "@/lib/integration-attention";
 import type { Locale } from "@/i18n/locales";
-import { detectWasteType } from "@/lib/waste-types";
+import { detectWasteType, detectWasteTypes, type WasteTypeId } from "@/lib/waste-types";
 import { logApiError } from "@/lib/api-error";
 import { familyDateKey, familyDayBounds, familyDays, familyTimeZone as familyZone } from "@/lib/family-time";
 import { schoolOn, schoolTomorrowSensor, type SchoolTomorrowSensor } from "@/lib/school-days";
+import { RECURRENCE_COLUMNS } from "@/lib/integration-lists";
+import { MEAL_ORDER } from "@/lib/meal-plan";
+import { todoDueKey, type DueTask } from "@/lib/todo-due";
+import { isTodoOpen } from "@/lib/todo-recurrence";
+import type { MealType } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +66,7 @@ export interface FamilySummary {
     events: { title: string; start_at: string; ongoing: boolean; all_day: boolean; starts_on: string | null; ends_on: string | null }[];
   };
   shopping_items: number;
-  meal_today: { state: string | null; meal: string | null; recipe_id: string | null };
+  meal_today: MealSensor;
   tasks_due: { state: number; open: number; overdue: number };
   /**
    * `state` is the value a dashboard card shows, so it is the human answer,
@@ -80,7 +85,7 @@ export interface FamilySummary {
     year_known: boolean | null;
   };
   tasks_overdue: number;
-  meal_tomorrow: { state: string | null; meal: string | null; recipe_id: string | null };
+  meal_tomorrow: MealSensor;
   pocket_money: { person_id: string; name: string; balance: number; currency: string }[];
   /**
    * Which part of the day the board considers itself in — morning, afternoon,
@@ -130,10 +135,12 @@ export interface FamilySummary {
     state: string | null;
     /** Stable id: rest | bio | paper | recyclable | packaging. */
     type: string | null;
+    /** Every bin the entry names, for "Restmüll und Biotonne"; `type` is one of them. */
+    types: WasteTypeId[];
     date: string | null;
     days_until: number | null;
     /** The next few, so one automation can look further than tomorrow. */
-    upcoming: { title: string; type: string | null; date: string }[];
+    upcoming: { title: string; type: string | null; types: WasteTypeId[]; date: string }[];
   };
 }
 
@@ -226,6 +233,71 @@ export function summariseAttention(
   };
 }
 
+export interface MealRow {
+  recipe_id: string | null;
+  note: string | null;
+  meal_type: string;
+  recipes?: { title: string | null } | null;
+}
+
+export interface MealSensor {
+  /** The dish of the meal `meal_type` names. */
+  state: string | null;
+  meal: string | null;
+  recipe_id: string | null;
+  meal_type: string | null;
+  /** Everything planned that day, breakfast to snack. */
+  meals: { meal_type: string; meal: string | null; recipe_id: string | null }[];
+}
+
+/** Which meal answers "what is for dinner": dinner, else the next best. */
+const MEAL_PREFERENCE: readonly string[] = ["dinner", "lunch", "breakfast", "snack"];
+
+/**
+ * A day's meals as the sensor says them. The state is dinner when one is
+ * planned; it used to be whichever row the database returned first, so a
+ * planned breakfast could stand in for it.
+ *
+ * A planned meal is either a free-text note or a recipe, and both resolve to
+ * the dish's name.
+ */
+export function mealSensor(rows: readonly MealRow[]): MealSensor {
+  const meals = [...rows]
+    .sort((a, b) => MEAL_ORDER.indexOf(a.meal_type as MealType) - MEAL_ORDER.indexOf(b.meal_type as MealType))
+    .map((row) => ({
+      meal_type: row.meal_type,
+      meal: row.note ?? row.recipes?.title ?? null,
+      recipe_id: row.recipe_id,
+    }));
+  const main = MEAL_PREFERENCE.map((type) => meals.find((m) => m.meal_type === type)).find(Boolean);
+  return {
+    state: main?.meal ?? null,
+    meal: main?.meal ?? null,
+    recipe_id: main?.recipe_id ?? null,
+    meal_type: main?.meal_type ?? null,
+    meals,
+  };
+}
+
+/**
+ * How many tasks are open, and how many of those are past their day, by the
+ * rules the task page and GET /lists/tasks use. A repeating task never sets
+ * `completed`, so the column alone counted every chore that was already done.
+ */
+export function countTasks(
+  todos: readonly DueTask[],
+  now: Date,
+  today: string,
+  timeZone: string,
+): { open: number; overdue: number } {
+  const open = todos.filter((t) => isTodoOpen(t, now, timeZone));
+  const overdue = open.filter((t) => {
+    const due = todoDueKey(t, now, today, timeZone);
+    return due !== null && due < today;
+  });
+  return { open: open.length, overdue: overdue.length };
+}
+
 export async function GET(request: NextRequest) {
   return withIntegrationAuth(request, "family:read", async (context) => {
     const db = createAdminClient();
@@ -263,7 +335,7 @@ export async function GET(request: NextRequest) {
 
         db
           .from("todos")
-          .select("id, due_date")
+          .select(`id, completed, due_date, ${RECURRENCE_COLUMNS.join(", ")}`)
           .eq("family_id", familyId)
           .eq("completed", false)
           .is("deleted_at", null),
@@ -273,7 +345,9 @@ export async function GET(request: NextRequest) {
           .select("recipe_id, note, meal_type, recipes(title), meal_plans!inner(family_id)")
           .eq("meal_plans.family_id", familyId)
           .eq("date", today)
-          .is("deleted_at", null),
+          .is("deleted_at", null)
+          .order("created_at")
+          .order("id"),
 
         // Tomorrow in the family's zone, through the same reader as GET
         // /schedule: a holiday or a weekend means nobody has school, and a
@@ -299,10 +373,12 @@ export async function GET(request: NextRequest) {
 
         db
           .from("meal_plan_entries")
-          .select("recipe_id, note, recipes(title), meal_plans!inner(family_id)")
+          .select("recipe_id, note, meal_type, recipes(title), meal_plans!inner(family_id)")
           .eq("meal_plans.family_id", familyId)
           .eq("date", tomorrow)
-          .is("deleted_at", null),
+          .is("deleted_at", null)
+          .order("created_at")
+          .order("id"),
 
         db
           .from("pocket_money_accounts")
@@ -342,6 +418,19 @@ export async function GET(request: NextRequest) {
           .limit(ATTENTION_ITEMS_MAX),
       ]);
 
+      // The client answers a failed query with `error` instead of throwing.
+      // Read as empty, it turned into "0 tasks, nothing planned" for every
+      // sensor; a 500 makes Home Assistant mark them unavailable instead.
+      // `school` handles its own failure above.
+      for (const result of [
+        calendars, shopping, todos, meals, birthdays, people, mealsTomorrow, purses, wasteCalendars, goals, attention,
+      ]) {
+        if (result.error) throw new Error(result.error.message);
+      }
+      // A HEAD request has no body to carry an error, so a count that never
+      // arrived is one too.
+      if (shopping.count === null) throw new Error("the shopping list could not be counted");
+
       // Calendar events need the family's calendar ids first — events are
       // scoped by calendar, not directly by family.
       const calendarIds = (calendars.data ?? []).map((c: { id: string }) => c.id);
@@ -376,7 +465,7 @@ export async function GET(request: NextRequest) {
         // left next_family_event empty whenever nothing further was due today.
         const horizon = new Date(startOfToday.getTime() + 14 * 24 * 60 * 60 * 1000);
 
-        const { data: events } = await db
+        const { data: events, error: eventsError } = await db
           .from("events")
           .select("id, title, start_at, end_at, all_day, starts_on, ends_on, location, person_id")
           .in("calendar_id", calendarIds)
@@ -389,6 +478,7 @@ export async function GET(request: NextRequest) {
           }))
           .order("start_at", { ascending: true })
           .limit(200);
+        if (eventsError) throw new Error(eventsError.message);
 
         // An all-day event's start is its first day's midnight in the
         // family's zone, from its date: a subscribed one may still be stored
@@ -441,9 +531,7 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      const openTodos = (todos.data ?? []) as { id: string; due_date: string | null }[];
-      const overdue = openTodos.filter((t) => t.due_date !== null && t.due_date < today).length;
-
+      const tasks = countTasks((todos.data ?? []) as unknown as DueTask[], now, today, zone);
 
       const todayKey = toLocalDateKey(todayAnchor);
       const nextBirthday = ((birthdays.data ?? []) as { name: string; date: string; year_known?: boolean | null }[])
@@ -472,24 +560,6 @@ export async function GET(request: NextRequest) {
         })
         .filter((b): b is { name: string; days: number; date: string; born_on: string | null; year_known: boolean } => b.days !== null)
         .sort((a, b) => a.days - b.days)[0];
-
-      type MealRow = {
-        recipe_id: string | null;
-        note: string | null;
-        recipes?: { title: string | null } | null;
-      };
-      const mealRow = ((meals.data ?? []) as MealRow[])[0];
-      const mealTomorrowRow = ((mealsTomorrow.data ?? []) as MealRow[])[0];
-
-      // What is for dinner, as a person would say it.
-      //
-      // A planned meal is either a free-text note or a recipe. The recipe case
-      // used to report the literal string "recipe" as the state — the word,
-      // not the dish — because nothing ever joined to the recipes table. On a
-      // wall display that read "Dinner: recipe", which is worse than blank:
-      // blank at least says nothing rather than saying something wrong.
-      const mealName = (row: MealRow | undefined): string | null =>
-        row?.note ?? row?.recipes?.title ?? null;
 
       const pocketMoney = ((purses.data ?? []) as {
         person_id: string; balance_cents: number | null; currency: string | null;
@@ -546,6 +616,7 @@ export async function GET(request: NextRequest) {
       let waste: FamilySummary["waste_collection"] = {
         state: null,
         type: null,
+        types: [],
         date: null,
         days_until: null,
         upcoming: [],
@@ -555,7 +626,7 @@ export async function GET(request: NextRequest) {
         // From the start of today, not from `now`: a collection at 06:00 is
         // still today's collection at 09:00, and a household that has not yet
         // put the bin out should not be told the next one is next week.
-        const { data: wasteRows } = await db
+        const { data: wasteRows, error: wasteError } = await db
           .from("events")
           .select("title, start_at, end_at, all_day, starts_on, ends_on")
           .in("calendar_id", wasteCalendarIds)
@@ -563,18 +634,23 @@ export async function GET(request: NextRequest) {
           .or(`and(all_day.is.true,ends_on.gte.${today}),and(all_day.not.is.true,start_at.gte.${familyDayBounds(now, zone).start.toISOString()})`)
           .order("start_at", { ascending: true })
           .limit(10);
+        if (wasteError) throw new Error(wasteError.message);
 
         const rows = (wasteRows ?? []) as {
           title: string; start_at: string; end_at: string;
           all_day: boolean | null; starts_on: string | null; ends_on: string | null;
         }[];
-        const upcoming = rows.map((row) => ({
-          title: row.title,
+        const upcoming = rows.map((row) => {
           // The same matcher the widget uses, so the board and the sensor
           // cannot disagree about whether Thursday is paper day.
-          type: detectWasteType(row.title)?.id ?? null,
-          date: allDayDays(row, zone)?.first ?? familyDateKey(new Date(row.start_at), zone),
-        })).sort((a, b) => a.date.localeCompare(b.date));
+          const types = detectWasteTypes(row.title);
+          return {
+            title: row.title,
+            type: detectWasteType(row.title)?.id ?? types[0] ?? null,
+            types,
+            date: allDayDays(row, zone)?.first ?? familyDateKey(new Date(row.start_at), zone),
+          };
+        }).sort((a, b) => a.date.localeCompare(b.date));
 
         const next = upcoming[0];
         if (next) {
@@ -588,6 +664,7 @@ export async function GET(request: NextRequest) {
             // here. "Waste collection: 1" tells nobody which bin to put out.
             state: next.title,
             type: next.type,
+            types: next.types,
             date: next.date,
             days_until: days,
             upcoming: upcoming.slice(0, 5),
@@ -598,13 +675,9 @@ export async function GET(request: NextRequest) {
       const summary: FamilySummary = {
         next_family_event: nextEvent,
         events_today: { state: todaysEvents.length, events: todaysEvents.slice(0, 10) },
-        shopping_items: shopping.count ?? 0,
-        meal_today: {
-          state: mealName(mealRow),
-          meal: mealName(mealRow),
-          recipe_id: mealRow?.recipe_id ?? null,
-        },
-        tasks_due: { state: openTodos.length, open: openTodos.length, overdue },
+        shopping_items: shopping.count,
+        meal_today: mealSensor((meals.data ?? []) as MealRow[]),
+        tasks_due: { state: tasks.open, open: tasks.open, overdue: tasks.overdue },
         school_tomorrow: schoolTomorrowSensor(school),
         birthdays_upcoming: {
           // The person, not the day count. "0" told nobody it was Nora's.
@@ -615,12 +688,8 @@ export async function GET(request: NextRequest) {
           born_on: nextBirthday?.born_on ?? null,
           year_known: nextBirthday?.year_known ?? null,
         },
-        tasks_overdue: overdue,
-        meal_tomorrow: {
-          state: mealName(mealTomorrowRow),
-          meal: mealName(mealTomorrowRow),
-          recipe_id: mealTomorrowRow?.recipe_id ?? null,
-        },
+        tasks_overdue: tasks.overdue,
+        meal_tomorrow: mealSensor((mealsTomorrow.data ?? []) as MealRow[]),
         pocket_money: pocketMoney,
         display_mode: resolveDayContext(now, zone),
         attention_required: attentionItems.length > 0,
@@ -632,7 +701,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ summary, generated_at: now.toISOString(), today, tomorrow });
     } catch (err) {
       await logApiError("integration/family/summary", err);
-      return NextResponse.json({ error: "Could not build the summary" }, { status: 500 });
+      return NextResponse.json({ error: "Could not build the summary", code: "internal_error" }, { status: 500 });
     }
   });
 }

@@ -82,6 +82,13 @@ pub(crate) fn page_load_started(app: &AppHandle) -> Option<(u64, u64)> {
     Some((session.generation, session.load))
 }
 
+/// Whether `load` is still the page on show (no newer load, no new connection).
+pub(crate) fn is_current_load(app: &AppHandle, generation: u64, load: u64) -> bool {
+    let state = app.state::<BridgeState>();
+    let current = state.0.lock().unwrap();
+    current.as_ref().is_some_and(|s| s.generation == generation && s.load == load)
+}
+
 pub(crate) fn mark_verified(app: &AppHandle, generation: u64, load: u64) {
     let state = app.state::<BridgeState>();
     let mut current = state.0.lock().unwrap();

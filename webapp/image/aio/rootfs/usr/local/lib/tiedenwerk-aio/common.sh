@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by every tiedenwerk-aio start step and service (RFC-024 §4.2.2).
 # Paths, the image's build record, and small helpers. No side effects.
 # (/usr/local/lib/kinboard-aio, the folder's name before the rename, is a
@@ -47,6 +48,7 @@ has_marker() {
 }
 
 # The image's own major (pg_major from the build record) and the binaries of a major.
+# shellcheck disable=SC2154  # from the build record sourced above
 CUR_MAJOR="$pg_major"
 pgbin() { echo "/usr/libexec/postgresql$1"; }
 has_major() { [ -x "$(pgbin "$1")/postgres" ]; }

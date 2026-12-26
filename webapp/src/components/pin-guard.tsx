@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { motion } from "framer-motion";
 import { Lock, ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -10,10 +11,17 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useFamilyStore } from "@/stores/family-store";
 import { useRouter } from "next/navigation";
-import { isUnlocked, grantUnlock, RELOCK_EVENT } from "@/lib/pin-session";
+import { isPinRequired, isUnlocked, grantUnlock, relockSettings, renewUnlock, RELOCK_EVENT, UNLOCK_EVENT } from "@/lib/pin-session";
+import { useReturnFocus } from "@/lib/return-focus";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { readPinCheck } from "@/lib/sign-in-failures";
 
 const PIN_LENGTH = 4;
+
+/** How often use of Settings renews the server's unlock (15 minutes, lib/settings-pin.ts). */
+const SERVER_RENEW_MS = 60_000;
+/** The wait before the next try after a renewal that got no answer. */
+const SERVER_RENEW_RETRY_MS = 10_000;
 
 /** What the prompt says under the digits: a wrong PIN, too many tries, or no answer to check against. */
 type PinEntryError = "wrong" | "rateLimited" | "unavailable" | null;
@@ -31,6 +39,7 @@ interface PinGuardProps {
  */
 function PinStatusUnavailable({ cancelHref }: { cancelHref: string }) {
   const t = useTranslations("components.pin");
+  usePageTitle(t("statusUnavailableTitle"));
   const router = useRouter();
   return (
     <div className="flex min-h-page items-center justify-center p-6">
@@ -54,7 +63,11 @@ function PinStatusUnavailable({ cancelHref }: { cancelHref: string }) {
  *
  * If no PIN is configured, children render immediately. An unlock lasts for the
  * settings visit and lapses when you leave or go idle — see lib/pin-session.ts
- * for why, and for what it used to do instead.
+ * for why, and for what it used to do instead. When it lapses over an open
+ * page, the PIN screen covers that page and the page stays mounted behind it,
+ * so what was being typed is still there after the PIN.
+ * Not on a wall screen: useReturnToDashboard leaves the page first, after the
+ * same ten minutes.
  */
 export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
   const { family } = useFamilyStore();
@@ -93,7 +106,9 @@ export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
   const [reconciledFor, setReconciledFor] = useState<string | null>(null);
   if (statusKey !== null && statusKey !== reconciledFor) {
     setReconciledFor(statusKey);
-    if (unlocked && (!pinIsSet || !isUnlocked(family?.id))) setUnlocked(false);
+    // Also the way in for a PIN just chosen on this page: saveSettingsPin
+    // has recorded the unlock by the time the status says there is one.
+    setUnlocked(pinIsSet && isUnlocked(family?.id));
   }
 
   /*
@@ -114,6 +129,44 @@ export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
   }, [unlocked, family?.id]);
 
   /*
+    Using Settings keeps it open. A tap, a key or the wheel starts the idle
+    window again, here at once and on the server at most once a minute; the
+    server's window is five minutes longer, so it is never the first to run
+    out. Listening on the window, because dialogs render outside this tree.
+  */
+  const familyId = family?.id;
+  useEffect(() => {
+    if (!unlocked || !pinIsSet || !familyId) return;
+    let nextRenewal = 0;
+    const onUse = (event: Event) => {
+      // Only a person's input counts, and only while the unlock still runs.
+      if (!event.isTrusted || !renewUnlock(familyId)) return;
+      const now = Date.now();
+      if (now < nextRenewal) return;
+      nextRenewal = now + SERVER_RENEW_MS;
+      fetch("/api/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ family_id: familyId, action: "renew" }),
+      })
+        .then(async (res) => {
+          // Ended on the server, by a PIN change on another device.
+          if (await isPinRequired(res)) relockSettings();
+          else if (!res.ok) nextRenewal = Date.now() + SERVER_RENEW_RETRY_MS;
+        })
+        .catch(() => {
+          nextRenewal = Date.now() + SERVER_RENEW_RETRY_MS;
+        });
+    };
+    const events = ["pointerdown", "keydown", "wheel"] as const;
+    const options = { capture: true, passive: true };
+    for (const name of events) window.addEventListener(name, onUse, options);
+    return () => {
+      for (const name of events) window.removeEventListener(name, onUse, options);
+    };
+  }, [unlocked, pinIsSet, familyId]);
+
+  /*
     The server refused a settings change for want of the PIN (a 403
     `pin_required`, see relockSettings in lib/pin-session.ts). Its unlock is
     the one that counts, so the screen follows it: back to the PIN entry,
@@ -131,35 +184,109 @@ export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
     return () => window.removeEventListener(RELOCK_EVENT, relock);
   }, [queryClient, family?.id, t]);
 
-  // Pass through only on a positive answer that no PIN is configured.
-  if (statusKnown && !pinIsSet) {
-    return <>{children}</>;
-  }
+  /*
+    The PIN was accepted: here, or in the dialog a refused save opens over the
+    page (settings-pin-retry.tsx). Both can be up at once when the PIN was
+    changed on another device, and one entry answers both.
+  */
+  const letIn = useCallback(() => {
+    setError(null);
+    setDigits(Array(PIN_LENGTH).fill(""));
+    setUnlocked(true);
+    // What the page behind failed to load for want of the PIN.
+    void queryClient.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" });
+  }, [queryClient]);
+  useEffect(() => {
+    const unlock = () => {
+      if (isUnlocked(family?.id)) letIn();
+    };
+    window.addEventListener(UNLOCK_EVENT, unlock);
+    return () => window.removeEventListener(UNLOCK_EVENT, unlock);
+  }, [letIn, family?.id]);
 
-  if (unlocked) {
-    return <>{children}</>;
-  }
+  /*
+    The same refusal, arriving as a page load: signing in at Google comes back
+    to /settings/google?error=pin_required. It is handled here and not on the
+    page, because the page mounts only once the PIN has been entered, and would
+    then throw away the unlock just given. After the listener above, so that
+    it hears this.
+  */
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("error") !== "pin_required") return;
+    url.searchParams.delete("error");
+    window.history.replaceState({}, "", url);
+    relockSettings();
+  }, []);
+
+  // Open only on a positive answer that no PIN is configured, or an unlock.
+  const open = (statusKnown && !pinIsSet) || unlocked;
+  // The family whose settings this screen has shown: from then on a lock
+  // covers the page instead of taking it away with everything typed on it.
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (open && familyId && shownFor !== familyId) setShownFor(familyId);
+  const covered = !open && !!familyId && shownFor === familyId;
 
   // Not known yet, or the status request failed: show nothing rather than the
   // settings. An error is not permission.
-  if (!statusKnown) {
+  if (!open && !covered && !statusKnown) {
     return isError ? <PinStatusUnavailable cancelHref={cancelHref} /> : null;
   }
 
+  const entry = {
+    digits,
+    setDigits,
+    error,
+    setError,
+    inputRefs,
+    familyId: familyId ?? "",
+    onSuccess: () => {
+      // Heard above, except where the browser has no storage to keep it in.
+      if (familyId) grantUnlock(familyId);
+      if (!isUnlocked(familyId)) letIn();
+    },
+    onCancel: () => router.push(cancelHref),
+  };
+
+  if (!open && !covered) return <PinEntryScreen {...entry} />;
+
   return (
-    <PinEntryScreen
-      digits={digits}
-      setDigits={setDigits}
-      error={error}
-      setError={setError}
-      inputRefs={inputRefs}
-      familyId={family!.id}
-      onSuccess={() => {
-        grantUnlock(family!.id);
-        setUnlocked(true);
-      }}
-      onCancel={() => router.push(cancelHref)}
-    />
+    <>
+      <div className={covered ? "invisible contents" : "contents"} inert={covered}>
+        {children}
+      </div>
+      {covered && (
+        <DialogPrimitive.Root open>
+          <DialogPrimitive.Portal>
+            <PinCover>
+              <PinEntryScreen {...entry} cover />
+            </PinCover>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+      )}
+    </>
+  );
+}
+
+/**
+ * The PIN screen over a page that stays mounted. A modal dialog of its own,
+ * so it also takes over from a dialog that was open on that page: the last
+ * one opened holds the focus and hides the rest from assistive technology.
+ * Opaque, and below the safety banner like every sheet.
+ */
+function PinCover({ children }: { children: React.ReactNode }) {
+  const returnFocus = useReturnFocus();
+  return (
+    <DialogPrimitive.Content
+      aria-describedby={undefined}
+      data-testid="pin-cover"
+      className="fixed inset-x-0 bottom-0 top-[var(--safety-banner-offset,0px)] z-50 overflow-y-auto bg-background outline-none"
+      onEscapeKeyDown={(e) => e.preventDefault()}
+      onInteractOutside={(e) => e.preventDefault()}
+      onCloseAutoFocus={returnFocus}
+    >
+      {children}
+    </DialogPrimitive.Content>
   );
 }
 
@@ -172,6 +299,7 @@ function PinEntryScreen({
   familyId,
   onSuccess,
   onCancel,
+  cover = false,
 }: {
   digits: string[];
   setDigits: (d: string[]) => void;
@@ -181,13 +309,24 @@ function PinEntryScreen({
   familyId: string;
   onSuccess: () => void;
   onCancel: () => void;
+  /** Over a mounted page (PinCover), which has the main landmark already. */
+  cover?: boolean;
 }) {
   const t = useTranslations("components.pin");
+  usePageTitle(t("title"));
+  const Screen = cover ? "div" : "main";
+  const Title = cover ? DialogPrimitive.Title : "h2";
   const [verifying, setVerifying] = useState(false);
   // Focus first input on mount
   useEffect(() => {
     inputRefs.current[0]?.focus();
   }, [inputRefs]);
+
+  // Back to the first digit once the boxes are enabled again: they are
+  // disabled while the PIN is checked, and a disabled box takes no focus.
+  useEffect(() => {
+    if (!verifying && (error === "rateLimited" || error === "unavailable")) inputRefs.current[0]?.focus();
+  }, [verifying, error, inputRefs]);
 
   // A plain function: it is only called from the input handlers, and the
   // memo it used to have was rebuilt on every render anyway, because
@@ -196,6 +335,7 @@ function PinEntryScreen({
     const entered = newDigits.join("");
     if (entered.length !== PIN_LENGTH || verifying) return;
     setVerifying(true);
+    setError(null);
     try {
       const res = await fetch("/api/pin", {
         method: "POST",
@@ -213,7 +353,6 @@ function PinEntryScreen({
       if (outcome === "rateLimited" || outcome === "unavailable") {
         setError(outcome);
         setDigits(Array(PIN_LENGTH).fill(""));
-        inputRefs.current[0]?.focus();
         return;
       }
       setError("wrong");
@@ -227,7 +366,6 @@ function PinEntryScreen({
       console.error("pin-guard: verify failed:", err);
       setError("unavailable");
       setDigits(Array(PIN_LENGTH).fill(""));
-      inputRefs.current[0]?.focus();
     } finally {
       setVerifying(false);
     }
@@ -268,7 +406,7 @@ function PinEntryScreen({
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4 relative safe-area-inset">
+    <Screen className="min-h-screen flex items-center justify-center p-4 relative safe-area-inset">
       <div className="fixed inset-0 bg-gradient-to-b from-background via-background to-month-primary/5 pointer-events-none" />
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
@@ -281,7 +419,7 @@ function PinEntryScreen({
               <Lock className="size-8 text-month-primary" strokeWidth={1.5} />
             </div>
             <div className="text-center">
-              <h2 className="text-xl font-display font-light mb-1">{t("title")}</h2>
+              <Title className="text-xl font-display font-light mb-1">{t("title")}</Title>
               <p className="text-sm text-muted-foreground">
                 {t("description")}
               </p>
@@ -317,6 +455,7 @@ function PinEntryScreen({
 
             {error && (
               <motion.p
+                role="alert"
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="text-sm text-destructive"
@@ -340,6 +479,6 @@ function PinEntryScreen({
           </div>
         </Card>
       </motion.div>
-    </main>
+    </Screen>
   );
 }

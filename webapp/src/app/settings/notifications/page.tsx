@@ -285,7 +285,7 @@ export default function NotificationSettingsPage() {
                         {t("testButton")}
                       </Button>
                       {testResult?.success && (
-                        <span className="text-sm text-success flex items-center gap-1">
+                        <span className="text-sm text-success-strong flex items-center gap-1">
                           <CheckCircle2 className="size-4" />
                           {t("testSuccess")}
                         </span>
@@ -452,7 +452,7 @@ export default function NotificationSettingsPage() {
                     {t("calendarMinutesLabel")}
                   </Label>
                   <Select
-                    value={String(prefs.default_event_reminder_minutes ?? 30)}
+                    value={String(prefs.default_event_reminder_minutes ?? DEFAULT_NOTIFICATION_PREFERENCES.default_event_reminder_minutes)}
                     onValueChange={(val) =>
                       handlePreferenceChange("default_event_reminder_minutes", Number(val))
                     }
@@ -611,8 +611,8 @@ export default function NotificationSettingsPage() {
               {prefs.quiet_hours_enabled && (
                 <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-border/50">
                   <div className="flex-1">
-                    <Label className="text-xs text-muted-foreground">{t("quietHoursFromLabel")}</Label>
-                    <Input
+                    <Label htmlFor="quiet-hours-from" className="text-xs text-muted-foreground">{t("quietHoursFromLabel")}</Label>
+                    <Input id="quiet-hours-from"
                       type="time"
                       value={prefs.quiet_hours_start ?? ""}
                       onChange={(e) =>
@@ -623,8 +623,8 @@ export default function NotificationSettingsPage() {
                     />
                   </div>
                   <div className="flex-1">
-                    <Label className="text-xs text-muted-foreground">{t("quietHoursUntilLabel")}</Label>
-                    <Input
+                    <Label htmlFor="quiet-hours-until" className="text-xs text-muted-foreground">{t("quietHoursUntilLabel")}</Label>
+                    <Input id="quiet-hours-until"
                       type="time"
                       value={prefs.quiet_hours_end ?? ""}
                       onChange={(e) =>

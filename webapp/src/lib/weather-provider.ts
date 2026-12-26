@@ -91,11 +91,28 @@ export async function fetchOpenWeather<T>(
   kind: OpenWeatherKind, place: WeatherPlace, units: UnitSystem, lang: string, apiKey: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<T> {
+  return (await fetchDatedOpenWeather<T>(kind, place, units, lang, apiKey, fetchImpl)).data;
+}
+
+/**
+ * `fetchOpenWeather`, with when the provider gave the answer (epoch
+ * milliseconds), or null when it did not say.
+ *
+ * Next's data cache hides a refresh that fails: past its lifetime a copy is
+ * still handed out with its old status 200 while a new one is fetched, and a
+ * refused key, a spent quota or a dead connection never replaces it. The
+ * copy keeps the response's own `Date` header, which is how its age is told.
+ */
+export async function fetchDatedOpenWeather<T>(
+  kind: OpenWeatherKind, place: WeatherPlace, units: UnitSystem, lang: string, apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ data: T; answeredAt: number | null }> {
   const response = await fetchImpl(openWeatherUrl(kind, place, units, lang, apiKey), {
     next: { revalidate: OPENWEATHER_REVALIDATE[kind] },
   } as RequestInit);
   if (!response.ok) throw new OpenWeatherError(response.status);
-  return (await response.json()) as T;
+  const answeredAt = Date.parse(response.headers.get("date") ?? "");
+  return { data: (await response.json()) as T, answeredAt: Number.isFinite(answeredAt) ? answeredAt : null };
 }
 
 // ── Provider shapes ─────────────────────────────────────────────────────

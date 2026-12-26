@@ -83,9 +83,6 @@ export {
   useUpdateTodo,
   useDeleteTodo,
   useShoppingItems,
-  useCreateShoppingItem,
-  useUpdateShoppingItem,
-  useDeleteShoppingItem,
   useSubjects,
   useCreateSubject,
   useUpdateSubject,
@@ -212,6 +209,7 @@ export {
   useHomeAssistantStatus,
   useHomeAssistantConfig,
   useHomeAssistantConnectionCheck,
+  isHaUnreachable,
   useTestHomeAssistantConnection,
   useSaveHomeAssistantSettings,
   useDisconnectHomeAssistant,
@@ -370,18 +368,20 @@ export {
 export {
   useOnlineStatus,
   useIsOnline,
-  useNetworkAvailable,
+  useServerConnection,
 } from "./use-online-status";
 
 // Offline Queue Hooks
 export {
   useOfflineQueue,
+  useOfflineQueueAutoSync,
   useOfflineQueueStatus,
 } from "./use-offline-queue";
 
 // Offline Shopping Hooks
 export {
   useOfflineShoppingItems,
+  useShoppingItemsWithQueue,
   useOfflineCreateShoppingItem,
   useOfflineUpdateShoppingItem,
   useOfflineDeleteShoppingItem,

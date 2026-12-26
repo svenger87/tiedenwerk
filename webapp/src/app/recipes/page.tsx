@@ -52,9 +52,9 @@ import { cn } from "@/lib/utils";
 const RECIPE_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 const DIFFICULTY_COLORS: Record<string, string> = {
-  einfach: "bg-success/15 text-success",
-  mittel: "bg-warning/15 text-warning",
-  schwer: "bg-destructive/15 text-destructive",
+  einfach: "bg-success/15 text-success-strong",
+  mittel: "bg-warning/15 text-warning-strong",
+  schwer: "bg-destructive/15 text-destructive-strong",
 };
 
 export default function RecipesPage() {

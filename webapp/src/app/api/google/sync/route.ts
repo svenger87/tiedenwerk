@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { resolveGoogleClient } from "@/lib/api-keys";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import type { PersonMappingRule } from "@/lib/calendar-person-matcher";
-import { getMergedSetting, splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
+import { getMergedSetting, upsertSecrets } from "@/lib/integration-secrets";
 import { reconcileGoogleCalendars } from "@/lib/google-calendar-reconcile";
 import { syncGoogleCalendarEvents } from "@/lib/google-calendar-sync";
+import { everyCalendarFailed, googleSyncOutcome, saveGoogleSyncStatus } from "@/lib/google-sync-status";
 
 
 interface GoogleCalendarSettings {
@@ -60,34 +61,13 @@ async function getOAuth2Client(familyId: string) {
         ...(newTokens.refresh_token ? { refresh_token: newTokens.refresh_token } : {}),
       });
 
-      const { publicValue } = splitSecrets("google_calendar", {
-        ...credentials,
-        expiry_date: newTokens.expiry_date,
-        needs_reauth: false,
-      });
-
-      await db
-        .from("settings")
-        .update({
-          value: publicValue,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("family_id", familyId)
-        .eq("key", "google_calendar");
+      await saveGoogleSyncStatus(db, familyId, { expiry_date: newTokens.expiry_date, needs_reauth: false });
 
       oauth2Client.setCredentials(newTokens);
     } catch (refreshError) {
       console.error("Token refresh failed:", refreshError);
       if (isInvalidGrant(refreshError)) {
-        const { publicValue } = splitSecrets("google_calendar", { ...credentials, needs_reauth: true });
-        await db
-          .from("settings")
-          .update({
-            value: publicValue,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("family_id", familyId)
-          .eq("key", "google_calendar");
+        await saveGoogleSyncStatus(db, familyId, { needs_reauth: true });
       }
       return null;
     }
@@ -143,6 +123,9 @@ export async function POST(request: NextRequest) {
   }
 
   if (enabledCalendars.length === 0) {
+    // Nothing ticked, so nothing to report as failed (a setting from before
+    // unticking cleared it, say). Written only when there is something to clear.
+    if (settings.auto_sync_error) await saveGoogleSyncStatus(db, family_id, { failed_calendars: [], auto_sync_error: null });
     return NextResponse.json({
       synced: 0,
       created: 0,
@@ -168,28 +151,20 @@ export async function POST(request: NextRequest) {
       logTag: "google-sync",
     });
 
-    // Update last sync time
-    const { publicValue: lastSyncPublicValue } = splitSecrets("google_calendar", {
-      ...settings,
-      last_sync: new Date().toISOString(),
-      needs_reauth: false,
-    });
+    await saveGoogleSyncStatus(db, family_id, googleSyncOutcome(result, enabledCalendars, new Date().toISOString()));
 
-    await db
-      .from("settings")
-      .update({
-        value: lastSyncPublicValue,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("family_id", family_id)
-      .eq("key", "google_calendar");
+    const failedCalendars = result.failed.map((f) => f.name);
+    if (everyCalendarFailed(result, enabledCalendars)) {
+      return NextResponse.json({ error: "Sync failed", failed_calendars: failedCalendars }, { status: 502 });
+    }
 
     return NextResponse.json({
       synced: result.synced,
       created: result.created,
       updated: result.updated,
       deleted: reconciled.deletedEvents + result.deleted,
-      message: "Sync completed successfully",
+      failed_calendars: failedCalendars,
+      message: failedCalendars.length > 0 ? "Some calendars could not be synced" : "Sync completed successfully",
     });
   } catch (err) {
     console.error("Sync error:", err);

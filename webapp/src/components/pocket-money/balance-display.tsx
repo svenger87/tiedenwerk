@@ -18,7 +18,7 @@ export function BalanceDisplay({ cents, currency, todayInterestCents = 0, classN
     <div className={`flex items-baseline gap-3 ${className}`}>
       <p className="text-5xl font-bold">{formatCents(cents, currency, intlLocale)}</p>
       {todayInterestCents > 0 && (
-        <p className="text-base font-semibold text-success">
+        <p className="text-base font-semibold text-success-strong">
           + {formatCents(todayInterestCents, currency, intlLocale)} {t("todaySuffix")}
         </p>
       )}

@@ -1,26 +1,11 @@
-"use client";
+import type { ReactNode } from "react";
+import { MessageScope } from "@/i18n/message-scope";
+import { SettingsShell } from "./settings-shell";
 
-import { PinGuard } from "@/components/pin-guard";
-import { useSettingsAnchor } from "@/hooks/use-settings-anchor";
-
-/** Inside the guard, so a locked screen does not scroll to anything. */
-function SettingsAnchors() {
-  useSettingsAnchor();
-  return null;
-}
-
-export default function SettingsLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (
-    <PinGuard cancelHref="/">
-      <SettingsAnchors />
-      <div className="min-h-page relative">
-        <div className="page-gradient fixed inset-0 pointer-events-none z-[-1]" />
-        {children}
-      </div>
-    </PinGuard>
+    <MessageScope scope="settings">
+      <SettingsShell>{children}</SettingsShell>
+    </MessageScope>
   );
 }
