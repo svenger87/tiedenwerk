@@ -119,7 +119,7 @@ async function shoot(page: Page, name: string) {
   }
 }
 
-async function open(page: Page, baseURL: string | undefined, device: string, path: string) {
+async function open(page: Page, baseURL: string | undefined, device: string, path: string, ready = page.getByTestId("safety-banner")) {
   await establishSession(page, FAMILY_CODE, device);
   await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "http://localhost:3000" }]);
   // The app re-navigates to the same URL a moment after a load; WebKit on the
@@ -128,7 +128,7 @@ async function open(page: Page, baseURL: string | undefined, device: string, pat
   await page.goto(path, { waitUntil: "domcontentloaded" });
   await loaded;
   await page.waitForEvent("framenavigated", { timeout: 8_000 }).catch(() => undefined);
-  await expect(page.getByTestId("safety-banner")).toBeVisible({ timeout: 60_000 });
+  await expect(ready).toBeVisible({ timeout: 60_000 });
 }
 
 const SIZES = [
@@ -315,6 +315,75 @@ test("not confirmed: a failed poll keeps the lines and says so, phone and wall",
     await page.waitForTimeout(400);
     await checkPlacement(page, `stale ${size.width}x${size.height}`);
     await shoot(page, `safety-stale-${engine}-${size.width}x${size.height}`);
+  }
+});
+
+test("detectors not watched: a quiet line above the page, phone to wall, and a faint one over the screensaver", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "sets its own viewports; desktop and webkit cover both engines");
+  test.setTimeout(240_000);
+  let status = 200;
+  let idleAfter = 2;
+  const hits = await stub(page, {
+    designed: false,
+    statesStatus: () => status,
+    states: () => STATES.map((s) => ({ ...(s as object), state: "off" })),
+  });
+  await page.route(/\/rest\/v1\/settings\?.*key=eq\.screensaver(&|$)/, (route) => {
+    const one = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    const row = { value: { screensaverTimeout: idleAfter } };
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(one ? row : [row]) });
+  });
+  // A timer left over in the family holds the screensaver off.
+  await page.route(/\/api\/timers\?/, (route) => route.fulfill({ json: { timers: [] } }));
+  // Four minutes without a reading, without waiting them out.
+  await page.addInitScript(() => {
+    const Real = Date;
+    const now = () => Real.now() + ((window as { __later?: number }).__later ?? 0);
+    window.Date = new Proxy(Real, {
+      construct: (target, args) => (args.length ? Reflect.construct(target, args) : new target(now())),
+      get: (target, key) => (key === "now" ? now : Reflect.get(target, key)),
+    });
+  });
+  const outage = async () => {
+    const polled = hits.states;
+    await expect.poll(() => hits.states, { timeout: 30_000 }).toBeGreaterThan(polled);
+    await page.waitForTimeout(500);
+    status = 502;
+    await page.evaluate(() => void ((window as { __later?: number }).__later = 240_000));
+  };
+  const engine = testInfo.project.name === "webkit" ? "webkit" : "chromium";
+
+  await page.setViewportSize(SIZES[2]);
+  await open(page, baseURL, `claude-ha-unwatched-${testInfo.project.name}`, "/calendar", page.locator("main#main-content").first());
+  await outage();
+  const pill = page.getByTestId("safety-unwatched-screensaver");
+  await expect(pill).toBeVisible({ timeout: 60_000 });
+  for (const size of [SIZES[2], SIZES[1]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(3_000);
+    const b = (await pill.boundingBox())!;
+    expect(b.x, "inside the screen").toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width, "inside the screen").toBeLessThanOrEqual(size.width + 0.5);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/unwatched-saver-${engine}-${size.width}x${size.height}.png` });
+  }
+
+  idleAfter = 0;
+  status = 200;
+  await open(page, baseURL, `claude-ha-unwatched-${testInfo.project.name}`, "/calendar", page.locator("main#main-content").first());
+  await outage();
+  const strip = page.getByTestId("safety-unwatched");
+  await expect(strip).toBeVisible({ timeout: 60_000 });
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(400);
+    const what = `unwatched ${size.width}x${size.height}`;
+    const b = (await strip.boundingBox())!;
+    const main = (await page.locator("main#main-content").first().boundingBox())!;
+    expect(b.y, `${what}: at the top`).toBeLessThan(40);
+    expect(main.y, `${what}: page content below it`).toBeGreaterThanOrEqual(b.y + b.height - 0.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 0.5), `${what}: no sideways scroll`).toBe(true);
+    expect(overlaps(b, (await navBox(page))!), `${what}: clear of the nav`).toBe(false);
+    await shoot(page, `unwatched-${engine}-${size.width}x${size.height}`);
   }
 });
 

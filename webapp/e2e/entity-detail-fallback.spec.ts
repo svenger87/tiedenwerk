@@ -864,7 +864,7 @@ test.describe("a call Home Assistant refused", () => {
       .not.toContain('toast.error(t("controlFailed"))');
     // The words follow the reason (controlFailedCopy); the id is always the one.
     expect(gateSource).toContain("toast.error(t(copy.key, copy.values), { id: CONTROL_FAILED_TOAST_ID })");
-    expect(gateSource).toContain("const copy = controlFailedCopy(error);");
+    expect(gateSource).toContain("const copy = controlFailedCopy(error, ");
   });
 });
 
@@ -1126,10 +1126,10 @@ test.describe("dangerous actions ask first — RFC-008 §6", () => {
       close that follows cannot settle the same promise twice. A control left
       awaiting forever holds its optimistic guess forever, which is silent.
     */
-    expect(gate).toMatch(/if \(!action\) return fire\(call, via\);\s*\n\s*return new Promise<boolean>/);
+    expect(gate).toMatch(/if \(!action\) return fire\(call, via, name, attributes\);\s*\n\s*return new Promise<boolean>/);
     expect(gate).toMatch(/onOpenChange=\{\(open\) => \{[\s\S]*?take\(\)\?\.settle\(false\);/);
     expect(gate).toContain("useEffect(() => () => asked.current?.settle(false), [])");
-    expect(gate).toMatch(/const record = take\(\);\s*\n\s*if \(record\) void fire\(record\.call, record\.via\)\.then\(record\.settle\)/);
+    expect(gate).toMatch(/const record = take\(\);\s*\n\s*if \(record\) void fire\(record\.call, record\.via, record\.name, record\.attributes\)\.then\(record\.settle\)/);
   });
 
   test("it is the repo's destructive dialog, not a new one", () => {

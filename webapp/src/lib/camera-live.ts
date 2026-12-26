@@ -180,7 +180,8 @@ export function trackRtspLive(pc: LiveConnection, hooks: RtspLiveHooks, graceMs:
 export type RtspLiveTracker = ReturnType<typeof trackRtspLive>;
 
 /*
- * Getting the picture back by itself (RTSP cameras).
+ * Getting the picture back by itself (every camera type; an RTSP camera shows
+ * its stills in between, the others say what went wrong).
  *
  * A wall display runs for days. A connection that never came up, one that
  * dropped, a stream that sent no video, or a picture that stopped moving used
@@ -264,6 +265,8 @@ export function createRtspRecovery(hooks: RecoveryHooks): RtspRecovery {
     retryTimer = null;
   };
   const failed = () => {
+    // Said here as well as in check(), which only runs for an RTSP picture.
+    if (liveSince !== null && now() - liveSince >= STABLE_AFTER_MS) failures = 0;
     liveSince = null;
     lastFrameAt = null;
     // One attempt pending at a time: several signals about one lost connection are one failure.
