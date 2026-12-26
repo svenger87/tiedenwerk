@@ -1,5 +1,6 @@
 import { MAX_JSON_BYTES, documentTooLarge, ownStorageObject } from "@/lib/backup/archive";
 import { isForArchive } from "@/lib/backup/archive-context";
+import { connectionsLeftOut } from "@/lib/backup/reconnect";
 import { withSourceAddresses } from "@/lib/recipe-image-keep";
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, logApiError } from "@/lib/api-error";
@@ -41,7 +42,8 @@ import { familyMatchesSession, requireSession } from "@/lib/require-session";
 // oauth_credentials, integration_secrets, settings_pin, or raw secret
 // values inside `settings` (scrubbed via splitSecrets for SECRET_FIELDS
 // keys — belt-and-suspenders even though secrets already live only in
-// integration_secrets).
+// integration_secrets). `reconnect` names the connections whose credentials
+// were left out, so that a restore can say how many need connecting again.
 /**
  * The uploaded files this export references but does not contain.
  *
@@ -324,6 +326,16 @@ export async function GET(request: NextRequest) {
           : row;
       });
 
+    const reconnect = connectionsLeftOut({
+      secrets: await fetchAll(db, (q, from, to) =>
+        q.from("integration_secrets").select("key, value").eq("family_id", familyId).order("key").range(from, to)
+      ),
+      settings: rawSettings,
+      tokens: await fetchAll(db, (q, from, to) =>
+        q.from("integration_tokens").select("id, revoked_at, expires_at, refresh_expires_at").eq("family_id", familyId).order("id").range(from, to)
+      ),
+    });
+
     // Uploaded images live in the file store (lib/files), not in Postgres, so a JSON
     // export carries their URLs and not the files. Restore into a fresh
     // install and every uploaded photo is a broken image, with nothing to say
@@ -373,6 +385,7 @@ export async function GET(request: NextRequest) {
             ? "Uploaded images are stored as files, not database rows, so they are not in this backup. Copy the storage volume alongside it, or these images will be missing after a restore."
             : "No uploaded images to carry.",
       },
+      reconnect,
       data: {
         people,
         calendars,

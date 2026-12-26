@@ -333,7 +333,7 @@ Open Tiedenwerk on a device that isn't signed in, choose **Restore from a backup
 - **Who can restore.** On a server with no family yet, anyone who can reach it — the same as creating the first family. On a server that already has one, only when `TIEDENWERK_ALLOW_NEW_FAMILIES=true` is set, and then a `.zip` only from a device signed in to this server (so a stranger can't fill its disk with uploads). One restore runs at a time, and a restore that would leave less than 1 GB free on the disk is refused before it starts.
 - **What is checked.** Every file in the archive must be listed in its `tiedenwerk-backup.json` with exactly that size and SHA-256, and the archive must be complete. A download that was cut short, a changed file, a file the list doesn't name or a name pointing outside its folder is refused, and nothing is restored: no family, no files. The archive is a plain, uncompressed `.zip` (photos are already compressed), so Windows Explorer and macOS Finder open it to look inside, but a backup that was unpacked and zipped again is no longer one Tiedenwerk restores — keep the file you downloaded.
 - **Backups from before.** A `.json` backup from an earlier release still restores as it did. Its photos are not in the file: they come from this server's files folder when the family's files are there (a restore on the same server, or on one the old files folder was copied to), otherwise they are left out and the restore says how many. Deleting a family deletes its photos and pictures from the server too, so a `.json` backup of a family that has since been deleted restores without them; a `.zip` backup carries its files and restores whole. The same holds for a family that still exists: a `.json` backup of it restored as a copy shows a picture that was replaced or removed since the backup as missing, because the nightly clean-up has removed the old file; the `.zip` backup carries it.
-- **What didn't come back.** When something could not be restored, Tiedenwerk lists it with the numbers (photos, entries, accounts to connect again) after the restore, and the list stays until you close it.
+- **What didn't come back.** When something could not be restored, Tiedenwerk lists it with the numbers (photos, entries, integrations to connect again) after the restore, and the list stays until you close it. Sign-ins and keys, such as those for Home Assistant, Immich, Google or a CalDAV calendar, are never in a backup; it only notes which there were. A backup from an earlier release has no such note, so its restore does not mention them.
 - **How large the data may be.** Pictures don't count here: the limit is on the data itself, the `tiedenwerk-backup.json`. In a `.zip` it may be up to 100 MB, as a plain `.json` file up to 25 MB. A family with more than that is told so when it asks for the download, instead of getting a file that can't be restored; use the full backup for it. A `.zip` whose data is over 25 MB restores only on a release that has the 100 MB limit.
 
 ### Behind a reverse proxy
@@ -727,7 +727,10 @@ A Tiedenwerk on another machine updates the same way, on that machine: the publi
 > much is free. Where the updater looks for updates itself (the all-in-one
 > image and compose UIs), it tries again on its own, waiting longer each time,
 > at most six hours. On a git install the next try comes with the next
-> announced image, or when you run the update yourself.
+> announced image, or when you run the update yourself; after an update by
+> hand, the notice goes with the next half-hourly check. What a run that was
+> cut short left half-written in the backup folder (`.pre-upgrade-*.partial`)
+> is removed at the start of the next backup.
 >
 > An install that keeps its secrets in a [config folder](#the-config-folder-installs-that-have-one)
 > gets a third file, `pre-upgrade-<timestamp>-config.tar.gz`: readable by root

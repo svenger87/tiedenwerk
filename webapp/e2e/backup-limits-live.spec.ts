@@ -8,6 +8,7 @@ import { SESSION_COOKIE } from "../src/lib/session";
 import { POST as createFamily } from "../src/app/api/session/create/route";
 import { GET as exportBackup } from "../src/app/api/export/route";
 import { GET as exportArchive, HEAD as checkArchive } from "../src/app/api/export/archive/route";
+import { POST as importBackup } from "../src/app/api/import/route";
 import { POST as importArchive } from "../src/app/api/import/archive/route";
 import { MAX_JSON_BYTES } from "../src/lib/backup/archive";
 
@@ -62,6 +63,21 @@ test.beforeAll(async () => {
   cookie = res.cookies.get(SESSION_COOKIE)?.value as string;
 });
 
+/** What the restore says about it, by the real import; the family it makes is deleted at the end. */
+async function restoredNotices(doc: string) {
+  const res = await importBackup(
+    new NextRequest("http://localhost:3000/api/import", {
+      method: "POST",
+      body: doc,
+      headers: { "content-type": "application/json", ...lanPeer("10.96") },
+    }),
+  );
+  const restored = await res.json();
+  if (restored.family_id) made.push(restored.family_id);
+  expect(res.status, JSON.stringify(restored)).toBe(200);
+  return restored.notices;
+}
+
 test.afterAll(async () => {
   if (!db) return;
   try {
@@ -69,6 +85,39 @@ test.afterAll(async () => {
   } finally {
     await db.from("devices").delete().eq("hardware_id", NAME);
   }
+});
+
+test("a restore says how many integrations to connect again, from the backup the app made itself", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  await insert("settings", [
+    { family_id: familyId, key: "home_assistant", value: { base_url: "http://ha.claude.invalid" } },
+    { family_id: familyId, key: "immich", value: { url: "http://immich.claude.invalid" } },
+  ]);
+  await insert("integration_secrets", [
+    { family_id: familyId, key: "home_assistant", value: { access_token: "claude-secret-1" } },
+    { family_id: familyId, key: "immich", value: { api_key: "claude-secret-2" } },
+    { family_id: familyId, key: `caldav:${randomUUID()}`, value: { username: "claude", password: "claude-secret-3" } },
+    // Disconnected, and two that are no connection.
+    { family_id: familyId, key: "unsplash", value: { access_key: "" } },
+    { family_id: familyId, key: "calendar_feed", value: { token: "claude-secret-4" } },
+    { family_id: familyId, key: "settings_pin", value: { pin: "claude-secret-5" } },
+  ]);
+  await insert("integration_tokens", [
+    { family_id: familyId, name: "claude live", token_hash: `${NAME}-1`, scopes: [] },
+    { family_id: familyId, name: "claude revoked", token_hash: `${NAME}-2`, scopes: [], revoked_at: new Date().toISOString() },
+    { family_id: familyId, name: "claude expired", token_hash: `${NAME}-3`, scopes: [], expires_at: new Date(Date.now() - day).toISOString() },
+  ]);
+  try {
+    const res = await exportBackup(req(`/api/export?family_id=${familyId}`));
+    expect(res.status).toBe(200);
+    const doc = await res.text();
+    expect(doc, "names only, no credential").not.toContain("claude-secret");
+    expect(await restoredNotices(doc)).toEqual([{ kind: "reconnect", count: 4 }]);
+  } finally {
+    for (const table of ["settings", "integration_secrets", "integration_tokens"]) await db.from(table).delete().eq("family_id", familyId);
+  }
+  // And nothing to say about a family that had none.
+  expect(await restoredNotices(await (await exportBackup(req(`/api/export?family_id=${familyId}`))).text())).toEqual([]);
 });
 
 test("a family with several hundred recipes gets a backup with every ingredient and tag in it", async () => {

@@ -191,6 +191,65 @@ test("without room for the uploads nothing is written, and the record says how m
   }
 });
 
+test("what a killed run left half-written is removed before the room is measured", () => {
+  const t = rig();
+  try {
+    // As large as the photo folder, hidden, and the reason there is no room.
+    const left = ".pre-upgrade-20261201-030000-storage.tar.gz.partial";
+    writeFileSync(join(t.backups, left), "half");
+    writeFileSync(
+      join(t.r.stub, "tools", "df"),
+      `#!/bin/sh\n[ -e "${join(t.backups, left)}" ] && free=1024 || free=${FREE_KB}\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "nas 999999999 1 $free 1% /out"\n`,
+    );
+    const res = t.r.run(["--tick"]);
+    expect(res.status, res.log).toBe(0);
+    expect(res.log).toContain(`removed ${left}, left by a run that was cut short`);
+    expect(res.recreated).toContain("webapp");
+    expect(t.list()).not.toContain(left);
+    expect(t.list()).toEqual(expect.arrayContaining(t.before));
+  } finally {
+    t.r.cleanup();
+  }
+});
+
+test("on a git install the notice goes once the household has updated by hand, not before", () => {
+  const r = new Rig({
+    stack: { db: { ref: PG }, webapp: { ref: NEXT, def: "old" } },
+    // The release changes the webapp's definition too.
+    pulled: { db: { ref: PG }, webapp: { ref: NEXT, def: "new" } },
+    containers: { db: { ref: PG, id: "sha256:db" }, webapp: { ref: NEXT, id: "sha256:web1" } },
+    images: { [NEXT]: "sha256:web1", [PG]: "sha256:db" },
+    registry: { [NEXT]: "sha256:web2" },
+  });
+  const cleared = (res: { calls: string[] }) => res.calls.some((c) => c.includes("DELETE") && c.includes("update_backup"));
+  const webapp = (id: string, created: string) => writeFileSync(join(r.stub, "containers", "webapp"), `${NEXT}|${id}|${created}\n`);
+  const before = "2026-01-01T00:00:00.000000000Z";
+  try {
+    expect(r.run(["--tick"]).log).toContain("baseline recorded");
+    r.setDump("nothing");
+    const failed = r.run();
+    expect(failed.status).toBe(1);
+    expect(failed.recordKey).toBe("update_backup");
+
+    const waiting = r.run(["--tick"]);
+    expect(waiting.status, waiting.log).toBe(0);
+    expect(cleared(waiting), "the webapp still runs the old image").toBe(false);
+    webapp("sha256:web2", before);
+    expect(cleared(r.run(["--tick"])), "the webapp still has the old definition").toBe(false);
+    expect(readFileSync(r.statePath, "utf8")).toMatch(/^backup_notice 1$/m);
+
+    // git pull, ./start.sh up
+    webapp("sha256:web2", new Date(Date.now() + 5000).toISOString());
+    const done = r.run(["--tick"]);
+    expect(done.status, done.log).toBe(0);
+    expect(cleared(done)).toBe(true);
+    expect(done.state).not.toMatch(/^backup_/m);
+    expect(done.recreated).toEqual([]);
+  } finally {
+    r.cleanup();
+  }
+});
+
 test("the notice goes when no update is waiting any more", () => {
   const t = rig();
   try {

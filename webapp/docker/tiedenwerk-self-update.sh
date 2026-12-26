@@ -701,8 +701,16 @@ make_backup() {
 
   tar_image="$helper_image"
 
+  # What a run that was killed left half-written goes first (one run at a
+  # time, so nobody is writing it): it can be as large as the uploaded files,
+  # and with it there the room measured below might never be enough.
   docker run --rm -v "$backup_dir":/out "$helper_image" \
-    sh -c 'mkdir -p /out' >>"$LOG_FILE" 2>&1 || {
+    sh -c 'mkdir -p /out || exit 1
+      for f in /out/.pre-upgrade-*.partial; do
+        [ -e "$f" ] || continue
+        rm -f "$f" && echo "backup: removed ${f##*/}, left by a run that was cut short"
+      done
+      exit 0' >>"$LOG_FILE" 2>&1 || {
       log "ERROR: cannot create $backup_dir"
       return 1
     }
@@ -745,8 +753,7 @@ make_backup() {
   fi
 
   # Under names that are no backup's until everything below has been checked:
-  # a run that is killed leaves .partial files, which the next good backup's
-  # prune removes.
+  # a run that is killed leaves .partial files, which the next one removes.
   dump_part=".pre-upgrade-$stamp.sql.gz.partial"
   files_part=".pre-upgrade-$stamp-storage.tar.gz.partial"
 
@@ -1176,6 +1183,24 @@ clear_backup_failure() {
     log "status for Settings: the earlier backup failure is cleared"
   fi
   state_set backup_failures ""
+}
+
+# Whether every service runs what is on disk for it, in the definition the
+# files have now: after a failed backup, that the household made the update by
+# hand (`./start.sh up`). A service that cannot be judged says no. For a git
+# install's tick, which reads the stopped run's hash file and leaves it.
+update_applied() {
+  [ -n "$(stack_services)" ] || return 1
+  ua_file="$GIT_DIR_ABS/tiedenwerk-update-hashes"
+  # In a subshell: the run's own HASHES_* stay as they are.
+  ua_left="$(
+    HASHES_BEFORE="$(grep -E '^[^ ]+ [0-9a-f]{64}$' "$ua_file" 2>/dev/null || true)"
+    HASHES_SINCE="$(awk '$1 == "written" { print $2; exit }' "$ua_file" 2>/dev/null || true)"
+    HASHES_NOW=""
+    [ -z "$HASHES_BEFORE" ] || HASHES_NOW="$(config_hashes)"
+    services_to_recreate "$(stack_services | grep -vE "$NEVER_RECREATE" || true)"
+  )"
+  ! printf '%s\n' "$ua_left" | grep -qE '^(recreate|skip) '
 }
 
 # What Settings shows instead of git's message when redact cannot read where
@@ -4266,8 +4291,13 @@ if [ "$MODE" = tick ]; then
     state_set failures ""
     state_set backoff_until ""
   fi
-  # The update whose backup did not work was made by hand, or withdrawn.
-  if [ -n "$UPDATER" ] && [ -n "$REGISTRY_ASKED" ] && [ -z "$PULL_SVCS" ]; then clear_backup_failure; fi
+  # The update whose backup did not work was made by hand, or withdrawn. A git
+  # install's tick asks no registry, so it goes by what is on disk.
+  if [ -n "$UPDATER" ]; then
+    if [ -n "$REGISTRY_ASKED" ] && [ -z "$PULL_SVCS" ]; then clear_backup_failure; fi
+  elif [ -n "$(state_get backup_notice)" ] && update_applied; then
+    clear_backup_failure
+  fi
   if [ -z "$PULL_SVCS" ] && [ -z "$INTERRUPTED" ]; then
     log "=== tick: nothing to do ==="
     exit 0

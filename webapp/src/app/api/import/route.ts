@@ -21,6 +21,7 @@ import { remapIdsInJson } from "@/lib/backup/remap-json";
 import { PHOTO_BUCKET, diskFileAccess, linkPhotoFile, restoredPhotoKey, type DiskFileAccess } from "@/lib/backup/photo-files";
 import { MAX_DOCUMENT_BYTES, MAX_JSON_BYTES } from "@/lib/backup/archive";
 import { archiveFilesFor } from "@/lib/backup/archive-context";
+import { connectionsIn } from "@/lib/backup/reconnect";
 import type { RestoreNotice } from "@/lib/backup/restore-report";
 import { filesRoot, isBucket, placeObject, removeObjects, type Bucket } from "@/lib/files/store";
 import { verifySession } from "@/lib/session";
@@ -304,6 +305,8 @@ interface ExportPayload {
     objects: Array<{ table: string; row_id: string; bucket: string; path: string; column?: string }>;
     note: string;
   };
+  /** The connections whose credentials the export left out; absent from backups made before it was written. */
+  reconnect: string[];
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -385,6 +388,7 @@ function validatePayload(body: unknown): { payload: ExportPayload } | { error: s
       // Which uploaded files the backup refers to (and, in an archive,
       // carries). Read as untrusted like everything else: every use checks it.
       storage: isRecord(body.storage) ? (body.storage as ExportPayload["storage"]) : undefined,
+      reconnect: connectionsIn(body.reconnect),
     },
   };
 }
@@ -492,7 +496,8 @@ export async function POST(request: NextRequest) {
   // secret or sentinel a hand-edited backup file could carry, even though
   // export already scrubbed secrets at write time.
   const secretKeys = new Set(Object.keys(SECRET_FIELDS));
-  let scrubbedSettingsCount = 0;
+  // What the export says it left out, and what is still found here.
+  const reconnect = new Set(payload.reconnect);
   const settingsRows: Record<string, unknown>[] = [];
   for (const row of payload.data.settings ?? []) {
     if (!isRecord(row) || typeof row.key !== "string") continue;
@@ -508,7 +513,7 @@ export async function POST(request: NextRequest) {
     if (secretKeys.has(row.key)) {
       const { publicValue, secretValue } = splitSecrets(row.key, row.value);
       if (secretValue && Object.keys(secretValue).length > 0) {
-        scrubbedSettingsCount++;
+        reconnect.add(row.key);
       }
       settingsRows.push({ ...row, value: publicValue });
       continue;
@@ -843,10 +848,10 @@ export async function POST(request: NextRequest) {
       `settings: dropped ${droppedSettingsCount} row(s) with no public value to restore (PIN) — reconnect after import`
     );
   }
-  if (scrubbedSettingsCount > 0) {
-    notices.push({ kind: "reconnect", count: scrubbedSettingsCount });
+  if (reconnect.size > 0) {
+    notices.push({ kind: "reconnect", count: reconnect.size });
     warnings.push(
-      `settings: stripped secret fields from ${scrubbedSettingsCount} row(s) — reconnect those integrations after import`
+      `integrations: ${reconnect.size} connection(s) came back without their credentials, which a backup never contains — connect them again`
     );
   }
   // A plain JSON backup carries the pictures' URLs and not the files. Say
