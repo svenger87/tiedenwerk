@@ -397,6 +397,8 @@ jobs:
           grep -vE '^(POSTGRES_PASSWORD|JWT_SECRET|VAPID_SUBJECT|OPENWEATHERMAP_API_KEY)=' .env.example > .env.local
           grep -E '^(POSTGRES_PASSWORD|JWT_SECRET)=' docker/.env >> .env.local
           echo "SESSION_RATE_LIMIT_PER_MINUTE=1000" >> .env.local
+          # Mount components once, as production does (next.config.mjs).
+          echo "E2E_NO_STRICT_MODE=1" >> .env.local
           nohup npm run dev > /tmp/next-dev.log 2>&1 &
           for i in $(seq 1 60); do
             curl -sfo /dev/null --max-time 60 http://localhost:3000/api/setup/status && exit 0

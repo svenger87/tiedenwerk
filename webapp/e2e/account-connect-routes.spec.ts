@@ -145,9 +145,9 @@ test.describe("CalDAV discovery", () => {
       req.on("end", () => {
         res.writeHead(207, { "content-type": "application/xml" });
         if (body.includes("current-user-principal")) {
-          res.end(multistatus(item(req.url!, "<d:current-user-principal><d:href>/me/</d:href></d:current-user-principal>")));
+          res.end(multistatus(item("/", "<d:current-user-principal><d:href>/me/</d:href></d:current-user-principal>")));
         } else if (body.includes("calendar-home-set")) {
-          res.end(multistatus(item(req.url!, "<c:calendar-home-set><d:href>/me/calendars/</d:href></c:calendar-home-set>")));
+          res.end(multistatus(item("/me/", "<c:calendar-home-set><d:href>/me/calendars/</d:href></c:calendar-home-set>")));
         } else {
           res.end(multistatus(
             calendar("/me/calendars/family/", "Family", "VEVENT", "<a:calendar-color>#12AB34FF</a:calendar-color>") +
