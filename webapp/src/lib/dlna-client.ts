@@ -30,7 +30,13 @@
  * in a PIN-gated settings page.
  */
 
+import { readCappedBytes } from "@/lib/http-text";
+
 const DLNA_TIMEOUT_MS = 10_000;
+/** A device description is a few kilobytes. */
+const MAX_DESCRIPTION_BYTES = 1024 * 1024;
+/** One page of a folder: 200 photos with several renditions each stay far below. */
+const MAX_BROWSE_BYTES = 16 * 1024 * 1024;
 const CONTENT_DIRECTORY = "urn:schemas-upnp-org:service:ContentDirectory:1";
 
 /** Reject anything that isn't plain http(s) before it reaches fetch. */
@@ -440,24 +446,26 @@ export function extractBrowseResult(soapXml: string): { didl: string; totalMatch
 // Requests
 // ---------------------------------------------------------------------------
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DLNA_TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+/**
+ * A server's answer as text. The time limit covers the body as well as the
+ * headers, and reading stops at `maxBytes`: half an XML document is refused,
+ * not parsed.
+ */
+async function fetchXml(url: string, what: string, maxBytes: number, init: RequestInit = {}): Promise<string> {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(DLNA_TIMEOUT_MS) });
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(`dlna: ${what} returned ${res.status}`);
   }
+  const { bytes, truncated } = await readCappedBytes(res, maxBytes);
+  if (truncated) throw new Error(`dlna: ${what} is too large`);
+  return new TextDecoder().decode(bytes);
 }
 
 /** Read a device description and locate its ContentDirectory. */
 export async function describeServer(descriptionUrl: string): Promise<DlnaServer> {
   assertDlnaUrl(descriptionUrl);
-  const res = await fetchWithTimeout(descriptionUrl, { headers: { Accept: "text/xml" } });
-  if (!res.ok) {
-    throw new Error(`dlna: device description returned ${res.status}`);
-  }
-  const xml = await res.text();
+  const xml = await fetchXml(descriptionUrl, "device description", MAX_DESCRIPTION_BYTES, { headers: { Accept: "text/xml" } });
   const parsed = parseDeviceDescription(xml, descriptionUrl);
   if (!parsed) {
     throw new Error("dlna: no ContentDirectory service in the device description");
@@ -532,7 +540,7 @@ export async function browseItemMetadata(
   objectId: string,
 ): Promise<DlnaItem | null> {
   assertDlnaUrl(controlUrl);
-  const res = await fetchWithTimeout(controlUrl, {
+  const soap = await fetchXml(controlUrl, "metadata", MAX_BROWSE_BYTES, {
     method: "POST",
     headers: {
       "Content-Type": 'text/xml; charset="utf-8"',
@@ -540,10 +548,7 @@ export async function browseItemMetadata(
     },
     body: browseEnvelope(objectId, "BrowseMetadata", 0, 1),
   });
-  if (!res.ok) {
-    throw new Error(`dlna: metadata returned ${res.status}`);
-  }
-  const { didl } = extractBrowseResult(await res.text());
+  const { didl } = extractBrowseResult(soap);
   const { items } = parseDidl(didl);
   return items[0] ?? null;
 }
@@ -555,7 +560,7 @@ export async function browse(
   { startingIndex = 0, requestedCount = 200 } = {},
 ): Promise<DlnaBrowseResult> {
   assertDlnaUrl(controlUrl);
-  const res = await fetchWithTimeout(controlUrl, {
+  const soap = await fetchXml(controlUrl, "browse", MAX_BROWSE_BYTES, {
     method: "POST",
     headers: {
       "Content-Type": 'text/xml; charset="utf-8"',
@@ -563,10 +568,6 @@ export async function browse(
     },
     body: browseEnvelope(objectId, "BrowseDirectChildren", startingIndex, requestedCount),
   });
-  if (!res.ok) {
-    throw new Error(`dlna: browse returned ${res.status}`);
-  }
-  const soap = await res.text();
   const { didl, totalMatches } = extractBrowseResult(soap);
   const { containers, items } = parseDidl(didl);
   return { containers, items, totalMatches };
