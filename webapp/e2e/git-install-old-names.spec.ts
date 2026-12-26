@@ -167,12 +167,15 @@ test.describe(`a git install from ${OLD} or before, with only KINBOARD_* setting
       const byHand = identity(resolveCompose(DOCKER, before, FILES), DOCKER);
 
       // What is meant to differ: the images' new names (the same images, same
-      // tag), and the folder the webhook keeps the update log in.
+      // tag), Diun's fixed version, and the folder the webhook keeps the
+      // update log in.
+      const diunImage = readFileSync(join(DOCKER, "docker-compose.diun.yml"), "utf8").match(/^\s+image: (crazymax\/diun:\S+)$/m)?.[1] ?? "";
       const intended = (x: typeof was) =>
         JSON.parse(
           JSON.stringify(x)
             .replaceAll("ghcr.io/svenger87/kinboard-webhook:", "ghcr.io/svenger87/tiedenwerk-webhook:")
             .replaceAll("ghcr.io/svenger87/kinboard:", "ghcr.io/svenger87/tiedenwerk:")
+            .replaceAll("crazymax/diun:latest", diunImage)
             .replaceAll("/var/lib/kinboard-update:/var/log", "/var/lib/tiedenwerk-update:/var/log"),
         );
       expect(is).toEqual(intended(was));
