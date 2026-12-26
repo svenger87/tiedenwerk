@@ -56,6 +56,8 @@
     },
     "offline": {
       "offlineMessage": "Hors ligne — les modifications sont enregistrées localement",
+      "unreachableMessage": "Serveur injoignable — les modifications sont enregistrées localement",
+      "discard": "Abandonner",
       "syncing": "Synchronisation de {count} modification(s)…",
       "pending": "{count, plural, one {# modification en attente de synchronisation} other {# modifications en attente de synchronisation}}",
       "syncNow": "Synchroniser maintenant",

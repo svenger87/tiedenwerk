@@ -56,6 +56,8 @@
     },
     "offline": {
       "offlineMessage": "离线 — 更改已保存在本地",
+      "unreachableMessage": "无法连接服务器 — 更改已保存在本地",
+      "discard": "放弃",
       "syncing": "正在同步 {count} 项更改…",
       "pending": "{count, plural, one {# 项更改等待同步} other {# 项更改等待同步}}",
       "syncNow": "立即同步",
