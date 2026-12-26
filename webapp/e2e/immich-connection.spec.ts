@@ -89,6 +89,11 @@ test("something that is no web address is not asked", async () => {
   expect(asked).toEqual([]);
 });
 
+test("a key no request can carry is a wrong key, and nothing is asked", async () => {
+  expect(await (await connect({ api_key: "abc…" })).json()).toEqual({ ok: false, reason: "wrong_key" });
+  expect(asked).toEqual([]);
+});
+
 test("only for a signed-in screen of this family, and behind the settings PIN", async () => {
   expect((await connect({}, null)).status).toBe(401);
   expect((await connect({ family_id: "c1a0de00-5e55-4000-8000-00000000beef" })).status).toBe(401);

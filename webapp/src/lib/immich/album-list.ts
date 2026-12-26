@@ -15,7 +15,7 @@ export interface ImmichAlbumSummary {
 }
 
 /**
- * - wrong_key: Immich refused the key (401)
+ * - wrong_key: Immich refused the key (401), or it holds a character no request can carry
  * - no_permission: a valid key that may not read albums (403)
  * - not_immich: something answered, but not as Immich does; or no web address
  * - unreachable: no answer, or Immich itself failed
@@ -58,10 +58,18 @@ export async function readImmichAlbums(
 ): Promise<ImmichAlbumsResult> {
   if (!/^https?:\/\//i.test(baseUrl) || !URL.canParse(baseUrl)) return { ok: false, reason: "not_immich" };
 
+  const headers = new Headers({ Accept: "application/json" });
+  try {
+    headers.set("x-api-key", apiKey);
+  } catch {
+    // For example a key copied with the "…" that stood for the rest of it.
+    return { ok: false, reason: "wrong_key" };
+  }
+
   let response: Response;
   try {
     response = await fetchImpl(`${baseUrl}/api/albums`, {
-      headers: { "x-api-key": apiKey, Accept: "application/json" },
+      headers,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
