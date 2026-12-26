@@ -9,7 +9,8 @@ import { dbContainer } from "./whole-database";
   - The recipe stays up while somebody cooks from it: no screensaver, no walk
     back to Home. The same recipe merely left open still goes both ways, and
     a cooking view left alone for hours does too.
-  - Losing the connection for a moment does not take the recipe away.
+  - Losing the connection for a moment does not take the recipe away;
+    somebody deleting it on another screen does.
   - Cooking started from a planned meal shows the planned servings, also when
     the recipe was already on the go for another number.
 */
@@ -38,6 +39,9 @@ test.describe("cooking mode", () => {
     recipeId = psql(`INSERT INTO recipes (family_id, title, servings, instructions)
       SELECT id, '${title}', 4, '[{"step":1,"text":"Knead"},{"step":2,"text":"Bake"}]' FROM families WHERE join_code = '${FAMILY_CODE}'
       RETURNING id`).split("\n")[0];
+    // A development server reloads a page whose code it is still compiling,
+    // in the middle of a test. A built one has no such socket.
+    await page.routeWebSocket(/webpack-hmr/, () => {});
     await establishSession(page, FAMILY_CODE, DEVICE);
   });
 
@@ -53,6 +57,12 @@ test.describe("cooking mode", () => {
     psql(`UPDATE devices SET is_kiosk = true WHERE hardware_id = 'e2e-${DEVICE}'`);
     const saver = page.locator("html[data-screensaver]");
     const kiosk = page.locator("html[data-kiosk]");
+    // A finished timer somebody left in this family holds the screensaver too.
+    let timersAsked = 0;
+    await page.route("**/api/timers?*", (route) => {
+      timersAsked++;
+      return route.fulfill({ json: { timers: [] } });
+    });
     await page.clock.install();
 
     await page.goto(`/recipes/${recipeId}`, { waitUntil: "domcontentloaded" });
@@ -63,6 +73,7 @@ test.describe("cooking mode", () => {
     // Only open: the screensaver comes, as on any page.
     await page.clock.fastForward(5 * MINUTE);
     await expect(saver).toHaveCount(1);
+    expect(timersAsked).toBeGreaterThan(0);
     await page.keyboard.press("Shift");
     await expect(saver).toHaveCount(0);
 
@@ -108,6 +119,41 @@ test.describe("cooking mode", () => {
       }
     }
     await expect(cooking.getByText("Knead")).toBeVisible();
+  });
+
+  test("a recipe deleted on another screen leaves this one", async ({ page }) => {
+    const live = page.waitForResponse((r) => r.url().includes("/api/realtime"), { timeout: 60_000 });
+    await page.goto(`/recipes/${recipeId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Cook", exact: true }).click({ timeout: 60_000 });
+    await expect(page.locator("[data-cooking]")).toBeVisible();
+    await live;
+
+    // The ordinary delete: into the recycle bin, announced to every screen.
+    psql(`DELETE FROM recipes WHERE id = '${recipeId}'`);
+    expect(psql(`SELECT deleted_at IS NOT NULL FROM recipes WHERE id = '${recipeId}'`)).toBe("t");
+    await expect(page.getByText("Recipe not found")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-cooking]")).toHaveCount(0);
+  });
+
+  test("a recipe deleted here goes to the list, not past a \"not found\"", async ({ page }) => {
+    await page.goto(`/recipes/${recipeId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Delete", exact: true }).click({ timeout: 60_000 });
+    // The list takes its time, so the recipe is read again before it shows.
+    await page.route((url) => url.pathname === "/recipes", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      await route.continue();
+    });
+    await page.evaluate(() => {
+      const seen = window as unknown as { notFound?: boolean };
+      new MutationObserver(() => {
+        if (document.body.innerText.includes("Recipe not found")) seen.notFound = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const again = page.waitForResponse((r) => r.url().includes("/rest/v1/recipes?") && r.url().includes(recipeId) && r.request().method() === "GET");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await again;
+    await expect(page).toHaveURL(/\/recipes$/, { timeout: 60_000 });
+    expect(await page.evaluate(() => (window as unknown as { notFound?: boolean }).notFound ?? false)).toBe(false);
   });
 
   test("a meal planned for six cooks for six, whatever was on the go", async ({ page }) => {

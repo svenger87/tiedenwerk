@@ -208,10 +208,12 @@ export function useRecipe(recipeId: string | null) {
         )
         .eq("id", recipeId)
         .eq("family_id", requireFamilyId(family))
-        .single();
+        // A recipe that is gone is an answer (null), not an error: on an error
+        // the last copy stays on screen.
+        .maybeSingle();
 
       if (error) throw error;
-      return data as RecipeWithIngredients;
+      return data as RecipeWithIngredients | null;
     },
     enabled: !!family?.id && !!recipeId,
   });

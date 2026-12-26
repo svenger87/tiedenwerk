@@ -97,8 +97,15 @@ function splitPlainText(text: string): string[] {
     .filter((part) => part.length > 0);
 }
 
-const isSection = (item: string | HowToStep) =>
-  typeof item === "object" && item !== null && asList(item["@type"]).includes("HowToSection");
+const hasType = (item: string | HowToStep, type: string) =>
+  typeof item === "object" && item !== null && asList(item["@type"]).includes(type);
+const isSection = (item: string | HowToStep) => hasType(item, "HowToSection");
+
+const firstText = (...values: unknown[]): string | undefined =>
+  values.find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim();
+
+/** A ListItem's `item` may be just the address of the step. */
+const isAddress = (value: string | HowToStep) => typeof value === "string" && /^https?:\/\/\S+$/i.test(value.trim());
 
 /**
  * recipeInstructions in its various shapes, as numbered steps. Where the page
@@ -122,16 +129,19 @@ export function parseInstructions(instructions: Instructions | undefined | null)
         const trimmed = item.trim();
         if (trimmed.length > 0) result.push({ step: result.length + 1, text: trimmed });
       } else if (typeof item === "object" && item !== null) {
-        const nested = asList(item.itemListElement ?? item.item);
-        if (nested.length > 0 && (isSection(item) || !item.text)) {
-          const first = result.length;
-          extractSteps(nested);
-          const name = typeof item.name === "string" ? item.name.trim().replace(/:$/, "") : "";
-          if (nameSections && isSection(item) && name && result[first]) {
-            result[first].text = `${name}: ${result[first].text}`;
-          }
+        // A section or list is there for the steps in it; a step says it
+        // itself, and what is nested in it only repeats that in parts.
+        const isGroup = isSection(item) || hasType(item, "ItemList");
+        const own = firstText(item.text, item.description);
+        const first = result.length;
+        if (isGroup || !own) extractSteps(asList(item.itemListElement ?? item.item).filter((n) => !isAddress(n)));
+
+        if (result.length > first) {
+          const name = firstText(item.name)?.replace(/:$/, "");
+          if (nameSections && isSection(item) && name) result[first].text = `${name}: ${result[first].text}`;
         } else {
-          const text = [item.text, item.description, item.name].find((t) => typeof t === "string" && t.trim())?.trim();
+          // The name of an empty group is a heading, not a step.
+          const text = own ?? (isGroup && item.itemListElement ? undefined : firstText(item.name));
           if (text) result.push({ step: result.length + 1, text });
         }
       }

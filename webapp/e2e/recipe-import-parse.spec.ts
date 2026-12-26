@@ -170,6 +170,25 @@ test.describe("parseInstructions — one value where a list is allowed", () => {
     expect(texts([{ "@type": "HowToStep", text: "Kneten und ruhen lassen", itemListElement: [{ "@type": "HowToDirection", text: "Kneten" }] }])).toEqual(["Kneten und ruhen lassen"]);
   });
 
+  test("a step's description wins over what is nested in it, its name does not", () => {
+    const nested = { itemListElement: [{ "@type": "HowToDirection", text: "Mehl sieben" }] };
+    expect(texts([{ "@type": "HowToStep", description: "Gut kneten", ...nested }])).toEqual(["Gut kneten"]);
+    expect(texts([{ "@type": "HowToStep", name: "Schritt 1", ...nested }])).toEqual(["Mehl sieben"]);
+  });
+
+  test("nested content without a step in it does not lose the step", () => {
+    const tip = { itemListElement: [{ "@type": "HowToTip" }] };
+    expect(texts([{ "@type": "HowToStep", name: "Teig", description: "Gut kneten", ...tip }])).toEqual(["Gut kneten"]);
+    expect(texts([{ "@type": "HowToStep", name: "Kneten", ...tip }])).toEqual(["Kneten"]);
+    expect(texts([{ "@type": "HowToSection", name: "Teig", itemListElement: [] }])).toEqual([]);
+  });
+
+  test("the address of a step is not a step", () => {
+    const linked = { "@type": "ListItem", item: "https://example.org/r#1" };
+    expect(texts([{ ...linked, name: "Rühren" }])).toEqual(["Rühren"]);
+    expect(texts({ "@type": "ItemList", itemListElement: [{ ...linked, name: "Rühren" }, linked] })).toEqual(["Rühren"]);
+  });
+
   test("several sections: the first step of each says which part it is", () => {
     expect(
       parseInstructions([

@@ -149,12 +149,13 @@ export default function RecipeDetailPage() {
     () => cookingSnapshot(recipeId),
     () => null,
   );
-  const cookingOpen = !!cooking?.open;
+  const { data: recipe, isLoading } = useRecipe(recipeId);
+  // Not for a recipe that is gone: "not found" is nothing to stay awake for.
+  const cookingOpen = !!cooking?.open && !!recipe;
   useWakeLock(cookingOpen);
   // …and keep the app's own screensaver and the walk back to Home off it.
   useEffect(() => (cookingOpen ? holdWhileCooking(window) : undefined), [cookingOpen]);
 
-  const { data: recipe, isLoading } = useRecipe(recipeId);
   const toggleFavorite = useToggleRecipeFavorite();
   const deleteRecipe = useDeleteRecipe();
   const addMealPlanEntry = useAddMealPlanEntry();
@@ -224,7 +225,10 @@ export default function RecipeDetailPage() {
     }
   };
 
-  if (isLoading) {
+  // Deleted from this page: it is on its way to the list, not "not found".
+  const leaving = !recipe && (deleteRecipe.isPending || deleteRecipe.isSuccess);
+
+  if (isLoading || leaving) {
     return (
       <TooltipProvider>
         <main id="main-content" className="min-h-page relative overflow-hidden">
@@ -245,8 +249,8 @@ export default function RecipeDetailPage() {
     );
   }
 
-  // Only without a recipe: a reload that failed (the Wi-Fi blinked) must not
-  // take the one on screen away from whoever is cooking from it.
+  // Never loaded, or deleted meanwhile. A reload that failed (the Wi-Fi
+  // blinked) keeps the one on screen for whoever is cooking from it.
   if (!recipe) {
     return (
       <TooltipProvider>
