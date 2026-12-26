@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { familyIdFrom, rowInFamily } from "@/lib/family-scope";
 import { getMergedSetting } from "@/lib/integration-secrets";
+import { artworkBody, isArtworkPath } from "@/lib/media-artwork";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
 
@@ -32,6 +33,10 @@ export const dynamic = "force-dynamic";
  * Assistant's origin closes that regardless of how the input is encoded. A
  * route that fetches whatever it is handed, with credentials, is an SSRF
  * hole — this is what keeps it from being one.
+ *
+ * The resolved path must also be one Home Assistant serves pictures from, and
+ * the answer a raster image (lib/media-artwork.ts): the token opens the whole
+ * API, and this route is for artwork.
  */
 export async function GET(
   request: NextRequest,
@@ -89,6 +94,9 @@ export async function GET(
   if (target.origin !== haOrigin) {
     return NextResponse.json({ error: "src must be a path" }, { status: 400 });
   }
+  if (!isArtworkPath(target.pathname)) {
+    return NextResponse.json({ error: "src is not an artwork path" }, { status: 400 });
+  }
 
   try {
     const upstream = await fetch(target.toString(), {
@@ -98,9 +106,13 @@ export async function GET(
     if (!upstream.ok) {
       return NextResponse.json({ error: "artwork unavailable" }, { status: 502 });
     }
-    return new NextResponse(upstream.body, {
+    const picture = await artworkBody(upstream);
+    if (!picture) {
+      return NextResponse.json({ error: "artwork unavailable" }, { status: 502 });
+    }
+    return new NextResponse(picture.body, {
       headers: {
-        "Content-Type": upstream.headers.get("content-type") ?? "image/jpeg",
+        "Content-Type": picture.type,
         // Artwork changes with the track, so this is short on purpose.
         "Cache-Control": "private, max-age=60",
       },

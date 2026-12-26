@@ -8,6 +8,7 @@ import { useFamilyStore } from "../src/stores/family-store";
 import { TONE_TOKEN } from "../src/lib/ha/domains";
 import { CONTROL_FAILED_TOAST_ID } from "../src/components/home-assistant/dangerous-action-gate";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { detailSheetAtOnce } from "./helpers/on-demand";
 import type { CatalogueItem, Family, Room } from "../src/types/database";
 import type { HAEntity, HAServiceCall } from "../src/types/home-assistant";
 
@@ -177,6 +178,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
     dom = await domRender();
     mounted = true;
     freshModules();
+    detailSheetAtOnce();
     const { FloatingLightsFab } = require("../src/components/floating-lights-fab") as typeof import("../src/components/floating-lights-fab");
     await renderTree(createElement(FloatingLightsFab));
   }

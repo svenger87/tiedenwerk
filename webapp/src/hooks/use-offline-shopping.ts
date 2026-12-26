@@ -1,46 +1,38 @@
 "use client";
 
 import { useKeepRemoteImages } from "./use-keep-remote-images";
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShoppingItem } from "@/types/database";
-import { LocalShoppingItem, generateLocalId, SyncStatus } from "@/types/offline";
-import {
-  useCreateShoppingItem,
-  useUpdateShoppingItem,
-  useDeleteShoppingItem,
-  queryKeys,
-  requireFamilyId,
-} from "./use-queries";
+import type { OfflineOperationType, OfflineQueueOperation } from "@/types/offline";
+import { queryKeys, requireFamilyId, useShoppingItems } from "./use-queries";
 import { useOfflineCachedQuery } from "./use-offline-cache";
-import { useOfflineQueue } from "./use-offline-queue";
-import { useOnlineStatus } from "./use-online-status";
+import {
+  changeArrived,
+  dropChanges,
+  keepChange,
+  queueChange,
+  queuedChangesFor,
+  useOfflineQueue,
+} from "./use-offline-queue";
+import { useServerConnection } from "./use-online-status";
 import { useFamilyStore } from "@/stores/family-store";
 import { createClient } from "@/lib/db/client";
-import {
-  saveLocalItem,
-  removeLocalItem,
-  removeQueueOperationsForLocalId,
-  cacheQueryData,
-} from "@/lib/offline-db";
-import { rollbackItem } from "@/lib/optimistic-list";
+import { safeRandomUUID } from "@/lib/uuid";
+import { canReachServer, checkServer, reportServerUnreachable } from "@/lib/server-connection";
+import { isUnanswered, sendShoppingChange, withQueuedChanges, type OfflineShoppingItem } from "@/lib/shopping-sync";
+
+export type { OfflineShoppingItem };
 
 /**
- * Extended shopping item with sync status metadata
- */
-export interface OfflineShoppingItem extends ShoppingItem {
-  _syncStatus: SyncStatus;
-  _localId?: string;
-}
-
-/**
- * Hook to get shopping items with offline cache support.
- * Merges server/cached items with local offline items.
+ * Hook to get shopping items with offline cache support: the server's (or the
+ * offline copy's) list with the changes that are still in the queue on top.
  */
 export function useOfflineShoppingItems() {
   const { family } = useFamilyStore();
   const familyId = family?.id ?? "";
-  const { queueStats } = useOfflineQueue();
+  const { queueStats, operations } = useOfflineQueue();
+  const { isConnected } = useServerConnection();
   const db = createClient();
 
   // Use offline-cached query instead of raw useShoppingItems
@@ -53,14 +45,19 @@ export function useOfflineShoppingItems() {
   } = useOfflineCachedQuery<ShoppingItem[]>(
     queryKeys.shoppingItems(familyId),
     async () => {
-       
-      const { data, error } = await db
+      const { data, error, status } = await db
         .from("shopping_items")
         .select("*")
         .eq("family_id", requireFamilyId(family))
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        // Not asked again from in here: the offline copy is shown meanwhile,
+        // and the list is fetched when the server answers again (below).
+        .retry(false);
 
-      if (error) throw error;
+      if (error) {
+        if (isUnanswered(status)) reportServerUnreachable();
+        throw error;
+      }
       return (data ?? []) as ShoppingItem[];
     },
     {
@@ -70,19 +67,24 @@ export function useOfflineShoppingItems() {
     }
   );
 
+  // Say so within seconds of opening the list out of reach of the server, not
+  // only once a change has failed to arrive.
+  useEffect(() => {
+    void checkServer();
+  }, []);
+
+  // In reach again: what the others changed meanwhile.
+  const wasConnected = useRef(isConnected);
+  useEffect(() => {
+    if (isConnected && !wasConnected.current) void refetch();
+    wasConnected.current = isConnected;
+  }, [isConnected, refetch]);
+
   // Pictures taken from the web are brought onto this server in the
-  // background. Only rows the server has: a local_ item has no row yet.
+  // background. Only rows the server has.
   useKeepRemoteImages("shopping", isFromCache ? null : serverItems, ["shopping"]);
 
-  // Merge server items with local pending items
-  const items = useMemo((): OfflineShoppingItem[] => {
-    const result: OfflineShoppingItem[] = (serverItems ?? []).map((item) => ({
-      ...item,
-      _syncStatus: "synced" as SyncStatus,
-    }));
-
-    return result;
-  }, [serverItems]);
+  const items = useMemo(() => withQueuedChanges(serverItems ?? [], operations), [serverItems, operations]);
 
   const hasPendingSync = queueStats.pendingCount > 0 || queueStats.failedCount > 0;
 
@@ -99,160 +101,105 @@ export function useOfflineShoppingItems() {
 }
 
 /**
- * Create shopping item with offline support
+ * The list for the Home cards: the server's rows with the changes that are
+ * still in the queue on top, so Home and the shopping page show the same.
  */
-export function useOfflineCreateShoppingItem() {
-  const { isOnline } = useOnlineStatus();
-  const { addOperation } = useOfflineQueue();
-  const createMutation = useCreateShoppingItem();
-  const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
+export function useShoppingItemsWithQueue() {
+  const { data, isLoading, isError } = useShoppingItems();
+  const { operations } = useOfflineQueue();
+  const items = useMemo(() => data && withQueuedChanges(data, operations), [data, operations]);
+  return { items, isLoading, isError };
+}
 
-  return useMutation({
-    mutationFn: async (item: {
-      name: string;
-      category?: string;
-      quantity?: number | null;
-      unit?: string | null;
-      notes?: string | null;
-      image_url?: string | null;
-      catalog_item_id?: string | null;
-      recipe_id?: string | null;
-      added_by?: string | null;
-    }) => {
-      if (isOnline) {
-        return createMutation.mutateAsync(item);
-      }
+/** How long a change may take before it is put in the queue instead. */
+const SEND_TIMEOUT_MS = 5_000;
 
-      // Offline: create local item and queue operation
-      const localId = generateLocalId();
-      const localItem: LocalShoppingItem = {
-        id: localId,
-        family_id: requireFamilyId(family),
-        name: item.name,
-        checked: false,
-        category: item.category || null,
-        quantity: item.quantity ?? null,
-        unit: item.unit ?? null,
-        notes: item.notes ?? null,
-        image_url: item.image_url ?? null,
-        catalog_item_id: item.catalog_item_id ?? null,
-        recipe_id: item.recipe_id ?? null,
-        added_by: item.added_by ?? null,
-        bring_item_id: null,
-        bring_checked: null,
-        bring_list_id: null,
-        bring_spec: null,
-        source_device_id: null,
-        created_at: new Date().toISOString(),
-        _localId: localId,
-        _syncStatus: "pending",
-      };
-
-      await saveLocalItem(localId, "shopping_items", requireFamilyId(family), localItem);
-      await addOperation("create", "shopping_items", {
-        localId,
-        payload: item,
-      });
-
-      // Optimistically add to cache
-      const familyId = requireFamilyId(family);
-      const qk = queryKeys.shoppingItems(familyId);
-      const updatedItems = queryClient.setQueryData<ShoppingItem[]>(
-        qk,
-        (old) => [localItem as ShoppingItem, ...(old ?? [])]
-      );
-
-      // Persist to IndexedDB
-      if (updatedItems) {
-        cacheQueryData(JSON.stringify(qk), "shopping_items", updatedItems).catch(() => {});
-      }
-
-      return localItem as ShoppingItem;
-    },
-    onSuccess: () => {
-      if (isOnline) {
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.shoppingItems(requireFamilyId(family)),
-        });
-      }
-    },
-  });
+/** `sent` is false when the change waits in the queue. */
+interface ChangeResult {
+  sent: boolean;
+  item?: ShoppingItem;
 }
 
 /**
- * Undo an optimistic edit whose request failed: the item goes back to what it
- * was, in the cache and in the offline copy (which a reload reads), and the
- * list is fetched again for the server's version. Without this a tick or a
- * delete that never reached the server still showed as done, and kept doing
- * so across reloads.
+ * Make one change to the list. It goes into the queue first, where the list
+ * shows it at once and closing the app does not lose it, and is sent straight
+ * away when the server is in reach. Nobody answering leaves it in the queue;
+ * the server refusing it takes it back out and throws.
  */
-function undoOptimisticEdit(
-  queryClient: ReturnType<typeof useQueryClient>,
-  qk: readonly unknown[],
-  before: ShoppingItem[] | undefined,
-  id: string,
-): void {
-  const restored = queryClient.setQueryData<ShoppingItem[]>(qk, (current) => rollbackItem(current, before, id));
-  if (restored) {
-    cacheQueryData(JSON.stringify(qk), "shopping_items", restored).catch(() => {});
-  }
-  void queryClient.invalidateQueries({ queryKey: qk });
+function useShoppingChange() {
+  const { family, device } = useFamilyStore();
+  const { processQueue } = useOfflineQueue();
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (type: OfflineOperationType, id: string, payload: Record<string, unknown>): Promise<ChangeResult> => {
+      const familyId = requireFamilyId(family);
+      const earlier = queuedChangesFor(familyId, id);
+
+      // Added and deleted again before it was ever sent: nothing to say.
+      if (type === "delete" && earlier.some((op) => op.type === "create" && op.status === "pending" && !op.attempted)) {
+        await dropChanges(familyId, earlier.map((op) => op.id));
+        return { sent: false };
+      }
+
+      // Behind a change to the same item that has not arrived yet, or that one
+      // would arrive last and win.
+      const sending = canReachServer() && earlier.length === 0;
+      const data: OfflineQueueOperation["data"] =
+        type === "create" ? { localId: id, payload } : { serverId: id, payload };
+      const { operation, stored } = await queueChange({ type, familyId, data, sending });
+
+      if (!sending) {
+        if (!stored) {
+          await dropChanges(familyId, [operation.id]);
+          throw new Error("This browser cannot keep changes offline");
+        }
+        if (canReachServer()) void processQueue();
+        return { sent: false };
+      }
+
+      const result = await sendShoppingChange(operation, { timeoutMs: SEND_TIMEOUT_MS, deviceId: device?.id });
+      if (result.kind === "unanswered") {
+        reportServerUnreachable();
+        if (stored) {
+          await keepChange(operation);
+          return { sent: false };
+        }
+      }
+      if (result.kind === "done") await changeArrived(queryClient, operation, [operation.id]);
+      else await dropChanges(familyId, [operation.id]);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(familyId) });
+      if (result.kind === "done") return { sent: true, item: result.row };
+      throw new Error(result.kind === "gone" ? "The item is no longer on the list" : result.error);
+    },
+    [family, device?.id, processQueue, queryClient],
+  );
+}
+
+// `networkMode: "always"` on all of them: React Query otherwise holds a
+// mutation back in memory while the browser is offline, so the change never
+// got as far as the queue and was gone when the app was closed.
+
+/**
+ * Create shopping item with offline support. The id is made here, so sending
+ * it a second time cannot add it twice.
+ */
+export function useOfflineCreateShoppingItem() {
+  const change = useShoppingChange();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: ({ id = safeRandomUUID(), ...item }: Partial<ShoppingItem> & { name: string }) => change("create", id, item),
+  });
 }
 
 /**
  * Update shopping item with offline support
  */
 export function useOfflineUpdateShoppingItem() {
-  const { isOnline } = useOnlineStatus();
-  const { addOperation } = useOfflineQueue();
-  const updateMutation = useUpdateShoppingItem();
-  const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
-
+  const change = useShoppingChange();
   return useMutation({
-    mutationFn: async ({
-      id,
-      ...updates
-    }: Partial<ShoppingItem> & { id: string }) => {
-      const familyId = requireFamilyId(family);
-      const qk = queryKeys.shoppingItems(familyId);
-      const before = queryClient.getQueryData<ShoppingItem[]>(qk);
-      const undoOptimistic = () => undoOptimisticEdit(queryClient, qk, before, id);
-
-      // Always optimistically update TanStack cache
-      const updatedItems = queryClient.setQueryData<ShoppingItem[]>(
-        qk,
-        (old) => {
-          if (!old) return old;
-          return old.map((item) =>
-            item.id === id ? { ...item, ...updates } : item
-          );
-        }
-      );
-
-      // Also persist optimistic update to IndexedDB cache so offline reads stay current
-      if (updatedItems) {
-        cacheQueryData(JSON.stringify(qk), "shopping_items", updatedItems).catch(() => {});
-      }
-
-      if (isOnline) {
-        try {
-          return await updateMutation.mutateAsync({ id, ...updates });
-        } catch (err) {
-          undoOptimistic();
-          throw err;
-        }
-      }
-
-      // Offline: queue the update
-      await addOperation("update", "shopping_items", {
-        serverId: id,
-        payload: updates,
-      });
-
-      return { id, ...updates } as ShoppingItem;
-    },
+    networkMode: "always",
+    mutationFn: ({ id, ...updates }: Partial<ShoppingItem> & { id: string }) => change("update", id, updates),
   });
 }
 
@@ -260,56 +207,10 @@ export function useOfflineUpdateShoppingItem() {
  * Delete shopping item with offline support
  */
 export function useOfflineDeleteShoppingItem() {
-  const { isOnline } = useOnlineStatus();
-  const { addOperation } = useOfflineQueue();
-  const deleteMutation = useDeleteShoppingItem();
-  const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
-
+  const change = useShoppingChange();
   return useMutation({
-    mutationFn: async (id: string) => {
-      const familyId = requireFamilyId(family);
-      const qk = queryKeys.shoppingItems(familyId);
-      const before = queryClient.getQueryData<ShoppingItem[]>(qk);
-      const undoOptimistic = () => undoOptimisticEdit(queryClient, qk, before, id);
-
-      // Optimistically remove from cache
-      const updatedItems = queryClient.setQueryData<ShoppingItem[]>(
-        qk,
-        (old) => {
-          if (!old) return old;
-          return old.filter((item) => item.id !== id);
-        }
-      );
-
-      // Persist to IndexedDB cache
-      if (updatedItems) {
-        cacheQueryData(JSON.stringify(qk), "shopping_items", updatedItems).catch(() => {});
-      }
-
-      if (id.startsWith("local_")) {
-        await removeLocalItem(id);
-        // Also cancel the still-pending "create" (and any "update") queue
-        // ops for this id — otherwise sync later re-creates the item we
-        // just "deleted", duplicating it alongside any undo re-create.
-        await removeQueueOperationsForLocalId(id);
-        return;
-      }
-
-      if (isOnline) {
-        try {
-          return await deleteMutation.mutateAsync(id);
-        } catch (err) {
-          undoOptimistic();
-          throw err;
-        }
-      }
-
-      await addOperation("delete", "shopping_items", {
-        serverId: id,
-        payload: {},
-      });
-    },
+    networkMode: "always",
+    mutationFn: (id: string) => change("delete", id, {}),
   });
 }
 
@@ -320,6 +221,7 @@ export function useOfflineToggleShoppingItem() {
   const updateMutation = useOfflineUpdateShoppingItem();
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async ({ id, checked }: { id: string; checked: boolean }) => {
       return updateMutation.mutateAsync({ id, checked });
     },
@@ -346,8 +248,9 @@ export function useOfflineShopping() {
   const deleteItem = useOfflineDeleteShoppingItem();
   const toggleItem = useOfflineToggleShoppingItem();
 
-  const { isOnline } = useOnlineStatus();
-  const { processQueue, isSyncing } = useOfflineQueue();
+  // "Online" for the pages means the server can be reached.
+  const { isConnected: isOnline } = useServerConnection();
+  const { processQueue, isSyncing, clearFailedOperations } = useOfflineQueue();
 
   const syncNow = useCallback(async () => {
     if (isOnline && hasPendingSync) {
@@ -356,6 +259,16 @@ export function useOfflineShopping() {
       await refetch();
     }
   }, [isOnline, hasPendingSync, processQueue, refetch]);
+
+  // The changes that failed for good, by the name of the item.
+  const failedItems = useMemo(
+    () => [...new Set(items.filter((item) => item._syncStatus === "error").map((item) => item.name))],
+    [items],
+  );
+  const discardFailed = useCallback(async () => {
+    await clearFailedOperations();
+    await refetch();
+  }, [clearFailedOperations, refetch]);
 
   return {
     items,
@@ -373,5 +286,7 @@ export function useOfflineShopping() {
     toggleItem,
     refetch,
     syncNow,
+    failedItems,
+    discardFailed,
   };
 }

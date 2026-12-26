@@ -9,6 +9,7 @@ import {
 } from "@/lib/caldav-credentials";
 import { syncCaldavCalendar, getFamilyPeople, getMappingRules } from "@/lib/caldav-sync";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { familyCalendarSyncFutureDays } from "@/lib/calendar-sync-range-server";
 import type { TableUpdate } from "@/types/database";
 
@@ -47,11 +48,14 @@ function readString(body: Record<string, unknown>, key: string): string {
 
 // A CalDAV calendar carries a stored username and password, so these verbs
 // both read and write another household's server credentials if the family is
-// theirs to name. It isn't any more.
+// theirs to name. It isn't any more. All three need the settings PIN, like
+// the other account connections (PUT and DELETE /api/settings).
 // POST: add a discovered calendar to the family.
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   let body: Record<string, unknown>;
   try {
@@ -171,6 +175,8 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   let body: Record<string, unknown>;
   try {
@@ -259,6 +265,8 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   let body: Record<string, unknown>;
   try {

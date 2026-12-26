@@ -323,7 +323,7 @@ The image carries the same check as its own `HEALTHCHECK` (every 30 s, 10 s time
 
 Two options, at different levels:
 
-- **Family backup** — Settings → **Data & safety** → **Download backup**. Downloads everything your family has stored as one `.zip` file: the events, tasks, lists, recipes, notes, settings and the rest as `tiedenwerk-backup.json`, and every uploaded file (the photo library, recipe, vehicle, goal, catalogue, birthday and people pictures) under `files/`, each listed in the JSON with its size and SHA-256. Credentials and device data are never in it. It restores in one step: open Tiedenwerk on a new device, choose **Restore from a backup** and pick the `.zip` (see [Restoring a family backup](#restoring-a-family-backup)). Good before a risky change and for moving one family to another install. The file is as large as your photo library — a few gigabytes is normal.
+- **Family backup** — Settings → **Data & safety** → **Download backup**. Downloads everything your family has stored as one `.zip` file: the events, tasks, lists, recipes, notes, settings and the rest as `tiedenwerk-backup.json`, and every uploaded file (the photo library, recipe, vehicle, goal, catalogue, birthday and people pictures) under `files/`, each listed in the JSON with its size and SHA-256. Stored credentials and device data are never in it, but an address is, together with any password or secret inside it: a camera's `rtsp://user:password@…`, a calendar feed's secret link (see [Integration credentials](Security-and-Threat-Model#integration-credentials)). It restores in one step: open Tiedenwerk on a new device, choose **Restore from a backup** and pick the `.zip` (see [Restoring a family backup](#restoring-a-family-backup)). Good before a risky change and for moving one family to another install. The file is as large as your photo library — a few gigabytes is normal.
 - **Full backup (`pg_dump` + the storage directory)** — see below. This is the restorable backup: every family on the instance, all integration credentials, everything. It is **two** things, and the second one is easy to miss: uploaded files — photos your family has added, recipe pictures, vehicle images — are not in the database. They sit on disk under `${DATA_DIR}/storage/`, and a `pg_dump` alone will not bring them back.
 
 ## Restoring a family backup
@@ -333,10 +333,12 @@ Open Tiedenwerk on a device that isn't signed in, choose **Restore from a backup
 - **Who can restore.** On a server with no family yet, anyone who can reach it — the same as creating the first family. On a server that already has one, only when `TIEDENWERK_ALLOW_NEW_FAMILIES=true` is set, and then a `.zip` only from a device signed in to this server (so a stranger can't fill its disk with uploads). One restore runs at a time, and a restore that would leave less than 1 GB free on the disk is refused before it starts.
 - **What is checked.** Every file in the archive must be listed in its `tiedenwerk-backup.json` with exactly that size and SHA-256, and the archive must be complete. A download that was cut short, a changed file, a file the list doesn't name or a name pointing outside its folder is refused, and nothing is restored: no family, no files. The archive is a plain, uncompressed `.zip` (photos are already compressed), so Windows Explorer and macOS Finder open it to look inside, but a backup that was unpacked and zipped again is no longer one Tiedenwerk restores — keep the file you downloaded.
 - **Backups from before.** A `.json` backup from an earlier release still restores as it did. Its photos are not in the file: they come from this server's files folder when the family's files are there (a restore on the same server, or on one the old files folder was copied to), otherwise they are left out and the restore says how many. Deleting a family deletes its photos and pictures from the server too, so a `.json` backup of a family that has since been deleted restores without them; a `.zip` backup carries its files and restores whole. The same holds for a family that still exists: a `.json` backup of it restored as a copy shows a picture that was replaced or removed since the backup as missing, because the nightly clean-up has removed the old file; the `.zip` backup carries it.
+- **What didn't come back.** When something could not be restored, Tiedenwerk lists it with the numbers (photos, entries, integrations to connect again) after the restore, and the list stays until you close it. Sign-ins and keys, such as those for Home Assistant, Immich, Google or a CalDAV calendar, are never in a backup; it only notes which there were. A backup from an earlier release has no such note, so its restore does not mention them.
+- **How large the data may be.** Pictures don't count here: the limit is on the data itself, the `tiedenwerk-backup.json`. In a `.zip` it may be up to 100 MB, as a plain `.json` file up to 25 MB. A family with more than that is told so when it asks for the download, instead of getting a file that can't be restored; use the full backup for it. A `.zip` whose data is over 25 MB restores only on a release that has the 100 MB limit.
 
 ### Behind a reverse proxy
 
-Tiedenwerk itself takes an archive of any size, streamed to disk, but the upload has to arrive within five minutes (Node's limit for one request, the same for every request to the server). On your home network that is several gigabytes; over a slow internet uplink it may not be, so restore from a device on the same network as the server. A proxy in front of Tiedenwerk often has limits of its own, and the upload then fails part way with *HTTP 413* or a broken connection:
+Tiedenwerk itself sets no limit on the pictures in an archive (the data in it has [one](#restoring-a-family-backup)) and streams it to disk, but the upload has to arrive within five minutes (Node's limit for one request, the same for every request to the server). On your home network that is several gigabytes; over a slow internet uplink it may not be, so restore from a device on the same network as the server. A proxy in front of Tiedenwerk often has limits of its own, and the upload then fails part way with *HTTP 413* or a broken connection:
 
 - **nginx, SWAG, Nginx Proxy Manager, Synology**: nginx refuses bodies over 1 MB unless told otherwise. Set `client_max_body_size 0;` (no limit) in the server block (SWAG's example on [HTTPS](HTTPS#swag-or-nginx-proxy-manager-on-unraid) has it; in Nginx Proxy Manager it goes in the host's *Advanced* tab). `proxy_request_buffering off;` beside it passes the upload through instead of writing it to the proxy's own disk first, and long uploads need `proxy_read_timeout 600s;` and `client_body_timeout 600s;`.
 - **Traefik v3**: the entrypoint's `respondingTimeouts.readTimeout` is 60 seconds by default and ends any upload that takes longer. Raise it, for example `--entrypoints.websecure.transport.respondingTimeouts.readTimeout=10m`.
@@ -716,6 +718,19 @@ A Tiedenwerk on another machine updates the same way, on that machine: the publi
 > `pre-upgrade-<timestamp>-storage.tar.gz`; set `TIEDENWERK_BACKUP_DIR` to put
 > them elsewhere, and `BACKUP_KEEP` (default 5) for how many to keep. Nothing
 > is dumped on a run where no image changed.
+>
+> **When the backup fails**, the update does not happen, and the failed
+> attempt removes the files it wrote itself; earlier backups stay. Before it
+> writes anything it checks that the backup folder has room for the uploaded
+> files and the dump, with 256 MB left over. Settings says that an update is
+> waiting for its backup and, for lack of room, how much is needed and how
+> much is free. Where the updater looks for updates itself (the all-in-one
+> image and compose UIs), it tries again on its own, waiting longer each time,
+> at most six hours. On a git install the next try comes with the next
+> announced image, or when you run the update yourself; after an update by
+> hand, the notice goes with the next half-hourly check. What a run that was
+> cut short left half-written in the backup folder (`.pre-upgrade-*.partial`)
+> is removed at the start of the next backup.
 >
 > An install that keeps its secrets in a [config folder](#the-config-folder-installs-that-have-one)
 > gets a third file, `pre-upgrade-<timestamp>-config.tar.gz`: readable by root

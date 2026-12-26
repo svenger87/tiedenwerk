@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { loadOwnedCalendar, loadOwnedEvent } from "@/lib/family-event-scope";
 import { getGoogleOAuth2Client } from "@/lib/google-calendar-auth";
+import {
+  createGoogleEvent,
+  GOOGLE_EVENT_ROW_COLUMNS,
+  googleEventFromRow,
+  linkGoogleEvent,
+  type GoogleEventRow,
+} from "@/lib/google-event-create";
 import { providerAlreadyDeleted } from "@/lib/calendar-write-through";
 import { familyTimeZone } from "@/lib/family-time";
 import { forPatch, googleEventEnd, googleEventStart, type GoogleEventTime } from "@/lib/google-event-times";
@@ -198,28 +205,25 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    const { data: createdEvent } = await calendar.events.insert({
-      calendarId: calendarData.google_calendar_id,
-      requestBody: googleEvent,
-    });
+    const googleEventId = await createGoogleEvent(
+      calendar.events,
+      calendarData.google_calendar_id,
+      event_id,
+      googleEvent,
+    );
 
     // Update local event with google_event_id if event_id provided — only
     // when that event is actually one of this family's. A foreign event_id
     // is silently skipped rather than written to, the same as if it did not
     // exist.
-    if (event_id && createdEvent.id) {
+    if (event_id && googleEventId) {
       const owned = await loadOwnedEvent(db, family_id, event_id);
-      if (owned) {
-        await db
-          .from("events")
-          .update({ google_event_id: createdEvent.id })
-          .eq("id", event_id);
-      }
+      if (owned) await linkGoogleEvent(db, owned, googleEventId);
     }
 
     return NextResponse.json({
       success: true,
-      google_event_id: createdEvent.id,
+      google_event_id: googleEventId,
     });
   } catch (err) {
     console.error("Error creating Google event:", err);
@@ -264,11 +268,8 @@ export async function PATCH(request: NextRequest) {
   // exactly as a missing one does, below.
   const eventData = await loadOwnedEvent(db, family_id, event_id);
 
-  if (!eventData?.google_event_id) {
-    return NextResponse.json(
-      { error: "Event not linked to Google" },
-      { status: 400 }
-    );
+  if (!eventData) {
+    return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
 
   const googleCalendarId = eventData.google_calendar_id;
@@ -282,6 +283,27 @@ export async function PATCH(request: NextRequest) {
   try {
     const calendar = google.calendar({ version: "v3", auth: result.oauth2Client });
     const timeZone = await familyTimeZone(family_id, db);
+
+    if (!eventData.google_event_id) {
+      // Saved here but never on Google: usually a create whose push failed.
+      // Creating it now, from the whole row the browser has just written, is
+      // the repair /api/caldav/events PATCH makes too. Answering 400 left the
+      // event on the wall for good and on nobody's phone.
+      const { data: row, error: rowError } = await db
+        .from("events")
+        .select(GOOGLE_EVENT_ROW_COLUMNS)
+        .eq("id", eventData.id)
+        .single();
+      if (rowError) throw rowError;
+      const googleEventId = await createGoogleEvent(
+        calendar.events,
+        googleCalendarId,
+        eventData.id,
+        googleEventFromRow(row as unknown as GoogleEventRow, timeZone),
+      );
+      if (googleEventId) await linkGoogleEvent(db, eventData, googleEventId);
+      return NextResponse.json({ success: true, google_event_id: googleEventId });
+    }
 
     // Build update object
     const googleEvent: {

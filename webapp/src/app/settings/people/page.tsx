@@ -183,6 +183,17 @@ export default function PeopleSettingsPage() {
     }
   };
 
+  // Every way out of a dialog, X, Esc and a tap beside it included, empties
+  // the form: "Add person" and "Edit person" share it.
+  const handleAddOpenChange = (open: boolean) => {
+    setIsAddDialogOpen(open);
+    if (!open) resetForm();
+  };
+  const closeEditDialog = () => {
+    setEditingPerson(null);
+    resetForm();
+  };
+
   const openEditDialog = (person: Person) => {
     setEditingPerson(person);
     setNewName(person.name);
@@ -431,7 +442,7 @@ export default function PeopleSettingsPage() {
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
       <div className="relative z-10 max-w-3xl mx-auto">
         {/* Header + Add Dialog */}
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <Dialog open={isAddDialogOpen} onOpenChange={handleAddOpenChange}>
           <PageHeader
             icon={Users}
             title={t("title")}
@@ -508,7 +519,7 @@ export default function PeopleSettingsPage() {
                 {renderAvatarPicker()}
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => { setIsAddDialogOpen(false); resetForm(); }} disabled={isSaving}>
+                <Button variant="outline" onClick={() => handleAddOpenChange(false)} disabled={isSaving}>
                   {t("cancelButton")}
                 </Button>
                 <Button onClick={handleAddPerson} disabled={!newName.trim() || isSaving}>
@@ -613,7 +624,7 @@ export default function PeopleSettingsPage() {
                     <Dialog
                       open={editingPerson?.id === person.id}
                       onOpenChange={(open) => {
-                        if (!open) setEditingPerson(null);
+                        if (!open) closeEditDialog();
                       }}
                     >
                       <DialogTrigger asChild>
@@ -686,7 +697,7 @@ export default function PeopleSettingsPage() {
                           {renderAvatarPicker()}
                         </div>
                         <DialogFooter>
-                          <Button variant="outline" onClick={() => { setEditingPerson(null); resetForm(); }} disabled={isSaving}>
+                          <Button variant="outline" onClick={closeEditDialog} disabled={isSaving}>
                             {t("cancelButton")}
                           </Button>
                           <Button onClick={handleEditPerson} disabled={!newName.trim() || isSaving}>

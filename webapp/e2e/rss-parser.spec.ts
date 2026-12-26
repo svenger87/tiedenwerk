@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { parseFeed } from "../src/lib/rss-parser";
+import { findFeedLink, parseFeed, stripHtml } from "../src/lib/rss-parser";
 import { isPrivateOrLoopbackHostname } from "../src/lib/validate-external-url";
 import { safeFetch, BlockedAddressError } from "../src/lib/safe-fetch";
 import {
@@ -207,5 +207,113 @@ test.describe("oversized feeds (issue #37)", () => {
 
   test("reads well past the old 15-item ceiling", () => {
     expect(parseFeed(feedOf(100), 50)!.items).toHaveLength(50);
+  });
+});
+
+test.describe("a broken document costs time in proportion to its size", () => {
+  // Parsing is synchronous: whatever it takes, every screen waits. Repeated
+  // `<item>` without an end tag took 8 s at 400 KB and grew with the square
+  // of the size, 64 KB of nested tags in one description 50 s. Both routes
+  // read up to 8 MB. The limit is generous for a loaded CI machine; each of
+  // these takes well under a second.
+  const LIMIT_MS = 5_000;
+  const SIZE = 8 * 1024 * 1024;
+  const fill = (s: string) => s.repeat(Math.ceil(SIZE / s.length));
+  const HEAD = '<rss version="2.0"><channel><title>T</title>';
+  const inItem = (s: string) => `${HEAD}<item><title>x</title>${fill(s)}</item></channel></rss>`;
+  const inDescription = (s: string) =>
+    `${HEAD}<item><title>x</title><description>${fill(s)}</description></item></channel></rss>`;
+
+  const documents: Record<string, () => string> = {
+    "unclosed items": () => HEAD + fill("<item>"),
+    "unclosed entries": () => HEAD + fill("<entry>"),
+    "item tags that never end": () => HEAD + fill("<item "),
+    "unclosed titles": () => '<rss version="2.0">' + fill("<title>"),
+    "empty items": () => HEAD + fill("<item></item>"),
+    "enclosures that never end": () => inItem("<enclosure "),
+    "an endless attribute": () => inItem('<enclosure url=".jpg.jpg'),
+    "nested tags in a description": () => inDescription("<b>"),
+    "nested tags in a description, encoded": () => inDescription("&lt;b&gt;"),
+    "entities in a description": () => inDescription("&amp;ouml;&#8217;"),
+    "entities that never end": () => inDescription("&#99999&ouml"),
+    "an endless entity": () => `${HEAD}<item><title>x</title><description>&${fill("a")}</description></item></channel></rss>`,
+    "pictures that never end": () => inDescription("src='.jpg"),
+  };
+  for (const [name, make] of Object.entries(documents)) {
+    test(name, () => {
+      const xml = make();
+      const start = performance.now();
+      const feed = parseFeed(xml);
+      expect(performance.now() - start).toBeLessThan(LIMIT_MS);
+      expect(feed).not.toBeNull();
+    });
+  }
+
+  test("a web page being searched for its feed", () => {
+    for (const page of [fill("<link "), fill("<link rel=x>"), fill("<b>")]) {
+      const start = performance.now();
+      expect(findFeedLink(`<html>${page}`, "https://example.com/")).toBeNull();
+      expect(performance.now() - start).toBeLessThan(LIMIT_MS);
+    }
+  });
+});
+
+test.describe("reading text and links out of markup", () => {
+  test("stripHtml keeps the text and nothing that starts a tag", () => {
+    expect(stripHtml('<p>Body <b>text</b></p>\n  <img alt="a > b" src="x"> end')).toBe("Body text end");
+    expect(stripHtml("<script>var a = '<b>';</script>after<!-- <p>no</p> --> all")).toBe("after all");
+    expect(stripHtml("5 < 6 & 7 > 2")).toBe("5 < 6 & 7 > 2");
+    expect(stripHtml("cut off <a href='https://exam")).toBe("cut off");
+    for (const odd of ["<scr<x>ipt>alert(1)</script>", "<<b>script>x", "<<<b>b>x"]) {
+      expect(stripHtml(odd), odd).not.toMatch(/<[a-z/!?]/i);
+    }
+  });
+
+  test("entities come out as the characters they stand for, each decoded once", () => {
+    const item = (inner: string) =>
+      parseFeed(`<rss version="2.0"><channel><item><title>x</title>${inner}</item></channel></rss>`)!.items[0];
+    const description = (html: string) => item(`<description><![CDATA[${html}]]></description>`).description;
+    expect(description("<p>Sch&ouml;ne Gr&uuml;&szlig;e &hellip; caf&eacute; &#8217;s</p>")).toBe(
+      "Sch\u00f6ne Gr\u00fc\u00dfe \u2026 caf\u00e9 \u2019s",
+    );
+    expect(description('<p>The post It&#x2019;s&nbsp;&nbsp;new appeared on <a href="x">Blog</a>.</p>')).toBe(
+      "The post It\u2019s new appeared on Blog.",
+    );
+    // Escaped for XML instead of wrapped in CDATA, and a title without any tag.
+    expect(item("<description>&lt;p&gt;Gr&amp;uuml;n &amp;amp; blau&lt;/p&gt;</description>").description).toBe(
+      "Gr\u00fcn & blau",
+    );
+    expect(parseFeed('<rss version="2.0"><channel><title>It&#8217;s</title></channel></rss>')!.title).toBe("It\u2019s");
+
+    expect(stripHtml("&Auml;&auml;&yuml;&frac12;&euro;&ndash;&bdquo;a&ldquo;")).toBe(
+      "\u00c4\u00e4\u00ff\u00bd\u20ac\u2013\u201ea\u201c",
+    );
+    expect(stripHtml("<p>&amp;hellip; &amp;#8217; &amp;amp; &lt;b&gt;</p>")).toBe("&hellip; &#8217; &amp; <b>");
+    // Windows-1252 numbers, an emoji, and numbers that are no character.
+    expect(stripHtml("&#146;&#x1F600;")).toBe("\u2019\u{1f600}");
+    expect(stripHtml("&#0;&#xD800;&#x110000;&#9999999999;")).toBe("\ufffd".repeat(4));
+    expect(stripHtml("Q&A; R&D &unknown; &constructor; &ouml")).toBe("Q&A; R&D &unknown; &constructor; &ouml");
+  });
+
+  test("the first picture: an enclosure by file name, then by type, media:content, the description", () => {
+    const image = (inner: string) =>
+      parseFeed(`<rss version="2.0"><channel><item><title>x</title>${inner}</item></channel></rss>`)!.items[0].image;
+    expect(image('<enclosure type="audio/mpeg" url="https://e.com/a.mp3"/><enclosure url="https://e.com/a.PNG?w=1"/>')).toBe(
+      "https://e.com/a.PNG?w=1",
+    );
+    expect(image('<enclosure url="https://e.com/img" type="image/jpeg"/>')).toBe("https://e.com/img");
+    expect(image("<media:content medium='image' url='https://e.com/m'/>")).toBe("https://e.com/m");
+    expect(image("<description><![CDATA[<img src='https://e.com/p.gif'><img src=\"https://e.com/q.webp\">]]></description>")).toBe(
+      "https://e.com/q.webp",
+    );
+  });
+
+  test("a page's feed link: relative, unquoted, in any attribute order, and no other kind of link", () => {
+    const find = (html: string) => findFeedLink(html, "https://example.com/blog/");
+    expect(find('<link rel="stylesheet" href="a.css"><link href="feed.xml?a=1&amp;b=2" type="application/rss+xml" rel="alternate">')).toBe(
+      "https://example.com/blog/feed.xml?a=1&b=2",
+    );
+    expect(find("<LINK rel=alternate type=application/atom+xml href=/atom.xml>")).toBe("https://example.com/atom.xml");
+    expect(find('<link rel="alternate" hreflang="de" href="/de">')).toBeNull();
   });
 });

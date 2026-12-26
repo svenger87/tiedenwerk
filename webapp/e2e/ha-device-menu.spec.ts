@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import en from "../messages/en.json";
 import { useFamilyStore } from "../src/stores/family-store";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { detailSheetAtOnce } from "./helpers/on-demand";
 import type { CatalogueItem, Family, Room, Vehicle } from "../src/types/database";
 import type { HAEntity } from "../src/types/home-assistant";
 
@@ -181,6 +182,7 @@ test.describe("the Home screen's device menu", () => {
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
+    detailSheetAtOnce();
     const { FloatingLightsFab } = require("../src/components/floating-lights-fab") as typeof import("../src/components/floating-lights-fab");
     const { useHaRooms } = require("../src/hooks/use-ha-rooms") as typeof import("../src/hooks/use-ha-rooms");
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
