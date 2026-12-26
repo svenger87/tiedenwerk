@@ -274,6 +274,10 @@ test("a route that still takes family_id checks it against the session", () => {
     // nothing but `wait` (desktop-notifications.spec.ts holds them to it).
     "desktop/notifications/route.ts",
     "desktop/notifications/inbox/route.ts",
+    // The countdown card's add and remove (#904): the regex matches the local
+    // `familyId`, which is auth.session.familyId; the body carries one entry,
+    // or its id, only.
+    "countdowns/route.ts",
     // Keeping a web picture on this server: the regex matches the `family_id`
     // column the row is read under and the local `familyId`, both from
     // auth.session.familyId; the request carries a row id and a kind only.

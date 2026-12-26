@@ -3,10 +3,11 @@ import { instanceSiteUrl } from "@/lib/instance-config";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { VISIBLE_CALENDARS } from "@/lib/google-calendar-reconcile";
-import { getStoredSecrets, upsertSecrets } from "@/lib/integration-secrets";
+import { deleteSecrets, getStoredSecrets, upsertSecrets } from "@/lib/integration-secrets";
 import { buildIcsCalendar, ExportEvent } from "@/lib/ics-export";
 import { familyTimeZone } from "@/lib/family-time";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 
 // Outbound ICS calendar feed (Milestone C Task 2). GET deliberately takes no
 // device session — the URL is pasted into Google/Apple/Outlook, which fetch it
@@ -25,7 +26,14 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Not found", { status: 401 });
   }
 
-  const stored = await getStoredSecrets(familyId, "calendar_feed");
+  // "Cannot tell right now" is not a wrong token: a calendar app told 401 may
+  // drop the subscription, one told 503 asks again.
+  let stored: Awaited<ReturnType<typeof getStoredSecrets>>;
+  try {
+    stored = await getStoredSecrets(familyId, "calendar_feed");
+  } catch {
+    return new NextResponse("Unavailable", { status: 503 });
+  }
   const storedToken = typeof stored?.token === "string" ? stored.token : null;
   if (!storedToken || !timingSafeTokenEqual(token, storedToken)) {
     return new NextResponse("Not found", { status: 401 });
@@ -76,16 +84,22 @@ export async function GET(request: NextRequest) {
   });
 }
 
-// POST /api/calendar/feed { family_id } → generates/rotates the secret
+// POST /api/calendar/feed { family_id, show? } → generates/rotates the secret
 // token and returns the absolute subscribe URL. Rotating invalidates any
-// previously issued link (old token no longer matches what's stored).
+// previously issued link (old token no longer matches what's stored). With
+// `show: true` nothing changes: it returns the link in use, for another
+// calendar app, or a 404 when the feed is off.
 //
 // Unlike GET, this one does take a session: it mints the credential. Without
 // that, anyone could rotate a family's feed token — quietly breaking every
 // calendar app subscribed to it — and be handed the working URL in the reply.
+// And the settings PIN, like the integration tokens: whoever has the link
+// reads the calendar without a device of the family.
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   const body = await request.json().catch(() => null);
   const familyId = body?.family_id;
@@ -98,13 +112,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "not authenticated" }, { status: 401 });
   }
 
-  const token = crypto.randomBytes(24).toString("hex");
-
-  try {
-    await upsertSecrets(familyId, "calendar_feed", { token });
-  } catch (err) {
-    console.error("calendar feed: failed to store token:", err);
-    return NextResponse.json({ error: "Failed to create feed link" }, { status: 500 });
+  let token: string;
+  if (body.show === true) {
+    const stored = await getStoredSecrets(familyId, "calendar_feed");
+    if (typeof stored?.token !== "string" || !stored.token) {
+      return NextResponse.json({ error: "no feed link" }, { status: 404 });
+    }
+    token = stored.token;
+  } else {
+    token = crypto.randomBytes(24).toString("hex");
+    try {
+      await upsertSecrets(familyId, "calendar_feed", { token });
+    } catch (err) {
+      console.error("calendar feed: failed to store token:", err);
+      return NextResponse.json({ error: "Failed to create feed link" }, { status: 500 });
+    }
   }
 
   // request.nextUrl.origin resolves to the internal request URL — behind
@@ -120,6 +142,23 @@ export async function POST(request: NextRequest) {
   url.searchParams.set("token", token);
 
   return NextResponse.json({ url: url.toString() });
+}
+
+// DELETE /api/calendar/feed → switches the feed off: the link stops working
+// and none replaces it. Behind the settings PIN, like creating it.
+export async function DELETE(request: NextRequest) {
+  const auth = await requireSession(request);
+  if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
+
+  try {
+    await deleteSecrets(auth.session.familyId, "calendar_feed");
+  } catch (err) {
+    console.error("calendar feed: failed to delete token:", err);
+    return NextResponse.json({ error: "Failed to switch the feed off" }, { status: 500 });
+  }
+  return NextResponse.json({ enabled: false });
 }
 
 function timingSafeTokenEqual(a: string, b: string): boolean {

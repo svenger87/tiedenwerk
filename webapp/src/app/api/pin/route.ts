@@ -6,6 +6,7 @@ import {
   PIN_KEY,
   clearSettingsUnlockForFamily,
   familyHasPin,
+  renewSettingsUnlock,
   requireSettingsUnlock,
   setSettingsPin,
   setSettingsPinIfAbsent,
@@ -22,6 +23,7 @@ import {
 //
 // GET  ?family_id                              → { set: boolean }
 // POST { family_id, action: "verify", pin }     → { valid: boolean }
+// POST { family_id, action: "renew" }           → { success: true }, or 403 pin_required
 // POST { family_id, action: "set", pin }        → { success: true }
 // POST { family_id, action: "remove" }          → { success: true }
 //
@@ -100,6 +102,18 @@ export async function POST(request: NextRequest) {
     }
     if (result === "rate_limited") return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     return NextResponse.json({ valid: result === "valid" });
+  }
+
+  // Somebody is using Settings on this device (components/pin-guard.tsx): its
+  // unlock starts its fifteen minutes again. One that has ended stays ended.
+  if (action === "renew") {
+    try {
+      if (await renewSettingsUnlock(auth.session.sessionId)) return NextResponse.json({ success: true });
+    } catch (err) {
+      console.error("pin: renewing the unlock failed:", err);
+      return NextResponse.json({ error: "Failed to renew the unlock" }, { status: 500 });
+    }
+    return NextResponse.json({ error: "pin_required" }, { status: 403 });
   }
 
   if (action === "set") {

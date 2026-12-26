@@ -8,7 +8,7 @@ import { useTimeFormat } from "@/hooks/use-time-format";
 import { ALL_CLEAR_MAX_LINES, type AllClear, type ClearedSensor } from "@/lib/ha/safety-all-clear";
 import { useHaStates } from "@/hooks/use-ha-states";
 import { useEntityAction } from "@/hooks/use-entity-action";
-import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
+import { EntityDetailSheet } from "@/components/on-demand";
 import { iconFor } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
 

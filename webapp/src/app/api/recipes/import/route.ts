@@ -5,7 +5,8 @@ import { extractRecipeFromHtml, statedServings } from "@/lib/recipe-json-ld";
 import type { RecipeImportErrorCode } from "@/lib/recipe-import-errors";
 import { browserCompatibleUserAgent } from "@/lib/user-agent";
 import { requireSession } from "@/lib/require-session";
-import { getImageUrl, parseDuration, parseIngredient, parseInstructions } from "@/lib/recipe-import";
+import { META_BYTES, pageDecoder } from "@/lib/page-charset";
+import { getImageUrl, parseDuration, parseIngredientLines, parseInstructions } from "@/lib/recipe-import";
 
 // Parsed recipe result
 interface ParsedRecipe {
@@ -27,6 +28,7 @@ interface ParsedRecipe {
     unit: string | null;
     notes: string | null;
     category: string | null;
+    group_name: string | null;
     sort_order: number;
   }[];
 }
@@ -68,7 +70,10 @@ async function readCapped(response: Response, limit: number): Promise<string> {
   if (!response.body) return response.text();
 
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const contentType = response.headers.get("content-type");
+  // Held back until there is enough of the page to see its <meta charset>.
+  let start: Uint8Array = new Uint8Array(0);
+  let decoder: TextDecoder | null = null;
   let text = "";
   let bytes = 0;
   try {
@@ -76,12 +81,20 @@ async function readCapped(response: Response, limit: number): Promise<string> {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      // stream: true so a multi-byte character split across chunks isn't
-      // mangled into a replacement character.
-      text += decoder.decode(value, { stream: true });
+      if (decoder) {
+        // stream: true so a multi-byte character split across chunks isn't
+        // mangled into a replacement character.
+        text += decoder.decode(value, { stream: true });
+      } else {
+        start = Buffer.concat([start, value]);
+        if (start.length >= META_BYTES) {
+          decoder = pageDecoder(contentType, start);
+          text = decoder.decode(start, { stream: true });
+        }
+      }
       if (bytes >= limit) break;
     }
-    text += decoder.decode();
+    text += decoder ? decoder.decode() : pageDecoder(contentType, start).decode(start);
   } finally {
     void reader.cancel().catch(() => {});
   }
@@ -185,8 +198,8 @@ export async function POST(request: NextRequest) {
       // number of ingredients and shown as if the page had said so.
       difficulty: null,
       instructions: parseInstructions(schemaRecipe.recipeInstructions),
-      ingredients: (schemaRecipe.recipeIngredient || []).map((ing, index) => ({
-        ...parseIngredient(ing),
+      ingredients: parseIngredientLines(schemaRecipe.recipeIngredient).map((ing, index) => ({
+        ...ing,
         category: null, // Could be enhanced with category detection
         sort_order: index,
       })),

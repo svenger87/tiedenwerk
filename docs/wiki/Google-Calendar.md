@@ -66,6 +66,8 @@ The Settings page shows **Last sync**. Click **Sync now** to trigger an immediat
 
 ![Calendar — month view rendering Google-synced events with per-person colors](images/calendar-month-view.png)
 
+An event that could not be sent to Google when you saved it stays in Tiedenwerk and goes to Google with your next edit of it.
+
 ## Mapping rules
 
 If you have a single shared family calendar but want events auto-assigned to people based on title patterns, use mapping rules:
@@ -81,7 +83,7 @@ Rules are evaluated in priority order; first match wins. Higher-priority rules o
 
 ## Auto-sync
 
-Enable the **Automatic synchronization** toggle to have Tiedenwerk poll Google every 15 minutes. The schedule is `google-sync` in `webapp/src/lib/schedule/jobs.ts` (see [Notifications → Server-side cron](Notifications#server-side-cron) for who runs it). When auto-sync errors (token expired, network blip, etc.), the badge on the Settings page surfaces it.
+Connecting for the first time turns **Automatic sync** on, and ticking a calendar fetches its events at once: Tiedenwerk then polls Google every 15 minutes. A family that connected before this keeps its own choice; while the switch is off, the page says so beside *Connected*. The schedule is `google-sync` in `webapp/src/lib/schedule/jobs.ts` (see [Notifications → Server-side cron](Notifications#server-side-cron) for who runs it). When a sync fails (token expired, network blip, etc.), the Settings page says so. Calendars Google would not hand over (no longer shared with you, API switched off, quota used up) are named under *Last sync*; the others are synced as usual, and the last-sync time moves only when at least one was read.
 
 ## Birthdays from Google Contacts
 

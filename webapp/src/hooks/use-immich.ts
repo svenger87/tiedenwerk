@@ -3,20 +3,13 @@ import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { screensaverAlbumId } from "@/lib/immich/screensaver-album";
+import { ImmichError, immichFailure, type ImmichAlbumSummary, type ImmichFailure } from "@/lib/immich/album-list";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
 interface ImmichSettings {
   url: string;
   api_key: string;
   selected_album?: string;
-}
-
-interface ImmichAlbum {
-  id: string;
-  name: string;
-  assetCount: number;
-  thumbnailId: string | null;
-  shared: boolean;
 }
 
 interface ImmichPhoto {
@@ -69,27 +62,20 @@ export function useImmichAlbums(isConnected?: boolean) {
 
   return useQuery({
     queryKey: ["immich-albums", family?.id],
-    queryFn: async (): Promise<ImmichAlbum[]> => {
+    queryFn: async (): Promise<ImmichAlbumSummary[]> => {
       if (!family?.id) {
         return [];
       }
 
-      try {
-        const response = await fetch(`/api/immich/albums?family_id=${family.id}`);
-        if (!response.ok) {
-          if (response.status === 401) {
-            return [];
-          }
-          throw new Error("Failed to fetch albums");
-        }
-        const data = await response.json();
-        return data.albums;
-      } catch (error) {
-        // Thrown on: on Automatic the screensaver finds its album in this
-        // list, and [] would take its photos away along with the album.
-        console.warn("[Immich] Albums fetch error:", error);
-        throw error;
+      const response = await fetch(`/api/immich/albums?family_id=${family.id}`);
+      if (!response.ok) {
+        // 401 is this route's "not connected"; Immich's own refusals come
+        // back named, and a refusal is not an empty list of albums.
+        if (response.status === 401) return [];
+        throw new ImmichError(immichFailure(await response.json().catch(() => null)));
       }
+      const data = await response.json();
+      return data.albums;
     },
     enabled: !!family?.id && isConnected !== false,
     retry: false,
@@ -152,7 +138,7 @@ export function isImmichConnected(settings?: { url?: string } | null): boolean {
 }
 
 // Hook to get the screensaver's photos: the album picked in Settings, or
-// this month's Wallpaper album when that is left on Automatic.
+// this month's album when that is left on Automatic.
 export function useImmichMonthlyPhotos() {
   const { family } = useFamilyStore();
   const { data: status } = useImmichStatus();
@@ -161,9 +147,8 @@ export function useImmichMonthlyPhotos() {
 
   const { data: albums } = useImmichAlbums(isConnected);
 
-  // The picked album first; otherwise the Wallpaper album for the current
-  // month, e.g. "Wallpaper Januar", "Wallpaper March" or "Wallpaper 03" —
-  // matched in any language the app speaks.
+  // The picked album first; otherwise this month's, e.g. "Wallpaper Januar",
+  // "2026-01" or "January 2026" (lib/immich/screensaver-album.ts).
   const albumId = screensaverAlbumId(status?.selected_album, albums);
 
   return useQuery({
@@ -239,23 +224,27 @@ export function useSaveImmichSettings() {
   });
 }
 
-// Hook to test Immich connection
+// Hook to test an Immich address and key, from the server that will use them.
+// Throws an ImmichError saying what is wrong with them.
 export function useTestImmichConnection() {
+  const { family } = useFamilyStore();
+
   return useMutation({
     mutationFn: async (settings: { url: string; api_key: string }) => {
-      // Try to fetch server info to test connection
-      const response = await fetch(`${settings.url}/api/server/ping`, {
-        headers: {
-          "x-api-key": settings.api_key,
-          "Accept": "application/json",
-        },
+      if (!family?.id) throw new Error("No family");
+      const response = await fetch("/api/immich/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ family_id: family.id, ...settings }),
       });
-
-      if (!response.ok) {
-        throw new Error("Connection failed");
+      if (await isPinRequired(response)) {
+        relockSettings();
+        throw new Error("pin_required");
       }
-
-      return { success: true };
+      if (!response.ok) throw new Error("Failed to test the Immich connection");
+      const result = (await response.json()) as { ok: true } | { ok: false; reason: ImmichFailure };
+      if (!result.ok) throw new ImmichError(immichFailure(result));
+      return result;
     },
   });
 }
