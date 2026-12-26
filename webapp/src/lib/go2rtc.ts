@@ -49,7 +49,7 @@ export function withRtspCredentials(
   url: string,
   auth?: { username: string; password: string } | null,
 ): string {
-  if (!auth?.username) return url;
+  if (!auth?.username && !auth?.password) return url;
 
   try {
     const parsed = new URL(url);
@@ -58,7 +58,7 @@ export function withRtspCredentials(
     // as they are, so a password like `50%41` reached go2rtc as `50A`;
     // encoded here, go2rtc decodes exactly what was typed, and every log
     // line sees the userinfo in one unambiguous form.
-    parsed.username = encodeUserinfo(auth.username);
+    parsed.username = encodeUserinfo(auth.username ?? "");
     parsed.password = encodeUserinfo(auth.password ?? "");
     return parsed.toString();
   } catch {

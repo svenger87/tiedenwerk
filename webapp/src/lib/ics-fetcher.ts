@@ -1,4 +1,5 @@
 import * as ical from "node-ical";
+import { readCappedBytes } from "@/lib/http-text";
 import { appUserAgent } from "@/lib/user-agent";
 
 export interface IcsEvent {
@@ -99,7 +100,7 @@ export async function fetchIcsCalendar(
     throw new Error(`ICS fetch failed: HTTP ${response.status}`);
   }
 
-  // Cap response size before reading
+  // Too large by its own account: refused without reading
   const contentLength = response.headers.get("content-length");
   if (contentLength && Number(contentLength) > MAX_ICS_BYTES) {
     throw new Error(
@@ -107,12 +108,14 @@ export async function fetchIcsCalendar(
     );
   }
 
-  const text = await response.text();
-  if (text.length > MAX_ICS_BYTES) {
-    throw new Error(
-      `ICS response too large after read: ${text.length} bytes`
-    );
+  // The length header is optional, so the reading itself stops at the limit.
+  // A calendar cut short is refused, never parsed: the sync deletes every
+  // stored event that is missing from what it is given.
+  const { bytes, truncated } = await readCappedBytes(response, MAX_ICS_BYTES + 1);
+  if (truncated) {
+    throw new Error(`ICS response too large: more than ${MAX_ICS_BYTES} bytes`);
   }
+  const text = new TextDecoder().decode(bytes);
 
   assertLooksLikeCalendar(text, response);
 

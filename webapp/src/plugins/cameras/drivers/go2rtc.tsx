@@ -615,6 +615,11 @@ function Go2rtcConfigForm() {
                   )}
                 </button>
               </div>
+              {editingCamera?.stream_auth && (
+                <p className="text-xs text-muted-foreground">
+                  {t("ownLoginHint", { username: editingCamera.stream_auth.username })}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
@@ -629,6 +634,11 @@ function Go2rtcConfigForm() {
               <p className="text-xs text-muted-foreground">
                 {t("snapshotUrlHint")}
               </p>
+              {editingCamera?.snapshot_auth && (
+                <p className="text-xs text-muted-foreground">
+                  {t("ownLoginHint", { username: editingCamera.snapshot_auth.username })}
+                </p>
+              )}
             </div>
 
             {/* A look, not a feature: off unless someone wants it. */}

@@ -536,6 +536,12 @@ export interface CameraConfig {
     password: string;
     type: "basic" | "digest";
   };
+  /**
+   * An rtsp address's own login, where it differs from `auth` and `auth` is in
+   * use for the other address (lib/camera-login.ts). Written by the server.
+   */
+  stream_auth?: { username: string; password: string };
+  snapshot_auth?: { username: string; password: string };
   webrtc_config?: {
     stun_server?: string;      // STUN server URL
     turn_server?: string;      // TURN server URL
