@@ -66,8 +66,8 @@ test.describe("the fingerprint", () => {
   test("the entrypoint fingerprints the key the server sends with, VAPID_PUBLIC_KEY before NEXT_PUBLIC_", () => {
     const entry = readFileSync("image/webapp-entrypoint.sh", "utf8");
     expect(entry).toContain('PUSH_PUBLIC_KEY="${VAPID_PUBLIC_KEY:-${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}}"');
-    const sender = readFileSync("src/lib/push-sender.ts", "utf8");
-    expect(sender).toContain("env.VAPID_PUBLIC_KEY || env.NEXT_PUBLIC_VAPID_PUBLIC_KEY");
+    const keys = readFileSync("src/lib/vapid.ts", "utf8");
+    expect(keys).toContain("env.VAPID_PUBLIC_KEY || env.NEXT_PUBLIC_VAPID_PUBLIC_KEY");
     // After the secrets are read (a one-file install's key lives in the store), after the migrations (095 defines the check).
     expect(entry.indexOf("push_fp=")).toBeGreaterThan(entry.indexOf('eval "$secrets_env"'));
     expect(entry.indexOf("push_fp=")).toBeGreaterThan(entry.indexOf("sh /app/migrate.sh"));

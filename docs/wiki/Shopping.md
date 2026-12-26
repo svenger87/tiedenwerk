@@ -15,7 +15,7 @@ There's also a legacy `/einkaufen` route for German URL muscle-memory; both rend
 The built-in list runs entirely on your Tiedenwerk instance — no external service:
 
 - **Real-time across devices** — adding "milk" on the kitchen kiosk shows up on every family phone within ~1 s, and vice versa
-- **Offline-tolerant** — runs as a PWA with a service worker + IndexedDB queue. When the supermarket has no cell reception (basement Lidl, anyone?), you can still add items, tap items off the list, and check items as bought. Changes queue locally and replay automatically when the device gets connectivity back.
+- **Offline-tolerant** — runs as a PWA with a service worker + IndexedDB queue. When the supermarket has no cell reception (basement Lidl, anyone?), you can still add items, tap items off the list, and check items as bought. The same goes for a phone that has mobile data but can't reach a server that is only on your home network: after five seconds without an answer the change is kept on the phone, and the list says the server is out of reach. Changes queue locally and are sent by themselves as soon as the server answers again, also when the app was closed in between; you don't have to open the list for it. If the server refuses a change three times, the banner names the item and offers *Try again* and *Discard*.
 - **Conflict-free** — items have stable IDs; two phones checking off the same item simultaneously both succeed without "lost update" weirdness
 
 ## Standalone shopping-list PWA

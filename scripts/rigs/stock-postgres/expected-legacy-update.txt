@@ -38,3 +38,17 @@
 # reads current_user), with the default grants like 130's: it cannot be called
 # through /rpc (calendars-caldav-address-db.spec.ts).
 > ^procacl\|public\.calendars_caldav_address_server_only\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+
+# 133_todo_points_per_due_day.sql: a plain repeating chore pays per due day.
+# Three helpers for the points trigger (SECURITY DEFINER itself), callable by
+# the server only (todo-plain-tick-db.spec.ts).
+> ^procacl\|public\.(todo_plain_due_day\(p_recurrence text, p_anchor date, p_today date\)|todo_plain_settles\(p_recurrence text, p_due date, p_last_paid date, p_last_due date, p_week_paid integer, p_today date\))\|service_role\|EXECUTE\|f\|f$
+> ^procacl\|public\.todo_last_award_due\(p_todo uuid\)\|service_role\|EXECUTE\|f\|t$
+
+# 134_allowance_pay_days.sql: the allowance booked for its pay day, callable by
+# the server only like 063's, and two trigger functions that note since when
+# the schedule holds. SECURITY DEFINER, because they read the family's time
+# zone; a trigger function cannot be called through /rpc
+# (allowance-pay-days-db.spec.ts).
+> ^procacl\|public\.pay_pocket_money_allowance_for\(p_account_id uuid, p_amount_cents integer, p_note text, p_expected_last timestamp with time zone, p_due date\)\|service_role\|EXECUTE\|f\|f$
+> ^procacl\|public\.(pocket_money_allowance_since|people_restored_allowance_since)\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|t$

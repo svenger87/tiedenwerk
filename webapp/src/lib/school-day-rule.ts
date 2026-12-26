@@ -81,9 +81,29 @@ export interface HolidayCalendarEventInput {
 }
 
 /**
+ * Days with a name but with school: public holiday feeds mix them in with the
+ * holidays. Whole titles, as the feeds write them, in the app's languages. A
+ * region where one of them is a public holiday still closes school through
+ * publicHolidayBreaks. Not here: days that close school in some places
+ * (Rosenmontag, St Patrick's Day, Christmas Eve).
+ */
+const OBSERVANCES: ReadonlySet<string> = new Set([
+  "halloween", "万圣节", "万圣夜",
+  "valentine's day", "valentinstag", "saint-valentin", "la saint-valentin", "情人节",
+  "mother's day", "mothering sunday", "muttertag", "fête des mères", "母亲节",
+  "father's day", "vatertag", "fête des pères", "父亲节",
+  "april fools' day", "walpurgisnacht", "martinstag", "st. martin", "nikolaus", "nikolaustag",
+]);
+
+function keepsSchoolOpen(title: unknown, firstDay: string, lastDay: string): boolean {
+  return firstDay === lastDay && OBSERVANCES.has(String(title ?? "").trim().toLowerCase().replaceAll("\u2019", "'"));
+}
+
+/**
  * Events on a holiday calendar (`is_holidays`) as the local days they cover
  * in `timeZone`. The caller passes only such events, from calendars that are
- * not unticked Google calendars (lib/google-calendar-reconcile.ts).
+ * not unticked Google calendars (lib/google-calendar-reconcile.ts). A day that
+ * is only an observance (Halloween) is no break.
  */
 export function holidayCalendarBreaks(
   events: readonly HolidayCalendarEventInput[] | null | undefined,
@@ -97,6 +117,7 @@ export function holidayCalendarBreaks(
     // the day after.
     const days = allDayDays({ ...row, start_at: row.start_at, end_at: row.end_at }, timeZone);
     if (days) {
+      if (keepsSchoolOpen(row.title, days.first, days.last)) continue;
       out.push({ name: String(row.title ?? ""), startsOn: days.first, endsOn: days.last, source: "calendar" });
       continue;
     }

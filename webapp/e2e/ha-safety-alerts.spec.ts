@@ -22,6 +22,7 @@ import { format as formatDate } from "date-fns";
 import { SETTINGS_KEYS } from "../src/lib/settings-keys";
 import { isSafetyBannerSkipPath } from "../src/lib/constants";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { detailSheetAtOnce } from "./helpers/on-demand";
 import type { CatalogueItem, Family, Room } from "../src/types/database";
 import type { HAEntity } from "../src/types/home-assistant";
 
@@ -375,6 +376,7 @@ test.describe("useSafetyAlerts and the banner", () => {
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
+    detailSheetAtOnce();
     const m: Mod = {
       hook: require("../src/hooks/use-safety-alerts"),
       banner: require("../src/components/home-assistant/safety-banner"),
@@ -494,7 +496,8 @@ test.describe("useSafetyAlerts and the banner", () => {
 
   test("the banner: what went off and where, how long ago, no close button, and a tap opens the sensor", async () => {
     await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" })]);
-    await until(() => banner() !== null);
+    // The catalogue's own names and rooms come with a second request.
+    await until(() => (banner()?.textContent ?? "").includes("Smoke alarm"));
     const el = banner()!;
     expect(el.getAttribute("role")).toBe("alert");
     const lines = Array.from(el.querySelectorAll<HTMLButtonElement>("[data-safety-line]"));
@@ -528,6 +531,117 @@ test.describe("useSafetyAlerts and the banner", () => {
     await until(() => (banner()?.textContent ?? "").includes(safety.stale));
     expect(banner()!.textContent).toContain(safety.stale);
     expect(banner()!.querySelectorAll("[data-safety-line]")).toHaveLength(2);
+  });
+
+  test.describe("nobody is watching the detectors", () => {
+    const words = safety.unwatched;
+    const QUIET = { ...SMOKE, state: "off" };
+    const strip = () => dom.document.querySelector('[data-testid="safety-unwatched"]');
+    const pill = () => dom.document.querySelector('[data-testid="safety-unwatched-screensaver"]');
+    const both = (m: Mod) => [
+      createElement(m.banner.SafetyBanner, { key: "banner" }),
+      createElement(m.banner.SafetyUnwatchedOnScreensaver, { key: "saver" }),
+    ];
+    const realNow = Date.now;
+    /** The clock moves on without the wait. */
+    const later = (ms: number) => {
+      Date.now = () => realNow() + ms;
+    };
+    test.afterEach(() => {
+      Date.now = realNow;
+    });
+
+    test("Home Assistant away for minutes with nothing going off: a quiet line, on the page and over the screensaver, until a reading comes", async () => {
+      states = [QUIET, LAMP];
+      await mount(both);
+      await until(() => familyStates > 0);
+      statesStatus = 502;
+      await refetch();
+      await dom.wait(50);
+      expect(strip(), "a restart of Home Assistant is not worth a line").toBeNull();
+
+      // One more reading, then four minutes without.
+      statesStatus = 200;
+      await refetch();
+      statesStatus = 502;
+      later(4 * 60_000);
+      await refetch();
+      await until(() => strip() !== null);
+      expect(strip()?.textContent).toContain(words.title);
+      expect(strip()?.textContent).toContain("isn't reachable");
+      expect(pill()?.textContent).toContain("Detectors not being watched");
+      expect(banner(), "not the red alarm").toBeNull();
+
+      statesStatus = 200;
+      await refetch();
+      await until(() => strip() === null);
+      expect(strip()).toBeNull();
+      expect(pill()).toBeNull();
+    });
+
+    test("a refused token says so, although the poll has stopped", async () => {
+      states = [QUIET];
+      await mount(both);
+      await until(() => familyStates > 0);
+      statesStatus = 502;
+      statesCode = HA_TOKEN_REJECTED;
+      later(4 * 60_000);
+      await refetch();
+      await until(() => strip() !== null);
+      expect(strip()?.textContent).toContain("refused the saved token");
+    });
+
+    test("a household without such a detector is told nothing", async () => {
+      states = [DOOR, LAMP];
+      await mount(both);
+      await until(() => familyStates > 0);
+      statesStatus = 502;
+      later(4 * 60_000);
+      await refetch();
+      await dom.wait(100);
+      expect(strip()).toBeNull();
+    });
+
+    test("no server at all: said on a wall screen, not on a phone out of the house", async () => {
+      states = [QUIET];
+      await mount(both);
+      await until(() => familyStates > 0);
+      const answer = globalThis.fetch;
+      globalThis.fetch = (async (input: string, init?: RequestInit) => {
+        if (String(input).startsWith("/api/homeassistant/family-states")) throw new TypeError("Failed to fetch");
+        return answer(input, init);
+      }) as typeof fetch;
+      later(4 * 60_000);
+      await refetch();
+      await dom.wait(100);
+      expect(strip()).toBeNull();
+      await act(async () => useFamilyStore.setState({ device: { id: "d", is_kiosk: true } as never }));
+      await until(() => strip() !== null);
+      expect(strip()).not.toBeNull();
+      await act(async () => useFamilyStore.setState({ device: null }));
+    });
+
+    test("a screen that reloads during the outage goes by the reading it remembers", async () => {
+      statesStatus = 502;
+      await mount(() => []);
+      const watch = require("../src/lib/ha/safety-watch") as typeof import("../src/lib/ha/safety-watch");
+      watch.recordSafetyReading(FAMILY, realNow() - 3_600_000, true);
+      expect(watch.readSafetyReading(FAMILY)).not.toBeNull();
+      const b = require("../src/components/home-assistant/safety-banner") as Mod["banner"];
+      later(4 * 60_000);
+      await dom.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(NextIntlClientProvider, intlProps as ComponentProps<typeof NextIntlClientProvider>, createElement(b.SafetyBanner)),
+        ),
+      );
+      await until(() => strip() !== null);
+      expect(strip()?.textContent).toContain("isn't reachable");
+      // Detectors taken out of Home Assistant: nothing left to remember.
+      watch.recordSafetyReading(FAMILY, realNow(), false);
+      expect(watch.readSafetyReading(FAMILY)).toBeNull();
+    });
   });
 
   test("nothing on: no banner", async () => {

@@ -260,6 +260,7 @@ export function EntityBrowser({ onClose, existingEntityIds, onAddEntity }: Entit
       <div className="relative mb-4 shrink-0">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
         <Input
+          aria-label={t("searchPlaceholder")}
           placeholder={t("searchPlaceholder")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -268,7 +269,7 @@ export function EntityBrowser({ onClose, existingEntityIds, onAddEntity }: Entit
       </div>
 
       {/* Domain Filter */}
-      <SegmentedControl value={selectedDomain} onValueChange={setSelectedDomain} className="mb-4 shrink-0 w-full justify-start overflow-x-auto">
+      <SegmentedControl aria-label={t("filterAria")} value={selectedDomain} onValueChange={setSelectedDomain} className="mb-4 shrink-0 w-full justify-start overflow-x-auto">
         {FILTER_TABS.map((tab) => (
           <SegmentedControlItem key={tab.value} value={tab.value} className="text-xs">
             {t(tab.labelKey)}

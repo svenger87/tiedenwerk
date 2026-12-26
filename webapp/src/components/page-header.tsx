@@ -9,6 +9,7 @@ import { ChevronLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { settingsBackHref } from "@/lib/constants";
 
 interface PageHeaderProps {
@@ -16,7 +17,8 @@ interface PageHeaderProps {
   icon?: LucideIcon;
   /** Custom visual that replaces the standard icon container entirely (e.g. a progress ring SVG). */
   iconSlot?: ReactNode;
-  title: ReactNode;
+  /** Plain text: it is the heading and the name of the browser tab (usePageTitle). */
+  title: string;
   subtitle?: ReactNode;
   backHref?: string;
   /**
@@ -40,6 +42,7 @@ export function PageHeader({
   actions,
   className = "",
 }: PageHeaderProps) {
+  usePageTitle(title);
   const t = useTranslations("components");
   const settingsT = useTranslations("settings");
   const pathname = usePathname();

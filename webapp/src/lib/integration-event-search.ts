@@ -2,8 +2,11 @@ import { familyDateKey } from "@/lib/family-time";
 import { zonedWallTimeToUtc } from "@/lib/integration-event-input";
 import type { createAdminClient } from "@/lib/db/server";
 import { VISIBLE_CALENDARS } from "@/lib/google-calendar-reconcile";
+import { literalPattern, MAX_QUERY_LENGTH, SEARCH_COLUMNS } from "@/lib/event-text-match";
 import { takePage } from "@/lib/integration-page";
 import { ALL_DAY_PAD_MS, overlapsRange, type AllDayRowLike } from "@/lib/all-day";
+
+export { literalPattern, MAX_QUERY_LENGTH, SEARCH_COLUMNS };
 
 /**
  * The real admin client, not a narrowed interface: a method the client
@@ -39,13 +42,10 @@ export type SearchDb = ReturnType<typeof createAdminClient>;
  *    plain substring test — the same question `ilike '%…%'` asks.
  */
 
-/** Columns the text is looked for in. */
-export const SEARCH_COLUMNS = ["title", "location", "description"] as const;
 /** The most events one search returns, earliest first. */
 export const SEARCH_LIMIT = 100;
 /** Window searched when the caller gives none: today and the next 365 days. */
 export const SEARCH_DEFAULT_DAYS = 365;
-export const MAX_QUERY_LENGTH = 200;
 
 /** What the list endpoint has always returned for an event. */
 export const LISTED_EVENT_COLUMNS = "id, title, description, location, start_at, end_at, all_day, starts_on, ends_on, person_id";
@@ -61,14 +61,6 @@ export function parseSearchQuery(raw: string): { ok: true; value: string } | { o
     return { ok: false, error: `\`query\` must be 1 to ${MAX_QUERY_LENGTH} characters of plain text` };
   }
   return { ok: true, value };
-}
-
-/**
- * `text` as a regular expression that matches exactly that text: every
- * ASCII character that is not a letter, digit or space gets a backslash.
- */
-export function literalPattern(text: string): string {
-  return text.replace(/[!-/:-@[-`{-~]/g, (c) => `\\${c}`);
 }
 
 /**

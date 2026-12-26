@@ -14,6 +14,7 @@ import { useDevices, usePeople, useSetting, useUpdateSetting } from "@/hooks";
 import { useTodoEvents } from "@/hooks/use-todo-history";
 import type { TodoEvent } from "@/types/database";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 /** Settings key and default for how long the task log is kept (#341). */
 const TASK_LOG_SETTING_KEY = "task_log";
@@ -44,6 +45,7 @@ const KIND_ICONS: Record<TodoEvent["kind"], LucideIcon> = {
 export default function TaskLogPage() {
   const t = useTranslations("settings.taskLog");
   const intlLocale = useIntlLocale();
+  const { formatDateTime } = useTimeFormat();
   const [limit, setLimit] = useState(PAGE);
 
   const { data: setting } = useSetting<TaskLogSetting>(TASK_LOG_SETTING_KEY, { retentionDays: DEFAULT_RETENTION_DAYS });
@@ -63,7 +65,6 @@ export default function TaskLogPage() {
     }
   }
 
-  const fmt = (iso: string) => new Date(iso).toLocaleString(intlLocale, { dateStyle: "medium", timeStyle: "short" });
   const fmtDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(intlLocale, { weekday: "short", day: "numeric", month: "short" });
   const personName = (id: string | null) => (id && people?.find((p) => p.id === id)?.name) || null;
   const personColor = (id: string | null) => (id && people?.find((p) => p.id === id)?.color) || undefined;
@@ -134,7 +135,7 @@ export default function TaskLogPage() {
                     <span
                       className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${
                         event.kind === "completed"
-                          ? "bg-success/15 text-success"
+                          ? "bg-success/15 text-success-strong"
                           : event.kind === "uncompleted" || event.kind === "deleted"
                             ? "bg-destructive/10 text-destructive"
                             : "bg-muted/50 text-muted-foreground"
@@ -150,7 +151,7 @@ export default function TaskLogPage() {
                         {changed && <span className="text-muted-foreground"> ({changed})</span>}
                       </p>
                       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                        <time className="tabular-nums" dateTime={event.at}>{fmt(event.at)}</time>
+                        <time className="tabular-nums" dateTime={event.at}>{formatDateTime(event.at)}</time>
                         <span>{whereFrom(event)}</span>
                         {event.day && <span>{t("forDay", { day: fmtDay(event.day) })}</span>}
                         {turn && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { useSetting } from "@/hooks/use-queries";
 import { useHaStates } from "@/hooks/use-ha-states";
@@ -8,7 +8,7 @@ import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
 import { isHaConnected } from "@/lib/ha-connection";
 import { useCatalogue } from "@/hooks/use-catalogue";
 import { useRooms } from "@/hooks/use-rooms-table";
-import { isSafetyAlert, safetyAlertsOn, type SafetyAlertClass } from "@/lib/ha/domains";
+import { isSafetyAlert, isSafetySensor, safetyAlertsOn, type SafetyAlertClass } from "@/lib/ha/domains";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import {
   NO_TRACKER,
@@ -19,6 +19,8 @@ import {
   type SafetyObservation,
   type SafetyTracker,
 } from "@/lib/ha/safety-all-clear";
+import { readSafetyReading, recordSafetyReading, unwatchedDelay } from "@/lib/ha/safety-watch";
+import { useFamilyStore } from "@/stores/family-store";
 import type { HAEntity } from "@/types/home-assistant";
 
 /** A smoke, leak, gas or CO detector that is going off. */
@@ -47,6 +49,17 @@ export interface SafetyAlerts {
 const NONE: SafetyAlerts = { alerts: [], stale: false };
 
 const sinceOf = (e: HAEntity) => (e.last_changed ? Date.parse(e.last_changed) : NaN);
+
+/** Whether the detectors are to be watched: Home Assistant connected, and the family's switch on. */
+function useSafetyOn(enabled = true): boolean {
+  // Connected now, not merely once: a disconnect during an alert must take
+  // the banner (and its hold on the screensaver) down with it, cache or not.
+  const connected = isHaConnected(useHomeAssistantStatus().data);
+  // Kept fresh by the change feed (use-realtime.ts invalidates every setting).
+  // Read only with Home Assistant connected: a family without one asks nothing.
+  const setting = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null, { enabled: enabled && connected });
+  return enabled && connected && (setting.isSuccess ? safetyAlertsOn(setting.data) : setting.isError);
+}
 
 /**
  * The family's live safety alerts: every smoke, leak, gas and CO binary
@@ -80,13 +93,7 @@ export function useSafetyAlerts({
    */
   feedAllClear?: boolean;
 } = {}): SafetyAlerts {
-  // Connected now, not merely once: a disconnect during an alert must take
-  // the banner (and its hold on the screensaver) down with it, cache or not.
-  const connected = isHaConnected(useHomeAssistantStatus().data);
-  // Kept fresh by the change feed (use-realtime.ts invalidates every setting).
-  // Read only with Home Assistant connected: a family without one asks nothing.
-  const setting = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null, { enabled: enabled && connected });
-  const on = enabled && connected && (setting.isSuccess ? safetyAlertsOn(setting.data) : setting.isError);
+  const on = useSafetyOn(enabled);
   const states = useHaStates(on);
 
   const going = useMemo(() => {
@@ -150,6 +157,69 @@ export function useSafetyAlerts({
   }, [feedAllClear, result.alerts, confirmed, byId]);
 
   return result;
+}
+
+/** The detectors have not been read for a while (lib/ha/safety-watch.ts). */
+export interface SafetyUnwatched {
+  /** Epoch ms of the last good reading. */
+  since: number;
+  /** Home Assistant refused the saved token, rather than not answering. */
+  tokenRejected: boolean;
+}
+
+/** When this page was opened, for unwatchedDelay. */
+const OPENED_AT = Date.now();
+
+/**
+ * Says so when nobody is watching the detectors: the family's poll has been
+ * failing for a few minutes, or stopped at a refused token, and the last good
+ * reading held at least one detector. Null otherwise.
+ *
+ * On anything but a wall screen a server that cannot be reached at all does
+ * not count: that is a phone out of the house, which has its own offline
+ * notice, and not an outage at home.
+ */
+export function useSafetyUnwatched(): SafetyUnwatched | null {
+  const familyId = useFamilyStore((s) => s.family?.id);
+  const wall = useFamilyStore((s) => s.device?.is_kiosk ?? false);
+  const on = useSafetyOn();
+  const states = useHaStates(on);
+
+  // An answer from Home Assistant carries its time; "nothing configured" has none.
+  const answered = !!states.data?.fetchedAt;
+  const hasDetector = useMemo(
+    () => answered && Array.from(states.data?.byId.values() ?? []).some(isSafetySensor),
+    [answered, states.data],
+  );
+  const readAt = answered ? states.dataUpdatedAt : null;
+  useEffect(() => {
+    if (on && familyId && readAt) recordSafetyReading(familyId, readAt, hasDetector);
+  }, [on, familyId, readAt, hasDetector]);
+  const recorded = useMemo(
+    () => (familyId && !answered ? readSafetyReading(familyId) : null),
+    [familyId, answered],
+  );
+  const lastReading = answered ? (hasDetector ? readAt : null) : recorded;
+
+  const paused = states.fetchStatus === "paused";
+  // By time rather than `isError`: with nothing cached, each new try clears the error first.
+  const failing = paused || states.errorUpdatedAt > states.dataUpdatedAt;
+  // fetch() itself rejects with a TypeError; an answer, whatever it says, does not.
+  const noServer = paused || states.error instanceof TypeError;
+  const since = on && failing && (wall || !noServer) ? lastReading : null;
+
+  const [dueFor, setDueFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (since === null) return;
+    const timer = setTimeout(() => setDueFor(since), unwatchedDelay(since, OPENED_AT, Date.now()));
+    return () => clearTimeout(timer);
+  }, [since]);
+
+  const tokenRejected = states.data?.tokenRejected ?? false;
+  return useMemo(
+    () => (since !== null && dueFor === since ? { since, tokenRejected } : null),
+    [since, dueFor, tokenRejected],
+  );
 }
 
 /**

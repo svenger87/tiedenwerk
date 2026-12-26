@@ -326,7 +326,7 @@ export function MonthView({
                             title={holidayLabel(holiday, tHolidays)}
                           />
                           {!holidayEvent && (
-                            <span className="hidden sm:inline flex-1 min-w-0 text-3xs text-amber-400 truncate leading-none">
+                            <span className="hidden sm:inline flex-1 min-w-0 text-3xs text-warning-strong truncate leading-none">
                               {holidayLabel(holiday, tHolidays)}
                             </span>
                           )}
@@ -367,7 +367,7 @@ export function MonthView({
                     {namedBreak && (
                       <div
                         data-school-break-name={namedBreak.entry.title}
-                        className="pointer-events-none hidden sm:block relative z-10 mb-0.5 px-0.5 min-w-0 text-3xs leading-tight text-amber-400"
+                        className="pointer-events-none hidden sm:block relative z-10 mb-0.5 px-0.5 min-w-0 text-3xs leading-tight text-warning-strong"
                       >
                         <span className="line-clamp-2 break-words">{namedBreak.entry.title}</span>
                       </div>

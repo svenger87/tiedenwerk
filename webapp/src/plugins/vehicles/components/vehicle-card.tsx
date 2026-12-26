@@ -23,9 +23,9 @@ import { chargeEtaClock } from "../charge-eta";
 import { vehicleControls, type VehicleConfig } from "../config";
 import { convertPressure, formatReading, READING_DIGITS } from "../entity-read";
 import { BATTERY_FILL, BATTERY_TEXT, batteryTone, vehicleZone } from "../readings";
-import { getDriver } from "../drivers/registry";
 import { useVehicleReadings } from "../use-vehicle-readings";
 import { VehicleHistory } from "./vehicle-history";
+import { VehiclePicture } from "./vehicle-picture";
 
 /** The status tiles, in the order the card shows them: the controls first. */
 const STATUS_TILES = [
@@ -40,37 +40,6 @@ const STATUS_TILES = [
   ["outside_temperature", "outside"],
   ["odometer", "odometer"],
 ] as const satisfies ReadonlyArray<readonly [keyof VehicleConfig, string]>;
-
-/** The car's picture: the household's own, the vendor's stock one, or a car icon. */
-export function VehiclePicture({
-  vehicle,
-  className,
-  decorative = false,
-}: {
-  vehicle: Vehicle;
-  className: string;
-  /** Beside the car's name already: no alternative text of its own. */
-  decorative?: boolean;
-}) {
-  const src = vehicle.image_url ?? getDriver(vehicle.vendor)?.defaultImage ?? null;
-  if (!src) {
-    return (
-      <span className={`flex items-center justify-center text-muted-foreground ${className}`} data-vehicle-picture="icon">
-        <Car className="size-1/2 max-h-24 max-w-24" strokeWidth={1.25} aria-hidden="true" />
-      </span>
-    );
-  }
-  return (
-    <img
-      src={src}
-      loading={decorative ? "lazy" : "eager"}
-      decoding="async"
-      alt={decorative ? "" : vehicle.nickname}
-      className={`object-contain drop-shadow-lg ${className}`}
-      data-vehicle-picture="image"
-    />
-  );
-}
 
 /**
  * One card for every car, whatever its vendor: the picture with the charge,
@@ -89,12 +58,8 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
   const t = useTranslations("vehicles.card");
   const intlLocale = useIntlLocale();
   const timeZone = useTimeZone();
-  const { use24Hour } = useTimeFormat();
   // The household's clock (24-hour unless it chose otherwise), in its language.
-  const clockLocale = useMemo(
-    () => new Intl.Locale(intlLocale, { hourCycle: use24Hour ? "h23" : "h12" }).toString(),
-    [intlLocale, use24Hour],
-  );
+  const { clockLocale } = useTimeFormat();
   const qc = useQueryClient();
   const familyId = useFamilyStore((s) => s.family?.id);
   const { config, readings: r, entities, pluggedIn, haConnected, configured, isLoading } = useVehicleReadings(vehicle);
@@ -220,7 +185,7 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
             {r.online !== null && (
               <Badge
                 variant="outline"
-                className={r.online ? "border-success/50 text-success" : "border-muted-foreground/50 text-muted-foreground"}
+                className={r.online ? "border-success/50 text-success-strong" : "border-muted-foreground/50 text-muted-foreground"}
               >
                 {r.online ? t("online") : t("asleep")}
               </Badge>

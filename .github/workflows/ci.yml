@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: ./.github/actions/setup-webapp
 
@@ -41,7 +41,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: ./.github/actions/setup-webapp
 
@@ -58,7 +58,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The checker parses every message with @formatjs/icu-messageformat-parser.
       - uses: ./.github/actions/setup-webapp
@@ -77,7 +77,7 @@ jobs:
     name: Shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: bash -n on shipped scripts
         run: |
           for f in install.sh setup.sh webapp/docker/start.sh webapp/docker/move-to-aio.sh webapp/docker/adopt.sh webapp/docker/test-upgrade.sh; do
@@ -103,8 +103,8 @@ jobs:
     name: Migration order
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -140,7 +140,7 @@ jobs:
       run:
         working-directory: webapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup-webapp
       - name: Generated types match the migrated schema
         run: npm run db:check
@@ -153,7 +153,7 @@ jobs:
     # user-visible behavior — see CONTRIBUTING.md).
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'skip-changelog')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Require a CHANGELOG entry for user-facing changes
@@ -180,8 +180,8 @@ jobs:
     # release bump, a hand-edit). Checking both is what keeps it from
     # drifting back.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
       # No `npm ci` and no corepack: the script imports only node:fs/url/path,
@@ -207,7 +207,7 @@ jobs:
     # used as a plain test runner. Adding one would put a 200MB download on the
     # critical path of every PR for tests that never open a page.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # History and tags: git-install-images-published.spec.ts reads the
           # latest stable tag's docker.yml (what a git install's images are)
@@ -257,12 +257,17 @@ jobs:
     # green and break the image build on main, where it is found later and by
     # somebody else.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup-webapp
       - name: Build
         # No NEXT_PUBLIC_* values: nothing in the app reads one that a build
         # could bake in (RFC-024 §4.6 step 3), so the build needs none.
         run: npm run build
+      # The JavaScript every page loads before it is usable, and the largest
+      # server file, against scripts/ci/first-load-limits.json. The table is
+      # in the job summary.
+      - name: First-load size
+        run: node ../scripts/ci/check-first-load-js.mjs
 
   # RFC-024 §6.5 and §7: every app-store listing is generated from one
   # metadata file (dist/<app>.yaml) with compose.yml and docker.yml, and
@@ -279,7 +284,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -303,7 +308,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Reclaim disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
       # js-yaml, which the generator reads the inputs with.
@@ -335,7 +340,7 @@ jobs:
       run: ${{ steps.decide.outputs.run }}
       arm64: ${{ steps.decide.outputs.arm64 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -374,7 +379,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build and start the arm64 image
         env:
           SMOKE_TIMEOUT: "600"
@@ -393,7 +398,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -418,7 +423,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Main's image with this checkout's init step
         run: |
           printf '%s\n' 'FROM ghcr.io/svenger87/tiedenwerk:main' \
@@ -438,7 +443,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Reclaim disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
       # Playwright only as a test runner (the rls-matrix spec opens no browser).
@@ -454,7 +459,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - id: decide
@@ -480,7 +485,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Reclaim disk
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift || true
       # Playwright only as a test runner: the specs here open no browser.

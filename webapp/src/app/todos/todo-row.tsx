@@ -92,7 +92,7 @@ export function TodoRow({
   const dueText = (() => {
     if (!due) return null;
     switch (due.kind) {
-      case "overdue": return { label: t("overdueByDays", { count: due.days }), tone: "text-destructive" };
+      case "overdue": return { label: t("overdueByDays", { count: due.days }), tone: "text-destructive-strong" };
       case "today": return { label: t("dueToday"), tone: "text-month-primary font-medium" };
       case "tomorrow": return { label: t("dueTomorrow"), tone: "text-muted-foreground" };
       case "inDays": return { label: t("dueInDays", { count: due.days }), tone: "text-muted-foreground" };
@@ -151,7 +151,7 @@ export function TodoRow({
         </p>
         <div className={`mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${TYPE.meta}`}>
           {(doneToday || turnDone) && task.last_completed && (
-            <span className="font-medium text-success" data-testid="todo-done-today">
+            <span className="font-medium text-success-strong" data-testid="todo-done-today">
               {doneToday
                 ? doer ? t("doneTodayBy", { name: doer.name }) : t("doneToday")
                 : t("dayDone")}

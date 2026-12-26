@@ -39,6 +39,7 @@ import { TONE_TOKEN, iconFor, stateWord, toneFor, toneTint } from "@/lib/ha/doma
 import type { HAEntity } from "@/types/home-assistant";
 import { BOTTOM_SHEET, SHEET_HEADING } from "@/components/ui/sheet-placement";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 type DeviceClassKey =
   | "battery" | "temperature" | "humidity" | "power" | "energy" | "voltage"
@@ -335,10 +336,11 @@ export function EntityDetailSheet({
   const tHumidifierAction = useTranslations("homeAutomation.humidifierAction");
   const tDomain = useTranslations("homeAutomation.domainLabels");
   const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
 
   /** A moment, as a household reads it: "18:42" today, with the date otherwise. */
   const formatWhen = (date: Date): string => {
-    const time = date.toLocaleTimeString(intlLocale, { hour: "numeric", minute: "2-digit" });
+    const time = date.toLocaleTimeString(clockLocale, { hour: "numeric", minute: "2-digit" });
     if (date.toDateString() === new Date().toDateString()) return time;
     return `${date.toLocaleDateString(intlLocale)} ${time}`;
   };
@@ -420,12 +422,12 @@ export function EntityDetailSheet({
           return stateShape.date.toLocaleDateString(intlLocale);
         }
         if (stateShape.parts === "time") {
-          return stateShape.date.toLocaleTimeString(intlLocale, {
+          return stateShape.date.toLocaleTimeString(clockLocale, {
             hour: "2-digit",
             minute: "2-digit",
           });
         }
-        return stateShape.date.toLocaleString(intlLocale);
+        return stateShape.date.toLocaleString(clockLocale);
       case "toggle":
         return stateShape.on ? tState("on") : tState("off");
       default:
@@ -807,7 +809,7 @@ export function EntityDetailSheet({
             */}
             {lastChanged && (
               <p className="text-xs text-muted-foreground mt-2">
-                {t("lastUpdatedLabel")} {lastChanged.toLocaleString(intlLocale)}
+                {t("lastUpdatedLabel")} {lastChanged.toLocaleString(clockLocale)}
               </p>
             )}
           </div>

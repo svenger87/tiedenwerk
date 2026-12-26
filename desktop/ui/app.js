@@ -6,6 +6,7 @@ const button = document.querySelector('#connect-button');
 const status = document.querySelector('#status');
 const offlinePanel = document.querySelector('#offline-panel');
 const offlineTitle = document.querySelector('#offline-title');
+const offlineReason = document.querySelector('#offline-reason');
 const changeServer = document.querySelector('#change-server');
 const identityPanel = document.querySelector('#identity-panel');
 const identityTitle = document.querySelector('#identity-title');
@@ -24,13 +25,22 @@ function message(text, isError = false) {
   status.classList.toggle('error', isError);
 }
 
-function showWaiting(address) {
+/** Why the saved server isn't open yet, in small text; being away needs none. */
+function waitingReason(raw) {
+  const key = String(raw).split(':')[0];
+  if (key === 'unreachable') return '';
+  return key === 'no-identity' ? t('unproven') : error(raw);
+}
+
+function showWaiting(address, raw) {
   clearTimeout(searchTimer);
   found.hidden = true;
   document.body.classList.add('offline');
   form.hidden = true;
   offlinePanel.hidden = false;
   offlineTitle.textContent = t('reconnecting', { address });
+  offlineReason.textContent = waitingReason(raw);
+  offlineReason.hidden = !offlineReason.textContent;
 }
 
 /** Another key than the kept one (RFC-025 §4): only someone here decides. */
@@ -48,8 +58,12 @@ function showIdentityProblem() {
 }
 
 const IDENTITY_PROBLEMS = ['identity-changed', 'identity-invalid'];
-/** Worth trying again by itself: the server is away or starting. */
-const RETRY = ['unreachable', 'not-ready'];
+/**
+ * Nothing that passes by itself: someone here has to act. Every other error of
+ * the saved server is tried again; a proxy that is up before the server
+ * answers 404 or 502 for a while.
+ */
+const NO_RETRY = ['too-old', 'invalid-address', 'not-an-origin', 'already-connected'];
 
 /**
  * `auto`: the saved server at start — a calm "reconnecting" screen that keeps
@@ -68,8 +82,8 @@ async function connect(auto = false, trustNew = false) {
     const key = String(raw).split(':')[0];
     if (IDENTITY_PROBLEMS.includes(key)) {
       showIdentityProblem();
-    } else if (auto && RETRY.includes(key)) {
-      showWaiting(input.value);
+    } else if (auto && !NO_RETRY.includes(key)) {
+      showWaiting(input.value, raw);
       retryTimer = setTimeout(async () => {
         // The saved server may answer at a new address (a new IP from the
         // router). The app decides, with the key pinned here proven by a
@@ -154,14 +168,27 @@ window.tiedenwerkShowConnect = () => {
   listFound();
 };
 
+/** After three crashes a wall screen starts again by itself (watchdog.rs). */
+function countDown(seconds) {
+  const end = Date.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    document.querySelector('#crash-body').textContent = t('crashBodyWall', { time });
+    if (left > 0) setTimeout(tick, 1000);
+  };
+  tick();
+}
+
 /** The saved server: reconnect by itself, unless its key just changed (then ask). */
 function start() {
-  invoke('connect_state').then(({ saved, identityProblem, crashed }) => {
+  invoke('connect_state').then(({ saved, identityProblem, crashed, triesAgainIn }) => {
     if (crashed) {
       // Three crashes in five minutes (watchdog.rs): no connecting by itself.
       form.hidden = true;
       for (const el of document.querySelectorAll('.intro, .help')) el.hidden = true;
       crashPanel.hidden = false;
+      if (triesAgainIn != null) countDown(triesAgainIn);
       document.querySelector('#restart-app').focus();
       return;
     }

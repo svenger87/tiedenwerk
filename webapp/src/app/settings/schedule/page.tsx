@@ -1140,7 +1140,7 @@ export default function ScheduleSettingsPage() {
           <div className="flex flex-col gap-4 pt-4">
             {/* Subject Selection */}
             <div className="flex flex-col gap-2">
-              <Label>{t("slotSubjectLabel")}</Label>
+              <Label htmlFor="slot-subject">{t("slotSubjectLabel")}</Label>
               {subjects.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {t("slotNoSubjects")}
@@ -1150,7 +1150,7 @@ export default function ScheduleSettingsPage() {
                   value={slotForm.subject}
                   onValueChange={(v) => setSlotForm({ ...slotForm, subject: v })}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="slot-subject">
                     <SelectValue placeholder={t("slotSubjectPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>

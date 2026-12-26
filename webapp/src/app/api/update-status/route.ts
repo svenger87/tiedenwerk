@@ -4,12 +4,15 @@ import { requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { isInstallOperator as operator } from "@/lib/install-operator";
 import {
+  UPDATE_BACKUP_KEY,
   UPDATE_HOLD_KEY,
   UPDATE_PULL_KEY,
   UPDATE_RETRY_KEY,
   UPDATE_RETRY_LAST_KEY,
   UPDATE_STATUS_KEY,
+  backupFailureWithoutDetails,
   dismissUpdateStatus,
+  parseBackupFailure,
   parsePullFailure,
   parseUpdateStatus,
   pullFailureWithoutDetails,
@@ -38,7 +41,9 @@ export const dynamic = "force-dynamic";
  *
  * `pull` is the self-update's git step that failed (update_pull), shown
  * until a run fetches and pulls again; its folder and git's words only with
- * the settings unlocked.
+ * the settings unlocked. `backup` is an update that waits because its backup
+ * failed (update_backup), shown until one gets through; the same rule for its
+ * paths.
  *
  * POST { action: "dismiss" } hides the notice; { action: "retry" } asks the
  * self-update to try a version it held back after a rollback (its next run or
@@ -77,12 +82,13 @@ export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   try {
-    if (!(await operator(auth.session.familyId))) return NextResponse.json({ status: null, hold: null, pull: null });
-    const [raw, retry, rawHold, rawPull] = await Promise.all([
+    if (!(await operator(auth.session.familyId))) return NextResponse.json({ status: null, hold: null, pull: null, backup: null });
+    const [raw, retry, rawHold, rawPull, rawBackup] = await Promise.all([
       readKey(UPDATE_STATUS_KEY),
       readKey(UPDATE_RETRY_KEY),
       readKey(UPDATE_HOLD_KEY),
       readKey(UPDATE_PULL_KEY),
+      readKey(UPDATE_BACKUP_KEY),
     ]);
     // kinboard-updater's hold for a newer compose file, while the install
     // still runs the file revision it was held for (the household replaces
@@ -94,13 +100,15 @@ export async function GET(request: NextRequest) {
     const status = parsed && parsed.status !== "held_compose" ? parsed : null;
     // A git step that failed (the checkout could not be fetched or pulled).
     const pull = rawPull ? parsePullFailure(rawPull) : null;
-    if (!status && !pull) return NextResponse.json({ status: null, hold, pull: null });
+    const backup = rawBackup ? parseBackupFailure(rawBackup) : null;
+    if (!status && !pull && !backup) return NextResponse.json({ status: null, hold, pull: null, backup: null });
     // The log excerpt and the host paths only with the settings unlocked.
     const locked = await requireSettingsUnlock(auth.session);
     return NextResponse.json({
       status: status && locked ? withoutDetails(status) : status,
       hold,
       pull: pull && locked ? pullFailureWithoutDetails(pull) : pull,
+      backup: backup && locked ? backupFailureWithoutDetails(backup) : backup,
       details: !locked,
     });
   } catch (err) {

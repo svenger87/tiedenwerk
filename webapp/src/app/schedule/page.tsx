@@ -438,7 +438,7 @@ function ProgressStrip({
           <div className="min-w-0 flex-1">
             {isAfterSchool ? (
               <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="border-0 bg-emerald-500/15 text-emerald-400">
+                <Badge variant="secondary" className="border-0 bg-emerald-500/15 text-success-strong">
                   {t("endOfSchool")}
                 </Badge>
                 <span className={TYPE.meta}>{t("endOfSchoolMessage", { count: lessons.length })}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Check } from "lucide-react";
+import { Check, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
@@ -17,6 +17,11 @@ export interface IntegrationStatusBannerProps {
   connected: boolean;
   /** Saved credential was rejected — show the destructive reconnect state. */
   needsReauth?: boolean;
+  /**
+   * Connected, but the service does not answer right now. Pass the sentences
+   * for it; the saved address, the retry and Disconnect stay on the banner.
+   */
+  unreachable?: { title: string; body: string; retryLabel: string; onRetry: () => void; retrying?: boolean };
   /** Service glyph (a lucide icon element or brand SVG). Sized by the caller. */
   icon: ReactNode;
   /** e.g. "Home Assistant" — used by the disconnected/reauth title. */
@@ -60,6 +65,7 @@ export interface IntegrationStatusBannerProps {
 /**
  * Flat connection-status banner for credential integrations.
  * - connected           → success-tint, big Check, subtitle + meta, Disconnect.
+ * - connected, but unreachable → warning-tint, what it means, retry, Disconnect.
  * - needsReauth          → destructive-tint, reconnect CTA.
  * - disconnected (else)  → neutral, muted icon, Connect CTA.
  * No glass/backdrop-blur. All copy is supplied by the caller.
@@ -67,6 +73,7 @@ export interface IntegrationStatusBannerProps {
 export function IntegrationStatusBanner({
   connected,
   needsReauth = false,
+  unreachable,
   icon,
   serviceName,
   connectedSubtitle,
@@ -124,45 +131,71 @@ export function IntegrationStatusBanner({
 
   // ── Connected (success) ──
   if (connected) {
+    const disconnect = onDisconnect && (
+      <ConfirmDestructive
+        title={disconnectDialogTitle}
+        description={disconnectDialogDescription}
+        confirmLabel={disconnectLabel}
+        onConfirm={onDisconnect}
+      >
+        <Button
+          variant="outline"
+          className="ml-auto min-h-11 max-w-full shrink-0 whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        >
+          {disconnectLabel}
+        </Button>
+      </ConfirmDestructive>
+    );
     return (
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         className={cn(
-          "flex flex-wrap items-center gap-4 rounded-2xl border border-success/30 bg-success/10 p-4",
+          "flex flex-wrap items-center gap-4 rounded-2xl border p-4",
+          unreachable ? "border-warning/40 bg-warning/10" : "border-success/30 bg-success/10",
           className
         )}
       >
-        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-success text-success-foreground">
-          <Check className="size-6" strokeWidth={1.75} aria-hidden="true" />
+        <span
+          className={cn(
+            "grid size-12 shrink-0 place-items-center rounded-xl",
+            unreachable ? "bg-warning/15 text-warning" : "bg-success text-success-foreground"
+          )}
+        >
+          {unreachable ? (
+            <Unplug className="size-6" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Check className="size-6" strokeWidth={1.75} aria-hidden="true" />
+          )}
         </span>
         <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
-          <p className="font-display font-semibold text-foreground">{connectedLabel}</p>
+          <p className="font-display font-semibold text-foreground">{unreachable?.title ?? connectedLabel}</p>
           {connectedSubtitle && (
-            <p className="text-sm text-success">{connectedSubtitle}</p>
+            <p className={cn("text-sm", unreachable ? "text-muted-foreground" : "text-success-strong")}>{connectedSubtitle}</p>
           )}
+          {unreachable && <p className="mt-0.5 text-sm text-muted-foreground">{unreachable.body}</p>}
           {metaRows.length > 0 && (
-            <p className="mt-0.5 text-sm text-success">
+            <p className="mt-0.5 text-sm text-success-strong">
               {metaRows
                 .map((m) => (m.label ? `${m.label} ${m.value}` : m.value))
                 .join(" · ")}
             </p>
           )}
         </div>
-        {onDisconnect && (
-          <ConfirmDestructive
-            title={disconnectDialogTitle}
-            description={disconnectDialogDescription}
-            confirmLabel={disconnectLabel}
-            onConfirm={onDisconnect}
-          >
+        {unreachable ? (
+          <div className="col-span-full ml-auto flex flex-wrap justify-end gap-3">
             <Button
               variant="outline"
-              className="ml-auto min-h-11 max-w-full shrink-0 whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={unreachable.onRetry}
+              disabled={unreachable.retrying}
+              className="min-h-11 max-w-full whitespace-normal"
             >
-              {disconnectLabel}
+              {unreachable.retryLabel}
             </Button>
-          </ConfirmDestructive>
+            {disconnect}
+          </div>
+        ) : (
+          disconnect
         )}
       </motion.div>
     );

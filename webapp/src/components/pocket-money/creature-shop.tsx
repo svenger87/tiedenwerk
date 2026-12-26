@@ -168,7 +168,7 @@ export function CreatureShop({
                       />
                       <p className="max-w-full font-medium leading-snug [overflow-wrap:anywhere]">{itemName(item)}</p>
                       {mine ? (
-                        <p className="flex items-center gap-1 text-xs font-medium text-success">
+                        <p className="flex items-center gap-1 text-xs font-medium text-success-strong">
                           <Check className="size-3.5" aria-hidden="true" />
                           {worn ? t(background ? "inUse" : "wearing") : t("owned")}
                         </p>

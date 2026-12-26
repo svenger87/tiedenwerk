@@ -86,7 +86,7 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "pwa-no-service-worker.spec.ts", "desktop-notifications-db.spec.ts", "desktop-notifications-live.spec.ts",
   "birthday-year-known-db.spec.ts", "birthday-contact-source-db.spec.ts", "news-session-family-live.spec.ts",
   "notification-area-db.spec.ts", "notification-area-live.spec.ts", "session-states-live.spec.ts",
-  "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "todo-plain-tick-db.spec.ts",
+  "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "connection-pin-live.spec.ts", "todo-plain-tick-db.spec.ts",
   "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts", "vehicles-layout.spec.ts",
   "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
   // Security, not layout: who may decide a reward request, that a decision PIN
@@ -98,6 +98,10 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // Layout, blocking from the start: notification rows, toasts and bottom
   // sheets measured against each other, the nav and the alarm banner (#876).
   "notification-overlaps.spec.ts",
+  // Names, labels, titles and contrast on the main pages. Blocking from the
+  // start: it brings its own family with fixed content, and a report nobody
+  // has to read is how the unlabelled fields came back (#915).
+  "a11y-pages.spec.ts",
 ];
 
 /**

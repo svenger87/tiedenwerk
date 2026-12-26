@@ -654,6 +654,38 @@ export function oddEntries(root) {
 
 /* ---------------------------------------------------------------- export */
 
+/**
+ * Names at the top of FILES_DIR that are the running server's own notes and
+ * work folders, not uploads: the file sweep's state (src/lib/files/sweep.ts),
+ * replaced every quarter of an hour, a family restore's staging folder and
+ * an import's. Left out of an archive; an import does without them.
+ */
+const isWorkEntry = (name) => name.startsWith(".file-sweep-state.json") || name === ".restore" || isStage(name);
+
+/** Whether a folder holds any plain file, at any depth. */
+function hasFile(path) {
+  const st = lstatSync(path, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) return !!st?.isFile();
+  return readdirSync(path).some((n) => hasFile(join(path, n)));
+}
+
+/**
+ * The uploads under stage/files, spawned with the ids `as`: hard links (no
+ * copy, no extra space), or copies where the disk has none. The folder is
+ * live, and a file that goes between cp's listing and its link fails the
+ * whole cp, so the links get a second try. Each try starts empty: cp puts
+ * what it is given inside a folder that is already there.
+ */
+function stageFiles(stage, filesDir, as) {
+  const to = join(stage, "files");
+  for (const how of ["-al", "-al", "-a"]) {
+    asOwnerOf(stage, () => { rmSync(to, { recursive: true, force: true }); mkdirSync(to, { mode: 0o755 }); });
+    const from = readdirSync(filesDir).filter((n) => !isWorkEntry(n)).map((n) => join(filesDir, n));
+    if (!from.length || spawnSync("cp", [how, ...from, `${to}/`], as).status === 0) return true;
+  }
+  return false;
+}
+
 export function exportArchive({ out, env = process.env, log = (s) => process.stderr.write(`${TAG} ${s}\n`) }) {
   const { values, pg } = dbEnv(env);
   const filesDir = env.FILES_DIR || "/var/lib/storage/files";
@@ -676,7 +708,27 @@ export function exportArchive({ out, env = process.env, log = (s) => process.std
     const byKey = new Map(sums.map((line) => { const [k, n, h] = line.split(" "); return [k, { rows: Number(n), checksum: h ?? "" }]; }));
     for (const t of tables) Object.assign(t, byKey.get(keyOf(t)));
 
-    const files = listFiles(filesDir, log);
+    // The uploads are staged first, and listed and hashed from the stage: the
+    // server goes on working meanwhile, and the manifest has to describe the
+    // files that go into the archive, not the ones in the folder by then.
+    // The stage is a folder next to FILES_DIR (the same filesystem), made
+    // with the owner's effective ids; the children spawned from root with the
+    // owner's ids (a child spawned while the euid is dropped could not take a
+    // gid: no capability left to do so).
+    let files = [];
+    let tarAs = {};
+    if (existsSync(filesDir) && readdirSync(filesDir).some((n) => !isWorkEntry(n) && hasFile(join(filesDir, n)))) {
+      const parent = dirname(filesDir);
+      tarAs = ownerIds(parent);
+      stage = asOwnerOf(parent, () => mkdtempSync(join(parent, ".tiedenwerk-export-")));
+      const staged = join(stage, "files");
+      if (!stageFiles(stage, filesDir, tarAs)) throw new Error(`could not stage ${filesDir} for the archive`);
+      // Plain files and folders only: a link in the files folder is left out,
+      // or the archive's own import refuses it.
+      for (const p of oddEntries(staged)) log(`skipped ${join(filesDir, relative(staged, p))}: not a regular file`);
+      if (spawnSync("find", [staged, "!", "-type", "f", "!", "-type", "d", "-delete"], tarAs).status !== 0) throw new Error(`could not stage ${filesDir} for the archive`);
+      files = listFiles(staged, log);
+    }
     mkdirSync(join(work, "secrets"));
     const secrets = [];
     for (const name of TRANSFERRED_SECRETS) {
@@ -700,26 +752,11 @@ export function exportArchive({ out, env = process.env, log = (s) => process.std
     writeFileSync(join(work, "manifest.json"), `${JSON.stringify(manifest, null, 1)}\n`, { mode: 0o600 });
     // The uploaded files go in under files/. busybox tar honours only its
     // last -C and has no --transform, so with files the whole archive is
-    // staged in one folder next to FILES_DIR (the same filesystem: the files
-    // as hard links, no copy, no extra space), everything in it written as
-    // that folder's owner, and tar reads it as that owner too: root makes no
-    // link, copy or read where a link points.
+    // in the uploads' stage, everything in it written as that folder's owner,
+    // and tar reads it as that owner too: root makes no link, copy or read
+    // where a link points.
     let args = ["-czf", "-", "-C", work, "manifest.json", "data", "secrets"];
-    let tarAs = {};
-    if (files.length) {
-      const parent = dirname(filesDir);
-      // The folder made with the owner's effective ids; the children spawned
-      // from root with the owner's ids (a child spawned while the euid is
-      // dropped could not take a gid: no capability left to do so).
-      const as = ownerIds(parent);
-      stage = asOwnerOf(parent, () => mkdtempSync(join(parent, ".tiedenwerk-export-")));
-      tarAs = as;
-      const ok = (spawnSync("cp", ["-al", filesDir, join(stage, "files")], as).status === 0
-          || spawnSync("cp", ["-a", filesDir, join(stage, "files")], as).status === 0)
-        // Only what the manifest lists: a link in the files folder is left
-        // out (listFiles reported it), or the archive's own import refuses it.
-        && spawnSync("find", [join(stage, "files"), "!", "-type", "f", "!", "-type", "d", "-delete"], as).status === 0;
-      if (!ok) throw new Error(`could not stage ${filesDir} for the archive`);
+    if (stage) {
       // The rest of the archive into the same folder, read as root, written as its owner.
       const copyIn = (rel) => {
         const srcPath = join(work, rel);

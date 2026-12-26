@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Cloud, Check, Loader2, Images } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { PhotoPositionNotice } from "@/components/photo-position-notice";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,7 +89,7 @@ export function IcloudSection() {
               </p>
             </div>
             {connected && (
-              <span className="ml-auto flex items-center gap-1.5 text-sm text-success">
+              <span className="ml-auto flex items-center gap-1.5 text-sm text-success-strong">
                 <Check className="size-4" />
                 {t("statusConnected")}
               </span>
@@ -145,6 +146,7 @@ export function IcloudSection() {
               </ConfirmDestructive>
             </div>
           )}
+          <PhotoPositionNotice />
         </div>
       </Card>
 

@@ -92,6 +92,7 @@ export function ComposeMessage({ trigger }: { trigger: ReactNode }) {
           <DialogTitle>{t("compose")}</DialogTitle>
         </DialogHeader>
         <Input
+          aria-label={t("compose")}
           autoFocus
           value={draft}
           maxLength={MAX_BODY}
