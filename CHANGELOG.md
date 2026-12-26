@@ -122,7 +122,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A broken news feed can no longer hold the server up.** A feed or web page with very many unclosed or nested tags kept every screen waiting for minutes while it was read; it is now read in one pass, in under a second at the 8 MB limit. Descriptions also no longer show `&amp;` where the feed had an "&".
+- **A broken news feed can no longer hold the server up.** A feed or web page with very many unclosed or nested tags kept every screen waiting for minutes while it was read; it is now read in one pass, in under a second at the 8 MB limit. Headlines and descriptions also show the character itself where some feeds left a code such as `&#8217;` or `&amp;`.
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
 - **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.
 - **Reading and moving around the board.** Screen readers announce the weekly calendar link, slider values and savings progress. Calendar labels, checked shopping items and device states are easier to read.

@@ -234,6 +234,9 @@ test.describe("a broken document costs time in proportion to its size", () => {
     "an endless attribute": () => inItem('<enclosure url=".jpg.jpg'),
     "nested tags in a description": () => inDescription("<b>"),
     "nested tags in a description, encoded": () => inDescription("&lt;b&gt;"),
+    "entities in a description": () => inDescription("&amp;ouml;&#8217;"),
+    "entities that never end": () => inDescription("&#99999&ouml"),
+    "an endless entity": () => `${HEAD}<item><title>x</title><description>&${fill("a")}</description></item></channel></rss>`,
     "pictures that never end": () => inDescription("src='.jpg"),
   };
   for (const [name, make] of Object.entries(documents)) {
@@ -264,6 +267,32 @@ test.describe("reading text and links out of markup", () => {
     for (const odd of ["<scr<x>ipt>alert(1)</script>", "<<b>script>x", "<<<b>b>x"]) {
       expect(stripHtml(odd), odd).not.toMatch(/<[a-z/!?]/i);
     }
+  });
+
+  test("entities come out as the characters they stand for, each decoded once", () => {
+    const item = (inner: string) =>
+      parseFeed(`<rss version="2.0"><channel><item><title>x</title>${inner}</item></channel></rss>`)!.items[0];
+    const description = (html: string) => item(`<description><![CDATA[${html}]]></description>`).description;
+    expect(description("<p>Sch&ouml;ne Gr&uuml;&szlig;e &hellip; caf&eacute; &#8217;s</p>")).toBe(
+      "Sch\u00f6ne Gr\u00fc\u00dfe \u2026 caf\u00e9 \u2019s",
+    );
+    expect(description('<p>The post It&#x2019;s&nbsp;&nbsp;new appeared on <a href="x">Blog</a>.</p>')).toBe(
+      "The post It\u2019s new appeared on Blog.",
+    );
+    // Escaped for XML instead of wrapped in CDATA, and a title without any tag.
+    expect(item("<description>&lt;p&gt;Gr&amp;uuml;n &amp;amp; blau&lt;/p&gt;</description>").description).toBe(
+      "Gr\u00fcn & blau",
+    );
+    expect(parseFeed('<rss version="2.0"><channel><title>It&#8217;s</title></channel></rss>')!.title).toBe("It\u2019s");
+
+    expect(stripHtml("&Auml;&auml;&yuml;&frac12;&euro;&ndash;&bdquo;a&ldquo;")).toBe(
+      "\u00c4\u00e4\u00ff\u00bd\u20ac\u2013\u201ea\u201c",
+    );
+    expect(stripHtml("<p>&amp;hellip; &amp;#8217; &amp;amp; &lt;b&gt;</p>")).toBe("&hellip; &#8217; &amp; <b>");
+    // Windows-1252 numbers, an emoji, and numbers that are no character.
+    expect(stripHtml("&#146;&#x1F600;")).toBe("\u2019\u{1f600}");
+    expect(stripHtml("&#0;&#xD800;&#x110000;&#9999999999;")).toBe("\ufffd".repeat(4));
+    expect(stripHtml("Q&A; R&D &unknown; &constructor; &ouml")).toBe("Q&A; R&D &unknown; &constructor; &ouml");
   });
 
   test("the first picture: an enclosure by file name, then by type, media:content, the description", () => {

@@ -50,6 +50,52 @@ export function decodeHtmlEntities(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** The entities HTML names in ISO 8859-1, in order from U+00A0 to U+00FF. */
+const LATIN1_ENTITIES =
+  "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr " +
+  "deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest " +
+  "Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml " +
+  "ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig " +
+  "agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml " +
+  "eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml";
+
+const NAMED_ENTITIES = new Map<string, string>([
+  ...LATIN1_ENTITIES.split(" ").map((name, i): [string, string] => [name, String.fromCharCode(0xa0 + i)]),
+  ...Object.entries({
+    amp: "&", lt: "<", gt: ">", quot: '"', apos: "'",
+    OElig: "\u0152", oelig: "\u0153", Scaron: "\u0160", scaron: "\u0161", Yuml: "\u0178", fnof: "\u0192",
+    ensp: "\u2002", emsp: "\u2003", thinsp: "\u2009", zwnj: "\u200c", zwj: "\u200d",
+    ndash: "\u2013", mdash: "\u2014", lsquo: "\u2018", rsquo: "\u2019", sbquo: "\u201a",
+    ldquo: "\u201c", rdquo: "\u201d", bdquo: "\u201e", dagger: "\u2020", Dagger: "\u2021",
+    bull: "\u2022", hellip: "\u2026", permil: "\u2030", prime: "\u2032", Prime: "\u2033",
+    lsaquo: "\u2039", rsaquo: "\u203a", euro: "\u20ac", trade: "\u2122",
+    larr: "\u2190", uarr: "\u2191", rarr: "\u2192", darr: "\u2193", harr: "\u2194",
+    minus: "\u2212", ne: "\u2260", le: "\u2264", ge: "\u2265", asymp: "\u2248",
+  }),
+]);
+
+/** What &#128; to &#159; mean in HTML: the Windows-1252 characters, not control codes. */
+const WINDOWS_1252 =
+  "\u20ac\x81\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\x8d\u017d\x8f" +
+  "\x90\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\x9d\u017e\u0178";
+
+/**
+ * The HTML entities in a piece of text, each decoded once: `&amp;hellip;`
+ * is the text `&hellip;`. A name that isn't known stays as it is.
+ */
+function decodeTextEntities(text: string): string {
+  return text.replace(
+    /&(?:#x([0-9a-f]{1,8})|#([0-9]{1,10})|([a-z][a-z0-9]{1,7}));/gi,
+    (whole, hex?: string, decimal?: string, name?: string) => {
+      if (name) return NAMED_ENTITIES.get(name) ?? whole;
+      const code = hex ? parseInt(hex, 16) : parseInt(decimal!, 10);
+      if (code >= 0x80 && code <= 0x9f) return WINDOWS_1252[code - 0x80];
+      const isCharacter = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      return isCharacter ? String.fromCodePoint(code) : "\ufffd";
+    },
+  );
+}
+
 /** Elements whose content is not text to read. */
 const NOT_TEXT = /^(?:script|style|noscript|iframe|svg|template|audio|video)$/;
 
@@ -68,11 +114,12 @@ function tagEnd(html: string, from: number): number {
 
 /**
  * The text of a piece of HTML, for a React text node: tags, comments and
- * scripts out, whitespace collapsed.
+ * scripts out, entities decoded, whitespace collapsed.
  *
  * One pass, not an HTML parser: building a DOM out of 64 KB of nested tags
- * took 50 seconds, and a feed decides what is in here. What it leaves never
- * contains the start of a tag, `<scr<x>ipt>` included.
+ * took 50 seconds, and a feed decides what is in here. No tag is left over,
+ * `<scr<x>ipt>` included. Entities are decoded after that, so `&lt;b&gt;`
+ * comes out as the text "<b>": this is text, never to be used as HTML.
  */
 export function stripHtml(text: string): string {
   const out: string[] = [];
@@ -107,7 +154,7 @@ export function stripHtml(text: string): string {
       at = close;
     }
   }
-  return out.join("").replace(/\s+/g, " ").trim();
+  return decodeTextEntities(out.join("")).replace(/\s+/g, " ").trim();
 }
 
 /**
