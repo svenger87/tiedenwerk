@@ -121,6 +121,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Family backups with many recipes download again.** From about 400 recipes on, **Download backup** failed with an error; it now works however many there are.
+- **A family backup that downloads can be restored.** A family with more than 25 MB of data (pictures don't count) got a backup that the restore then refused. A `.zip` backup may now hold up to 100 MB of data, and above that the download says so instead of giving you a file you can't use.
+- **After a restore you see what is missing.** The message about left-out photos and entries was gone after a few seconds and counted kinds, not items. It is now a list with the real numbers that stays until you close it, and it also says how many integrations to connect again (for backups made from this release on).
+- **Scheduled backups and `tiedenwerk export` no longer fail because the server is in use.** A photo added while the backup was being written, or the picture clean-up saving its notes, made the archive differ from its own list, and the backup was thrown away or refused on import.
+- **A failed backup before an update no longer fills the disk.** Every try left a copy of the uploaded files behind, and it tried again every half hour. A failed try now removes the files it wrote, and what an interrupted one left; it checks for room first, waits longer after each failure, and Settings says that an update is waiting and why.
 - **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
 - **Cameras survive a hiccup.** When the camera list or its stored passwords can't be read, adding or changing a camera is refused with a message instead of removing the other cameras or their passwords. A failed load no longer looks like "no cameras".
 - **Countdowns are added and removed one at a time.** Adding one while the list had not loaded removed all the others, and two screens adding at the same moment lost one. The card also says when the countdowns could not be loaded.
