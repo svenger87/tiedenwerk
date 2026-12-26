@@ -4800,6 +4800,13 @@ components:
             type:
               type: [string, "null"]
               enum: [rest, bio, paper, recyclable, packaging, null]
+            types:
+              type: array
+              description: |
+                Every bin the entry names, for an entry that covers two
+                ("Restmüll und Biotonne"). `type` is one of them. Empty when
+                the entry names no known bin; its own words are in `state`.
+              items: { type: string, enum: [rest, bio, paper, recyclable, packaging] }
             date: { type: [string, "null"], format: date }
             days_until: { type: [integer, "null"] }
             upcoming:
@@ -4809,4 +4816,7 @@ components:
                 properties:
                   title: { type: string }
                   type: { type: [string, "null"] }
+                  types:
+                    type: array
+                    items: { type: string, enum: [rest, bio, paper, recyclable, packaging] }
                   date: { type: string, format: date }

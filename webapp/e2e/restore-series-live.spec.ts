@@ -386,6 +386,21 @@ test("a backup naming a family that is not on this server takes no files from th
   }
 });
 
+test("a backup with two timetable rows for one day restores them as one, with every lesson", async () => {
+  // As an install could hold before migration 132 allowed one row per day.
+  const old = structuredClone(backup);
+  const person_id = old.data.people[0].id;
+  const day = (created_at: string, period: number, subject: string) => ({
+    id: crypto.randomUUID(), family_id: old.family.id, person_id, day_of_week: 1, created_at,
+    time_slots: [{ period, start: "08:00", end: "08:45", subject }],
+  });
+  old.data.schedules = [day("2026-12-01T00:00:00Z", 1, "Deutsch"), day("2026-12-02T00:00:00Z", 2, "Sport")];
+  const { status, json } = await restore(old);
+  expect(status, JSON.stringify(json)).toBe(200);
+  const restored = await rows("schedules", "family_id", json.family_id, "day_of_week, time_slots");
+  expect(restored.map((r) => [r.day_of_week, r.time_slots.map((l: any) => l.subject)])).toEqual([[1, ["Deutsch", "Sport"]]]);
+});
+
 test("a backup made before these tables were exported restores without them", async () => {
   const old = structuredClone(backup);
   for (const table of NEW_TABLES) delete old.data[table];

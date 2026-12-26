@@ -2692,8 +2692,8 @@
       "primaryBadge": "Principal",
       "personLabel": "Personne",
       "personFamily": "Famille",
-      "holidaysTooltip": "Agenda des jours fériés",
-      "markHolidaysTooltip": "Marquer comme agenda des jours fériés",
+      "holidaysTooltip": "Agenda des jours fériés : ses jours comptent comme sans école",
+      "markHolidaysTooltip": "Marquer comme agenda des jours fériés : ses jours comptent comme sans école",
       "wasteTooltip": "Agenda de collecte des déchets (caché dans la vue calendrier)",
       "markWasteTooltip": "Marquer comme agenda de collecte des déchets",
       "mappingHeading": "Correspondance des personnes",
@@ -3139,6 +3139,7 @@
       "peopleHeading": "Attribution des personnes",
       "peopleDescription": "Les événements sont colorés selon la personne à qui ils appartiennent. Un nom dans le titre compte automatiquement ; les règles d'attribution, communes à toutes les sources de calendrier, l'affinent.",
       "isHolidaysLabel": "Calendrier des jours fériés",
+      "isHolidaysHint": "Ses jours comptent comme des jours sans école, sauf les fêtes connues comme Halloween ou la fête des Mères.",
       "isWasteLabel": "Calendrier de collecte des déchets",
       "testButton": "Tester le flux",
       "testingLabel": "Test…",
@@ -3639,6 +3640,7 @@
       "personLabel": "Attribuer à une personne (facultatif)",
       "personPlaceholder": "Aucune personne en particulier",
       "isHolidaysLabel": "Calendrier des vacances",
+      "isHolidaysHint": "Ses jours comptent comme des jours sans école, sauf les fêtes connues comme Halloween ou la fête des Mères.",
       "isWasteLabel": "Calendrier des déchets",
       "rotatePasswordLabel": "Remplacer le mot de passe",
       "rotatePasswordPlaceholder": "Laisser vide pour conserver l'actuel",
@@ -4488,12 +4490,14 @@
     "caldavToast": {
       "pushFailed": "Événement enregistré, mais non envoyé au serveur CalDAV",
       "updateFailed": "Modification enregistrée, mais non envoyée au serveur CalDAV",
-      "deleteFailed": "Impossible de supprimer l'événement sur le serveur CalDAV"
+      "deleteFailed": "Impossible de supprimer l'événement sur le serveur CalDAV",
+      "moveFailed": "Événement non déplacé : le serveur CalDAV ne l'a pas accepté"
     },
     "googleToast": {
       "pushFailed": "Événement enregistré, mais non envoyé à Google Agenda",
       "updateFailed": "Modification enregistrée, mais non envoyée à Google Agenda",
-      "deleteFailed": "Impossible de supprimer l'événement dans Google Agenda"
+      "deleteFailed": "Impossible de supprimer l'événement dans Google Agenda",
+      "moveFailed": "Événement non déplacé : Google Agenda ne l'a pas accepté"
     },
     "title": "Calendrier",
     "newEventButton": "Nouvel événement",
@@ -4505,12 +4509,15 @@
     "fieldAllDay": "Toute la journée",
     "fieldLocation": "Lieu (optionnel)",
     "fieldLocationPlaceholder": "Rechercher une adresse…",
+    "fieldNotes": "Notes (optionnel)",
+    "fieldNotesPlaceholder": "Apporter la carte Vitale…",
     "fieldPerson": "Personne (optionnel)",
     "fieldPersonPlaceholder": "Sélectionner une personne…",
     "fieldPersonNone": "Aucune personne",
     "autoAssignedHint": "Attribué automatiquement en fonction du titre",
     "fieldCalendar": "Calendrier",
     "fieldCalendarPlaceholder": "Sélectionner un calendrier…",
+    "calendarFixedForSeries": "{calendar}. Un événement récurrent reste dans son calendrier.",
     "defaultBadge": "Par défaut",
     "noCalendarsHint": "Aucun calendrier disponible. Créez un calendrier local ou connectez-en un dans Paramètres → Calendrier.",
     "noCalendarsBannerTitle": "Pas encore de calendriers",
@@ -4573,6 +4580,7 @@
       "biweekly": "Toutes les 2 semaines",
       "monthly": "Mensuelle",
       "yearly": "Annuelle",
+      "interval": "Autre intervalle",
       "custom": "Jours choisis"
     },
     "repeatLocalOnly": "Les événements récurrents sont pour les calendriers propres à Tiedenwerk. Pour un calendrier Google ou CalDAV, la répétition se règle là-bas.",
@@ -4580,6 +4588,21 @@
     "repeatEndsNever": "Jamais",
     "repeatClearEnd": "Retirer la date de fin",
     "repeatPickDay": "Choisissez au moins un jour pour la répétition.",
+    "repeatEvery": "Fréquence",
+    "repeatUnitLabel": "Unité",
+    "repeatBadInterval": "Saisissez un nombre entier de 1 à 99 pour la répétition.",
+    "repeatUnit": {
+      "daily": "jours",
+      "weekly": "semaines",
+      "monthly": "mois",
+      "yearly": "ans"
+    },
+    "repeatSummaryEvery": {
+      "daily": "Se répète tous les {count} jours",
+      "weekly": "Se répète toutes les {count} semaines",
+      "monthly": "Se répète tous les {count} mois",
+      "yearly": "Se répète tous les {count} ans"
+    },
     "repeatSummary": {
       "daily": "Se répète tous les jours",
       "weekly": "Se répète chaque semaine",
