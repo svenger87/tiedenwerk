@@ -1522,8 +1522,10 @@ export function useUpdateEvent() {
         return updatedEvent;
       }
 
-      // Push update to Google Calendar (non-blocking)
-      if (updatedEvent.google_event_id) {
+      // Push update to Google Calendar (non-blocking). Also for an event of a
+      // Google calendar that has no id there yet: its first push failed, and
+      // the route creates it now.
+      if (updatedEvent.google_event_id || calendar?.google_calendar_id) {
         try {
           const response = await fetch("/api/google/events", {
             method: "PATCH",

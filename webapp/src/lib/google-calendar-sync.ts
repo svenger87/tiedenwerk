@@ -4,6 +4,7 @@ import { familyMembers, familyPersonIds, syncedEventPersonId } from "@/lib/googl
 import { orphanedEventIds, prunableCalendars, type CalendarFetch } from "@/lib/google-sync-prune";
 import { eventRowChanged, syncedColumns } from "@/lib/event-sync-write";
 import { familyTimeZone } from "@/lib/family-time";
+import { rowIdForGoogleEvent } from "@/lib/google-event-create";
 import { googleAllDayRow } from "@/lib/google-event-times";
 
 /**
@@ -12,8 +13,7 @@ import { googleAllDayRow } from "@/lib/google-event-times";
  *   - /api/google/sync       — the "Sync now" button
  *
  * The two routes differ in how they authenticate and in what they write
- * back to the settings row (last_auto_sync / auto_sync_error is the cron's
- * alone), but what a sync does to the events table must not differ. It
+ * back to the settings row (last_auto_sync is the cron's alone), but what a sync does to the events table must not differ. It
  * did: the button's copy read only the first page of each calendar, never
  * removed an event deleted in Google, looked a cancelled event up without
  * its calendar (so a Google calendar two families share could delete the
@@ -21,8 +21,9 @@ import { googleAllDayRow } from "@/lib/google-event-times";
  * version, moved here unchanged, so both routes run it.
  *
  * Token refresh and the unticked-calendar reconcile stay in the routes;
- * they run before this. Throws on an error outside a single calendar —
- * the routes turn that into their own error answer.
+ * they run before this. An error inside one calendar is returned in
+ * `failed` and does not stop the others; one outside a single calendar is
+ * thrown, and the routes turn that into their own error answer.
  */
 
 /** The two Google Calendar calls the sync makes; `google.calendar({ version: "v3" })` satisfies it. */
@@ -49,6 +50,21 @@ export interface GoogleEventsSyncResult {
   unchanged: number;
   /** Cancelled tombstones plus events Google no longer lists. */
   deleted: number;
+  /** Calendars that could not be read or stored this run; their events are as old as before. */
+  failed: FailedGoogleCalendar[];
+}
+
+export interface FailedGoogleCalendar {
+  id: string;
+  /** The name the family knows it by, or Google's id for one never read. */
+  name: string;
+  reason: string;
+}
+
+/** Google's own short message ("Not Found"), without a response dump. */
+function failureReason(error: unknown): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  return (typeof message === "string" && message ? message : String(error)).replace(/\s+/g, " ").slice(0, 200);
 }
 
 export async function syncGoogleCalendarEvents(args: {
@@ -72,18 +88,20 @@ export async function syncGoogleCalendarEvents(args: {
   // Get calendars from database
   const { data: dbCalendars } = await db
     .from("calendars")
-    .select("id, google_calendar_id, person_id")
+    .select("id, name, google_calendar_id, person_id")
     .eq("family_id", familyId);
 
   const familyPeople = await familyPersonIds(db, familyId);
   const familyMembersList = await familyMembers(db, familyId);
   const calendarPersonMap = new Map<string, CalendarInfo>();
+  const calendarNames = new Map<string, string>();
   for (const cal of dbCalendars || []) {
     if (cal.google_calendar_id) {
       calendarPersonMap.set(cal.google_calendar_id, {
         id: cal.id,
         person_id: cal.person_id || undefined,
       });
+      if (cal.name) calendarNames.set(cal.google_calendar_id, cal.name);
     }
   }
 
@@ -98,6 +116,9 @@ export async function syncGoogleCalendarEvents(args: {
   let updated = 0;
   let unchanged = 0;
   let deleted = 0;
+  const failed: FailedGoogleCalendar[] = [];
+  const fail = (id: string, error: unknown) =>
+    failed.push({ id, name: calendarNames.get(id) ?? id, reason: failureReason(error) });
 
   for (const googleCalendarId of enabledCalendars) {
     try {
@@ -129,6 +150,7 @@ export async function syncGoogleCalendarEvents(args: {
       const { data: calInfo } = await calendar.calendarList.get({
         calendarId: googleCalendarId,
       });
+      if (calInfo.summary) calendarNames.set(googleCalendarId, calInfo.summary);
 
       let localCalendar = calendarPersonMap.get(googleCalendarId);
 
@@ -146,6 +168,7 @@ export async function syncGoogleCalendarEvents(args: {
 
         if (createError) {
           console.error(`[${logTag}] Error creating calendar for family ${familyId}:`, createError);
+          fail(googleCalendarId, createError);
           continue;
         }
 
@@ -260,7 +283,7 @@ export async function syncGoogleCalendarEvents(args: {
           updated_at: new Date().toISOString(),
         };
 
-        const { data: existing } = await db
+        const { data: linked } = await db
           .from("events")
           .select(syncedColumns(eventData))
           .eq("google_event_id", event.id)
@@ -268,6 +291,21 @@ export async function syncGoogleCalendarEvents(args: {
           .order("created_at", { ascending: true })
           .limit(1)
           .maybeSingle();
+
+        // Created from a row here whose link is still missing, because
+        // Google's answer was lost or is on its way: that row is this event,
+        // and gets the link with the update below instead of a second copy.
+        const madeFromRow = linked ? null : rowIdForGoogleEvent(event.id);
+        const { data: unlinked } = madeFromRow
+          ? await db
+              .from("events")
+              .select(syncedColumns(eventData))
+              .eq("id", madeFromRow)
+              .eq("calendar_id", localCalendar.id)
+              .is("google_event_id", null)
+              .maybeSingle()
+          : { data: null };
+        const existing = linked ?? unlinked;
 
         if (existing && !eventRowChanged(existing, eventData)) {
           unchanged++;
@@ -304,6 +342,7 @@ export async function syncGoogleCalendarEvents(args: {
       fetches.push({ calendarId: localCalendar.id, seen: seenInCalendar, complete: true });
     } catch (calError) {
       console.error(`[${logTag}] Error syncing calendar ${googleCalendarId} for family ${familyId}:`, calError);
+      fail(googleCalendarId, calError);
     }
   }
 
@@ -347,5 +386,5 @@ export async function syncGoogleCalendarEvents(args: {
     }
   }
 
-  return { synced: googleEventIds.size, created, updated, unchanged, deleted };
+  return { synced: googleEventIds.size, created, updated, unchanged, deleted, failed };
 }
