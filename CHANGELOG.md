@@ -53,7 +53,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rezepte: one import for every way in.** *Importieren*, *Neues Rezept* and the Chefkoch search show the same preview, save what it showed (the page is read once), open the saved recipe, say when it is already in the collection, and say why an import failed ("Auf dieser Seite wurde kein Rezept gefunden"). *Neues Rezept* starts with the link field, with "oder selbst schreiben" below.
 - **Rezepte: ingredients are edited as one line each** ("1,5 kg Kartoffeln, festkochend"), read like an import, with what was understood shown under the line. "1,5", "½" and "1/2" all work, and a save keeps groups, shopping categories, step pictures, an empty difficulty and empty servings; a save without a change writes nothing.
 - **Rezepte: the library is the page.** It scrolls itself, the search has its own line, the filters are one row of chips, *Suchen* is now *Chefkoch*, and empty states say what is empty ("Kein Rezept mit dem Schlagwort Grillen"). Wall screens get larger card text.
-- **A monthly allowance.** Settings → Pocket money → *Allowance every* now offers *Every month*, with the day of the month. In a shorter month it is paid on the last day.
+- **A monthly allowance.** Settings → Pocket money → *Allowance every* now offers *Every month*, with the day of the month. In a shorter month it is paid on the last day. If you go back to an earlier version, which does not know this setting, a monthly allowance is not paid there; after updating again, a pay day missed meanwhile is paid once.
 
 ### Changed
 

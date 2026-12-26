@@ -95,6 +95,25 @@ test("the call an older build makes also remembers its day", () => {
   expect(col(account, "balance_cents")).toBe("500");
 });
 
+test("an older build cannot pay a monthly allowance by its weekly interval; the pay day stays open", () => {
+  // As Settings stores "every month": the interval keeps its earlier value.
+  const { account } = makeAccount({
+    allowance_interval_days: "7", allowance_month_day: "1",
+    last_allowance_at: "now() - interval '7 days'", last_allowance_due: "current_date - 7",
+  });
+  const before = col(account, "last_allowance_at || ' ' || last_allowance_due");
+  const older = () => psql(`SELECT coalesce(pay_pocket_money_allowance('${account}', 500, 'Weekly allowance', ${lastAt(account)})->>'error', 'paid');`);
+  expect(older()).toBe("already_paid");
+  expect(col(account, "balance_cents")).toBe("0");
+  expect(col(account, "last_allowance_at || ' ' || last_allowance_due")).toBe(before);
+  // Back on this build the open pay day is paid.
+  expect(psql(`SELECT coalesce(pay_pocket_money_allowance_for('${account}', 500, 'Monthly allowance', ${lastAt(account)}, current_date)->>'error', 'paid');`)).toBe("paid");
+  // The same account set to every seven days: the older call pays again.
+  psql(`UPDATE pocket_money_accounts SET allowance_month_day = NULL, last_allowance_due = current_date - 7 WHERE id = '${account}';`);
+  expect(older()).toBe("paid");
+  expect(col(account, "balance_cents")).toBe("1000");
+});
+
 test("allowance_since moves with the schedule, not with the amount, and on a restore", () => {
   const { account, person, family } = makeAccount();
   const old = () => psql(`UPDATE pocket_money_accounts SET allowance_since = '2026-01-01' WHERE id = '${account}';`);

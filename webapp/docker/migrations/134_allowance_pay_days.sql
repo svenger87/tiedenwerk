@@ -122,7 +122,10 @@ END;
 $$;
 
 -- What a build from before this one calls (it pays on the UTC day): kept, so
--- that going back to it for a while also remembers the day it paid for.
+-- that going back to it for a while also remembers the day it paid for. That
+-- build does not know allowance_month_day and would pay a monthly allowance
+-- every allowance_interval_days, so for those accounts the answer is the one it
+-- passes over in silence. The pay day stays open and is paid after the update.
 CREATE OR REPLACE FUNCTION public.pay_pocket_money_allowance(
   p_account_id UUID,
   p_amount_cents INTEGER,
@@ -133,8 +136,13 @@ LANGUAGE sql
 SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $$
-  SELECT public.pay_pocket_money_allowance_for(
-    p_account_id, p_amount_cents, p_note, p_expected_last, (now() AT TIME ZONE 'UTC')::DATE);
+  SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM public.pocket_money_accounts
+                  WHERE id = p_account_id AND allowance_month_day IS NOT NULL)
+      THEN jsonb_build_object('ok', false, 'error', 'already_paid')
+    ELSE public.pay_pocket_money_allowance_for(
+      p_account_id, p_amount_cents, p_note, p_expected_last, (now() AT TIME ZONE 'UTC')::DATE)
+  END;
 $$;
 
 REVOKE ALL ON FUNCTION public.pay_pocket_money_allowance_for(UUID, INTEGER, TEXT, TIMESTAMPTZ, DATE) FROM PUBLIC;
