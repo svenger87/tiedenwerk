@@ -1,4 +1,3 @@
-import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 
 /**
@@ -66,11 +65,11 @@ export interface SurfacePlugin {
    *  the plugin keeps it, whatever the default says. */
   defaultEnabled?: boolean;
 
-  /** Optional dashboard widget. Declared here for the manifest's sake;
-   *  `src/app/page.tsx` imports and gates it directly (by the matching
-   *  `WidgetVisibility` flag), the same as every other dashboard widget —
-   *  it is not read back out of `PLUGINS` at render time. */
-  dashboardWidget?: ComponentType<object>;
+  /** Set when the plugin has a dashboard widget. A marker, not the
+   *  component: the navigation imports every manifest, so a widget named
+   *  here would put its code on every page. `src/app/page.tsx` imports and
+   *  gates the widget itself, by its `WidgetVisibility` flag. */
+  hasDashboardWidget?: boolean;
 
   /** Predicate evaluated by `useVisibleNavItems`. */
   isNavVisible: (ctx: NavGatingContext) => NavGatingResult;

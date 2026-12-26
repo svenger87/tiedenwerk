@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { localeEntry } from "@/i18n/locales";
+import { rootMessages } from "@/i18n/message-scopes";
 import "./globals.css";
 import "./brand.css";
 import { Providers } from "./providers";
@@ -111,7 +112,7 @@ export default async function RootLayout({
           {t("skipToMain")}
         </a>
         <ChunkErrorRecovery />
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <NextIntlClientProvider locale={locale} messages={rootMessages(messages)}>
           <PublicDemoProvider enabled={isDemoMode()}>
             <Providers>{children}</Providers>
           </PublicDemoProvider>

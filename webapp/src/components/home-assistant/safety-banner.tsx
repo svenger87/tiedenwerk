@@ -2,13 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { ChevronRight, ShieldCheck, WifiOff, X } from "lucide-react";
-import { useSafetyAlerts, useSafetyAllClear, useSafetyEntity, type SafetyAlert } from "@/hooks/use-safety-alerts";
+import { ChevronRight, ShieldCheck, ShieldOff, WifiOff, X } from "lucide-react";
+import {
+  useSafetyAlerts,
+  useSafetyAllClear,
+  useSafetyEntity,
+  useSafetyUnwatched,
+  type SafetyAlert,
+  type SafetyUnwatched,
+} from "@/hooks/use-safety-alerts";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { ALL_CLEAR_MAX_LINES, type AllClear, type ClearedSensor } from "@/lib/ha/safety-all-clear";
 import { useHaStates } from "@/hooks/use-ha-states";
 import { useEntityAction } from "@/hooks/use-entity-action";
-import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
+import { EntityDetailSheet } from "@/components/on-demand";
 import { iconFor } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
 
@@ -39,14 +46,18 @@ const NO_STATES: ReadonlyMap<string, HAEntity> = new Map();
  * When the last one stops (confirmed off, lib/ha/safety-all-clear.ts), a calm
  * green "all clear" takes its place for two minutes, naming what stopped and
  * when; a tap dismisses it, and a new alert puts the red banner back at once.
+ *
+ * With nothing going off and Home Assistant not read for a few minutes, a
+ * quiet line says the detectors aren't being watched (useSafetyUnwatched).
  */
 export function SafetyBanner() {
   const t = useTranslations("homeAutomation.safety");
   const { alerts, stale } = useSafetyAlerts();
   const { allClear, dismiss } = useSafetyAllClear();
+  const unwatched = useSafetyUnwatched();
   const [openId, setOpenId] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const mode = alerts.length > 0 ? "alert" : allClear ? "clear" : null;
+  const mode = alerts.length > 0 ? "alert" : allClear ? "clear" : unwatched ? "unwatched" : null;
 
   // The page under it is one banner shorter (a designed Home fits the screen exactly).
   useEffect(() => {
@@ -91,6 +102,20 @@ export function SafetyBanner() {
     );
   }
 
+  if (mode === "unwatched") {
+    return (
+      <div
+        ref={ref}
+        role="status"
+        data-testid="safety-unwatched"
+        className="sticky z-[60] border-b border-warning/40 bg-background text-foreground elev-md"
+        style={{ top: "var(--safe-top, 0px)" }}
+      >
+        <UnwatchedStrip unwatched={unwatched!} />
+      </div>
+    );
+  }
+
   return (
     <>
       <div
@@ -123,6 +148,58 @@ export function SafetyBanner() {
       </div>
       {opened && <SafetySheet alert={opened} onClose={() => setOpenId(null)} />}
     </>
+  );
+}
+
+/** How long ago the detectors were last read; moves on by itself while a poll that stopped does not. */
+function useLastReading({ since }: SafetyUnwatched): string {
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 30_000 });
+  return format.relativeTime(new Date(Math.min(since, now.getTime())), now);
+}
+
+function UnwatchedStrip({ unwatched }: { unwatched: SafetyUnwatched }) {
+  const t = useTranslations("homeAutomation.safety.unwatched");
+  const when = useLastReading(unwatched);
+  return (
+    <div className="flex min-h-12 items-center gap-3 bg-warning/10 px-4 py-2 md:gap-4 md:px-6 lg:px-8">
+      <ShieldOff className="size-5 shrink-0 text-warning" aria-hidden="true" />
+      <p className="min-w-0 flex-1 break-words text-sm">
+        <span className="block font-medium md:text-base">{t("title")}</span>
+        <span className="block text-muted-foreground">
+          {t(unwatched.tokenRejected ? "tokenRejected" : "unreachable", { when })}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The same, over the screensaver, where the banner's own line is out of
+ * sight. A detector going off wakes the screen; an outage may last the night,
+ * so it only leaves a faint line at the bottom edge,
+ * below the clock and clear of the "Touch to unlock" hint at the top.
+ */
+export function SafetyUnwatchedOnScreensaver() {
+  const unwatched = useSafetyUnwatched();
+  return unwatched ? <UnwatchedPill unwatched={unwatched} /> : null;
+}
+
+function UnwatchedPill({ unwatched }: { unwatched: SafetyUnwatched }) {
+  const t = useTranslations("homeAutomation.safety.unwatched");
+  const when = useLastReading(unwatched);
+  return (
+    <div
+      role="status"
+      data-testid="safety-unwatched-screensaver"
+      className="pointer-events-none fixed inset-x-0 z-[101] flex justify-center px-4"
+      style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 0.5rem)" }}
+    >
+      <span className="flex min-w-0 items-center gap-2 rounded-full bg-black/60 px-3 py-1 text-xs text-white/60">
+        <ShieldOff className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{t("short", { when })}</span>
+      </span>
+    </div>
   );
 }
 

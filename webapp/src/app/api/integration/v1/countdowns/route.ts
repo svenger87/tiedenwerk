@@ -38,9 +38,8 @@ export async function GET(request: NextRequest) {
  * is required. Written with optimistic concurrency against the setting's
  * `updated_at`, so this never overwrites a change made since it read the
  * list, and a countdown another assistant or token adds at the same moment
- * is kept; 409 only after the write has lost four times in a row. A
- * screen's own save is a plain overwrite of the list it holds, so a screen
- * saving a stale list can still drop this countdown (lib/countdowns.ts).
+ * is kept; 409 only after the write has lost four times in a row. A screen's
+ * own card adds and removes the same way (/api/countdowns).
  */
 export async function POST(request: NextRequest) {
   return withIntegrationAuth(request, "calendar:write", async (context) => {

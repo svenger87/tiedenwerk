@@ -619,7 +619,7 @@ test.describe("wiring", () => {
     // whichever hook instance drained, not by the page's own (which loses
     // the race for the reconnect drain and never flips).
     const queue = read("src", "hooks", "use-offline-queue.ts");
-    expect(queue).toMatch(/for \(const listener of drainListeners\) listener\(familyId, result\.syncedCount\);/);
+    expect(queue).toMatch(/for \(const listener of drainListeners\) listener\(familyId, syncedCount\);/);
     const link = read("src", "components", "shopping", "use-bring-link.ts");
     expect(link).toMatch(/useEffect\(\(\) => onQueueDrained\(\(\) => changed\(\)\), \[changed\]\);/);
   });

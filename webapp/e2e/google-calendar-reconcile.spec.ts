@@ -311,12 +311,25 @@ test.describe("reconnecting Google", () => {
     expect(merged.enabled_calendars).toEqual([FAMILIE, ABFUHR]);
   });
 
-  test("a first connect has nothing to keep", () => {
+  test("a first connect has nothing to keep, and turns the scheduled sync on", () => {
+    // Nothing but the switch further down the page ever did: a family connected,
+    // saw its events, and they were never refreshed again.
     for (const nothing of [null, undefined, "x", []]) {
       expect(mergeReconnectedGoogleSettings(nothing, CONNECTION)).toEqual({
-        ...CONNECTION, needs_reauth: false, auto_sync_error: null,
+        ...CONNECTION, auto_sync: true, needs_reauth: false, auto_sync_error: null,
       });
     }
+  });
+
+  test("mapping rules written before Google was connected do not make it a reconnect", () => {
+    const merged = mergeReconnectedGoogleSettings({ mapping_rules: STORED.mapping_rules }, CONNECTION);
+    expect(merged).toMatchObject({ mapping_rules: STORED.mapping_rules, auto_sync: true });
+  });
+
+  test("a reconnect never turns it on for a family that has it off", () => {
+    const { auto_sync: _, ...neverSet } = STORED;
+    expect(mergeReconnectedGoogleSettings({ ...STORED, auto_sync: false }, CONNECTION).auto_sync).toBe(false);
+    expect(mergeReconnectedGoogleSettings(neverSet, CONNECTION)).not.toHaveProperty("auto_sync");
   });
 
   test("the callback merges into the stored setting rather than replacing it", () => {

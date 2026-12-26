@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getLocale } from "next-intl/server";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { getSharedAlbumPhotos } from "@/lib/icloud-album";
+import { getSharedAlbumPhotos, IcloudAlbumNotFound } from "@/lib/icloud-album";
 import { PLACE_NAMES_BUDGET_MS } from "@/lib/photo-facts";
 import { attachPlaceNames } from "@/lib/photo-place";
 
@@ -99,6 +99,9 @@ export async function GET(request: NextRequest) {
     // An album whose sharing was switched off should empty the screensaver,
     // not fill the log with stack traces every rotation.
     console.warn("[icloud] album read failed:", e instanceof Error ? e.message : e);
-    return NextResponse.json({ photos: [] });
+    if (e instanceof IcloudAlbumNotFound) return NextResponse.json({ photos: [] });
+    // Apple not answering says nothing about the album: the screensaver keeps
+    // the photos it has, and the Photos page says it could not load them.
+    return NextResponse.json({ error: "Failed to read the iCloud album" }, { status: 502 });
   }
 }

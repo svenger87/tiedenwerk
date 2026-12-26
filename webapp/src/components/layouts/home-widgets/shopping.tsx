@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { ShoppingCart } from "lucide-react";
 import { ChecklistItem } from "@/components/checklist-item";
-import { useShoppingItems } from "@/hooks";
+import { useShoppingItemsWithQueue } from "@/hooks";
 import { openShoppingItems, useTickShoppingItem } from "@/components/widgets/shopping-widget";
 import { CountBadge, HomeEmptyLine, HomeList, CHECK_ROW } from "./list-shared";
 import type { HomeWidgetProps } from "./shared";
@@ -21,7 +21,7 @@ const keyOf = (i: Item) => i.id;
  */
 export function ShoppingHomeWidget({ editing }: HomeWidgetProps) {
   const t = useTranslations("shoppingWidget");
-  const { data: items } = useShoppingItems();
+  const { items } = useShoppingItemsWithQueue();
   const tick = useTickShoppingItem();
   const open = useMemo(() => openShoppingItems(items), [items]);
 

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireSession } from "@/lib/require-session";
 import { sessionTokenFrom, verifySession } from "@/lib/session";
 import { getRealtimeHub, type HubMessage } from "@/lib/realtime/hub";
+import { BUILD_ID } from "@/lib/build-id";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export const dynamic = "force-dynamic";
  * from the request, so a screen cannot ask for someone else's.
  *
  * Events:
+ *   build   {id} — the server's build, once, first: a page of another build
+ *           is out of date (lib/build-id.ts)
  *   change  {table, eventType, new, old} — the shape use-realtime.ts handles
  *   resync  the server lost its database connection and has it back; changes
  *           in between are lost, so refetch everything
@@ -93,7 +96,7 @@ export async function GET(request: NextRequest) {
 
       // Tell the browser how long to wait before reconnecting on its own, and
       // flush the headers through any buffering proxy straight away.
-      send("retry: 3000\n: open\n\n");
+      send(`retry: 3000\n: open\n\nevent: build\ndata: ${JSON.stringify({ id: BUILD_ID })}\n\n`);
     },
     cancel() {
       cleanup();

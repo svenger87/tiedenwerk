@@ -3,10 +3,10 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { CloudSun } from "lucide-react";
-import { useWeather, useWeatherForecast } from "@/hooks";
+import { useHomeWeather } from "@/hooks/use-home-weather";
 import { useFitToBox } from "@/hooks/use-fit-to-box";
 import { WeatherModal } from "@/components/widgets/weather-modal";
-import { weatherIcon } from "@/components/widgets/weather";
+import { WeatherAsOf, weatherIcon } from "@/components/widgets/weather";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HomeCard, HomeEmptyLine, useBoxFontSize, useElementSize } from "./frame";
 import type { HomeWidgetProps } from "./shared";
@@ -16,6 +16,8 @@ const DAY_EM = 3.4;
 const ROW_EM = 4.2;
 /** The value needs at least this much height (em) left above the forecast row. */
 const VALUE_MIN_EM = 2.6;
+/** Below this width (em) "As of 24 Dec, 21:20" does not fit beside the title. */
+const AS_OF_ROW_EM = 18;
 
 /**
  * The weather in a box (RFC-022 §3.1, value + fixed): the weather now --
@@ -27,8 +29,7 @@ const VALUE_MIN_EM = 2.6;
 export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
   const t = useTranslations("weather");
   const [open, setOpen] = useState(false);
-  const { data: weather, isPending, error } = useWeather();
-  const { data: forecast } = useWeatherForecast();
+  const { weather, isPending, error, range, upcomingDays: days, asOf, asOfShort } = useHomeWeather();
 
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLButtonElement>(null);
@@ -38,7 +39,6 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
 
   // As many of the next six days as fit across, when the box is tall enough
   // to keep the value readable above them.
-  const days = forecast?.daily?.slice(1, 7) ?? [];
   const fitDays =
     cap !== null && area !== null && area.height >= (ROW_EM + VALUE_MIN_EM) * cap
       ? Math.min(days.length, Math.floor(area.width / (DAY_EM * cap)))
@@ -46,7 +46,10 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
   const shownDays = fitDays >= 3 ? days.slice(0, fitDays) : [];
   const rowH = shownDays.length > 0 && cap !== null ? ROW_EM * cap : 0;
   const valueArea = area ? { width: area.width, height: Math.max(0, area.height - rowH) } : { width: 0, height: 0 };
-  const size = useFitToBox(value, valueArea, [weather?.temp, weather?.condition, weather?.high, weather?.low]);
+  // A narrow box has room for one line: how old the reading is matters more
+  // than its condition, which the icon shows anyway.
+  const asOfBelow = asOfShort !== null && cap !== null && area !== null && area.width < AS_OF_ROW_EM * cap;
+  const size = useFitToBox(value, valueArea, [weather?.temp, weather?.condition, range?.high, range?.low, asOfBelow && asOfShort]);
 
   let content: ReactNode = null;
   // As the Weather card decides (#513): `isPending`, since the query waits
@@ -65,7 +68,7 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
 
   return (
     <div ref={root} className="size-full">
-      <HomeCard icon={CloudSun} title={t("title")} onOpen={weather ? () => setOpen(true) : undefined} openLabel={t("detailsAria")} editing={editing} testId="home-widget-weather">
+      <HomeCard icon={CloudSun} title={t("title")} onOpen={weather ? () => setOpen(true) : undefined} openLabel={t("detailsAria")} right={asOf && !asOfBelow && <WeatherAsOf time={asOf} className="home-meta" />} editing={editing} testId="home-widget-weather">
         {content ?? (weather && (
           <button
             ref={body}
@@ -85,13 +88,16 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
                 <Icon className="size-[0.9em] shrink-0 text-primary" strokeWidth={1.5} aria-hidden="true" />
                 <div className="flex flex-col">
                   <span className="font-display font-light leading-none tracking-tight tabular-nums">{weather.temp}°</span>
-                  <span className="mt-[0.1em] whitespace-nowrap home-meta font-medium text-muted-foreground">
-                    {weather.condition}
-                    {/* Number check: 0° is falsy, and freezing is where the range matters most. */}
-                    {weather.high !== undefined && weather.low !== undefined && (
-                      <span className="tabular-nums"> · {weather.high}° / {weather.low}°</span>
-                    )}
-                  </span>
+                  {asOfBelow ? (
+                    <WeatherAsOf time={asOfShort} icon={false} className="mt-[0.1em] home-meta font-medium" />
+                  ) : (
+                    <span className="mt-[0.1em] whitespace-nowrap home-meta font-medium text-muted-foreground">
+                      {weather.condition}
+                      {range && (
+                        <span className="tabular-nums" data-testid="weather-today-range"> · {range.high}° / {range.low}°</span>
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

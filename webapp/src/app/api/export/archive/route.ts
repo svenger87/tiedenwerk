@@ -5,7 +5,15 @@ import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { GET as exportDocument } from "../route";
 import { filesRoot, isBucket, objectFile } from "@/lib/files/store";
-import { DOCUMENT_NAME, fileEntryName, ownStorageObject, type ManifestFile } from "@/lib/backup/archive";
+import {
+  DOCUMENT_NAME,
+  MAX_DOCUMENT_BYTES,
+  documentTooLarge,
+  fileEntryName,
+  ownStorageObject,
+  type ManifestFile,
+} from "@/lib/backup/archive";
+import { forArchive } from "@/lib/backup/archive-context";
 import { zipChunks, zipLength, type ZipSource } from "@/lib/backup/zip";
 
 // GET /api/export/archive?family_id=<uuid>
@@ -25,11 +33,25 @@ import { zipChunks, zipLength, type ZipSource } from "@/lib/backup/zip";
 // next/dist/server/send-response.js), so a browser shows the amount
 // downloaded so far rather than a percentage.
 
+//
+// HEAD answers whether the download would work, without a file being read:
+// Settings asks it first, because a browser shows nothing of why a download
+// it started was refused.
+
 const PLACEHOLDER_SHA = "0".repeat(64);
 const READ_CHUNK = 256 * 1024;
 
 export async function GET(request: NextRequest) {
-  const answer = await exportDocument(request);
+  return archive(request, false);
+}
+
+export async function HEAD(request: NextRequest) {
+  const answer = await archive(request, true);
+  return new NextResponse(null, { status: answer.status, headers: { "Cache-Control": "no-store" } });
+}
+
+async function archive(request: NextRequest, checkOnly: boolean): Promise<NextResponse> {
+  const answer = await exportDocument(forArchive(request));
   if (!answer.ok) return answer;
   const doc = (await answer.json()) as Record<string, unknown> & {
     exported_at: string;
@@ -74,6 +96,10 @@ export async function GET(request: NextRequest) {
   // hash is 64 hex characters, so its length is known now.
   const document = { ...doc, storage };
   const documentLength = Buffer.byteLength(JSON.stringify(document));
+  if (documentLength > MAX_DOCUMENT_BYTES) {
+    return documentTooLarge(MAX_DOCUMENT_BYTES, "Back up the whole server instead (Self-hosting, Backing up your data).");
+  }
+  if (checkOnly) return new NextResponse(null);
 
   const entries = [
     ...files.map((f) => ({ name: fileEntryName(f.bucket, f.path), size: f.size })),

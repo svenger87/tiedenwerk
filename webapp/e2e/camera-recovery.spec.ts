@@ -190,8 +190,8 @@ test("while nobody can see the page no attempt is scheduled; coming back tries a
 test("the viewer reports every way an attempt ends without a picture", () => {
   const src = viewer();
   // Lost: failed or closed at once, disconnected after a grace period.
-  expect(src).toMatch(/pc\.iceConnectionState === "failed" \|\| pc\.iceConnectionState === "closed"\) \{\s*cleanupWebRTC\(\);\s*recoveryRef\.current\?\.failed\(\);/);
-  expect(src).toMatch(/pcRef\.current === pc && pc\.iceConnectionState === "disconnected"\) \{\s*cleanupWebRTC\(\);\s*recoveryRef\.current\?\.failed\(\);\s*\}\s*\}, DISCONNECTED_GRACE_MS\)/);
+  expect(src).toMatch(/pc\.iceConnectionState === "failed" \|\| pc\.iceConnectionState === "closed"\) \{\s*lost\(\);/);
+  expect(src).toMatch(/pcRef\.current === pc && pc\.iceConnectionState === "disconnected"\) lost\(\);\s*\}, DISCONNECTED_GRACE_MS\)/);
   // No video arrived.
   expect(src).toMatch(/keeping the snapshot"\);\s*cleanupWebRTC\(\);\s*recoveryRef\.current\?\.failed\(\);/);
   // Signalling failed, for the attempt still current only: an older attempt's late failure
@@ -214,7 +214,7 @@ test("the viewer watches frames, checks for a frozen picture on a visible page, 
   expect(src).toMatch(/if \(document\.visibilityState === "visible"\) recoveryRef\.current\?\.check\(\);\s*\}, FROZEN_CHECK_MS\)/);
   expect(src).toContain('document.addEventListener("visibilitychange", wake);');
   expect(src).toContain('window.addEventListener("online", wake);');
-  expect(src.match(/recoveryRef\.current\?\.reset\(\);/g)?.length).toBe(2);
+  expect(src.match(/recoveryRef\.current\?\.reset\(\);/g)?.length).toBe(1);
   expect(src).toContain("recovery.dispose();");
   expect(src).toContain("recoveryRef.current?.live();");
 });

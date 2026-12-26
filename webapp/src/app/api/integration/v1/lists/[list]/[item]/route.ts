@@ -3,7 +3,7 @@ import { withIntegrationAuth } from "@/lib/integration-route";
 import { destructiveLimitResponse } from "@/lib/integration-limits";
 import { createAdminClient } from "@/lib/db/server";
 import { logApiError } from "@/lib/api-error";
-import { LISTS, isListId, itemDue, itemSummary } from "@/lib/integration-lists";
+import { LISTS, RECURRENCE_COLUMNS, isListId, itemDue, itemSummary, toListItem } from "@/lib/integration-lists";
 import { completionUpdate } from "@/lib/task-completion";
 import { familyTimeZone } from "@/lib/family-time";
 import { TASK_ONLY_FIELDS, familyPersonId, isUuid, parseTaskExtras, taskTurnsPatch } from "@/lib/integration-tasks";
@@ -127,7 +127,7 @@ export async function PATCH(
         try {
           const { data: taskRow, error: taskErr } = await (db as any)
             .from("todos")
-            .select("recurrence, rotation_person_ids, track_completion")
+            .select(`id, title, completed, due_date, ${RECURRENCE_COLUMNS.join(", ")}`)
             .eq("id", item)
             .eq("family_id", context.familyId)
             .is("deleted_at", null)
@@ -140,24 +140,31 @@ export async function PATCH(
           // A patch that also changes the repetition is completed under the
           // new one, as the edit and the tick would be if made one after the
           // other.
-          const result = completionUpdate(
-            {
-              ...taskRow,
-              recurrence: extras.value.recurrence ?? taskRow.recurrence,
-              ...("rotation_person_ids" in patch ? { rotation_person_ids: patch.rotation_person_ids as string[] | null } : {}),
-              ...("track_completion" in patch ? { track_completion: patch.track_completion as boolean } : {}),
-            },
-            status,
-            new Date(),
-            await familyTimeZone(context.familyId),
-          );
-          if (!result.ok) {
-            return NextResponse.json(
-              { error: "recurring tasks can't be reopened", code: "conflict" },
-              { status: 409 },
-            );
+          const task = {
+            ...taskRow,
+            recurrence: extras.value.recurrence ?? taskRow.recurrence,
+            ...("rotation_person_ids" in patch ? { rotation_person_ids: patch.rotation_person_ids as string[] | null } : {}),
+            ...("track_completion" in patch ? { track_completion: patch.track_completion as boolean } : {}),
+          };
+          const now = new Date();
+          const timeZone = await familyTimeZone(context.familyId);
+          // A to-do client sends the whole item back on every edit, status
+          // included: beside another field, the status the task already has
+          // is no command. Read as one, renaming an open chore was refused
+          // and renaming a done one ticked it again for today. Sent alone it
+          // still is one: a chore may be done before it is due.
+          const editsMore = ["summary", "due", ...TASK_ONLY_FIELDS].some((field) => field in body);
+          const unchanged = editsMore && toListItem(def, task, { now, timeZone }).status === status;
+          if (!unchanged) {
+            const result = completionUpdate(task, status, now, timeZone);
+            if (!result.ok) {
+              return NextResponse.json(
+                { error: "recurring tasks can't be reopened", code: "conflict" },
+                { status: 409 },
+              );
+            }
+            Object.assign(patch, result.update);
           }
-          Object.assign(patch, result.update);
         } catch (err) {
           await logApiError(`integration/lists/${list}/update`, err);
           return NextResponse.json({ error: "Could not update the item", code: "internal_error" }, { status: 500 });
@@ -238,6 +245,14 @@ export async function PATCH(
       if (error && (error as { hint?: string }).hint === "no_open_turn") {
         return NextResponse.json(
           { error: "this task has no turn open yet", code: "conflict" },
+          { status: 409 },
+        );
+      }
+      // Nor can a tick change when the task repeats in the same write
+      // (migrations/117_todo_plain_tick.sql).
+      if (error && (error as { hint?: string }).hint === "tick_with_edit") {
+        return NextResponse.json(
+          { error: "completing a recurring task and changing its date or repetition takes two requests", code: "conflict" },
           { status: 409 },
         );
       }
