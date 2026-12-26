@@ -221,6 +221,46 @@ test.describe("the app", () => {
     });
   }
 
+  test("cameras: a change starts from the list as it is now, not the one on screen", async () => {
+    stored = [{ value: { cameras: [CAMERA] } }];
+    await mount(changes.add);
+    stored = [{ value: { cameras: [CAMERA, { id: "b", name: "Garden", position: 1 }] } }];
+    expect(await press()).toBeNull();
+    expect((puts[0].value as { cameras: { name: string }[] }).cameras.map((c) => c.name)).toEqual(["Door", "Garden", "New"]);
+  });
+
+  for (const refetchHeld of [false, true]) {
+    for (const [name, use] of Object.entries(changes)) {
+      test(`cameras: offline in Settings, ${name} fails at once and is not sent later${refetchHeld ? ", also with a refetch waiting" : ""}`, async () => {
+        stored = [{ value: { cameras: [CAMERA] } }];
+        await mount(() => {
+          cameras().useCameraSettings();
+          return use();
+        });
+        dom.window.history.pushState({}, "", "/settings/cameras");
+        const answer = globalThis.fetch;
+        globalThis.fetch = (async () => {
+          throw new TypeError("Failed to fetch");
+        }) as typeof fetch;
+        onlineManager.setOnline(false);
+        if (refetchHeld) {
+          void client.refetchQueries({ queryKey: ["camera-settings", FAMILY] });
+          await dom.wait(20);
+          expect(client.getQueryState(["camera-settings", FAMILY])?.fetchStatus).toBe("paused");
+        }
+        let outcome = "still waiting";
+        void run!().then(() => (outcome = "saved"), (error: Error) => (outcome = error.name));
+        await dom.wait(500);
+        const atOnce = outcome;
+        globalThis.fetch = answer;
+        await act(async () => onlineManager.setOnline(true));
+        await dom.wait(100);
+        expect({ atOnce, puts }).toEqual({ atOnce: "SettingNotReadError", puts: [] });
+        expect(refusals).toBe(1);
+      });
+    }
+  }
+
   test("countdowns: a failed load is said, and adding one sends that one, never a list", async () => {
     stored = null;
     const { NextIntlClientProvider } = require("next-intl") as typeof import("next-intl");

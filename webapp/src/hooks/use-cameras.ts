@@ -50,28 +50,23 @@ export function useCameraSettings({ enabled = true }: { enabled?: boolean } = {}
  * second write still had it. `staleTime: 30000` widened that window
  * considerably.
  *
- * Reading through the query client instead returns the freshest value and
- * joins an in-flight refetch rather than racing it.
+ * So the list is asked for from the server each time, and not through the
+ * query client: offline that holds a read until the network returns, or joins
+ * a refetch already held, and the change would sit on "Saving…" and go out by
+ * itself later.
  *
  * When that read fails the mutation stops before it writes
  * (lib/setting-read.ts).
  */
 function useCurrentCameras() {
-  const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return async (): Promise<CameraConfig[]> => {
     if (!family?.id) return [];
-    const settings = await queryClient
-      .fetchQuery({
-        queryKey: cameraSettingsKey(family.id),
-        queryFn: () => fetchCameraSettings(family.id),
-        staleTime: 0,
-      })
-      .catch((error: unknown) => {
-        console.warn("[Cameras] Settings fetch error:", error);
-        throw new SettingNotReadError();
-      });
+    const settings = await fetchCameraSettings(family.id).catch((error: unknown) => {
+      console.warn("[Cameras] Settings fetch error:", error);
+      throw new SettingNotReadError();
+    });
     return settings?.cameras ?? [];
   };
 }
