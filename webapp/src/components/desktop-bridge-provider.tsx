@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -8,7 +8,9 @@ import { useLayoutDefaults, useLayouts, useOwnDeviceLayout } from "@/hooks/use-l
 import { useViewport } from "@/hooks/use-active-layout";
 import { useFamilyTimeZone } from "@/hooks/use-creature-mood";
 import { useScreensaverSettings } from "@/hooks/use-screensaver-settings";
-import { useSetting } from "@/hooks/use-queries";
+import { useSetting, useUpdateDevice } from "@/hooks/use-queries";
+import { desktopAppVersion, withDesktopAppVersion } from "@/lib/desktop-app-version";
+import { helloRetryDelay } from "@/lib/desktop-alert";
 import { DESKTOP_OPEN_EVENT, desktopBridge, layoutSizeToMatch, type LayoutSize } from "@/lib/desktop-bridge";
 import { safeDesktopPath } from "@/lib/notifications/desktop";
 import { displayPolicyFor, samePolicy, type DisplayPolicy } from "@/lib/desktop-display-policy";
@@ -89,7 +91,49 @@ function WallScreenChain() {
   useDisplayPolicy();
   useMatchLayout();
   useNotificationClicks();
+  useReportAppVersion();
   return null;
+}
+
+/**
+ * Keeps the app's version on this device's row, where Settings -> Devices
+ * shows it: a wall screen that no longer updates looks healthy from the
+ * outside. Every app build answers hello(); signing in again stores the
+ * engine's user agent without the version, so it is compared with the row.
+ */
+function useReportAppVersion() {
+  const device = useFamilyStore((state) => state.device);
+  const { mutate } = useUpdateDevice();
+  const [version, setVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    const ask = (attempt: number) => {
+      desktopBridge()
+        ?.hello()
+        .then((hello) => {
+          if (!cancelled) setVersion(hello.version);
+        })
+        .catch(() => {
+          if (!cancelled) retry = setTimeout(() => ask(attempt + 1), helloRetryDelay(attempt));
+        });
+    };
+    ask(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, []);
+
+  const report = useEffectEvent((id: string, running: string) => {
+    mutate({ id, user_agent: withDesktopAppVersion(navigator.userAgent, running) });
+  });
+  const id = device?.id;
+  const stored = desktopAppVersion(device?.user_agent);
+  useEffect(() => {
+    if (id && version && stored !== version) report(id, version);
+  }, [id, version, stored]);
 }
 
 /**

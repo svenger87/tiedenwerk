@@ -1993,6 +1993,8 @@
       "screenSize": "Screen {screenWidth} × {screenHeight}, {orientation}, {scale}% scaling: pages are {viewportWidth} × {viewportHeight}",
       "screenPortrait": "portrait",
       "screenLandscape": "landscape",
+      "desktopApp": "Desktop app {version}",
+      "desktopAppMissed": "Desktop app {version}. Version {latest} is out and not installed here yet",
       "copyDeviceIdTooltip": "Copy device ID",
       "copiedTooltip": "Copied!",
       "kioskTooltipEnable": "Enable kiosk mode",

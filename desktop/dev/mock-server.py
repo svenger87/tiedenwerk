@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
 import json
 import os
+import ssl
 import sys
 import threading
 from pathlib import Path
@@ -19,6 +20,8 @@ STATE.mkdir(parents=True, exist_ok=True)
 # TIEDENWERK_MOCK_HOST: the address to bind and to put in links; the Windows
 # test (test-windows.ps1) runs the app on another machine and needs the LAN one.
 HOST = os.environ.get("TIEDENWERK_MOCK_HOST", "127.0.0.1")
+# TIEDENWERK_MOCK_TLS: a PEM file (certificate and key) to answer https with.
+TLS = os.environ.get("TIEDENWERK_MOCK_TLS")
 OUTSIDE = f"http://{HOST}:8767"
 
 SERVER_PAGE = """<!doctype html><html><meta charset='utf-8'><title>Mock Tiedenwerk</title>
@@ -164,6 +167,11 @@ def log(line):
         f.write(line + "\n")
 
 
+def status_in(name, default):
+    """The status a state file asks for ("502"), the default when it is empty."""
+    return int((STATE / name).read_text().strip() or default)
+
+
 def handler(page):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -188,14 +196,15 @@ def handler(page):
                 }.get(url.path, OUTSIDE_PAGE)
                 return self.send(200, body.encode())
             if url.path == "/api/health":
+                # What a proxy says while the server behind it is away.
                 if (STATE / "down").exists():
-                    return self.send(503, b"down")
+                    return self.send(status_in("down", 503), b"down")
                 body = json.dumps({"status": "ok", "version": "1.18.0-rc.3", "db": True}).encode()
                 return self.send(200, body, "application/json")
             if url.path == "/api/desktop/identity":
                 from urllib.parse import parse_qs
                 if (STATE / "identity-off").exists():
-                    return self.send(404, b"")
+                    return self.send(status_in("identity-off", 404), b"")
                 challenge = parse_qs(url.query).get("challenge", [""])[0]
                 with open(STATE / "reports", "a") as out:
                     out.write("identity-asked\n")
@@ -297,6 +306,11 @@ def handler(page):
 
 servers = [ThreadingHTTPServer((HOST, 8766), handler("server")),
            ThreadingHTTPServer((HOST, 8767), handler("outside"))]
+if TLS:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(TLS)
+    for server in servers:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
 for server in servers[1:]:
     threading.Thread(target=server.serve_forever, daemon=True).start()
 print("mock servers up", file=sys.stderr, flush=True)
