@@ -67,6 +67,7 @@ export default function NotesSettingsPage() {
     updateSetting.mutate(
       {
         key: SETTINGS_KEYS.familyNote,
+        ownRead: true,
         value: { ...(stored ?? {}), style: nextStyle, paper: nextPaper },
       },
       { onSuccess: () => dressDraft.settle() },

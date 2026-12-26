@@ -286,6 +286,7 @@ export function RecipeImagePicker({
               className="size-full object-cover"
             />
             <Button
+              type="button"
               variant="destructive"
               size="icon"
               className="absolute top-2 right-2"
@@ -324,9 +325,14 @@ export function RecipeImagePicker({
                   placeholder={t("searchPlaceholder")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    // Enter inside a form would submit the whole recipe.
+                    e.preventDefault();
+                    handleSearch();
+                  }}
                 />
-                <Button aria-label={t("tabSearch")} onClick={handleSearch} disabled={isSearching}>
+                <Button type="button" aria-label={t("tabSearch")} onClick={handleSearch} disabled={isSearching}>
                   {isSearching ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
@@ -355,6 +361,7 @@ export function RecipeImagePicker({
                     {searchResults.map((result, i) => (
                       <motion.button
                         key={i}
+                        type="button"
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ delay: i * 0.05 }}
@@ -379,7 +386,7 @@ export function RecipeImagePicker({
                   >
                     <ImageIcon className="size-8 mx-auto mb-2 opacity-50" />
                     <p className="text-sm">{t("searchError")}</p>
-                    <Button variant="link" size="sm" onClick={handleSearch}>
+                    <Button type="button" variant="link" size="sm" onClick={handleSearch}>
                       {t("searchRetry")}
                     </Button>
                   </motion.div>
@@ -479,17 +486,17 @@ export function RecipeImagePicker({
 
               <div className="flex justify-center gap-2">
                 {!isCameraActive ? (
-                  <Button onClick={startCamera}>
+                  <Button type="button" onClick={startCamera}>
                     <Camera className="size-4 mr-2" />
                     {t("cameraStart")}
                   </Button>
                 ) : (
                   <>
-                    <Button onClick={stopCamera} variant="outline">
+                    <Button type="button" onClick={stopCamera} variant="outline">
                       <X className="size-4 mr-2" />
                       {t("cameraCancel")}
                     </Button>
-                    <Button onClick={capturePhoto} disabled={isUploading}>
+                    <Button type="button" onClick={capturePhoto} disabled={isUploading}>
                       <Check className="size-4 mr-2" />
                       {t("cameraCapture")}
                     </Button>

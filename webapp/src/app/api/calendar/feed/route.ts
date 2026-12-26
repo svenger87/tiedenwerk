@@ -25,7 +25,14 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Not found", { status: 401 });
   }
 
-  const stored = await getStoredSecrets(familyId, "calendar_feed");
+  // "Cannot tell right now" is not a wrong token: a calendar app told 401 may
+  // drop the subscription, one told 503 asks again.
+  let stored: Awaited<ReturnType<typeof getStoredSecrets>>;
+  try {
+    stored = await getStoredSecrets(familyId, "calendar_feed");
+  } catch {
+    return new NextResponse("Unavailable", { status: 503 });
+  }
   const storedToken = typeof stored?.token === "string" ? stored.token : null;
   if (!storedToken || !timingSafeTokenEqual(token, storedToken)) {
     return new NextResponse("Not found", { status: 401 });

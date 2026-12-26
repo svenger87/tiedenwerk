@@ -48,7 +48,14 @@ const CAPABILITY_DESCRIPTIONS = {
   SETUID: "able to change user ID of processes",
 };
 const TRUENAS_MAINTAINERS = [{ email: "dev@truenas.com", name: "truenas", url: "https://www.truenas.com/" }];
-const HOST_NAMES = { 0: "root", 568: "apps", 1000: null };
+const HOST_NAMES = { 0: "root", 568: "apps" };
+const hostName = (id) => HOST_NAMES[id] ?? `unknown (${id})`;
+/** "1000:0" → [1000, 0]: TrueNAS takes numbers only, and both of them. */
+const userIds = (user, service) => {
+  const m = /^(\d+):(\d+)$/.exec(String(user));
+  if (!m) throw new Error(`truenas: ${service}'s user must be a numeric uid:gid, not ${user}`);
+  return [Number(m[1]), Number(m[2])];
+};
 const normalize = (s) => s.toLowerCase().replace(/[_\- ]/g, "");
 const serviceTitle = (service, appTitle) =>
   normalize(service) === normalize(appTitle)
@@ -113,6 +120,8 @@ export function truenas(src) {
       const cmd = Array.isArray(s.command) ? s.command : String(s.command).split(" ");
       lines.push(`{% do ${c}.set_command(${lit(cmd.map(unescapeDollar))}) %}`);
     }
+    const ids = s.user === undefined ? null : userIds(s.user, name);
+    if (ids) lines.push(`{% do ${c}.set_user(${ids[0]}, ${ids[1]}) %}`);
     if (s.oneShot) lines.push(`{% do ${c}.restart.set_policy("on-failure", 1) %}`);
     const hc = s.healthcheck;
     if (!hc || hc.disable) {
@@ -145,7 +154,7 @@ export function truenas(src) {
       lines.push(`{% do ${c}.add_storage(${lit(v.target)}, ${cfg}) %}`);
     }
     lines.push("");
-    if (!s.oneShot) users[name] = [0, 0];
+    if (!s.oneShot) users[name] = ids ?? [0, 0];
     if (!s.oneShot) for (const cap of CAPS[s.kind] ?? []) (caps[cap] ??= new Set()).add(name);
   }
   lines.push(`{% do tpl.portals.add(values.network.web_port) %}`, "", "{{ tpl.render() | tojson }}", "");
@@ -158,14 +167,15 @@ export function truenas(src) {
       return { description: `${titles.join(", ")} ${titles.length === 1 ? "is" : "are"} ${CAPABILITY_DESCRIPTIONS[cap]}`, name: cap };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  const kind = (id) => (id === 0 ? "root" : "non-root");
   const runAs = Object.entries(users)
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([service, [uid, gid]]) => ({
-      description: `Container [${service}] runs as root user and group.`,
+      description: `Container [${service}] runs as ${kind(uid)} user and ${kind(uid) === kind(gid) ? "" : `${kind(gid)} `}group.`,
       gid,
-      group_name: `Host group is [${HOST_NAMES[gid]}]`,
+      group_name: `Host group is [${hostName(gid)}]`,
       uid,
-      user_name: `Host user is [${HOST_NAMES[uid]}]`,
+      user_name: `Host user is [${hostName(uid)}]`,
     }));
   const media = `https://media.sys.truenas.net/apps/${app}`;
   const appYaml = {

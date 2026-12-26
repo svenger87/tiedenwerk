@@ -138,7 +138,8 @@ The policies live in `webapp/docker/migrations/049_row_level_security.sql`. It s
 
 **Some tables only the server writes.** Row-level security limits a token to its own family, but within that family it would let any screen write anything, a child's wall panel included. Where a rule matters, the browser roles have no write privilege at all and the change goes through an API route that enforces it:
 
-- `families`: no insert or delete from the browser (`migrations/068_families_server_only.sql`); creating and deleting a family go through `/api/family`.
+- `families`: no insert or delete from the browser (`migrations/068_families_server_only.sql`); creating and deleting a family go through the server, and deleting one needs the settings PIN when the family has set one.
+- `calendars`: the browser edits them, except the CalDAV address (`caldav_url`, `caldav_server_url`), which only the server sets or changes (`migrations/131_calendars_caldav_address_server_only.sql`).
 - Pocket money, points, rewards and creatures: read-only from the browser (`migrations/075_pocket_money_server_only.sql` and the points/creatures migrations), so a balance, a purchase or a reward decision can't be written past the settings PIN.
 - `settings`, `device_sessions`, `todo_occurrences` and `todo_events` are written only by the server too, and `devices` is created and changed only by it (a screen can still remove a device of its own family).
 

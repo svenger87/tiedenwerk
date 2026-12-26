@@ -178,6 +178,9 @@ function expandToWindow(
     if (!component || component.type !== "VEVENT") continue;
 
     const ev = component as ical.VEvent;
+    // Called off, for a repeating event the whole series. Leaving it out is
+    // what removes it: the syncs delete every stored row not returned here.
+    if (isCancelled(ev)) continue;
 
     if (ev.rrule) {
       // Use the library's expandRecurringEvent for proper RRULE + EXDATE + RECURRENCE-ID handling.
@@ -209,6 +212,8 @@ function expandToWindow(
       // August.
       const capped = instances.slice(0, occurrenceCap(windowStart, windowEnd));
       for (const instance of capped) {
+        // One date called off: its override (RECURRENCE-ID) carries the status.
+        if (isCancelled(instance.event)) continue;
         const mapped = mapInstance(instance);
         if (mapped) out.push(mapped);
       }
@@ -242,6 +247,11 @@ function expandToWindow(
   }
 
   return out;
+}
+
+/** STATUS:CANCELLED: the event is announced as not taking place. */
+function isCancelled(ev: { status?: unknown }): boolean {
+  return typeof ev.status === "string" && ev.status.trim().toUpperCase() === "CANCELLED";
 }
 
 /** At most two occurrences per day of the window, and never fewer than 200. */

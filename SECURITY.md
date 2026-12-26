@@ -2,9 +2,10 @@
 
 ## Reporting a vulnerability
 
-If you've found a security issue in Tiedenwerk, please **don't** open a public GitHub issue. Email the maintainer directly:
+If you've found a security issue in Tiedenwerk, please **don't** open a public GitHub issue. Report it privately, in either of two ways:
 
-**security@tiedenwerk.com**
+- on GitHub: the repository's **Security** tab → [**Report a vulnerability**](https://github.com/svenger87/tiedenwerk/security/advisories/new). Only you and the maintainer see it.
+- by email: **security@tiedenwerk.com**
 
 I'll acknowledge within 7 days and aim to ship a fix within 30 days for high-severity issues. If you don't hear back, please bump the thread — single-maintainer projects sometimes drop email.
 
@@ -45,11 +46,15 @@ If you put Tiedenwerk on the open internet, you're responsible for adding a reve
 
 If something goes wrong, these are the categories at risk:
 
-- **Google OAuth tokens** for Calendar sync (stored encrypted in Supabase)
-- **Home Assistant long-lived access tokens** (stored encrypted in Supabase)
-- **Immich API keys**, **OpenWeatherMap API keys**, **Bring! account credentials** (per-family, stored encrypted)
-- **VAPID push notification keys** (host-level, in `.env`)
+- **Google OAuth tokens** for Calendar and Contacts sync, and **CalDAV passwords**
+- **Home Assistant long-lived access tokens**
+- **Immich, Unsplash and OpenWeatherMap API keys**, **Bring! sign-in tokens**, **camera passwords** and the **settings PIN**
+- **The install's own secrets**: the database password, the JWT secret and the VAPID push notification keys (host-level: in `webapp/docker/.env` on a git install, in the `secrets/` files on a one-file or all-in-one install)
 - **Family events, todos, shopping lists, photos** — the day-to-day household data the app exists to manage
+
+**Credentials are stored unencrypted.** Those a family enters (the first three lines) are in the database table `integration_secrets`, which only the server's own role can read; no screen can. Tiedenwerk does not encrypt the values, so anyone who has the database has them in clear text. Protect database dumps, full backups, copies of the data folder and the disk they are on the way you would protect the passwords themselves. The family backup from Settings → Data & safety (*Download backup*) leaves that table out, but it does hold the family's data and photos.
+
+**The exception: a secret inside an address.** An address you paste is stored as an address, not as a credential. A user name and password typed into a camera's address (`rtsp://user:password@…`), or a calendar feed's secret link, can be read by every screen of the family and are in the family backup. For a camera, leave them out of the address and use the separate user name and password fields (*Authentication*); that password is stored with the other credentials. Keep a family backup private if any address in it carries a secret.
 
 A vulnerability that lets an unauthenticated client read or write any of the above qualifies as high-severity.
 

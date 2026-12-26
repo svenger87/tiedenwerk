@@ -16,6 +16,7 @@ import {
   caldavUidFromExternalId,
   isRecurrenceInstance,
   newCaldavUid,
+  patchCaldavCalendarObject,
 } from "@/lib/caldav-serialize";
 import { getCaldavCredentials } from "@/lib/caldav-credentials";
 import { familyTimeZone } from "@/lib/family-time";
@@ -37,8 +38,9 @@ export const dynamic = "force-dynamic";
  * surface a toast instead of a console.warn nobody reads.
  *
  * CalDAV has no partial update: a PUT replaces the whole resource. So the
- * update path re-reads the event row and serializes it in full rather
- * than trusting the caller to send every field.
+ * update path re-reads the event row rather than trusting the caller to
+ * send every field, and writes it into the object the server holds, which
+ * carries more than the row does (alarms, guests, the time zone).
  */
 
 // All-day dates are read in the family's zone (familyTimeZone), as the
@@ -237,7 +239,7 @@ export async function POST(request: NextRequest) {
   return createOnServer(familyId, eventId, calendarId);
 }
 
-// PATCH: replace the resource with the event's current state.
+// PATCH: write the event's current state into its resource.
 export async function PATCH(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -292,14 +294,15 @@ export async function PATCH(request: NextRequest) {
     return createOnServer(familyId, eventId, row.calendar_id);
   }
 
-  const iCalString = buildCaldavCalendarObject(toExportEvent(row as EventRow), uid, await familyTimeZone(familyId, db));
+  const timeZone = await familyTimeZone(familyId, db);
 
   try {
     const client = await connect(ctx);
     const { etag } = await updateCaldavEvent(
       client,
+      ctx,
       row.caldav_href,
-      iCalString,
+      (current) => patchCaldavCalendarObject(current, toExportEvent(row as EventRow), uid, timeZone),
       row.caldav_etag,
     );
 
@@ -364,7 +367,7 @@ export async function DELETE(request: NextRequest) {
 
   try {
     const client = await connect(ctx);
-    await deleteCaldavEvent(client, row.caldav_href, row.caldav_etag);
+    await deleteCaldavEvent(client, ctx, row.caldav_href, row.caldav_etag);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err, "delete");

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   Video,
   Plus,
@@ -27,6 +28,8 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
+import { SettingNotReadError } from "@/lib/setting-read";
 import { CameraGrid } from "@/components/camera-viewer";
 import {
   Select,
@@ -152,7 +155,9 @@ function consumeLiveCameraParam(): string | null {
 
 function Go2rtcConfigForm() {
   const t = useTranslations("settings.cameras");
-  const { data: settings, isLoading } = useCameraSettings();
+  const tCommon = useTranslations("common");
+  const settingsQuery = useCameraSettings();
+  const { data: settings } = settingsQuery;
   const addCamera = useAddCamera();
   const updateCamera = useUpdateCamera();
   const deleteCamera = useDeleteCamera();
@@ -289,33 +294,42 @@ function Go2rtcConfigForm() {
       setDialogOpen(false);
       resetForm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("errorSaveFailed"));
+      setError(
+        err instanceof SettingNotReadError
+          ? tCommon("settingsNotReadToast")
+          : err instanceof Error ? err.message : t("errorSaveFailed"),
+      );
     }
   };
 
+  // The PIN screen and "not read" speak for themselves (use-cameras.ts, app-query-client.ts).
+  const saveFailed = (err: unknown) => {
+    if (err instanceof SettingNotReadError || (err instanceof Error && err.message === "pin_required")) return;
+    toast.error(t("errorSaveFailed"));
+  };
+
   const handleToggle = async (camera: CameraConfig) => {
-    await updateCamera.mutateAsync({
-      cameraId: camera.id,
-      updates: { enabled: !camera.enabled },
-    });
+    try {
+      await updateCamera.mutateAsync({
+        cameraId: camera.id,
+        updates: { enabled: !camera.enabled },
+      });
+    } catch (err) {
+      saveFailed(err);
+    }
   };
 
   const handleDelete = async (cameraId: string) => {
-    await deleteCamera.mutateAsync(cameraId);
+    try {
+      await deleteCamera.mutateAsync(cameraId);
+    } catch (err) {
+      saveFailed(err);
+    }
   };
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="p-3 sm:p-5">
-          <div className="flex items-center gap-3">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
-            <span className="text-muted-foreground">{t("loadingHint")}</span>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  // An empty list only when there is none: not while it loads or after the
+  // read failed, when "add your first camera" would be wrong.
+  if (!settings) return <SettingsLoadGate queries={[settingsQuery]}>{null}</SettingsLoadGate>;
 
   return (
     <div className="flex flex-col gap-6">

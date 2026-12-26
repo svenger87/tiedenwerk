@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { removeDeletedFamilyFiles } from "@/lib/files/sweep-db";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 
 // DELETE: Permanently delete a family and all its data (DB cascades everything).
 // body: { family_id, confirm_name } — confirm_name must exactly match the
@@ -15,6 +16,9 @@ import { removeDeletedFamilyFiles } from "@/lib/files/sweep-db";
 // household from the open internet — and the id was never secret, it travels
 // in localStorage, request URLs and logs. The session is the credential now;
 // the name stays because typing it is how you say you meant it.
+//
+// And the settings PIN, when the family has one: the button is in Settings,
+// and the server holds that rule too, as for the join code and the devices.
 export async function DELETE(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
@@ -34,6 +38,9 @@ export async function DELETE(request: NextRequest) {
   if (!familyMatchesSession(auth.session, family_id)) {
     return NextResponse.json({ error: "not authenticated" }, { status: 401 });
   }
+
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   const db = createAdminClient();
 

@@ -40,6 +40,7 @@
 {# rest #}
 {% set c_rest = tpl.add_container("rest", "postgrest_image") %}
 {% do c_rest.set_command(["postgrest"]) %}
+{% do c_rest.set_user(1000, 0) %}
 {% do c_rest.healthcheck.disable() %}
 {% do c_rest.depends.add_dependency("db", "service_healthy") %}
 {% do c_rest.depends.add_dependency("db-init", "service_completed_successfully") %}
