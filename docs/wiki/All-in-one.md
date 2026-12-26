@@ -432,9 +432,9 @@ docker exec tiedenwerk-updater tiedenwerk-updater --check-now
 
 That runs one check, the same one the loop runs and behind the same lock (if a
 check is already running it says so and leaves it to finish), prints its log
-and exits. `kinboard-updater --help` lists the options. Only the container's
-own start runs the 30-minute loop: `kinboard-updater` run any other way
-without an option, or with one it doesn't know, prints the usage and changes
+and exits. `tiedenwerk-updater --help` lists the options. Only the container's
+own start runs the 30-minute loop: `tiedenwerk-updater` run any other
+way without an option, or with one it doesn't know, prints the usage and changes
 nothing (in the earliest release candidates every call started a second loop). **To pause it**, set `TIEDENWERK_UPDATE_TICK=off` on the updater and
 recreate it; **to remove it**, remove its container. **Updating the updater
 itself:** pull its image and recreate it (Unraid: *Apply Update* on it, or the

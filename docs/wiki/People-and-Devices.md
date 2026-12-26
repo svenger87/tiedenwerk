@@ -80,8 +80,8 @@ If a browser's cookies/site data are wiped, the device has lost its saved id and
 
 ### Patterns that work well
 
-- **After adding a family member**: open `/settings/devices`, name each row properly, mark which one is kiosk.
-- **Kid-only devices**: set the kiosk toggle even off-wall — it locks down accidental "leave family" taps.
+- **After adding a family member**: open `/settings/devices`, name each row properly, and switch *Wall screen* on for the display on the wall.
+- **A child's own tablet**: leave *Wall screen* off. A [Settings PIN](Security-and-Threat-Model#the-settings-pin) is what keeps Settings closed there.
 
 ## Related
 
