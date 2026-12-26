@@ -2050,7 +2050,7 @@
       "presenceHelpStep1Heading": "1. 硬件",
       "presenceHelpStep1Body": "用 USB 转串口适配器将 <bold>LD2410 雷达传感器</bold> 连接到墙面屏幕的电脑。",
       "presenceHelpStep2Heading": "2. 软件",
-      "presenceHelpStep2Body": "使用 Tiedenwerk 桌面应用时无需安装任何东西：它会自动找到传感器并为此设备上报。没有应用的浏览器 kiosk 则需要人体感应脚本：在本页的<bold>人体感应传感器令牌</bold>下生成一个令牌（或使用服务器 <code>.env</code> 中的 <code>PRESENCE_SENSOR_TOKEN</code>），在 kiosk 上将 <code>TIEDENWERK_PRESENCE_TOKEN</code> 设为它，然后在 Windows 上运行 <code>hardware/presence-sensor.py</code>，在 Linux 上运行 <code>kiosk/presence-sensor.py</code>。",
+      "presenceHelpStep2Body": "使用 Tiedenwerk 桌面应用时无需安装任何东西：它会自动找到传感器并为此设备上报。没有应用的浏览器 kiosk 则需要人体感应脚本：在本页的<bold>人体感应传感器令牌</bold>下生成一个令牌（或使用服务器 <code>.env</code> 中的 <code>PRESENCE_SENSOR_TOKEN</code>），在 kiosk 上将 <code>TIEDENWERK_PRESENCE_TOKEN</code> 设为它，然后在 Windows 上运行 <code>kiosk/presence-sensor-windows.py</code>，在 Linux 上运行 <code>kiosk/presence-sensor-linux.py</code>。",
       "presenceHelpStep3Heading": "3. 启用",
       "presenceHelpStep3Body": "为墙面屏幕启用人体感应传感器（带雷达图标的开关）。浏览器 kiosk 的脚本还需要将设备 ID 作为第一个参数；应用则不需要。",
       "presenceHelpStep4Heading": "4. 测试",

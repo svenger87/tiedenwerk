@@ -2050,7 +2050,7 @@
       "presenceHelpStep1Heading": "1. Hardware",
       "presenceHelpStep1Body": "Verbinde einen <bold>LD2410-Radarsensor</bold> über einen USB-Seriell-Adapter mit dem PC des Wandbildschirms.",
       "presenceHelpStep2Heading": "2. Software",
-      "presenceHelpStep2Body": "Mit der Tiedenwerk-App für den Desktop musst du nichts installieren: Sie findet den Sensor und meldet für dieses Gerät von selbst. Ein Browser-Kiosk ohne die App braucht stattdessen das Präsenz-Skript: Erzeuge auf dieser Seite unter <bold>Token für den Präsenzsensor</bold> einen Token (oder nutze <code>PRESENCE_SENSOR_TOKEN</code> aus der <code>.env</code> des Servers), setze <code>TIEDENWERK_PRESENCE_TOKEN</code> am Kiosk auf diesen Wert und starte unter Windows <code>hardware/presence-sensor.py</code> oder unter Linux <code>kiosk/presence-sensor.py</code>.",
+      "presenceHelpStep2Body": "Mit der Tiedenwerk-App für den Desktop musst du nichts installieren: Sie findet den Sensor und meldet für dieses Gerät von selbst. Ein Browser-Kiosk ohne die App braucht stattdessen das Präsenz-Skript: Erzeuge auf dieser Seite unter <bold>Token für den Präsenzsensor</bold> einen Token (oder nutze <code>PRESENCE_SENSOR_TOKEN</code> aus der <code>.env</code> des Servers), setze <code>TIEDENWERK_PRESENCE_TOKEN</code> am Kiosk auf diesen Wert und starte unter Windows <code>kiosk/presence-sensor-windows.py</code> oder unter Linux <code>kiosk/presence-sensor-linux.py</code>.",
       "presenceHelpStep3Heading": "3. Einschalten",
       "presenceHelpStep3Body": "Aktiviere den Präsenzsensor für den Wandbildschirm (Schalter mit Radar-Symbol). Das Skript eines Browser-Kiosks braucht außerdem die Geräte-ID als erstes Argument, die App nicht.",
       "presenceHelpStep4Heading": "4. Testen",

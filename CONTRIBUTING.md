@@ -175,7 +175,9 @@ the files in numeric order and records each one, with a checksum, in
 in development, `./start.sh migrate` in `webapp/docker` runs it by hand. A
 file whose content changes is applied again, and every file after it too, so
 every migration must stay idempotent (`IF NOT EXISTS`, `CREATE OR REPLACE`,
-guarded `DO` blocks). `init.sql` is reserved for fresh installs and runs once.
+guarded `DO` blocks), a released one is never edited, and one that moves data
+once records that it did (`034_rooms.sql`, `094_first_run.sql`). `init.sql` is
+reserved for fresh installs and runs once.
 
 - **Migrations are additive.** When an update doesn't come up, the previous image is started again on the schema the new one already migrated, so nothing an older image reads or writes may disappear or change shape: no `DROP TABLE`/`DROP COLUMN`, no `RENAME`, no `ALTER COLUMN … TYPE`, no `SET NOT NULL` on an existing column or `NOT NULL` column without a `DEFAULT`, no `TRUNCATE`, no `DELETE` without `WHERE`. Add the new column and keep the old one until a later release stops reading it. A change that truly cannot be additive carries a `-- not-additive: <reason>` line and an entry in `scripts/ci/migrations-not-additive.json`, which review then has to accept; the upgrade rig's rollback case (`scripts/rigs/test-upgrade.sh --rollback`) starts the previous release on the newest schema.
 - **A new table the browser reads needs an explicit `GRANT`.** `ALTER DEFAULT PRIVILEGES` in this database grants new tables to `service_role`, `authenticator` and the supabase admin roles — and to nobody else. Without `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.<table> TO anon, authenticated;` in the same migration, the table is invisible to the app however correct its RLS policy is, and the symptom is a form that silently does nothing. See the header of `migrations/048_schema_hardening.sql`.
@@ -186,6 +188,7 @@ What CI checks on a migration:
 
 - `scripts/ci/check-migration-order.mjs` — no file alters a table that only a later file creates;
 - `scripts/ci/check-additive-migrations.mjs` — the additive rule above, and nothing added to a publication;
+- `scripts/ci/check-released-migrations.mjs` — no migration that is in a release was edited, renamed or removed; a correction is a new file;
 - `npm run db:check` (the "Database types" check) — the committed types match the migrated schema;
 - the E2E job boots a stack, applies every migration and runs them a second time, which must apply nothing.
 
