@@ -22,7 +22,6 @@ export const camerasPlugin: SurfacePlugin = {
     titleKey: "title",
     descriptionKey: "description",
   },
-  dashboardWidget: undefined,
   isNavVisible: (ctx) => {
     if (ctx.ownDataLoading) return "loading";
     return (ctx.ownDataCount ?? 0) > 0;

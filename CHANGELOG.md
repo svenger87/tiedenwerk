@@ -56,6 +56,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Pages load faster, most of all on a phone and on a small wall computer.** Every page used to bring the charts, the screensaver and the device sheets along, and all of Settings' texts. Now a page loads what it shows; the rest follows while the screen is idle, so the screensaver, a doorbell camera and an assistant's question still appear at once, without a network too. The smoke and leak banner and a ringing timer are part of every page as before.
+- **Less memory for the Google connection.** The server loads only the Google parts it uses, and none of them in a household without Google.
 - **One shared calendar request on Home.** The profile counts and today’s events use the same event window as the calendar widgets. Long notes get their own space next to the clock, and narrow screens show compact counts beside calendar and task icons.
 - **A clearer first setup.** The final step confirms that setup was saved and shows where to find the family code for a second device. You can paste a code, correct a single character or retry a failed sign-in without starting over.
 
@@ -121,6 +123,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The calendar's search no longer downloads the whole calendar.** The database looks for the words, and the page receives the lines it shows. Order and *Show more* are as before.
+- **A change made while a list was loading is shown.** On a slow screen, an edit arriving during a refresh could stay missing from the calendar, tasks or shopping list until something else changed.
 - **The one-file install starts on a Raspberry Pi and other arm64 machines.** With `compose.yml`, PostgREST was not allowed to read its secrets there, so the app never became healthy. The Portainer, CasaOS, Umbrel and TrueNAS listings carry the same fix. If your arm64 install never came up, replace `compose.yml` with the new one and start it again; it keeps its data. Installs that already run need nothing.
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
 - **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.

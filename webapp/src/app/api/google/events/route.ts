@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { loadOwnedCalendar, loadOwnedEvent } from "@/lib/family-event-scope";

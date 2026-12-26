@@ -1,4 +1,3 @@
-import { google } from "googleapis";
 import { createAdminClient } from "@/lib/db/server";
 import { getMergedSetting, splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
 import { resolveGoogleClient } from "@/lib/api-keys";
@@ -19,6 +18,7 @@ export async function getGoogleOAuth2Client(familyId: string) {
 
   // The family's own OAuth client from Settings, else the server's (lib/api-keys.ts).
   const client = await resolveGoogleClient(familyId);
+  const { google } = await import("@/lib/google-apis");
   const oauth2Client = new google.auth.OAuth2(client?.clientId, client?.clientSecret);
   oauth2Client.setCredentials({
     access_token: credentials.access_token,

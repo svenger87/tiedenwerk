@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { googleRedirectUri } from "@/lib/google-redirect";
 import { publicOrigin } from "@/lib/oauth/origin";

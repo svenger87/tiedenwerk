@@ -1,4 +1,4 @@
-import { google, type calendar_v3 } from "googleapis";
+import type { calendar_v3 } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { getGoogleOAuth2Client } from "@/lib/google-calendar-auth";
 import { getCaldavCredentials } from "@/lib/caldav-credentials";
@@ -75,6 +75,7 @@ export async function syncCreatedCalendarEvent(
       const db = createAdminClient();
       const auth = await getGoogleOAuth2Client(familyId);
       if (!auth) return { provider: "google", synced: false, reason: "google_not_connected" };
+      const { google } = await import("@/lib/google-apis");
       const client = google.calendar({ version: "v3", auth: auth.oauth2Client });
       const { data } = await client.events.insert({
         calendarId: calendar.google_calendar_id!,
@@ -164,6 +165,7 @@ export const defaultWriteThroughDeps: WriteThroughDeps = {
   async googleEvents(familyId) {
     const auth = await getGoogleOAuth2Client(familyId);
     if (!auth) return null;
+    const { google } = await import("@/lib/google-apis");
     const events = google.calendar({ version: "v3", auth: auth.oauth2Client }).events;
     return {
       patch: (params) => events.patch(params),

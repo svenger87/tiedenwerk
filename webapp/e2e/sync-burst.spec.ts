@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { eventRowChanged, syncedColumns } from "../src/lib/event-sync-write";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { invalidationBatch } from "../src/lib/realtime/invalidation-batch";
 import { withReadTimeout } from "../src/lib/db/client";
 
@@ -73,13 +74,12 @@ test.describe("a sync writes only what changed", () => {
 test.describe("a burst of change events is one refetch per list", () => {
   function fakeClient() {
     const calls: { key: string; cancelRefetch: unknown }[] = [];
-    const client = {
-      invalidateQueries: (filters: { queryKey?: unknown[]; predicate?: unknown }, options?: { cancelRefetch?: boolean }) => {
-        calls.push({ key: filters.predicate ? "predicate" : JSON.stringify(filters.queryKey), cancelRefetch: options?.cancelRefetch });
-        return Promise.resolve();
-      },
+    const client = new QueryClient();
+    client.invalidateQueries = (filters, options) => {
+      calls.push({ key: filters?.predicate ? "predicate" : JSON.stringify(filters?.queryKey), cancelRefetch: options?.cancelRefetch });
+      return Promise.resolve();
     };
-    return { client: client as never, calls };
+    return { client, calls };
   }
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -114,6 +114,64 @@ test.describe("a burst of change events is one refetch per list", () => {
     batch.invalidateQueries({ queryKey: ["notes", "fam"] });
     batch.invalidateQueries({ predicate: () => true });
     expect(calls.map((c) => c.key)).toEqual(['["notes","fam"]', "predicate"]);
+  });
+
+  /** A list on screen, read from a "server" that takes `readMs` and answers with what it held when asked. */
+  function list(client: QueryClient, readMs: number) {
+    const server = { value: 1, reads: 0, reading: 0, mostAtOnce: 0 };
+    const observer = new QueryObserver(client, {
+      queryKey: ["events", "fam"],
+      staleTime: Infinity,
+      queryFn: async () => {
+        server.reads += 1;
+        server.mostAtOnce = Math.max(server.mostAtOnce, ++server.reading);
+        const { value } = server;
+        await wait(readMs);
+        server.reading -= 1;
+        return value;
+      },
+    });
+    const off = observer.subscribe(() => {});
+    return { server, off, shown: () => client.getQueryData(["events", "fam"]) };
+  }
+
+  test("a change that arrives while the list is being read is shown, not lost", async () => {
+    const client = new QueryClient();
+    const batch = invalidationBatch(client, { delayMs: 10, maxWaitMs: 50 });
+    const { server, off, shown } = list(client, 150);
+    await wait(200);
+    expect(shown()).toBe(1);
+
+    const change = (value: number) => {
+      server.value = value;
+      batch.invalidateQueries({ queryKey: ["events", "fam"] });
+    };
+    change(2);
+    await wait(60); // the read of 2 is under way
+    change(3);
+    await wait(600);
+    expect(shown()).toBe(3);
+    expect(server.reads, "the first, the one for 2, the one for 3").toBe(3);
+    off();
+    client.clear();
+  });
+
+  test("changes that keep arriving during slow reads never start two reads at once", async () => {
+    const client = new QueryClient();
+    const batch = invalidationBatch(client, { delayMs: 5, maxWaitMs: 20 });
+    const { server, off, shown } = list(client, 100);
+    await wait(130);
+    for (let i = 2; i <= 40; i++) {
+      server.value = i;
+      batch.invalidateQueries({ queryKey: ["events", "fam"] });
+      await wait(10);
+    }
+    await wait(500);
+    expect(shown()).toBe(40);
+    expect(server.mostAtOnce).toBe(1);
+    expect(server.reads).toBeLessThan(12);
+    off();
+    client.clear();
   });
 
   test("the hook invalidates through the batch only", () => {

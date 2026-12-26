@@ -1,0 +1,5 @@
+{
+  "layoutKb": 1200,
+  "pagesKb": { "/": 1200, "/einkaufen": 1200, "/join": 1200, "/settings": 1200, "/calendar": 1200 },
+  "largestServerChunkKb": 20000
+}

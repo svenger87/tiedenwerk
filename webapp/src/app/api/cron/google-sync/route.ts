@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
 import { resolveGoogleClient } from "@/lib/api-keys";
 import { createAdminClient } from "@/lib/db/server";
 import type { PersonMappingRule } from "@/lib/calendar-person-matcher";
@@ -77,6 +76,7 @@ async function syncFamilyCalendar(familyId: string): Promise<SyncResult> {
 
   // Create OAuth client
   const client = await resolveGoogleClient(familyId);
+  const { google } = await import("@/lib/google-apis");
   const oauth2Client = new google.auth.OAuth2(
     // The family's own OAuth client from Settings, else the server's
     // (lib/api-keys.ts); none at all behaves as before, until a refresh.

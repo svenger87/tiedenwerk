@@ -22,6 +22,7 @@ import { format as formatDate } from "date-fns";
 import { SETTINGS_KEYS } from "../src/lib/settings-keys";
 import { isSafetyBannerSkipPath } from "../src/lib/constants";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { detailSheetAtOnce } from "./helpers/on-demand";
 import type { CatalogueItem, Family, Room } from "../src/types/database";
 import type { HAEntity } from "../src/types/home-assistant";
 
@@ -375,6 +376,7 @@ test.describe("useSafetyAlerts and the banner", () => {
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
+    detailSheetAtOnce();
     const m: Mod = {
       hook: require("../src/hooks/use-safety-alerts"),
       banner: require("../src/components/home-assistant/safety-banner"),
@@ -494,7 +496,8 @@ test.describe("useSafetyAlerts and the banner", () => {
 
   test("the banner: what went off and where, how long ago, no close button, and a tap opens the sensor", async () => {
     await mount((m) => [createElement(m.banner.SafetyBanner, { key: "banner" })]);
-    await until(() => banner() !== null);
+    // The catalogue's own names and rooms come with a second request.
+    await until(() => (banner()?.textContent ?? "").includes("Smoke alarm"));
     const el = banner()!;
     expect(el.getAttribute("role")).toBe("alert");
     const lines = Array.from(el.querySelectorAll<HTMLButtonElement>("[data-safety-line]"));

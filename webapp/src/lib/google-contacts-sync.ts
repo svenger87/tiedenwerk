@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import type { google } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { getGoogleOAuth2Client } from "@/lib/google-calendar-auth";
 import { familyDateKey, familyTimeZone } from "@/lib/family-time";
@@ -61,7 +61,8 @@ const status = (e: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-export function googlePeopleClient(auth: InstanceType<typeof google.auth.OAuth2>): PeopleClient {
+export async function googlePeopleClient(auth: InstanceType<typeof google.auth.OAuth2>): Promise<PeopleClient> {
+  const { google } = await import("@/lib/google-apis");
   const api = google.people({ version: "v1", auth });
   return {
     async groups() {
