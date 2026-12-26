@@ -23,9 +23,9 @@
 #     stacks), which rebuilds each container's create request from Docker's
 #     own description of it.
 #
-# One file, three stages: `common` holds everything, and the two images differ
-# only in what they start. `updater` (docker.yml's updater job builds it with
-# `target: updater`) starts tiedenwerk-updater, so an updater container needs
+# One file, three stages: `common` holds what both images run; only `webhook`
+# adds the webhook binary, which the updater never starts. `updater`
+# (docker.yml's updater job builds it with `target: updater`) starts tiedenwerk-updater, so an updater container needs
 # no entrypoint of its own: the Unraid template sets none. `webhook`, the last
 # stage and so what a build without a target gets (the webhook job, and
 # docker-compose.webhook-build.yml), starts the webhook as it always has.
@@ -34,10 +34,13 @@
 # either, and with every updater image from before this split, whose own
 # entrypoint was the webhook.
 
-FROM alpine:3.20 AS common
-
-# TARGETARCH is set automatically by buildkit (amd64 or arm64).
-ARG TARGETARCH
+# Supported until 2027-11-01, pinned by digest (Dependabot refreshes it, see
+# .github/dependabot.yml). Which Alpine decides which Docker CLI and Compose
+# every household's updates run with, so moving to a newer one is a decision:
+# 3.23 has CLI 29 (talks to Docker 19.03 and newer) and Compose 2.40. Alpine
+# 3.24 has Compose 5, which hashes services with a bind mount differently
+# (see "What to recreate" in tiedenwerk-self-update.sh).
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS common
 
 RUN apk add --no-cache \
       git \
@@ -50,15 +53,6 @@ RUN apk add --no-cache \
       openssh-client \
       openssl \
       tzdata
-
-# Pin webhook to a known release so a future upstream change can't
-# silently shift behaviour.
-ARG WEBHOOK_VERSION=2.8.2
-RUN curl -fsSL "https://github.com/adnanh/webhook/releases/download/${WEBHOOK_VERSION}/webhook-linux-${TARGETARCH}.tar.gz" \
-    | tar -xz -C /tmp \
- && mv "/tmp/webhook-linux-${TARGETARCH}/webhook" /usr/local/bin/webhook \
- && chmod +x /usr/local/bin/webhook \
- && rm -rf /tmp/webhook-linux-${TARGETARCH}
 
 # The script, for tiedenwerk-updater. A git install's webhook never runs this
 # copy: its hook and its tick run the checkout's (diun/hooks.yaml, the
@@ -93,5 +87,29 @@ ENTRYPOINT ["/usr/local/bin/tiedenwerk-updater"]
 
 # The Diun overlay's webhook on a git install. Last, so it stays the default.
 FROM common AS webhook
+
+# TARGETARCH is set automatically by buildkit (amd64 or arm64).
+ARG TARGETARCH
+
+# Pin webhook to a known release so a future upstream change can't
+# silently shift behaviour. Upstream publishes no checksums; the binaries in
+# these archives are the ones the published image already carried. A new
+# WEBHOOK_VERSION needs both sums again.
+ARG WEBHOOK_VERSION=2.8.2
+ARG WEBHOOK_SHA256_AMD64=7a190ec7b4c2ffbb4eb1e11755a2e7acd82f1ffe74f60f235a360441daf22fd2
+ARG WEBHOOK_SHA256_ARM64=0ff4b0d0b411869407bd3b4727559c008c62779801a139f80b5ac2b06144aa11
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) sum="$WEBHOOK_SHA256_AMD64" ;; \
+      arm64) sum="$WEBHOOK_SHA256_ARM64" ;; \
+      *) echo "no webhook checksum for '$TARGETARCH'" >&2; exit 1 ;; \
+    esac; \
+    cd /tmp; \
+    curl -fsSL -o webhook.tar.gz "https://github.com/adnanh/webhook/releases/download/${WEBHOOK_VERSION}/webhook-linux-${TARGETARCH}.tar.gz"; \
+    echo "${sum}  webhook.tar.gz" | sha256sum -c -; \
+    tar -xzf webhook.tar.gz; \
+    install -m 0755 "webhook-linux-${TARGETARCH}/webhook" /usr/local/bin/webhook; \
+    rm -rf webhook.tar.gz "webhook-linux-${TARGETARCH}"
+
 EXPOSE 9000
 ENTRYPOINT ["/usr/local/bin/webhook"]

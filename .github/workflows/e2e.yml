@@ -89,7 +89,7 @@ jobs:
         working-directory: webapp
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node, the pinned npm, `npm ci`, and this job's browser with its system
       # packages (cached by Playwright version; the .debs by week):
@@ -319,7 +319,7 @@ jobs:
 
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-${{ matrix.tier }}-${{ matrix.engine }}-${{ matrix.shard }}-${{ github.run_attempt }}
           path: webapp/playwright-report/
@@ -329,7 +329,7 @@ jobs:
       # failure() stays false there: it uploads what there is either way.
       - name: Upload Playwright traces + screenshots on failure
         if: failure() || matrix.tier == 'extended'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-results-${{ matrix.tier }}-${{ matrix.engine }}-${{ matrix.shard }}-${{ github.run_attempt }}
           path: webapp/e2e/results/
@@ -350,7 +350,7 @@ jobs:
 
       - name: Upload container logs on failure
         if: failure() || matrix.tier == 'extended'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: stack-logs-${{ matrix.tier }}-${{ matrix.engine }}-${{ matrix.shard }}-${{ github.run_attempt }}
           path: /tmp/stack-logs/

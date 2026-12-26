@@ -821,7 +821,7 @@ recreate_scheduler_if_webapp_changed() {
 # Compose version computing it: 2.29 stopped hashing depends_on, 5.0
 # serialises bind mounts differently, and 5.4 stores another image digest in
 # com.docker.compose.image, which it compares too. This script runs the
-# Compose installed in the webhook image (2.27, Alpine 3.20); `./start.sh up` and any
+# Compose installed in the webhook image (2.40, Alpine 3.23); `./start.sh up` and any
 # `docker compose` typed on the host run the host's. So every switch from one
 # to the other found each service with a depends_on or a bind mount "changed"
 # and recreated it -- the database, PostgREST and go2rtc among them -- on runs
