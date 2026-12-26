@@ -2,8 +2,12 @@ import { test, expect } from "@playwright/test";
 import {
   applyDailyAccrual,
   accrueDailyInterestMicros,
+  projectBalance,
   MICROS_PER_CENT,
 } from "../src/lib/pocket-money/interest";
+import { allowanceSchedule } from "../src/lib/pocket-money/allowance";
+import { accrueInterest, commitInterest, processAllowance, type PocketMoneyClient } from "../src/lib/pocket-money/runs";
+import { addDays } from "../src/lib/local-date";
 
 /**
  * Interest used to floor the daily amount to whole cents and discard the
@@ -119,4 +123,84 @@ test.describe("the carry itself", () => {
     });
     expect(capped).toEqual(atCap);
   });
+});
+
+test.describe("the forecast in Settings is what the crons then book", () => {
+  const TODAY = "2026-12-09"; // a Wednesday
+
+  /** One account run through the real crons, once a day, for `days` days after TODAY. */
+  async function booked(account: Record<string, any>, days: number): Promise<number> {
+    const a = { ...account };
+    const client: PocketMoneyClient = {
+      from(table: string) {
+        const chain: any = {
+          select: () => chain, eq: () => chain, gt: () => chain, gte: () => chain, is: () => chain,
+          maybeSingle: async () => ({ data: { value: "UTC" }, error: null }),
+          then: (resolve: (v: unknown) => void) => resolve({ data: table === "pocket_money_accounts" ? [{ ...a }] : [], count: 0, error: null }),
+        };
+        return chain;
+      },
+      async rpc(fn: string, args: Record<string, any>) {
+        if (fn === "pay_pocket_money_allowance_for") {
+          a.balance_cents += args.p_amount_cents;
+          a.last_allowance_due = args.p_due;
+          return { data: { ok: true }, error: null };
+        }
+        if (fn === "accrue_pocket_money_interest") {
+          a.pending_interest_cents += args.p_add_cents;
+          a.pending_interest_micros = args.p_carry_micros;
+          a.last_accrued_date = args.p_today;
+          return { data: true, error: null };
+        }
+        const amount = a.pending_interest_cents;
+        a.balance_cents += amount;
+        a.pending_interest_cents = 0;
+        return { data: { ok: true, amount_cents: amount, balance_cents: a.balance_cents }, error: null };
+      },
+    };
+    for (let d = 1; d <= days; d++) {
+      const now = new Date(`${addDays(TODAY, d)}T00:35:00Z`);
+      await processAllowance(client, now);
+      await accrueInterest(client, now);
+      await commitInterest(client, now);
+    }
+    return a.balance_cents;
+  }
+
+  const base = {
+    id: "a", family_id: "f", balance_cents: 2_000, pending_interest_cents: 0, pending_interest_micros: 0, last_accrued_date: TODAY,
+    max_balance_eligible_cents: 50_000, apr_bps: APR, weekly_allowance_cents: 0, allowance_day_of_week: 6, allowance_interval_days: 7,
+    allowance_month_day: null as number | null, allowance_since: "2026-11-01", last_allowance_at: null, last_allowance_due: "2026-12-05",
+  };
+  const cases: [string, Partial<typeof base>][] = [
+    ["20.00, no allowance", {}],
+    ["36.00, no allowance", { balance_cents: 3_600 }],
+    ["100.00 with a fraction already carried", { balance_cents: 10_000, pending_interest_micros: 900_000 }],
+    ["20.00 and 5.00 a week", { weekly_allowance_cents: 500 }],
+    ["fortnightly, last paid on Saturday", { weekly_allowance_cents: 1_000, allowance_interval_days: 14 }],
+    ["monthly on the 31st", { weekly_allowance_cents: 2_000, allowance_month_day: 31 }],
+    ["past the interest cap", { balance_cents: 49_000, weekly_allowance_cents: 5_000 }],
+  ];
+  for (const [name, change] of cases) {
+    test(name, async () => {
+      const account = { ...base, ...change };
+      const milestones = [1, 30, 90, 180, 365];
+      const forecast = projectBalance({
+        balanceCents: account.balance_cents,
+        pendingInterestCents: account.pending_interest_cents,
+        pendingInterestMicros: account.pending_interest_micros,
+        maxBalanceEligibleCents: account.max_balance_eligible_cents,
+        aprBps: account.apr_bps,
+        allowanceCents: account.weekly_allowance_cents,
+        schedule: allowanceSchedule(account),
+        today: TODAY,
+        horizonDays: 365,
+        milestoneDays: milestones,
+      });
+      const real = [];
+      for (const day of milestones) real.push({ day, balanceCents: await booked(account, day) });
+      expect(forecast).toEqual(real);
+      expect(real[4].balanceCents).toBeGreaterThan(account.balance_cents);
+    });
+  }
 });

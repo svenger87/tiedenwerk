@@ -130,6 +130,24 @@ export function todoPayload(f: TodoFormFields) {
   };
 }
 
+/**
+ * What an edit writes: the fields changed since the sheet opened, so a date
+ * another screen moved meanwhile is not put back by a corrected title. How a
+ * task repeats, whose turns it takes and whether it is tracked depend on each
+ * other and go together.
+ */
+export function todoChanges(opened: TodoFormFields, now: TodoFormFields): Partial<ReturnType<typeof todoPayload>> {
+  const before = todoPayload(opened);
+  const after = todoPayload(now);
+  const differs = (key: keyof typeof after) => JSON.stringify(before[key]) !== JSON.stringify(after[key]);
+  const repetition: (keyof typeof after)[] = ["recurrence", "rotation_person_ids", "track_completion"];
+  const together = repetition.some(differs);
+  return Object.fromEntries(
+    Object.entries(after).filter(([key]) =>
+      repetition.includes(key as keyof typeof after) ? together : differs(key as keyof typeof after)),
+  );
+}
+
 /** Whether anything under "More" differs from a new task's: the sheet opens it then. */
 export function usesMore(f: TodoFormFields): boolean {
   return f.priority !== "medium" || (f.recurrence !== "once" && (f.turns !== null || f.track))
