@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import createNextIntlPlugin from 'next-intl/plugin';
 
@@ -15,8 +16,20 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 // when the bundle does. That is the point of it.
 const { version: appVersion } = createRequire(import.meta.url)('./package.json');
 
+// Which build this is (lib/build-id.ts): the service worker's CACHE_NAME, which
+// scripts/stamp-sw.sh makes unique to each image build before `next build`.
+// Two builds of one version share the version above, never this.
+const buildId = /const CACHE_NAME = '([^']+)'/.exec(
+  readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8'),
+)?.[1] ?? '';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // `next dev` mounts every component twice; a production build does not. The
+  // setup wizard's last page sends its request once and then never hears the
+  // answer in `next dev`, so the CI job that runs the first-run spec against
+  // `next dev` turns that off.
+  ...(process.env.E2E_NO_STRICT_MODE === "1" && { reactStrictMode: false }),
   // Next 16 blocks cross-origin requests to /_next dev resources, so opening
   // the dev server from any host other than localhost (a phone, the wall
   // display, another machine on the LAN) loads the shell then hangs on
@@ -41,7 +54,7 @@ const nextConfig = {
       "moment-timezone": { browser: "./node_modules/moment-timezone/moment-timezone.js" },
     },
   },
-  env: { NEXT_PUBLIC_APP_VERSION: appVersion },
+  env: { NEXT_PUBLIC_APP_VERSION: appVersion, APP_BUILD_ID: buildId },
   // node-ical (used by /api/calendar/test-ics + /api/cron/sync-ics) has
   // transitive deps that evaluate BigInt-using code during Next's static
   // page-data collection step, causing `TypeError: s.BigInt is not a

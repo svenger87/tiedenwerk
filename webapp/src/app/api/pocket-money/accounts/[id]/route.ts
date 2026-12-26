@@ -6,8 +6,6 @@ import type { PocketMoneyAccountUpdate } from "@/types/database";
 import { familyIdFrom } from "@/lib/family-scope";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
-import { parseCreaturePatch } from "@/lib/creatures/rules";
-import { applyCreaturePatch } from "@/lib/creatures/server";
 
 export const dynamic = "force-dynamic";
 
@@ -22,30 +20,10 @@ const PIN_PROTECTED_FIELDS = [
   "weekly_allowance_cents",
   "allowance_day_of_week",
   "allowance_interval_days",
+  "allowance_month_day",
   "max_balance_eligible_cents",
   "interest_committed_day_of_week",
 ] as const;
-
-/**
- * The creature's fields, which lived on the account until RFC-017 and are now
- * on `creatures`, written through /api/creatures/[personId].
- *
- * REMOVE in the release after RFC-017 step 1. For one release this PATCH
- * still takes them and forwards them to the account's child's creature, under
- * the creature's own rules (applyCreaturePatch): the species and what it
- * grows with need the settings PIN, the style, the look and the stages do
- * not, and the stages are held to what the growth source justifies. That
- * keeps a screen still running the previous bundle working until it reloads.
- * The account columns themselves are never written again.
- */
-const MOVED_TO_CREATURES: Record<string, string> = {
-  avatar_species: "species",
-  avatar_style: "style",
-  avatar_look: "look",
-  best_tier: "best_tier",
-  last_seen_tier: "last_seen_tier",
-  reward_mode: "grows_with",
-};
 
 // GET /api/pocket-money/accounts/[id]
 export async function GET(
@@ -116,26 +94,20 @@ export async function PATCH(
     return NextResponse.json({ error: "not authenticated" }, { status: 401 });
   }
 
-  // The creature's fields, renamed to the creature's own and checked by its
-  // rules before anything is written.
-  const creatureBody: Record<string, unknown> = {};
-  for (const [old, now] of Object.entries(MOVED_TO_CREATURES)) {
-    const value = (body as Record<string, unknown>)[old];
-    if (value !== undefined) creatureBody[now] = value;
-  }
-  const creature = Object.keys(creatureBody).length > 0 ? parseCreaturePatch(creatureBody) : null;
-  if (creature && !creature.ok) {
-    return NextResponse.json({ error: creature.error }, { status: 400 });
-  }
-
   // Whole cents from 0 (no allowance) to the cap: a fraction, a negative or a
   // huge number used to be stored as sent and paid out by the allowance run.
   if (body.weekly_allowance_cents !== undefined && !validAllowanceCents(body.weekly_allowance_cents)) {
     return NextResponse.json({ error: "weekly_allowance_cents must be whole cents from 0 to 99999999" }, { status: 400 });
   }
 
-  // One PIN check for the whole body, before either half is written.
-  if (PIN_PROTECTED_FIELDS.some((field) => body[field] !== undefined) || (creature?.ok && creature.parental)) {
+  if (
+    body.allowance_month_day !== undefined && body.allowance_month_day !== null &&
+    !(Number.isInteger(body.allowance_month_day) && body.allowance_month_day >= 1 && body.allowance_month_day <= 31)
+  ) {
+    return NextResponse.json({ error: "allowance_month_day must be a day from 1 to 31, or null" }, { status: 400 });
+  }
+
+  if (PIN_PROTECTED_FIELDS.some((field) => body[field] !== undefined)) {
     const locked = await requireSettingsUnlock(auth.session);
     if (locked) return locked;
   }
@@ -148,51 +120,21 @@ export async function PATCH(
   if (body.weekly_allowance_cents !== undefined) update.weekly_allowance_cents = body.weekly_allowance_cents;
   if (body.allowance_day_of_week !== undefined) update.allowance_day_of_week = body.allowance_day_of_week;
   if (body.allowance_interval_days !== undefined) update.allowance_interval_days = body.allowance_interval_days;
+  if (body.allowance_month_day !== undefined) update.allowance_month_day = body.allowance_month_day;
   if (body.max_balance_eligible_cents !== undefined) update.max_balance_eligible_cents = body.max_balance_eligible_cents;
   if (body.interest_committed_day_of_week !== undefined) update.interest_committed_day_of_week = body.interest_committed_day_of_week;
-  if (Object.keys(update).length === 0 && !creature) {
+  if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: "no updatable fields provided" }, { status: 400 });
   }
 
   const db = createAdminClient();
-  if (creature?.ok) {
-    const { data: acct, error: acctErr } = await db
-      .from("pocket_money_accounts")
-      .select("person_id")
-      .eq("id", id)
-      .eq("family_id", familyId)
-      .maybeSingle();
-    if (acctErr) {
-      await logApiError("pocket-money/accounts/[id] PATCH", acctErr);
-      return apiError("could not save the pocket-money account", "internal_error");
-    }
-    if (!acct) return NextResponse.json({ error: "not found" }, { status: 404 });
-    const written = await applyCreaturePatch({
-      db,
-      session: auth.session,
-      familyId,
-      personId: acct.person_id,
-      patch: creature.patch,
-      parental: creature.parental,
-      pinChecked: true,
-    });
-    if (written.status !== 200) return NextResponse.json(written.body, { status: written.status });
-  }
-
-  const { data, error } = Object.keys(update).length > 0
-    ? await db
-        .from("pocket_money_accounts")
-        .update(update)
-        .eq("id", id)
-        .eq("family_id", familyId)
-        .select()
-        .maybeSingle()
-    : await db
-        .from("pocket_money_accounts")
-        .select("*")
-        .eq("id", id)
-        .eq("family_id", familyId)
-        .maybeSingle();
+  const { data, error } = await db
+    .from("pocket_money_accounts")
+    .update(update)
+    .eq("id", id)
+    .eq("family_id", familyId)
+    .select()
+    .maybeSingle();
 
   if (error) {
     await logApiError("pocket-money/accounts/[id] PATCH", error);

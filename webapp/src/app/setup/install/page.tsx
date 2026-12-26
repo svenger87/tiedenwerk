@@ -11,6 +11,7 @@ import { WizardStepFooter } from "@/components/setup/wizard-step-footer";
 import { DataLocationNote, SiteAddressField } from "@/components/setup/instance-fields";
 import { useInstanceSetup, useSaveInstanceSetup } from "@/hooks/use-instance-setup";
 import { normaliseSiteUrl } from "@/lib/first-run";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 /**
  * The install's address (RFC-024 §8, step 1), and where its data lives.
@@ -19,6 +20,7 @@ import { normaliseSiteUrl } from "@/lib/first-run";
  */
 export default function SetupInstallPage() {
   const t = useTranslations("setup.install");
+  usePageTitle(t("title"));
   const router = useRouter();
   const { data: instance, isLoading } = useInstanceSetup();
   const save = useSaveInstanceSetup();

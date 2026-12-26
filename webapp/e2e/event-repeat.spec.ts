@@ -13,6 +13,7 @@ import {
   wallParts,
   weekdayOf,
 } from "../src/lib/event-repeat";
+import { repeatValueFromRule, ruleFromRepeatValue, sameRepeat } from "../src/components/calendar/repeat-fields";
 
 /**
  * Repeating events: when the occurrences of a series fall. No stack — the
@@ -48,6 +49,19 @@ test("the dialog's choices map to rules and back", () => {
   }
   expect(choiceForRule(ruleForChoice("custom", { weekdays: [2] }))).toBe("custom");
   expect(choiceForRule(null)).toBe("never");
+});
+
+test("every N days, weeks, months or years: made, shown again when editing, and refused without a usable number", () => {
+  expect(ruleForChoice("interval", { freq: "weekly", interval: 4 })).toEqual({ freq: "weekly", interval: 4 });
+  expect(ruleForChoice("interval", { freq: "monthly", interval: 3, until: "2027-12-31" })).toEqual({ freq: "monthly", interval: 3, until: "2027-12-31" });
+  for (const interval of [NaN, 0, 1.5, 100]) expect(ruleForChoice("interval", { freq: "weekly", interval }), String(interval)).toBeNull();
+  // "Every 3 months" used to be shown as "monthly".
+  expect(choiceForRule({ freq: "monthly", interval: 3 })).toBe("interval");
+  expect(choiceForRule({ freq: "weekly", interval: 4 })).toBe("interval");
+  expect(repeatValueFromRule("FREQ=WEEKLY;INTERVAL=4")).toMatchObject({ choice: "interval", every: 4, unit: "weekly" });
+  expect(ruleFromRepeatValue(repeatValueFromRule("FREQ=MONTHLY;INTERVAL=3"))).toEqual({ freq: "monthly", interval: 3 });
+  expect(sameRepeat(repeatValueFromRule("FREQ=WEEKLY;INTERVAL=4"), repeatValueFromRule("FREQ=WEEKLY;INTERVAL=5"))).toBe(false);
+  expect(keys(repeatDays({ freq: "weekly", interval: 4 }, day("2026-10-21"), day("2026-10-21"), day("2026-12-31")))).toEqual(["2026-10-21", "2026-11-18", "2026-12-16"]);
 });
 
 test("days: daily, weekly on its own weekday, every two weeks, and chosen weekdays", () => {

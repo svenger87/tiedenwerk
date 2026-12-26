@@ -49,7 +49,7 @@ async function reset(balanceCents: number) {
   await db.from("pocket_money_withdrawal_requests").delete().eq("account_id", ACCOUNT);
   await db.from("pocket_money_transactions").delete().eq("account_id", ACCOUNT);
   const { error } = await db.from("pocket_money_accounts").update({
-    balance_cents: balanceCents, lifetime_saved_cents: 0, last_allowance_at: null, pending_interest_cents: 0,
+    balance_cents: balanceCents, lifetime_saved_cents: 0, last_allowance_at: null, last_allowance_due: null, pending_interest_cents: 0,
   }).eq("id", ACCOUNT);
   if (error) throw error;
   await db.from("pocket_money_goals").update({ status: "active", parent_confirmed_at: null }).eq("id", GOAL);

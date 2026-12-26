@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
+import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 
 /**
@@ -101,14 +102,19 @@ export function useDlnaPhotos(
       });
       if (objectId) params.append("object_id", objectId);
       const r = await fetch(`/api/dlna/photos?${params}`);
-      if (!r.ok) return [];
-      const data = (await r.json()) as { photos?: DlnaPhoto[] };
+      // Errors, not []: an empty answer would replace the photos on screen,
+      // and a NAS that was asleep is asked again in minutes, not in an hour.
+      if (!r.ok) throw new Error(`dlna_photos_${r.status}`);
+      const data = (await r.json()) as { photos?: DlnaPhoto[]; unreachable?: boolean };
+      if (data.unreachable) throw new Error("dlna_unreachable");
       return data.photos ?? [];
     },
     enabled: enabled && !!family?.id,
     // The LAN server is fast and its contents change when someone drops files
-    // on the NAS; an hour is plenty stale for a screensaver.
+    // on the NAS; an hour is plenty stale for a screensaver. The interval is
+    // what refetches on a wall nobody touches, and deals it other photos.
     staleTime: 60 * 60 * 1000,
+    refetchInterval: photoRefetchInterval(60 * 60 * 1000),
   });
 }
 

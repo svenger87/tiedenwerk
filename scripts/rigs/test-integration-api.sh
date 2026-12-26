@@ -24,7 +24,7 @@ RIG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rig_require_intent "$@"; set -- "${RIG_ARGS[@]}"
 REPO_ROOT="$(cd "$RIG_DIR/../.." && pwd)"
 DOCKER_DIR="$REPO_ROOT/webapp/docker"
-cd "$DOCKER_DIR"
+cd "$DOCKER_DIR" || exit 1
 
 RIG_PROJECT="kbinstall"
 # Overridable so the same rig runs on a CI runner, which has no
@@ -145,7 +145,8 @@ say "The outbox: a write that never touches a route still emits"
 FAM=$(psql_rig -c "SELECT id FROM families LIMIT 1")
 CURSOR=$(curl -s -H "Authorization: Bearer $FULL" "$API/events" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).cursor))")
 psql_rig -c "INSERT INTO shopping_items (family_id, name) VALUES ('$FAM', 'outbox-proof')" >/dev/null
-sleep 1
+# An event is handed out five seconds after it happened (EVENT_SETTLE_MS).
+sleep 7
 FOUND=$(curl -s -H "Authorization: Bearer $FULL" "$API/events?after=$CURSOR" \
   | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);
       console.log(r.events.some(e=>e.payload&&e.payload.name==='outbox-proof')?'yes':'no')})")

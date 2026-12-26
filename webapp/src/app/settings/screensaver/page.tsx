@@ -5,7 +5,7 @@ import { LayoutTemplate, Monitor, Clock, Radar, Power, ImageIcon } from "lucide-
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -83,7 +83,7 @@ export default function ScreensaverSettingsPage() {
   const t = useTranslations("settings.screensaver");
   const layouts = useTranslations("settings.layouts");
   const { device } = useFamilyStore();
-  const { settings, isLoading, screensaverTimeout, presenceTimeout, presenceControlMode, photoRotationInterval } = useScreensaverSettings();
+  const { settings, query, screensaverTimeout, presenceTimeout, presenceControlMode, photoRotationInterval } = useScreensaverSettings();
   const updateSettings = useUpdateScreensaverSettings();
   const presence = usePresence();
   const bedtime = useCreatureBedtime();
@@ -220,13 +220,12 @@ export default function ScreensaverSettingsPage() {
     });
   };
 
-  if (isLoading) {
+  if (query.data === undefined) {
     return (
       <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
         <div className="relative z-10 max-w-3xl mx-auto flex flex-col gap-6">
-          <Skeleton className="h-12 w-48" />
-          <Skeleton className="h-32 w-full rounded-xl" />
-          <Skeleton className="h-48 w-full rounded-xl" />
+          <PageHeader icon={Monitor} title={t("title")} subtitle={t("subtitle")} />
+          <SettingsLoadGate queries={[query]}>{null}</SettingsLoadGate>
         </div>
       </main>
     );
@@ -550,7 +549,7 @@ export default function ScreensaverSettingsPage() {
               <div className="flex items-center gap-3">
                 <Clock className="size-5 text-primary" />
                 <div>
-                  <Label className="font-medium">{t("timeoutLabel")}</Label>
+                  <Label htmlFor="screensaver-timeout" className="font-medium">{t("timeoutLabel")}</Label>
                   <p className="text-xs text-muted-foreground">
                     {hasPresenceSensor
                       ? t("timeoutFallback")
@@ -563,7 +562,7 @@ export default function ScreensaverSettingsPage() {
                 onValueChange={handleTimeoutChange}
                 disabled={updateSettings.isPending}
               >
-                <SelectTrigger className="h-11 w-full sm:w-32">
+                <SelectTrigger id="screensaver-timeout" className="h-11 w-full sm:w-32">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -593,7 +592,7 @@ export default function ScreensaverSettingsPage() {
               <div className="flex items-center gap-3">
                 <ImageIcon className="size-5 text-primary" />
                 <div>
-                  <Label className="font-medium">{t("rotationLabel")}</Label>
+                  <Label htmlFor="photo-rotation" className="font-medium">{t("rotationLabel")}</Label>
                   <p className="text-xs text-muted-foreground">
                     {t("rotationDescription")}
                   </p>
@@ -604,7 +603,7 @@ export default function ScreensaverSettingsPage() {
                 onValueChange={handlePhotoIntervalChange}
                 disabled={updateSettings.isPending}
               >
-                <SelectTrigger className="h-11 w-full sm:w-32">
+                <SelectTrigger id="photo-rotation" className="h-11 w-full sm:w-32">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -636,7 +635,7 @@ export default function ScreensaverSettingsPage() {
             )}
           </div>
 
-          <Card className={`p-4 ${!hasPresenceSensor ? "opacity-50" : ""}`}>
+          <Card className="p-4">
             {hasPresenceSensor ? (
               <div className="flex flex-col gap-4">
                 {/* Status indicator */}
@@ -679,7 +678,7 @@ export default function ScreensaverSettingsPage() {
                   <div className="flex items-center gap-3">
                     <Radar className="size-5 text-primary" />
                     <div>
-                      <Label className="font-medium">{t("presenceModeLabel")}</Label>
+                      <Label htmlFor="presence-mode" className="font-medium">{t("presenceModeLabel")}</Label>
                       <p className="text-xs text-muted-foreground">
                         {t("presenceModeDescription")}
                       </p>
@@ -690,7 +689,7 @@ export default function ScreensaverSettingsPage() {
                     onValueChange={handleControlModeChange}
                     disabled={updateSettings.isPending}
                   >
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger id="presence-mode" className="w-48">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -719,7 +718,7 @@ export default function ScreensaverSettingsPage() {
                   <div className="flex items-center gap-3">
                     <Clock className="size-5 text-primary" />
                     <div>
-                      <Label className="font-medium">{t("presenceTimeoutLabel")}</Label>
+                      <Label htmlFor="presence-timeout" className="font-medium">{t("presenceTimeoutLabel")}</Label>
                       <p className="text-xs text-muted-foreground">
                         {t("presenceTimeoutDescription")}
                       </p>
@@ -730,7 +729,7 @@ export default function ScreensaverSettingsPage() {
                     onValueChange={handlePresenceTimeoutChange}
                     disabled={updateSettings.isPending}
                   >
-                    <SelectTrigger className="h-11 w-full sm:w-32">
+                    <SelectTrigger id="presence-timeout" className="h-11 w-full sm:w-32">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

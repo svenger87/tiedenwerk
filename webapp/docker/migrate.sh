@@ -15,7 +15,10 @@
 #     file that amends what an earlier one sets up (056's soft-delete policies
 #     on top of 049's row-level security) always ran after it again. Re-running
 #     only the edited file would let it quietly undo those amendments.
-#     That is why every migration must stay idempotent.
+#     That is why every migration must stay idempotent. The few released
+#     files that moved data once and could not say so themselves are listed in
+#     ONCE below: this rule passes them by. A released file is not edited at
+#     all (scripts/ci/check-released-migrations.mjs).
 #   Everything else is skipped. A boot with nothing new runs no migration SQL.
 #
 # Upgrading an install that predates the table: nothing is recorded yet, so the
@@ -59,6 +62,16 @@ case "${1:-}" in
 esac
 
 log() { [ "$PENDING_ONLY" = 1 ] || echo "[migrate] $*"; }
+
+# Released files that moved a family's data once and carry no marker of it, so
+# a second run would undo what the family did since: 010 brings back devices
+# removed from the catalogue, 046 a deleted car, 096 moves everyone who chose
+# Sand off it again, 108 a drawn note as it was before it was redrawn or
+# deleted. Applied when new (or themselves changed), never again
+# because an earlier file changed. A new one-time move records its own marker
+# instead (034's rooms_reconciled_at, 094's instance_settings row).
+ONCE="010_catalogue_items.sql 046_vehicles.sql 096_tiedenwerk_palette.sql 108_notes_drawn.sql"
+once() { case " $ONCE " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # shellcheck disable=SC2086
 sql() { $PSQL -X -q -v ON_ERROR_STOP=1 "$@"; }
@@ -140,6 +153,11 @@ for file in "$MIGRATIONS_DIR"/[0-9]*.sql; do
   fi
 
   if [ -n "$cascade" ] && printf '%s\n' "$recorded" | grep -qxF "$name $sum"; then
+    if once "$name"; then
+      log "not re-applying $name (it moved data once)"
+      skipped=$((skipped + 1))
+      continue
+    fi
     log "re-applying $name (after $cascade changed)"
   elif printf '%s\n' "$recorded" | grep -q "^$name "; then
     log "re-applying $name (changed since it was recorded)"

@@ -36,7 +36,7 @@ const SECTION_STYLE: Record<SectionKey, { icon: LucideIcon; accent: string }> = 
   recurring: { icon: Repeat, accent: "text-info-strong" },
   today: { icon: CalendarIcon, accent: "text-month-primary" },
   upcoming: { icon: Circle, accent: "text-muted-foreground" },
-  completed: { icon: CheckCircle2, accent: "text-success" },
+  completed: { icon: CheckCircle2, accent: "text-success-strong" },
 };
 
 /**

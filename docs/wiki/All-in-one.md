@@ -427,7 +427,7 @@ and refuses when there are two: one updater for each, each with its name.
 folder. **To check now** instead of waiting for the next half hour:
 
 ```bash
-docker exec tiedenwerk-updater kinboard-updater --check-now
+docker exec tiedenwerk-updater tiedenwerk-updater --check-now
 ```
 
 That runs one check, the same one the loop runs and behind the same lock (if a
@@ -481,7 +481,8 @@ other. Both images have the same two commands:
 ```bash
 # on the compose install: one archive with the database, the files and the keys
 # (umask 077: the archive holds the keys that sign every login; only you may read it)
-(umask 077; docker exec kinboard-webapp tiedenwerk export - > tiedenwerk-export.tar.gz)
+# (kinboard-webapp on an install from before the rename: `docker ps` shows which)
+(umask 077; docker exec tiedenwerk-webapp tiedenwerk export - > tiedenwerk-export.tar.gz)
 # start the all-in-one image on an empty folder (Start it, above: the
 # container tiedenwerk), wait until it is healthy, then
 docker exec -i tiedenwerk tiedenwerk import - < tiedenwerk-export.tar.gz

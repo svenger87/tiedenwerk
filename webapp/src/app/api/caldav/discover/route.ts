@@ -91,7 +91,12 @@ type DiscoveryFailure = "auth" | "not_found" | "dns" | "refused" | "tls" | "time
 function describeDiscoveryError(err: unknown): { message: string; reason: DiscoveryFailure } {
   if (err instanceof CaldavAuthError) return { message: err.message, reason: "auth" };
 
-  const raw = err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  // Node's fetch only says "fetch failed"; which failure it was is the cause's
+  // code. Not the cause's message: that one repeats the address, and a port
+  // 40123 or a host "cloud404" would read as a status.
+  const code = err instanceof Error ? (err.cause as { code?: unknown } | undefined)?.code : undefined;
+  const raw = typeof code === "string" ? code : message;
 
   if (/401|unauthor/i.test(raw)) {
     return { message: "Authentication failed — check the username and password", reason: "auth" };
@@ -108,14 +113,14 @@ function describeDiscoveryError(err: unknown): { message: string; reason: Discov
   if (/ECONNREFUSED/i.test(raw)) {
     return { message: "Connection refused — check the port and that the server is running", reason: "refused" };
   }
-  if (/certificate|self.signed|SSL|TLS/i.test(raw)) {
+  if (/cert|self.signed|UNABLE_TO_VERIFY/i.test(raw)) {
     return {
       message: "TLS certificate rejected — a self-signed certificate needs to be trusted by the Tiedenwerk container",
       reason: "tls",
     };
   }
-  if (/abort|timeout/i.test(raw)) {
+  if (/abort|timeout|ETIMEDOUT/i.test(raw)) {
     return { message: "Timed out while contacting the server", reason: "timeout" };
   }
-  return { message: raw, reason: "unknown" };
+  return { message, reason: "unknown" };
 }

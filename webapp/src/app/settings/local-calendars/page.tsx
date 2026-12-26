@@ -290,12 +290,12 @@ export default function LocalCalendarsSettingsPage() {
             </div>
 
             <div className="grid gap-1.5">
-              <Label>{t("personLabel")}</Label>
+              <Label htmlFor="local-calendar-person">{t("personLabel")}</Label>
               <Select
                 value={form.person_id ?? "none"}
                 onValueChange={(v) => setForm((f) => ({ ...f, person_id: v === "none" ? null : v }))}
               >
-                <SelectTrigger>
+                <SelectTrigger id="local-calendar-person">
                   <SelectValue placeholder={t("personPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>

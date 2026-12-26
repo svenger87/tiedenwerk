@@ -2,15 +2,15 @@ import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { splitSpecs } from "./spec-projects";
-import { BLOCKING_CHROMIUM, BLOCKING_SERIAL, CI_LISTS, NOT_ON_THE_CI_STACK, QUARANTINE, WEBKIT, ciList, quarantinePattern, readsTheStack, stackSpecs, type SpecFile } from "./ci-stack";
+import { BLOCKING_CHROMIUM, BLOCKING_SERIAL, CI_LISTS, FIRST_RUN, NOT_ON_THE_CI_STACK, ON_NEXT_DEV, QUARANTINE, WEBKIT, ciList, quarantinePattern, readsTheStack, stackSpecs, type SpecFile } from "./ci-stack";
 
 /**
  * The stack jobs in .github/workflows/e2e.yml run what e2e/ci-stack.ts works
  * out, so a new spec runs there without anybody adding it to a list: in the
- * blocking tier if it is on a hand-proven list, in the extended (report
- * only) tier otherwise. These checks keep it that way: the workflow asks the
- * script instead of naming specs, every stack spec is in exactly one tier or
- * in the opt-out list with a reason, and the lists name only specs that
+ * extended jobs unless a list names it. These checks keep it that way: the
+ * workflow asks the script instead of naming specs, no job may fail without
+ * failing the run, every stack spec is in exactly one place or in the
+ * opt-out list with a reason, and the lists name only specs that
  * exist.
  */
 
@@ -35,18 +35,19 @@ function handNamedSpecs(workflow: string): string[] {
 const list = (l: (typeof CI_LISTS)[number]) => new Set(ciList(l, specs));
 const blocking = new Set([...BLOCKING_SERIAL, ...BLOCKING_CHROMIUM]);
 const extended = new Set([...list("extended"), ...list("extended-serial")]);
+const devServer = new Set([...FIRST_RUN, ...ON_NEXT_DEV]);
 
-test("every browser spec runs in one tier or is opted out with a reason, never two of these", () => {
+test("every browser spec runs in one place or is opted out with a reason, never two of these", () => {
   for (const n of browser) {
-    const where = [blocking.has(n) && "blocking", extended.has(n) && "extended", n in NOT_ON_THE_CI_STACK && "opted out"].filter(Boolean);
+    const where = [blocking.has(n) && "blocking", extended.has(n) && "extended", devServer.has(n) && "dev server", n in NOT_ON_THE_CI_STACK && "opted out"].filter(Boolean);
     expect(where, n).toHaveLength(1);
   }
 });
 
-test("the blocking lists name specs that exist, none opted out, a migration spec only in the serial one", () => {
-  for (const n of [...BLOCKING_SERIAL, ...BLOCKING_CHROMIUM]) {
-    expect(existsSync(join(E2E, n)), `${n} is blocking but does not exist`).toBe(true);
-    expect(n in NOT_ON_THE_CI_STACK, `${n} is blocking and opted out`).toBe(false);
+test("the hand-written lists name specs that exist, none opted out, a migration spec only in the serial one", () => {
+  for (const n of [...BLOCKING_SERIAL, ...BLOCKING_CHROMIUM, ...FIRST_RUN, ...ON_NEXT_DEV]) {
+    expect(existsSync(join(E2E, n)), `${n} is on a list but does not exist`).toBe(true);
+    expect(n in NOT_ON_THE_CI_STACK, `${n} is on a list and opted out`).toBe(false);
   }
   const migrations = stackSpecs("serial", specs);
   expect(BLOCKING_CHROMIUM.filter((n) => migrations.includes(n))).toEqual([]);
@@ -90,19 +91,21 @@ test("every WebKit spec blocks in Chromium as well, and the wall-screen room lay
   expect(extended.has("home-automation-layout-wall.spec.ts")).toBe(false);
 });
 
-test("each quarantined test is in a spec the stack jobs run, says what it showed, and is tracked in #711", () => {
+test("each quarantined test is in a spec the stack jobs run, says what it showed, and is tracked in an issue", () => {
   const inAJob = new Set(CI_LISTS.flatMap((l) => ciList(l, specs)));
   for (const q of QUARANTINE) {
     expect(inAJob.has(q.spec), q.spec).toBe(true);
-    // The title's words up to its first number or quote mark, as they stand in the source (a title may be built in a loop).
-    const lead = q.test.split(/[0-9`$]/)[0].slice(0, 40);
-    expect(readFileSync(join(E2E, q.spec), "utf8"), `${q.spec}: ${q.test}`).toContain(lead);
-    expect(q.failure, q.test).toMatch(/tracked in #711/);
+    // One of the spec's titles, whose ${…} stand for anything (a title may be built in a loop).
+    const titles = [...readFileSync(join(E2E, q.spec), "utf8").matchAll(/\btest\((["'`])(.*?)\1, /g)].map(
+      (m) => new RegExp(`^${m[2].split(/\$\{[^}]*\}/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`),
+    );
+    expect(titles.some((t) => t.test(q.test)), `${q.spec} has no test "${q.test}"`).toBe(true);
+    expect(q.failure, q.test).toMatch(/tracked in #\d+/);
     expect(q.failure.length, q.test).toBeGreaterThan(40);
   }
   // Every step that runs Playwright on the stack leaves the quarantine out.
   const steps = readFileSync(WORKFLOW, "utf8").split(/\n(?=      - name: )/).filter((b) => /npx playwright test/.test(b));
-  expect(steps.length).toBeGreaterThan(2);
+  expect(steps.length).toBeGreaterThan(4);
   for (const step of steps) expect(step, step.split("\n")[0]).toContain('E2E_QUARANTINE: "1"');
 });
 
@@ -120,8 +123,8 @@ test("e2e.yml asks scripts/ci-stack-specs.mjs for every list and names no spec b
   for (const l of CI_LISTS) {
     expect(workflow, l).toMatch(new RegExp(`scripts/ci-stack-specs\\.mjs ${l}(?![\\w-])`));
   }
-  // The extended tier reports and never fails the workflow; the blocking one does.
-  expect(workflow).toContain("continue-on-error: ${{ matrix.tier == 'extended' }}");
+  // Every job fails the run: a tier that only reported hid 15 to 21 failing tests for eight days.
+  expect(runLines(workflow).filter((l) => /continue-on-error/.test(l))).toEqual([]);
 });
 
 test("the hand-named check finds a spec on a run line and ignores one in a comment", () => {

@@ -77,7 +77,7 @@ export function PointsSummary({ personId }: { personId: string }) {
       </p>
       <p className="text-base font-medium">{t("pointsFree", { count: totals.available })}</p>
       {totals.pending > 0 && (
-        <p className="flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-300 lg:text-base" data-testid="points-pending">
+        <p className="flex items-center gap-1.5 text-sm font-medium text-warning-strong lg:text-base" data-testid="points-pending">
           <Clock className="size-4 shrink-0" aria-hidden="true" />
           {t("pointsWaiting", { count: totals.pending })}
         </p>
@@ -85,7 +85,7 @@ export function PointsSummary({ personId }: { personId: string }) {
       {totals.owed > 0 && (
         // A task was un-ticked after its points were spent: the next points
         // earned pay that back first.
-        <p className="text-sm text-amber-600 dark:text-amber-300 lg:text-base" data-testid="points-owed">
+        <p className="text-sm text-warning-strong lg:text-base" data-testid="points-owed">
           {t("pointsOwedLabel", { count: totals.owed })}
         </p>
       )}

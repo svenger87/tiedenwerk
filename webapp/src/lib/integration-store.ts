@@ -157,3 +157,43 @@ export async function currentEventCursor(familyId: string): Promise<number> {
   if (error || !data) return 0;
   return Number(data.id) || 0;
 }
+
+/**
+ * The newest event id a family has, or 0 when it has none. Throws when it
+ * cannot be read: "behind the cursor" and "could not look" must not be the
+ * same answer to a caller about to move that cursor back.
+ */
+export async function newestEventId(familyId: string): Promise<number> {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("domain_events")
+    .select("id")
+    .eq("family_id", familyId)
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? Number(data.id) || 0 : 0;
+}
+
+/** How long an event waits before it is handed out. */
+export const EVENT_SETTLE_MS = 5_000;
+/** An event dated further ahead than this is a clock that was wrong, not a new event. */
+const EVENT_CLOCK_SLACK_MS = 60_000;
+
+/**
+ * The leading events of a page that are safe to hand out.
+ *
+ * An id is taken when the event is written, not when its transaction commits,
+ * so 101 can be readable while 100 is still on its way. A consumer given 101
+ * asks for "after 101" next, and 100 is never delivered. So the page stops at
+ * the first event younger than a few seconds, which is longer than any write
+ * here takes, and the next poll starts there.
+ */
+export function settledEvents(events: readonly StoredEvent[], now: Date): StoredEvent[] {
+  const fresh = events.findIndex((e) => {
+    const age = now.getTime() - Date.parse(e.occurred_at);
+    return age < EVENT_SETTLE_MS && age > -EVENT_CLOCK_SLACK_MS;
+  });
+  return fresh === -1 ? [...events] : events.slice(0, fresh);
+}

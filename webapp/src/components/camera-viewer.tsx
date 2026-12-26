@@ -121,11 +121,12 @@ export function CameraViewer({
   const streamRef = useRef<MediaStream | null>(null);
   // The current RTSP attempt's LIVE tracking, so cleanup can stop its wait.
   const liveTrackerRef = useRef<RtspLiveTracker | null>(null);
-  // Gets an RTSP camera's picture back by itself after a failed, lost or frozen
+  // Gets a camera's picture back by itself after a failed, lost or (RTSP) frozen
   // attempt (lib/camera-live.ts), so a wall display does not sit on the stills.
   const recoveryRef = useRef<RtspRecovery | null>(null);
-  const initWebRTCRef = useRef<() => void>(() => {});
-  const rtspLiveRef = useRef(false);
+  const restartRef = useRef<() => void>(() => {});
+  // Whether there is a picture to leave alone when the page comes back.
+  const showingRef = useRef(false);
 
   // The <video> showing now — the tile's, or the fullscreen dialog's — kept as
   // state too, because the frame watch below has to start over when it
@@ -179,6 +180,10 @@ export function CameraViewer({
   // loading flag — gave the <img> a new src, which opened one more endless
   // connection to the camera and dropped the last.
   const [streamAttempt, setStreamAttempt] = useState(0);
+  // An MJPEG camera being tried again by itself: out of sight, with the error
+  // card up until a picture comes, so a camera that stays away does not make
+  // the page jump every half minute.
+  const [probing, setProbing] = useState(false);
   const mjpegUrl = useMemo(
     () => getStreamUrl("stream"),
     // streamAttempt is the point: a retry wants a fresh connection.
@@ -219,8 +224,9 @@ export function CameraViewer({
     }
   }, []);
 
-  // Initialize WebRTC connection
-  const initWebRTC = useCallback(async () => {
+  // Initialize WebRTC connection. `quiet`: a WebRTC camera tried again by
+  // itself, which keeps its error card until the connection is up.
+  const initWebRTC = useCallback(async (quiet = false) => {
     if (!signalingUrl) return;
 
     // An RTSP camera has no <video> element until the connection is up, so
@@ -230,8 +236,10 @@ export function CameraViewer({
     let attempt: RTCPeerConnection | null = null;
 
     try {
-      if (!isFallbackCapable) setIsLoading(true);
-      setError(null);
+      if (!quiet) {
+        if (!isFallbackCapable) setIsLoading(true);
+        setError(null);
+      }
       cleanupWebRTC();
 
       const pc = new RTCPeerConnection({
@@ -253,24 +261,30 @@ export function CameraViewer({
 
       pc.oniceconnectionstatechange = () => {
         console.log("[WebRTC] ICE connection state:", pc.iceConnectionState);
-        if (pc.iceConnectionState === "connected") setIsLoading(false);
-        // An RTSP camera that loses its connection falls back to the still,
-        // which is trackRtspLive's call; only a WebRTC camera shows an error.
-        if (!isFallbackCapable && (pc.iceConnectionState === "failed" || pc.iceConnectionState === "disconnected")) {
-          setError(t("errorConnectionLost"));
+        if (pc.iceConnectionState === "connected") {
+          setIsLoading(false);
+          if (!isFallbackCapable && pcRef.current === pc) {
+            setError(null);
+            recoveryRef.current?.live();
+          }
         }
-        // A lost RTSP attempt goes back to the stills and tries again by itself.
+        // A lost attempt tries again by itself. An RTSP camera falls back to
+        // the still meanwhile, which is trackRtspLive's call; a WebRTC camera
+        // has none and says so.
+        const lost = () => {
+          cleanupWebRTC();
+          recoveryRef.current?.failed();
+          if (isFallbackCapable) return;
+          setIsLoading(false);
+          setError(t("errorConnectionLost"));
+        };
         // `disconnected` often recovers on its own, so it gets a few seconds first.
-        if (isFallbackCapable && pcRef.current === pc) {
+        if (pcRef.current === pc) {
           if (pc.iceConnectionState === "failed" || pc.iceConnectionState === "closed") {
-            cleanupWebRTC();
-            recoveryRef.current?.failed();
+            lost();
           } else if (pc.iceConnectionState === "disconnected") {
             setTimeout(() => {
-              if (pcRef.current === pc && pc.iceConnectionState === "disconnected") {
-                cleanupWebRTC();
-                recoveryRef.current?.failed();
-              }
+              if (pcRef.current === pc && pc.iceConnectionState === "disconnected") lost();
             }, DISCONNECTED_GRACE_MS);
           }
         }
@@ -348,9 +362,11 @@ export function CameraViewer({
           cleanupWebRTC();
           recoveryRef.current?.failed();
         }
-      } else {
+      } else if (!attempt || pcRef.current === attempt) {
+        cleanupWebRTC();
         setError(err instanceof Error ? err.message : t("errorWebRTC"));
         setIsLoading(false);
+        recoveryRef.current?.failed();
       }
     }
   }, [stream_type, signalingUrl, cleanupWebRTC, t]);
@@ -365,13 +381,19 @@ export function CameraViewer({
   const handleImageLoaded = () => {
     setIsLoading(false);
     setError(null);
+    if (stream_type === "mjpeg") recoveryRef.current?.live();
   };
 
   // Handle errors
   const handleError = (message: string) => {
     setIsLoading(false);
     setError(message);
+    // The still of an RTSP camera comes with its connection's own retries.
+    if (stream_type !== "rtsp") recoveryRef.current?.failed();
   };
+
+  const handleStreamError = () => handleError(t("errorStreamLoad"));
+  const handleSnapshotError = () => handleError(t("errorSnapshotLoad"));
 
   // A <video> that fails on an RTSP camera drops back to the snapshot rather
   // than replacing a working picture with an error.
@@ -406,17 +428,24 @@ export function CameraViewer({
     };
   }, [stream_type, signalingUrl, autoPlay, initWebRTC, cleanupWebRTC]);
 
+  // Opens the stream afresh: an MJPEG camera by a new address for its image,
+  // the others by a new connection.
   useEffect(() => {
-    initWebRTCRef.current = () => {
-      void initWebRTC();
+    restartRef.current = () => {
+      if (stream_type !== "mjpeg") {
+        void initWebRTC(stream_type === "webrtc");
+        return;
+      }
+      setProbing(true);
+      setStreamAttempt((n) => n + 1);
     };
-  }, [initWebRTC]);
+  }, [stream_type, initWebRTC]);
 
-  // One recovery per mounted viewer of an RTSP camera that plays by itself.
+  // One recovery per mounted viewer of a camera that plays by itself.
   useEffect(() => {
-    if (stream_type !== "rtsp" || !autoPlay) return;
+    if (!autoPlay) return;
     const recovery = createRtspRecovery({
-      start: () => initWebRTCRef.current(),
+      start: () => restartRef.current(),
       drop: () => {
         setRtspLive(false);
         cleanupWebRTC();
@@ -432,7 +461,6 @@ export function CameraViewer({
   // While the picture is live, check every few seconds that it is still moving.
   // A hidden page paints nothing, so the check only runs on a visible one.
   useEffect(() => {
-    rtspLiveRef.current = rtspLive;
     if (!rtspLive) return;
     recoveryRef.current?.live();
     const timer = setInterval(() => {
@@ -466,11 +494,17 @@ export function CameraViewer({
     return () => video.removeEventListener("timeupdate", frame);
   }, [rtspLive, videoEl]);
 
+  // An RTSP camera on its stills is not showing what it could; the others are
+  // unless they have failed (one still opening is left to finish).
+  useEffect(() => {
+    showingRef.current = stream_type === "rtsp" ? rtspLive : !error;
+  }, [stream_type, rtspLive, error]);
+
   // Back on the page, or back online: try again at once rather than wait out the delay.
   useEffect(() => {
-    if (stream_type !== "rtsp" || !autoPlay) return;
+    if (!autoPlay) return;
     const wake = () => {
-      if (document.visibilityState === "visible") recoveryRef.current?.wake(rtspLiveRef.current);
+      if (document.visibilityState === "visible") recoveryRef.current?.wake(showingRef.current);
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -482,11 +516,11 @@ export function CameraViewer({
 
   // True when a <video> element is carrying the picture, as opposed to the
   // polled still image.
-  const showsLiveVideo = stream_type === "webrtc" || rtspLive;
+  const showsLiveVideo = (stream_type === "webrtc" && !error) || rtspLive;
 
 
   // Render stream based on type
-  // The error card's retry button. Declared here, not inside renderStream:
+  // The error card's retry button, and Refresh in fullscreen. Declared here, not inside renderStream:
   // renderStream runs during render, and the compiler cannot tell that a
   // handler built in there only runs on a click.
   const retryStream = () => {
@@ -497,6 +531,7 @@ export function CameraViewer({
     if (stream_type !== "webrtc") {
       setIsLoading(true);
       setError(null);
+      setProbing(false);
       setStreamAttempt((n) => n + 1);
       // Force re-render of image
       if (imgRef.current) {
@@ -565,7 +600,7 @@ export function CameraViewer({
               alt={name}
               className="size-full object-contain"
               onLoad={handleImageLoaded}
-              onError={() => handleError(t("errorStreamLoad"))}
+              onError={handleStreamError}
             />
             {showScanlines && !isFullscreen && <ScanlineOverlay />}
           </div>
@@ -588,7 +623,7 @@ export function CameraViewer({
             isFullscreen={isFullscreen}
             showScanlines={showScanlines}
             onLoad={handleImageLoaded}
-            onError={() => handleError(t("errorSnapshotLoad"))}
+            onError={handleSnapshotError}
           />
         );
 
@@ -599,6 +634,23 @@ export function CameraViewer({
 
   return (
     <>
+      {probing && error && (
+        <img
+          hidden
+          alt=""
+          src={mjpegUrl ?? undefined}
+          onLoad={() => {
+            // The picture itself opens its own stream now.
+            setProbing(false);
+            setIsLoading(true);
+            setError(null);
+          }}
+          onError={() => {
+            setProbing(false);
+            recoveryRef.current?.failed();
+          }}
+        />
+      )}
       {!fullscreenOnly && (
         <div
           className={`camera-preview rounded-2xl border bg-card overflow-hidden elev-sm transition-colors hover:border-primary/30 cursor-pointer group ${className}`}
@@ -692,16 +744,7 @@ export function CameraViewer({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    recoveryRef.current?.reset();
-                    if (signalingUrl) {
-                      initWebRTC();
-                    }
-                    if (stream_type !== "webrtc") {
-                      setIsLoading(true);
-                      setError(null);
-                    }
-                  }}
+                  onClick={retryStream}
                 >
                   <RefreshCw className="size-4 mr-2" />
                   {t("refresh")}

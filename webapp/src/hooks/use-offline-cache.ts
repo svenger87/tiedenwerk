@@ -77,6 +77,9 @@ export function useOfflineCachedQuery<T>(
     queryKey,
     queryFn: wrappedQueryFn,
     enabled,
+    // Run without a network too: React Query would otherwise hold the fetch
+    // back, and the fallback to IndexedDB below it with it.
+    networkMode: "always",
     // Use cached data as initial data while fetching
     ...(cachedData !== undefined ? { initialData: cachedData } : {}),
     // Keep cached data longer to survive brief disconnects

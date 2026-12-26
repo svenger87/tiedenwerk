@@ -173,10 +173,13 @@ body[data-font-style-cjk="zcool-kuaile"] {
     /* Status colours used as TEXT on a light surface. --warning and --info are
        tuned as fills paired with a dark foreground; as text on a near-white
        card --warning measures 2.14:1 (audit KB-12). These are their text-safe
-       companions — same hue, enough darkness to clear 4.5:1. */
-    --warning-strong: 33 75% 33%;
-    --info-strong: 210 70% 38%;
-    --success-strong: 150 45% 30%;
+       companions — same hue, enough darkness to clear 4.5:1 on cards, muted
+       surfaces and the page, and on a tinted chip on either, in every
+       palette (e2e/status-text-contrast.spec.ts). */
+    --warning-strong: 33 75% 30%;
+    --info-strong: 210 70% 37%;
+    --success-strong: 150 45% 28%;
+    --destructive-strong: 8 57% 38%;
     --accent: 38 46% 91%;
     --accent-foreground: 33 15% 12%;
     --destructive: 8 57% 52%;
@@ -291,8 +294,9 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --state-off: 36 20% 65%;
 
     --warning-strong: 37 72% 62%;
-    --info-strong: 210 70% 68%;
+    --info-strong: 210 70% 71%;
     --success-strong: 155 45% 60%;
+    --destructive-strong: 10 72% 75%;
     --accent: 32 24% 18%;
     --accent-foreground: 38 42% 91%;
     --destructive: 10 72% 60%;
@@ -461,7 +465,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --muted:39 27% 87.6%; --muted-foreground:152 8.4% 35.1%; --label-foreground:152 8.4% 35.1%;
     --accent:39 27% 87.6%; --accent-foreground:165 4.4% 17.6%;
     --border:107 8.7% 79.8%; --input:137 5.7% 48.2%; --ring:171 42.6% 21.2%;
-    --destructive:4 51.2% 42.5%; --destructive-foreground:0 0% 100%;
+    --destructive:4 51.2% 42.5%; --destructive-foreground:0 0% 100%; --destructive-strong:4 51.2% 42.5%;
     --month-primary:171 42.6% 21.2%; --month-accent:171 42.6% 21.2%;
     --priority-low:152 8.4% 35.1%;
     --shadow-rgb:43 47 46;
@@ -475,7 +479,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --muted:153 16.1% 24.3%; --muted-foreground:143 12.9% 75.7%; --label-foreground:143 12.9% 75.7%;
     --accent:153 16.1% 24.3%; --accent-foreground:45 33.3% 95.3%;
     --border:147 11.8% 36.5%; --input:144 9.1% 56.9%; --ring:136 18.6% 71.6%;
-    --destructive:4 70.3% 65.7%; --destructive-foreground:162 21.3% 12%;
+    --destructive:4 70.3% 65.7%; --destructive-foreground:162 21.3% 12%; --destructive-strong:4 70.3% 76.5%;
     --month-primary:136 18.6% 71.6%; --month-accent:136 18.6% 71.6%;
     --priority-low:143 12.9% 75.7%;
   }

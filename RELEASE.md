@@ -203,7 +203,11 @@ The tag push runs `.github/workflows/docker.yml`, on GitHub's hosted runners:
 3. creates the GitHub Release (`scripts/publish-release.sh`, step 6) with
    `compose.yml` attached, made for this version;
 4. builds the desktop app's packages and attaches them to that release
-   (`.github/workflows/desktop.yml`).
+   (`.github/workflows/desktop.yml`). A stable release is a draft until then
+   and is published by the last step (`scripts/finish-release.sh`), because
+   installed apps look for updates in the latest release. If the Linux or
+   Windows build fails, it stays a draft: use *Re-run failed jobs*. If only
+   macOS fails, the release goes out without it, and the re-run adds it.
 
 `.github/workflows/release-rhythm.yml` then updates the bookkeeping: the
 roadmap issue's "current stable" line, and the `release-due` issue for that
@@ -234,15 +238,17 @@ Stable release notes are written by hand, with an **Upgrading** section first
 in the commit the tag points at. Once the image is published, the Docker
 workflow's `release` job (`scripts/publish-release.sh`) then:
 
-- with `docs/release-notes/vX.Y.Z.md` in the tagged tree: publishes the
-  release, titled "Tiedenwerk vX.Y.Z", with that file as its body;
+- with `docs/release-notes/vX.Y.Z.md` in the tagged tree: creates the
+  release, titled "Tiedenwerk vX.Y.Z", with that file as its body. It is a
+  draft for the 10 to 30 minutes the desktop packages take, then published;
 - with that file still marked as a draft (`(draft)` in its title, or a comment
   starting `Draft`): creates the release as a **draft** with it. Remove both
   marks when the notes are done;
 - without it: creates the release as a **draft**, with the `## [X.Y.Z]`
   section of `CHANGELOG.md` as a starting point (`scripts/release-notes.sh`).
   Nothing is announced. Open it under **Releases**, write the Upgrading
-  section, and publish it by hand.
+  section, and publish it by hand once the desktop packages are attached
+  (`latest.json` is among its files).
 
 A release candidate is published at once as a pre-release, as before (see
 "Pre-releases" above). A release that already exists for the tag, published

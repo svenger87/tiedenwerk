@@ -4,6 +4,9 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { TrendingUp } from "lucide-react";
 import { projectBalance } from "@/lib/pocket-money/interest";
+import { allowanceSchedule } from "@/lib/pocket-money/allowance";
+import { useFamilyTime } from "@/hooks/use-family-time";
+import type { PocketMoneyAccount } from "@/types/database";
 import { formatCents } from "@/lib/pocket-money/format";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -14,48 +17,27 @@ const MILESTONES: ReadonlyArray<{ days: number; labelKey: string }> = [
   { days: 365, labelKey: "horizonOneYear" },
 ];
 
-interface Props {
-  balanceCents: number;
-  pendingInterestCents: number;
-  maxBalanceEligibleCents: number;
-  aprBps: number;
-  weeklyAllowanceCents: number;
-  allowanceIntervalDays: number;
-  currency: string;
-}
-
-export function BalanceForecast({
-  balanceCents,
-  pendingInterestCents,
-  maxBalanceEligibleCents,
-  aprBps,
-  weeklyAllowanceCents,
-  allowanceIntervalDays,
-  currency,
-}: Props) {
+export function BalanceForecast({ account }: { account: PocketMoneyAccount }) {
   const t = useTranslations("settings.pocketMoney");
   const intlLocale = useIntlLocale();
+  const today = useFamilyTime().todayKey();
+  const { currency, max_balance_eligible_cents: maxBalanceEligibleCents } = account;
 
   const snapshots = useMemo(
     () =>
       projectBalance({
-        balanceCents,
-        pendingInterestCents,
-        maxBalanceEligibleCents,
-        aprBps,
-        weeklyAllowanceCents,
-        allowanceIntervalDays,
+        balanceCents: account.balance_cents,
+        pendingInterestCents: account.pending_interest_cents,
+        pendingInterestMicros: account.pending_interest_micros,
+        maxBalanceEligibleCents: account.max_balance_eligible_cents,
+        aprBps: account.apr_bps,
+        allowanceCents: account.weekly_allowance_cents,
+        schedule: allowanceSchedule(account),
+        today,
         horizonDays: 365,
         milestoneDays: MILESTONES.map((m) => m.days),
       }),
-    [
-      balanceCents,
-      pendingInterestCents,
-      maxBalanceEligibleCents,
-      aprBps,
-      weeklyAllowanceCents,
-      allowanceIntervalDays,
-    ],
+    [account, today],
   );
 
   // Reflect the eligibility-cap reality: if the projection has been
@@ -89,7 +71,7 @@ export function BalanceForecast({
         })}
       </div>
       {hitCap && (
-        <p className="text-2xs text-amber-500">
+        <p className="text-2xs text-warning-strong">
           {t("forecastCapHint", {
             cap: formatCents(maxBalanceEligibleCents, currency, intlLocale),
           })}
