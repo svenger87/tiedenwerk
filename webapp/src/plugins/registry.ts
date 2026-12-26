@@ -11,11 +11,12 @@ import { videosPlugin } from "./videos";
 import { notesPlugin } from "./notes";
 
 /**
- * The single registration point for surface plugins. Order here is the
- * order plugins appear in the nav and on the settings landing page.
+ * The registered surface plugins. Order here is the order plugins appear on
+ * /settings/plugins; the nav and the settings menu have orders of their own.
  *
- * Adding a new plugin = (1) build it under `webapp/src/plugins/<id>/`,
- * (2) import its manifest here. No other file touches required.
+ * Listing a plugin here makes it exist, but does not put it on screen: its
+ * nav entry, copy, settings entry and widget are lists of their own.
+ * docs/wiki/Plugin-Development.md names them all.
  */
 export const PLUGINS: readonly SurfacePlugin[] = [
   vehiclesPlugin,

@@ -52,6 +52,22 @@ docker compose up -d
 The steps for each Compose UI, where the data lives and how to back it up:
 [Compose UIs](https://github.com/svenger87/tiedenwerk/wiki/Compose-UIs).
 
+### Ways to run it
+
+| | For | Guide |
+| --- | --- | --- |
+| **One compose file** | Most servers: the commands above | [Compose UIs](https://github.com/svenger87/tiedenwerk/wiki/Compose-UIs) |
+| **All-in-one image** | Systems that install one container per app, such as Unraid's Docker page: the app and its database in one container with one data folder | [All-in-one image](https://github.com/svenger87/tiedenwerk/wiki/All-in-one) |
+| **Git checkout** | Changing the code, or an install from before 1.50 | [Self-hosting](https://github.com/svenger87/tiedenwerk/wiki/Self-hosting) |
+
+Those are the server; you need one of them. Phones and tablets then open it in
+the browser. For the wall screen or a PC there is also a
+**[desktop app](https://github.com/svenger87/tiedenwerk/wiki/Desktop-App)** for
+Windows and Linux (macOS as a beta), which shows your server's dashboard in a
+window or [fills the screen](https://github.com/svenger87/tiedenwerk/wiki/Wall-Screen).
+
+### The installer
+
 **The installer** does the same in one line. It needs Linux and Docker with
 Compose v2, and there is no address to configure: every device uses whichever
 address reaches the server.
@@ -290,7 +306,7 @@ Niche integrations (Tesla Fleet, Zendure SolarFlow batteries, etc.) ship as opt-
 - **[shadcn/ui](https://ui.shadcn.com/)** + **[Tailwind CSS](https://tailwindcss.com/)** for UI
 - **[TanStack Query](https://tanstack.com/query)** (server state) + **[Zustand](https://zustand-demo.pmnd.rs/)** (client state)
 - **PostgreSQL** (the [Supabase](https://supabase.com/) Postgres image) + **[PostgREST](https://postgrest.org/)**, queried with `@supabase/postgrest-js` — self-hosted; uploads and live updates (Server-Sent Events over Postgres `LISTEN`/`NOTIFY`) are served by the Next.js app itself
-- **Six containers**: `db`, `db-init` (one-shot), `rest`, `webapp`, `cron` (Ofelia), `go2rtc` — the family opens one address on one port
+- **A handful of containers**: the database, PostgREST, the webapp and go2rtc for cameras, plus one-shot helpers that prepare the first start. The webapp runs the scheduled jobs itself; a git install has a `cron` container (Ofelia) for them. The all-in-one image holds the app, its database and PostgREST in one container. Either way the family opens one address on one port
 - **[next-intl](https://next-intl.dev/)** for app translations
 - **[Framer Motion](https://www.framer.com/motion/)** for transitions
 - **Service worker + IndexedDB** for offline shopping
@@ -302,7 +318,7 @@ Niche integrations (Tesla Fleet, Zendure SolarFlow batteries, etc.) ship as opt-
 
 Tiedenwerk is hardware-agnostic — any HDMI display + any small PC works. For people who want a known-good combination, [Reference build](https://github.com/svenger87/tiedenwerk/wiki/Reference-Build) documents one ~€700 setup with a 27" capacitive touchscreen + a Mele Quieter 4C mini-PC + a custom oak frame, with a complete BOM, wiring, and what didn't work.
 
-For software side of the kiosk install: [Windows 11 (Mele 4C)](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Windows-11-Mele-4C) walks through Edge `--kiosk` mode + the on-screen keyboard, and [Linux guidance](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Linux-Guidance) covers Cage / GNOME / X11 alternatives. A Raspberry Pi works as a wall screen in Chromium's kiosk mode ([Wall screen → Raspberry Pi](https://github.com/svenger87/tiedenwerk/wiki/Wall-Screen#raspberry-pi-in-the-browser)).
+For the software on the wall PC, install the [desktop app](https://github.com/svenger87/tiedenwerk/wiki/Desktop-App) (Windows or Linux) and follow [Wall screen](https://github.com/svenger87/tiedenwerk/wiki/Wall-Screen): it fills the screen, starts with the computer and switches the display off when nobody is there. The older guides for a browser kiosk without the app, [Windows 11](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Windows-11-Mele-4C) and [Linux](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Linux-Guidance), still work. A Raspberry Pi works as a wall screen in Chromium's kiosk mode ([Wall screen → Raspberry Pi](https://github.com/svenger87/tiedenwerk/wiki/Wall-Screen#raspberry-pi-in-the-browser)).
 
 ---
 
@@ -310,11 +326,12 @@ For software side of the kiosk install: [Windows 11 (Mele 4C)](https://github.co
 
 The wiki is the source of truth for everything beyond this README:
 
-- **Getting started** — [Quick-start](https://github.com/svenger87/tiedenwerk/wiki/Quick-start), [Self-hosting](https://github.com/svenger87/tiedenwerk/wiki/Self-hosting)
+- **Getting started** — [Quick-start](https://github.com/svenger87/tiedenwerk/wiki/Quick-start), [Compose UIs](https://github.com/svenger87/tiedenwerk/wiki/Compose-UIs), [All-in-one image](https://github.com/svenger87/tiedenwerk/wiki/All-in-one), [Self-hosting](https://github.com/svenger87/tiedenwerk/wiki/Self-hosting)
+- **Wall screen and desktop** — [Desktop app](https://github.com/svenger87/tiedenwerk/wiki/Desktop-App), [Wall screen](https://github.com/svenger87/tiedenwerk/wiki/Wall-Screen)
 - **Architecture** — [Architecture overview](https://github.com/svenger87/tiedenwerk/wiki/Architecture), [Security model](https://github.com/svenger87/tiedenwerk/wiki/Security-and-Threat-Model)
 - **Built-in features** — [Dashboard](https://github.com/svenger87/tiedenwerk/wiki/Dashboard) · [Calendar](https://github.com/svenger87/tiedenwerk/wiki/Calendar) · [Shopping](https://github.com/svenger87/tiedenwerk/wiki/Shopping) · [Recipes & meals](https://github.com/svenger87/tiedenwerk/wiki/Recipes) · [Tasks](https://github.com/svenger87/tiedenwerk/wiki/Tasks) · [Notes](https://github.com/svenger87/tiedenwerk/wiki/Notes) · [Messages](https://github.com/svenger87/tiedenwerk/wiki/Messages) · [Timers](https://github.com/svenger87/tiedenwerk/wiki/Timers) · [Media players](https://github.com/svenger87/tiedenwerk/wiki/Media-Players) · [Birthdays](https://github.com/svenger87/tiedenwerk/wiki/Birthdays) · [Schedule](https://github.com/svenger87/tiedenwerk/wiki/Schedule) · [Smart home](https://github.com/svenger87/tiedenwerk/wiki/Smart-Home) · [Screensaver](https://github.com/svenger87/tiedenwerk/wiki/Screensaver) · [People & devices](https://github.com/svenger87/tiedenwerk/wiki/People-and-Devices) · [Notifications](https://github.com/svenger87/tiedenwerk/wiki/Notifications) · [Themes & locales](https://github.com/svenger87/tiedenwerk/wiki/Themes)
 - **Integrations** — [Google Calendar](https://github.com/svenger87/tiedenwerk/wiki/Google-Calendar) · [CalDAV](https://github.com/svenger87/tiedenwerk/wiki/CalDAV) · [Home Assistant](https://github.com/svenger87/tiedenwerk/wiki/Home-Assistant) · [Immich](https://github.com/svenger87/tiedenwerk/wiki/Immich) · [Bring!](https://github.com/svenger87/tiedenwerk/wiki/Bring) · [OpenWeatherMap](https://github.com/svenger87/tiedenwerk/wiki/OpenWeatherMap) · [Cameras](https://github.com/svenger87/tiedenwerk/wiki/Cameras)
-- **Hardware** — [Reference build (BOM + frame)](https://github.com/svenger87/tiedenwerk/wiki/Reference-Build) · [Windows kiosk](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Windows-11-Mele-4C) · [Linux guidance](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Linux-Guidance) · [LD2410 presence sensor](https://github.com/svenger87/tiedenwerk/wiki/Presence-Sensor)
+- **Hardware** — [Reference build (BOM + frame)](https://github.com/svenger87/tiedenwerk/wiki/Reference-Build) · [Browser kiosk on Windows](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Windows-11-Mele-4C) · [Browser kiosk on Linux](https://github.com/svenger87/tiedenwerk/wiki/Kiosk-Linux-Guidance) · [LD2410 presence sensor](https://github.com/svenger87/tiedenwerk/wiki/Presence-Sensor)
 - **Extending Tiedenwerk** — [Vehicles](https://github.com/svenger87/tiedenwerk/wiki/Vehicles) · [Stonks](https://github.com/svenger87/tiedenwerk/wiki/Stonks) · [Pocket Money](https://github.com/svenger87/tiedenwerk/wiki/Pocket-Money) · [Plugin development](https://github.com/svenger87/tiedenwerk/wiki/Plugin-Development) · [Plugin directory](https://github.com/svenger87/tiedenwerk/wiki/Plugin-Directory)
 - **[Troubleshooting](https://github.com/svenger87/tiedenwerk/wiki/Troubleshooting)** — known issues + fixes
 
@@ -331,7 +348,7 @@ its sample data hourly.
 **Where the real Tiedenwerk lives.** The source is
 [github.com/svenger87/tiedenwerk](https://github.com/svenger87/tiedenwerk), the
 Docker image is `ghcr.io/svenger87/tiedenwerk` (published as
-`ghcr.io/svenger87/tiedenwerk` too, until 2.0), the website is
+`ghcr.io/svenger87/kinboard` too, until 2.0), the website is
 [tiedenwerk.com](https://tiedenwerk.com), and the Home Assistant integration is
 [svenger87/tiedenwerk-homeassistant](https://github.com/svenger87/tiedenwerk-homeassistant).
 Other websites, apps and container images called Tiedenwerk, on other domains or
@@ -356,7 +373,7 @@ Quick orientation:
 - **Plugins** — the plugin system isn't carved in stone yet; open a discussion to help shape it
 - **Security** — see [`SECURITY.md`](SECURITY.md) — please don't file public issues for credential / data-access vulnerabilities
 
-CI runs ESLint + i18n bundle parity + shellcheck on every PR. The codebase deliberately doesn't run `next build` in CI to keep the dev-server experience predictable; production builds happen in the Docker image workflow.
+CI runs on every PR: ESLint, the type check, the translation check, a syntax check of the shell scripts, the migration checks, the Playwright specs and a production build. [`ci.yml`](.github/workflows/ci.yml) has the whole list, and [`CONTRIBUTING.md`](CONTRIBUTING.md) says which of them to run yourself.
 
 ---
 

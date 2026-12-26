@@ -64,11 +64,12 @@ is HTTPS, but only devices in your tailnet reach it ([HTTPS](HTTPS#ai-assistants
 
 Claude Code runs on your computer, so it can reach Tiedenwerk on your own
 network as well as over the internet. Use whichever address that computer can
-reach.
+reach: in the commands below, replace `http://192.168.1.50:3001` with the address
+you open Tiedenwerk under. `3001` is the port of a new install.
 
 ### Sign in through Tiedenwerk (OAuth)
 
-    claude mcp add --transport http kinboard http://tiedenwerk.local:3000/api/mcp
+    claude mcp add --transport http tiedenwerk http://192.168.1.50:3001/api/mcp
 
 The first time Claude Code uses the server, it opens the same consent page in
 your browser, with the same settings PIN. The page adds a warning: *"This
@@ -85,7 +86,7 @@ to say no to a consent page you did not start.
    only a hash. It starts with `kbi_`.
 3. Pass it as a header:
 
-       claude mcp add --transport http kinboard http://tiedenwerk.local:3000/api/mcp \
+       claude mcp add --transport http tiedenwerk http://192.168.1.50:3001/api/mcp \
          --header "Authorization: Bearer kbi_…"
 
 A hand-made token is different from a connection made through the consent

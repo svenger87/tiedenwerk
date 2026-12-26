@@ -34,7 +34,7 @@ servers:
   - url: "{tiedenwerk_url}/api/integration/v1"
     variables:
       tiedenwerk_url:
-        default: "http://tiedenwerk.local:3000"
+        default: "http://tiedenwerk.local:3001"
         description: The address of the Tiedenwerk instance.
 
 security:
