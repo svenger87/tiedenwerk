@@ -19,7 +19,9 @@ import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
 import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
+import { newAmbiguousAddress } from "@/lib/camera-login";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
+import { withSettingLock } from "@/lib/setting-lock";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
@@ -281,6 +283,11 @@ export async function PUT(request: NextRequest) {
     );
   }
 
+  return withSettingLock(family_id, key, () => storeSetting(family_id, key, value));
+}
+
+/** Writes a checked setting, its secrets apart; one at a time per setting (lib/setting-lock.ts). */
+async function storeSetting(family_id: string, key: string, value: any): Promise<NextResponse> {
   const db = createAdminClient();
 
   let valueToStore = value;
@@ -298,6 +305,15 @@ export async function PUT(request: NextRequest) {
     } catch (err) {
       await logApiError("settings PUT read", err);
       return apiError("could not read the saved setting, so nothing was changed", "unavailable");
+    }
+    if (key === SETTINGS_KEYS.cameras) {
+      const camera = newAmbiguousAddress(value, previous);
+      if (camera !== null) {
+        return NextResponse.json(
+          { error: `"${camera}": it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40` },
+          { status: 400 }
+        );
+      }
     }
     const { publicValue, secretValue } = splitSecrets(
       key,
@@ -387,9 +403,12 @@ export async function DELETE(request: NextRequest) {
   const locked = await requireUnlockForSecrets(auth.session, key);
   if (locked) return locked;
 
+  return withSettingLock(family_id, key, () => removeSetting(family_id, key));
+}
+
+async function removeSetting(family_id: string, key: string): Promise<NextResponse> {
   const db = createAdminClient();
 
-   
   const { error } = await db
     .from("settings")
     .delete()

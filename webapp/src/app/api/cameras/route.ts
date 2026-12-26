@@ -257,17 +257,18 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    if (camera.auth) {
-      if (camera.auth.type === "digest") {
+    const login = cameraLogin(camera, from);
+    if (login) {
+      if ((camera.auth?.type ?? "digest") === "digest") {
         response = await fetchWithDigestAuth(
           url,
-          camera.auth.username,
-          camera.auth.password,
+          login.username,
+          login.password,
           signal,
         );
       } else {
         // Basic auth
-        const authHeader = Buffer.from(`${camera.auth.username}:${camera.auth.password}`).toString("base64");
+        const authHeader = Buffer.from(`${login.username}:${login.password}`).toString("base64");
         response = await fetch(url, {
           headers: {
             Authorization: `Basic ${authHeader}`,

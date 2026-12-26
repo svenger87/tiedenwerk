@@ -46,7 +46,9 @@ rtsp://192.168.1.100:554/stream1
 
 Paste the URL, enter the camera's user name and password under **Authentication**, and that is the whole setup — Tiedenwerk hands it to go2rtc, which connects to the camera and returns frames. You do not need an entry in `go2rtc.yaml` for this; that file is for the named streams described under WebRTC below.
 
-If you paste a URL with the login in it (`rtsp://user:pass@…`), saving moves the user name and password into the **Authentication** fields: the password is then kept where no screen can read it and is not in the [family backup](Security-and-Threat-Model#integration-credentials). Cameras saved that way before are changed by themselves when the server starts after the update, and keep working. If the fields already hold another login that the snapshot URL needs, the stream keeps its own beside it, and the camera's dialog says so.
+If you paste a URL with the login in it (`rtsp://user:pass@…`), saving moves the user name and password into the **Authentication** fields: the password is then kept where no screen can read it and is not in the [family backup](Security-and-Threat-Model#integration-credentials). Cameras saved that way before are changed by themselves when the server starts after the update, and keep working. If the fields already hold another login that the snapshot URL needs, or the two URLs name different hosts, the URL keeps its own login beside the fields. The camera's dialog says so and can remove it, and it goes by itself when you change that URL's scheme, host or port. The login in the fields stays when a camera only gets a new address.
+
+A `/`, `?` or `#` in a password typed into a URL has to be written as `%2F`, `%3F` or `%23`, and an `@` as `%40`. Where it can't be told where the login ends, saving refuses the URL and says so.
 
 Only a login in front of the address (`user:pass@`) is recognised. One in the query (`?user=…&pwd=…`, or a go2rtc address with a camera's whole URL in `src=`) stays readable for every screen of the family; use the fields or a named stream in `go2rtc.yaml` instead.
 

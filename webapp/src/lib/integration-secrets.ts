@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/db/server";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { API_KEY_FIELDS } from "@/lib/api-key-status";
-import { moveCameraLogins } from "@/lib/camera-login";
+import { forgetMovedLogins, moveCameraLogins } from "@/lib/camera-login";
 import { asJson } from "@/lib/db/json";
 import type { Json } from "@/types/database";
 
@@ -371,11 +371,12 @@ export function applySentinels(
  */
 export function resolveSentinels(
   key: string,
-  value: unknown,
+  given: unknown,
   previous: unknown
 ): unknown {
   const paths = SECRET_FIELDS[key];
-  if (!paths || value === null || value === undefined) return value;
+  if (!paths || given === null || given === undefined) return given;
+  const value = key === SETTINGS_KEYS.cameras ? forgetMovedLogins(given, previous, SECRET_SENTINEL) : given;
 
   // Explicitly unknown: the guard above narrows `value` to `{}`, and
   // deletePath returns unknown, so an inferred type will not hold both.

@@ -1,5 +1,5 @@
 import type { CameraConfig } from "@/types/home-assistant";
-import { isRtspUrl } from "@/lib/go2rtc";
+import { SCHEME } from "@/lib/redact-url";
 
 /**
  * The login out of a camera's address, into the fields that are kept secret.
@@ -7,23 +7,28 @@ import { isRtspUrl } from "@/lib/go2rtc";
  * `rtsp://user:pass@camera/live` works, but the address is ordinary family
  * content: every screen reads it and it is in the family backup. The password
  * fields are not (lib/integration-secrets.ts). So wherever a camera setting is
- * saved, read or exported, a password in an address moves to `auth`, and
+ * saved, read or exported, a password in an address moves out of it, and
  * lib/go2rtc.ts puts it back on the server when the camera is asked.
  *
- * Which login goes where follows what each address did with it before:
+ * The two addresses of a camera can be two devices, and a login only ever
+ * goes where it was typed for. It moves into the Authentication fields
+ * (`auth`), which both addresses sign in with, when that changes nothing for
+ * the other one's host; otherwise the address keeps it beside them, in
+ * `stream_auth` or `snapshot_auth`. An address's own login goes before the
+ * fields, as one written into it did.
  *
- * - An rtsp address used its own login over the fields. That stays: if the
- *   fields are free, or nothing else signs in with them, they take it;
- *   otherwise the address keeps its login beside them, in `stream_auth` or
- *   `snapshot_auth`.
- * - An http address with a login in it was never fetched (`fetch` refuses
- *   one), so its login only fills fields that are still empty.
- *
- * A user name without a password is no secret and stays where it is.
+ * A user name without a password stays where it is.
  */
 
 type Login = { username: string; password: string };
 type Camera = Record<string, unknown>;
+const ADDRESSES = ["stream", "snapshot"] as const;
+const otherOf = { stream: "snapshot", snapshot: "stream" } as const;
+
+/** Source prefixes (`ffmpeg:`), scheme, authority, and the rest from its first `/`, `?` or `#`. */
+const ADDRESS = new RegExp(String.raw`^(\s*(?:${SCHEME}:)*?${SCHEME}:\/\/)([^/?#]*)([\s\S]*)$`, "i");
+const CERTAIN_HOST = /^(?:\d{1,3}(?:\.\d{1,3}){3}|localhost)$/i;
+const DEFAULT_PORT: Record<string, string> = { rtsp: "554", rtsps: "322", http: "80", https: "443" };
 
 /** `%41` → `A`, anything that is no valid escape as typed. */
 function decode(value: string): string {
@@ -41,22 +46,59 @@ function decode(value: string): string {
   }
 }
 
+/**
+ * An address read into its parts, and how sure that is.
+ *
+ * The login ends at the last `@` before the path. A `/`, `?` or `#` typed
+ * into a password as is ends the authority early, though: what is left of it
+ * is `user:start-of-password`. With a port that is no number that is certain,
+ * and the login ends at the last `@` there is. With a number,
+ * `rtsp://name:12/34@host` is just as well a path with an `@` in it, on a
+ * host called `name`: such an address is `ambiguous`.
+ */
+function read(address: unknown): { head: string; userinfo: string | null; tail: string; ambiguous: boolean } | null {
+  const m = typeof address === "string" ? ADDRESS.exec(address) : null;
+  if (!m) return null;
+  const [, head, authority, rest] = m;
+  const at = authority.lastIndexOf("@");
+  const userinfo = at < 0 ? null : authority.slice(0, at);
+  const plain = { head, userinfo, tail: authority.slice(at + 1) + rest, ambiguous: false };
+  // A second address in the query (`?src=rtsp://…@…`) says nothing about this one.
+  if (!rest.includes("@") || rest.includes("://")) return plain;
+  // `rtsp://u:p@cam/a@b`: a path with an `@`, or a password with an `@` and a `/`.
+  if (userinfo?.includes(":")) return { ...plain, ambiguous: !CERTAIN_HOST.test(plain.tail.split(/[:/?#]/)[0]) };
+  const port = /^([^[\]:]*):(.*)$/.exec(authority.slice(at + 1));
+  if (!port) return plain;
+  if (/^\d*$/.test(port[2])) return { ...plain, ambiguous: !CERTAIN_HOST.test(port[1]) };
+  const end = rest.lastIndexOf("@");
+  return { head, userinfo: authority + rest.slice(0, end), tail: rest.slice(end + 1), ambiguous: rest.indexOf("@") !== end };
+}
+
+/** Whether it cannot be told where the login in an address ends. */
+export function ambiguousAddress(address: unknown): boolean {
+  return read(address)?.ambiguous ?? false;
+}
+
 /** An address and the login typed into it; null when there is no password in it. */
 export function loginInAddress(address: unknown): { address: string; login: Login } | null {
-  if (typeof address !== "string") return null;
-  // The login ends at the last `@` before the path. An address that cannot be
-  // read that way (a `/`, `?` or `#` typed into the password) never reached a
-  // camera; its login ends at the last `@` there is.
-  const m =
-    /^(\s*[a-z][a-z0-9+.-]*:\/\/)([^/?#]*)@([\s\S]*)$/i.exec(address) ??
-    (URL.canParse(address) ? null : /^(\s*[a-z][a-z0-9+.-]*:\/\/)([\s\S]*)@([\s\S]*)$/i.exec(address));
-  if (!m) return null;
-  const colon = m[2].indexOf(":");
-  if (colon < 0 || colon === m[2].length - 1) return null;
+  const parts = read(address);
+  const colon = parts?.userinfo?.indexOf(":") ?? -1;
+  if (!parts?.userinfo || colon < 0 || colon === parts.userinfo.length - 1) return null;
   return {
-    address: m[1] + m[3],
-    login: { username: decode(m[2].slice(0, colon)), password: decode(m[2].slice(colon + 1)) },
+    address: parts.head + parts.tail,
+    login: { username: decode(parts.userinfo.slice(0, colon)), password: decode(parts.userinfo.slice(colon + 1)) },
   };
+}
+
+/** The machine an address names: its host, and with scheme and port. */
+function machine(address: unknown): { host: string; endpoint: string } | null {
+  const parts = read(address);
+  const m = parts && /^(\[[^\]]*\]|[^:/?#]*)(?::(\d*))?/.exec(parts.tail);
+  if (!m) return null;
+  const scheme = parts.head.trim().toLowerCase();
+  const host = m[1].toLowerCase();
+  const port = m[2] || DEFAULT_PORT[scheme.split(":").at(-2) ?? ""] || "";
+  return { host, endpoint: `${scheme}${host}:${port}` };
 }
 
 const isLogin = (v: unknown): v is Login =>
@@ -67,41 +109,89 @@ const same = (a: Login, b: Login) => a.username === b.username && a.password ===
 export function moveCameraLogin<T>(camera: T): T {
   if (typeof camera !== "object" || camera === null) return camera;
   const out = { ...camera } as Camera;
-  const own = (["stream", "snapshot"] as const).flatMap((name) => {
+  let own = ADDRESSES.flatMap((name) => {
     const found = loginInAddress(out[`${name}_url`]);
     if (!found) return [];
     out[`${name}_url`] = found.address;
-    return [{ field: `${name}_auth`, rtsp: isRtspUrl(found.address), login: found.login }];
+    return [{ name, login: found.login }];
   });
   if (own.length === 0) return camera;
+  // A login without a user name gave way to the fields (withRtspCredentials).
+  if (isLogin(out.auth)) own = own.filter((o) => o.login.username);
 
-  // A login without a name gave way to the fields (withRtspCredentials).
-  const rtsp = own.filter((o) => o.rtsp && o.login.username);
-  // Whether an address signs in with the fields, having no login of its own.
-  const fieldsInUse = (["stream", "snapshot"] as const).some((name) => {
-    const url = out[`${name}_url`];
-    if (typeof url !== "string" || !url) return false;
-    if (rtsp.some((o) => o.field === `${name}_auth`)) return false;
-    return !isRtspUrl(url) || !isLogin(out[`${name}_auth`]);
-  });
-  const fields = isLogin(out.auth) ? out.auth : null;
-  let auth: Login = fields ?? (rtsp[0] ?? own[0]).login;
-  if (fields && !fieldsInUse && rtsp[0]) auth = rtsp[0].login;
-  // Digest answers a camera that asks and sends nothing to one that does not.
-  out.auth = { type: "digest", ...(out.auth as object | undefined), username: auth.username, password: auth.password };
-  for (const { field, login } of rtsp) {
-    if (same(login, auth)) delete out[field];
-    else out[field] = login;
+  let taken = false;
+  for (const { name, login } of own) {
+    const other = otherOf[name];
+    const otherUrl = out[`${other}_url`];
+    const sameHost = !otherUrl || machine(otherUrl)?.host === machine(out[`${name}_url`])?.host;
+    const otherUsesFields = Boolean(otherUrl) && !own.some((o) => o.name === other) && !isLogin(out[`${other}_auth`]);
+    const fields = isLogin(out.auth) ? out.auth : null;
+    if (fields && same(fields, login)) {
+      delete out[`${name}_auth`];
+    } else if (!taken && sameHost && !(fields && otherUsesFields)) {
+      // Digest answers a camera that asks, and sends nothing to one that does not.
+      out.auth = { type: "digest", ...(out.auth as object | undefined), ...login };
+      delete out[`${name}_auth`];
+      taken = true;
+    } else {
+      out[`${name}_auth`] = login;
+    }
   }
   return out as T;
 }
 
-/** `moveCameraLogin` for a whole `cameras` setting; the same value when nothing moves. */
-export function moveCameraLogins<T>(value: T): T {
+const camerasOf = (value: unknown): unknown[] | null => {
   const cameras = (value as { cameras?: unknown } | null | undefined)?.cameras;
-  if (!Array.isArray(cameras)) return value;
-  const moved = cameras.map(moveCameraLogin);
-  return moved.some((c, i) => c !== cameras[i]) ? { ...value, cameras: moved } : value;
+  return Array.isArray(cameras) ? cameras : null;
+};
+
+/** `value` with each camera changed by `change`; the same value when none is. */
+function mapCameras<T>(value: T, change: (camera: unknown) => unknown): T {
+  const cameras = camerasOf(value);
+  if (!cameras) return value;
+  const changed = cameras.map(change);
+  return changed.some((c, i) => c !== cameras[i]) ? { ...value, cameras: changed } : value;
+}
+
+/** `moveCameraLogin` for a whole `cameras` setting. */
+export function moveCameraLogins<T>(value: T): T {
+  return mapCameras(value, moveCameraLogin);
+}
+
+const cameraIn = (value: unknown, id: unknown) =>
+  camerasOf(value)?.find((c) => typeof id === "string" && (c as Camera | null)?.id === id) as Camera | undefined;
+
+/**
+ * A save sends an address's own login back masked. When the address now names
+ * another machine (scheme, host or port), the stored login is not for it and
+ * goes: only one typed with the new address counts.
+ */
+export function forgetMovedLogins<T>(value: T, previous: unknown, masked: string): T {
+  return mapCameras(value, (camera) => {
+    const before = cameraIn(previous, (camera as Camera | null)?.id);
+    if (!before) return camera;
+    const out = { ...(camera as Camera) };
+    let changed = false;
+    for (const name of ADDRESSES) {
+      if ((out[`${name}_auth`] as Login | undefined)?.password !== masked) continue;
+      if (machine(out[`${name}_url`])?.endpoint === machine(before[`${name}_url`])?.endpoint) continue;
+      delete out[`${name}_auth`];
+      changed = true;
+    }
+    return changed ? out : camera;
+  });
+}
+
+/** The name of the first camera whose address was changed to an ambiguous one, else null. */
+export function newAmbiguousAddress(value: unknown, previous: unknown): string | null {
+  for (const camera of (camerasOf(value) ?? []) as (Camera | null)[]) {
+    const before = cameraIn(previous, camera?.id);
+    for (const name of ADDRESSES) {
+      const url = camera?.[`${name}_url`];
+      if (url !== before?.[`${name}_url`] && ambiguousAddress(url)) return String(camera?.name ?? camera?.id ?? "?");
+    }
+  }
+  return null;
 }
 
 /** The login one of a camera's addresses signs in with: its own, else the fields. */
