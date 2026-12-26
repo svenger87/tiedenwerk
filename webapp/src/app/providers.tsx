@@ -1,9 +1,9 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useState, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
 import { useTranslations } from "next-intl";
 import { AnimatePresence } from "framer-motion";
 import { useRealtimeSync, useIdleTimeout } from "@/hooks";
@@ -20,6 +20,7 @@ import { takeoverCamera } from "@/lib/camera-takeover";
 import { useFamilyStore } from "@/stores/family-store";
 import { Screensaver } from "@/components/screensaver";
 import { useLayoutDefaults, useLayouts, useOwnDeviceLayout } from "@/hooks/use-layouts";
+import { AppQueryClient } from "@/lib/app-query-client";
 import { AuthGuard } from "@/components/auth-guard";
 import { RestoreReportDialog } from "@/components/restore-report-dialog";
 import { clearUnlock, isSettingsPath } from "@/lib/pin-session";
@@ -310,15 +311,8 @@ export function Providers({ children }: { children: ReactNode }) {
   const common = useTranslations("common");
   const [queryClient] = useState(
     () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 60 * 1000, // 1 minute
-            gcTime: 5 * 60 * 1000, // Garbage collect after 5 min
-            refetchOnWindowFocus: true,
-          },
-        },
-      })
+      // One toast however many saves were refused.
+      new AppQueryClient(() => toast.error(common("settingsNotReadToast"), { id: "setting-not-read" }))
   );
 
   return (

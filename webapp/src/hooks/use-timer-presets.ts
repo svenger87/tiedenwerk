@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys, requireFamilyId, useSetting } from "./use-queries";
 import { useFamilyStore } from "@/stores/family-store";
+import { requireSettingRead } from "@/lib/setting-read";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { isDefaultTimerPresets, timerPresets } from "@/lib/timer-presets";
 
@@ -39,6 +40,7 @@ export function useSaveTimerPresets() {
   return useMutation({
     mutationFn: async (presets: number[] | null) => {
       const familyId = requireFamilyId(family);
+      requireSettingRead(queryClient, queryKeys.settings(familyId, SETTINGS_KEYS.timerWidget));
       const res = await fetch("/api/settings", {
         method: presets ? "PUT" : "DELETE",
         headers: { "Content-Type": "application/json" },

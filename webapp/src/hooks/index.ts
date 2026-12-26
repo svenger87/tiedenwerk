@@ -212,6 +212,7 @@ export {
   useHomeAssistantStatus,
   useHomeAssistantConfig,
   useHomeAssistantConnectionCheck,
+  isHaUnreachable,
   useTestHomeAssistantConnection,
   useSaveHomeAssistantSettings,
   useDisconnectHomeAssistant,

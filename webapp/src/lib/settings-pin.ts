@@ -25,9 +25,8 @@ const HOUR_MS = 60 * 60_000;
 const failuresByFamily = new Map<string, number[]>();
 
 /**
- * Reads the stored PIN, and throws when it cannot. `getStoredSecrets` turns a
- * failed query into "no row", which here would read as "this family has no
- * PIN" — and with the PIN now a server-side boundary (requireSettingsUnlock),
+ * Reads the stored PIN, and throws when it cannot. A failed query taken for
+ * "no row" would read as "this family has no PIN" — and with the PIN now a server-side boundary (requireSettingsUnlock),
  * "no PIN" means "unlocked". A database hiccup must fail closed instead.
  */
 async function loadStoredPin(familyId: string): Promise<string | null> {

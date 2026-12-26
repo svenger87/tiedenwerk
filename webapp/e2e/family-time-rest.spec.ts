@@ -81,7 +81,7 @@ test("a family without a zone: the board, the tasks, the reminders and quiet hou
   expect(src("app/api/time-zone/route.ts")).toContain("return NextResponse.json({ server: serverTimeZone() });");
   expect(src("lib/family-time.ts")).toMatch(/if \(isValidTimeZone\(data\?\.value\)\) return data\.value;\n\s+return serverTimeZone\(\);/);
   // Quiet hours (and, with #802, the birthday and meal-prep reminders).
-  expect(src("app/api/cron/process-notifications/route.ts")).toContain("familyTimeZone(");
+  expect(src("app/api/cron/process-notifications/route.ts")).toContain("readFamilyTimeZone(");
   // Without TZ the server's zone is the stack's default.
   const saved = process.env.TZ;
   try {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
@@ -164,6 +164,38 @@ export default function GoogleSettingsPage() {
     }
   };
 
+  // A calendar just ticked has no events until a sync has run. One sync at a
+  // time: another tick meanwhile asks for one more after it.
+  const tickSync = useRef({ running: false, again: false });
+  const syncAfterTick = async () => {
+    const state = tickSync.current;
+    state.again = true;
+    if (state.running) return;
+    state.running = true;
+    try {
+      while (state.again) {
+        state.again = false;
+        const result = await syncCalendar.mutateAsync();
+        if (!state.again) warnAboutFailedCalendars(result.failed_calendars);
+      }
+    } catch {
+      toast.error(t("syncFailedToastTitle"), {
+        description: t("syncFailedToastDescription"),
+      });
+    } finally {
+      state.running = false;
+    }
+  };
+
+  /** True when there was something to warn about. */
+  const warnAboutFailedCalendars = (names?: string[]) => {
+    if (!names?.length) return false;
+    toast.warning(t("syncPartialToastTitle"), {
+      description: t("calendarsFailed", { names: names.join(", ") }),
+    });
+    return true;
+  };
+
   const handleToggleCalendar = async (id: string) => {
     const newEnabled = enabledCalendarIds.includes(id)
       ? enabledCalendarIds.filter((c) => c !== id)
@@ -174,6 +206,7 @@ export default function GoogleSettingsPage() {
     try {
       await updateEnabledCalendars.mutateAsync(newEnabled);
       enabledDraft.settle();
+      if (newEnabled.includes(id)) void syncAfterTick();
     } catch {
       // Revert on error
       enabledDraft.reset();
@@ -242,13 +275,15 @@ export default function GoogleSettingsPage() {
       clearInterval(interval);
       setSyncProgress(100);
 
-      toast.success(t("syncedToastTitle"), {
-        description: t("syncedToastDescription", {
-          created: result.created,
-          updated: result.updated,
-          deleted: result.deleted,
-        }),
-      });
+      if (!warnAboutFailedCalendars(result.failed_calendars)) {
+        toast.success(t("syncedToastTitle"), {
+          description: t("syncedToastDescription", {
+            created: result.created,
+            updated: result.updated,
+            deleted: result.deleted,
+          }),
+        });
+      }
 
       setTimeout(() => setSyncProgress(0), 1000);
     } catch {
@@ -327,6 +362,7 @@ export default function GoogleSettingsPage() {
             connectedLabel={t("connectedBadge")}
             connectedSubtitle={googleStatus?.email ?? undefined}
             lastSync={isConnected ? formatLastSync(googleStatus?.last_sync) : undefined}
+            meta={isConnected && !googleStatus?.auto_sync ? [{ label: "", value: t("autoSyncOff") }] : undefined}
             onConnect={isUnconfigured ? undefined : handleConnect}
             onDisconnect={isConnected && !googleStatus?.needs_reauth ? handleDisconnect : undefined}
             connectLabel={t("connectButton")}
@@ -386,6 +422,11 @@ export default function GoogleSettingsPage() {
                       {syncCalendar.isPending ? t("syncing") : t("syncNow")}
                     </Button>
                   </div>
+                  {!!googleStatus?.failed_calendars?.length && (
+                    <p className="mt-3 border-t border-border/50 pt-3 text-sm text-destructive [overflow-wrap:anywhere]">
+                      {t("calendarsFailed", { names: googleStatus.failed_calendars.map((c) => c.name).join(", ") })}
+                    </p>
+                  )}
                   {syncProgress > 0 && (
                     <div className="mt-4">
                       <Progress value={syncProgress} aria-label={t("syncing")} className="h-1" />
@@ -432,7 +473,8 @@ export default function GoogleSettingsPage() {
                           </Badge>
                         )}
                       </div>
-                      {googleStatus?.auto_sync_error && (
+                      {/* Failed calendars are named above, in the reader's language. */}
+                      {googleStatus?.auto_sync_error && !googleStatus.failed_calendars?.length && (
                         <p className="text-xs text-destructive mt-2">
                           {googleStatus.auto_sync_error}
                         </p>
