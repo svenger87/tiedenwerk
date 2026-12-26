@@ -221,22 +221,38 @@ export default function SettingsPage() {
     };
   }, [family?.id]);
 
-  const handleFeedGenerate = async () => {
+  // "show" fetches the link in use, "enable" does too and makes one only when
+  // there is none (the status above may not have loaded), "rotate" replaces
+  // it, "off" ends it. All behind the settings PIN on the server.
+  const handleFeed = async (action: "show" | "enable" | "rotate" | "off") => {
     if (!family?.id || feedLoading) return;
     setFeedLoading(true);
     try {
-      const res = await fetch("/api/calendar/feed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ family_id: family.id }),
-      });
+      const request = (method: "POST" | "DELETE", show?: true) =>
+        fetch("/api/calendar/feed", {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ family_id: family.id, show }),
+        });
+      let res =
+        action === "off" ? await request("DELETE") : await request("POST", action === "rotate" ? undefined : true);
+      if (action === "enable" && res.status === 404) res = await request("POST");
+      if (await isPinRequired(res)) {
+        relockSettings();
+        return;
+      }
+      if (action === "show" && res.status === 404) {
+        // Switched off on another screen in the meantime.
+        setFeedEnabled(false);
+        return;
+      }
       if (!res.ok) throw new Error(`Feed request failed: ${res.status}`);
       const data = await res.json();
-      setFeedUrl(data.url);
-      setFeedEnabled(true);
+      setFeedUrl(action === "off" ? null : data.url);
+      setFeedEnabled(action !== "off");
     } catch (err) {
       console.error("settings: calendar feed failed:", err);
-      toast.error(t("feedFailed"));
+      toast.error(t(action === "off" ? "feedOffFailed" : action === "show" ? "feedShowFailed" : "feedFailed"));
     } finally {
       setFeedLoading(false);
     }
@@ -636,18 +652,49 @@ export default function SettingsPage() {
           the benign "download a backup" button 12px above it — same
           variant, same width, no warning until after the click (audit
           KB-64). The consequence now precedes the control, and the
-          control reads as destructive. Enabling for the first time is
-          not destructive, so only the rotate case changes. */}
-      {(feedEnabled || feedUrl) && <p className="mt-3 text-xs text-muted-foreground">{t("feedHint")}</p>}
+          control reads as destructive, and asks once more. Enabling for
+          the first time is not destructive, and neither is showing the
+          link again for a second phone. */}
+      {feedEnabled && <p className="mt-3 text-xs text-muted-foreground">{t("feedHint")}</p>}
 
-      <Button
-        variant={feedEnabled || feedUrl ? "destructive" : "outline"}
-        className="mt-3 w-full"
-        onClick={handleFeedGenerate}
-        disabled={feedLoading || !family?.id}
-      >
-        {feedEnabled || feedUrl ? t("feedRotate") : t("feedEnable")}
-      </Button>
+      {feedEnabled ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!feedUrl && (
+            <Button variant="outline" className="flex-1" onClick={() => handleFeed("show")} disabled={feedLoading}>
+              {t("feedShow")}
+            </Button>
+          )}
+          <ConfirmDestructive
+            title={t("feedRotateConfirmTitle")}
+            description={t("feedRotateConfirmDescription")}
+            confirmLabel={t("feedRotate")}
+            onConfirm={() => handleFeed("rotate")}
+          >
+            <Button variant="destructive" className="flex-1" disabled={feedLoading}>
+              {t("feedRotate")}
+            </Button>
+          </ConfirmDestructive>
+          <ConfirmDestructive
+            title={t("feedOffConfirmTitle")}
+            description={t("feedOffConfirmDescription")}
+            confirmLabel={t("feedOff")}
+            onConfirm={() => handleFeed("off")}
+          >
+            <Button variant="outline" className="flex-1" disabled={feedLoading}>
+              {t("feedOff")}
+            </Button>
+          </ConfirmDestructive>
+        </div>
+      ) : (
+        <Button
+          variant="outline"
+          className="mt-3 w-full"
+          onClick={() => handleFeed("enable")}
+          disabled={feedLoading || !family?.id}
+        >
+          {t("feedEnable")}
+        </Button>
+      )}
     </Card>
   );
 

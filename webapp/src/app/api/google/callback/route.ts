@@ -3,6 +3,7 @@ import { google } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { googleRedirectUri } from "@/lib/google-redirect";
 import { publicOrigin } from "@/lib/oauth/origin";
 import { mergeReconnectedGoogleSettings } from "@/lib/google-calendar-reconcile";
@@ -26,6 +27,15 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) {
     return NextResponse.redirect(
       new URL("/settings/google?error=not_authenticated", publicOrigin(request.headers, request.nextUrl.origin))
+    );
+  }
+
+  // Connecting an account needs the settings PIN, as disconnecting it does
+  // (DELETE /api/settings).
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) {
+    return NextResponse.redirect(
+      new URL("/settings/google?error=pin_required", publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 

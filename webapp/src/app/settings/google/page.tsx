@@ -138,7 +138,8 @@ export default function GoogleSettingsPage() {
       });
       // Clear URL params
       window.history.replaceState({}, "", "/settings/google");
-    } else if (error) {
+    } else if (error && error !== "pin_required") {
+      // PinGuard answers pin_required, before it asks for the PIN.
       toast.error(t("errorToastTitle"), {
         description: t("errorToastDescriptionPrefix", { error }),
       });
@@ -207,9 +208,10 @@ export default function GoogleSettingsPage() {
       await updateEnabledCalendars.mutateAsync(newEnabled);
       enabledDraft.settle();
       if (newEnabled.includes(id)) void syncAfterTick();
-    } catch {
+    } catch (err) {
       // Revert on error
       enabledDraft.reset();
+      if (err instanceof Error && err.message === "pin_required") return;
       toast.error(t("errorToastTitle"), {
         description: t("toggleFailedToast"),
       });

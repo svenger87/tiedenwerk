@@ -63,9 +63,13 @@ export interface FamilyToken {
  * distinguishable from the public key at the database level — which leaves
  * open the option of revoking anon's table grants entirely later, as defence
  * in depth behind the policies.
+ *
+ * `now` is when the session was checked, for a caller that checked one: a
+ * device signed out between the check and the mint then holds a token from
+ * before that moment, which is refused (lib/family-token-revocation.ts).
  */
-export function mintFamilyToken(familyId: string, deviceId?: string | null): FamilyToken {
-  const issuedAt = Math.floor(Date.now() / 1000);
+export function mintFamilyToken(familyId: string, deviceId?: string | null, now = Date.now()): FamilyToken {
+  const issuedAt = Math.floor(now / 1000);
   const expiresAt = issuedAt + FAMILY_TOKEN_TTL_SECONDS;
 
   const header = { alg: "HS256", typ: "JWT" };

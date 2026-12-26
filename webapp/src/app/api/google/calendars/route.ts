@@ -3,6 +3,7 @@ import { google } from "@/lib/google-apis";
 import { resolveGoogleClient } from "@/lib/api-keys";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { getMergedSetting, splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
 import { reconcileGoogleCalendars } from "@/lib/google-calendar-reconcile";
 import { withoutUntickedFailures } from "@/lib/google-sync-status";
@@ -129,10 +130,13 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Update enabled calendars
+// POST: Update enabled calendars. Behind the settings PIN, as the same
+// setting is through PUT /api/settings.
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) return locked;
 
   const body = await request.json();
   const { family_id, enabled_calendars } = body;
