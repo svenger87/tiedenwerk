@@ -2859,7 +2859,8 @@ paths:
         change could appear below a cursor that had already passed it.
 
         If `after` is higher than the newest event there is, the answer has
-        `reset: true` and `cursor` is that newest id (`0` when there is none).
+        `reset: true` and `cursor` is the newest id already handed out (`0`
+        when there is none).
         That happens after an older backup was restored, or when every event up
         to `after` has expired. Store the `cursor` as usual, even though it is
         lower: a client that keeps its old one receives nothing until the ids

@@ -43,7 +43,7 @@ A switch above the list changes between them.
 | **Upcoming** | Everything later, and tasks without a date |
 | **Completed** | One-time tasks that are ticked off |
 
-Within a section, higher priority comes first, then the earlier date. A person's card follows the same order: overdue first, then what is for today, then the rest. The coloured edge of a row shows its priority. The line under the page title counts what is left for today, what is overdue and what is done.
+Within a section, higher priority comes first, then the earlier date; under **Overdue**, repeating tasks come before one-time ones. A person's card follows the same order: overdue first, then what is for today, then the rest. The coloured edge of a row shows its priority. The line under the page title counts what is left for today, what is overdue and what is done.
 
 ## Filters
 

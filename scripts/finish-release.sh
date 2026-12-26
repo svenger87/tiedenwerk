@@ -32,7 +32,9 @@ if [ "$(jq -r .draft <<< "$release")" = true ]; then
     echo "::error::$tag has no latest.json, so it stays a draft: published, it would break the update check of every installed desktop app"
     exit 1
   fi
-  jq --arg m "$held_marker" '{draft: false, body: (.body | split($m) | join("") | sub("\\s+$"; "") + "\n")}' <<< "$release" |
+  # "legacy": GitHub makes it the latest release only if it is the newest. Left
+  # out, a release published late would take the latest link from a newer one.
+  jq --arg m "$held_marker" '{draft: false, make_latest: "legacy", body: (.body | split($m) | join("") | sub("\\s+$"; "") + "\n")}' <<< "$release" |
     gh api -X PATCH "repos/$repo/releases/$id" --input - > /dev/null
   echo "published $tag"
 fi
@@ -53,7 +55,7 @@ check() {
     fi
     [ "$i" = "$tries" ] || sleep "$interval"
   done
-  if [ -n "$got" ] && [ "${2:-}" = any-version ]; then
+  if [ "${2:-}" = or-newer ] && [ -n "$got" ] && [ "$(printf '%s\n' "$got" "${tag#v}" | sort -V | tail -n 1)" = "$got" ]; then
     # A newer release is out already, e.g. when an older tag's run is repeated.
     echo "::warning::$url serves $got, not ${tag#v}"
     return 0
@@ -64,4 +66,4 @@ check() {
 
 base="https://github.com/$repo/releases"
 check "$base/download/$tag/latest.json"
-[[ "$tag" == *-* ]] || check "$base/latest/download/latest.json" any-version
+[[ "$tag" == *-* ]] || check "$base/latest/download/latest.json" or-newer

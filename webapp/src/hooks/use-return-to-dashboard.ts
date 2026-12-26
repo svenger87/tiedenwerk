@@ -26,6 +26,13 @@ export interface ReturnToDashboardOptions {
 /** Long enough to read a recipe through, short enough to be back before the next meal. */
 const DEFAULT_RETURN_MS = 10 * 60 * 1000;
 
+/**
+ * Not from Home itself, and not from the setup wizard: a step can take longer
+ * than ten minutes on another computer (the Google client), and what was typed
+ * in it would be gone.
+ */
+const staysPut = (pathname: string) => pathname === "/" || pathname === "/setup" || pathname.startsWith("/setup/");
+
 export function useReturnToDashboard({
   enabled,
   afterMs = DEFAULT_RETURN_MS,
@@ -35,8 +42,7 @@ export function useReturnToDashboard({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    // Already home, or not a wall display: nothing to return from.
-    if (!enabled || pathname === "/") return;
+    if (!enabled || staysPut(pathname)) return;
 
     const go = () => router.push("/");
 

@@ -75,7 +75,20 @@ export function isUnlocked(familyId: string | undefined, now: number = Date.now(
   return age >= 0 && age < UNLOCK_TTL_MS;
 }
 
+/** A PIN was accepted, at whichever prompt: the others need not ask again. */
+export const UNLOCK_EVENT = "tiedenwerk:settings-unlock";
+
+/** Record that the server accepted the PIN, and tell the other prompts. */
 export function grantUnlock(familyId: string, now: number = Date.now()): void {
+  store(familyId, now);
+  try {
+    window.dispatchEvent(new Event(UNLOCK_EVENT));
+  } catch {
+    /* no window (tests, SSR): no prompt is up */
+  }
+}
+
+function store(familyId: string, now: number): void {
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({ familyId, at: now } satisfies UnlockRecord));
   } catch {
@@ -91,7 +104,7 @@ export function grantUnlock(familyId: string, now: number = Date.now()): void {
  */
 export function renewUnlock(familyId: string, now: number = Date.now()): boolean {
   if (!isUnlocked(familyId, now)) return false;
-  grantUnlock(familyId, now);
+  store(familyId, now);
   return true;
 }
 

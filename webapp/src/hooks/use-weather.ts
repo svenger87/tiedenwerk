@@ -33,7 +33,7 @@ export interface WeatherData {
   units?: UnitSystem;
   /** OpenWeatherMap's Air Quality Index, 1 (Good) to 5 (Very Poor); absent when the provider gave none. */
   airQuality?: number;
-  /** When the provider gave the reading, epoch milliseconds (lib/weather-age.ts). */
+  /** When the provider gave the reading, epoch milliseconds on this screen's own clock (lib/weather-age.ts). */
   updatedAt?: number;
 }
 
@@ -157,7 +157,10 @@ export function useWeather() {
       // Server returns { configured: false } when OPENWEATHERMAP_API_KEY is unset.
       // Treat as "no data" so the widget can render its empty state instead of an error.
       if (data && data.configured === false) return null;
-      return data;
+      // Put on this screen's clock, which every later reading of the age uses:
+      // on a tablet running hours fast, fresh weather would count as expired.
+      const { ageMs, ...weather } = data;
+      return typeof ageMs === "number" ? { ...weather, updatedAt: Date.now() - ageMs } : weather;
     },
     enabled: !locationLoading && !unitsLoading,
     staleTime: 10 * 60 * 1000, // 10 minutes
