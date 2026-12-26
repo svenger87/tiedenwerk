@@ -1148,6 +1148,11 @@ jobs:
   # draft any more, and otherwise created as a draft, to be edited by hand. A release
   # that already exists, draft or not, is never touched.
   #
+  # A stable release is published only at the end of the `desktop` job below,
+  # with the app's update files attached: until then it is a draft
+  # (HOLD_FOR_DESKTOP). A fork has no signing key for the app, so its release
+  # is published here.
+  #
   # Every new release carries compose.yml as an asset (RFC-023 §4.6): the
   # tagged file with this workflow's REGISTRY/IMAGE_NAME (and
   # UPDATER_IMAGE_NAME for the updater) as the images and the
@@ -1177,11 +1182,14 @@ jobs:
       - name: Create release from tag
         env:
           TAG: ${{ github.ref_name }}
+          HOLD_FOR_DESKTOP: ${{ github.repository == 'svenger87/tiedenwerk' }}
         run: scripts/publish-release.sh "$TAG"
 
   # The desktop app's packages for the same tag, attached to the release the
-  # job above made (desktop.yml). After it, so the release exists; a failed
-  # app build leaves the server's release as it is.
+  # job above made (desktop.yml), which then publishes a stable one. After it,
+  # so the release exists. A failed macOS build holds nothing back; without the
+  # Linux or Windows packages a stable release stays a draft until "Re-run
+  # failed jobs" has built them.
   desktop:
     name: Desktop app
     needs: [release]

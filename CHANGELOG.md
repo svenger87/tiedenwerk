@@ -121,6 +121,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Desktop app: a release always comes with its update files.** A stable release now becomes public only after the app's Linux and Windows packages are attached. Until now it was public first, and a failed build would have left every installed app without a working update check. A failed macOS build no longer holds back the other two.
 - **The one-file install starts on a Raspberry Pi and other arm64 machines.** With `compose.yml`, PostgREST was not allowed to read its secrets there, so the app never became healthy. The Portainer, CasaOS, Umbrel and TrueNAS listings carry the same fix. If your arm64 install never came up, replace `compose.yml` with the new one and start it again; it keeps its data. Installs that already run need nothing.
 - **Returning to the public demo.** When the shared household resets, visitors can reopen it in one tap and return to the page they were exploring. A new sign-in no longer inherits the previous session's removal message.
 - **Signing in with a screen reader.** Reading the welcome page for more than twelve seconds no longer triggers a false server outage announcement when joining. A stalled connection still shows the retry controls.

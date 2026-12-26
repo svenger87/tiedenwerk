@@ -428,3 +428,177 @@ test.describe("wiki-mirror.sh: the wiki mirrors docs/wiki", () => {
     expect(steps.find((s) => s.name === "Commit + push")?.run).toContain("git add -A");
   });
 });
+
+/* ------------------------------ a stable release waits for its desktop packages */
+
+test.describe("desktop.yml: one failed platform doesn't cost the others their updates", () => {
+  const wf = yaml.load(read(".github/workflows/desktop.yml")) as Workflow;
+  const job = wf.jobs.publish;
+  const step = (name: string) => job.steps?.find((s) => s.name === name);
+
+  test("Linux and Windows are needed, macOS is only waited for, and not for ever", () => {
+    expect(job.needs).toEqual(["version", "linux", "windows", "macos"]);
+    expect(job.if).toBe("${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}");
+    expect((wf.jobs.macos as Job & { "timeout-minutes"?: number })["timeout-minutes"]).toBeLessThanOrEqual(60);
+  });
+
+  test("docker.yml holds the release exactly where desktop.yml publishes it", () => {
+    const docker = yaml.load(read(".github/workflows/docker.yml")) as Workflow;
+    const hold = docker.jobs.release.steps?.find((s) => s.run?.includes("publish-release.sh"))?.env?.HOLD_FOR_DESKTOP ?? "";
+    const here = "github.repository == 'svenger87/tiedenwerk'";
+    expect(hold).toBe(`\${{ ${here} }}`);
+    const last = job.steps?.at(-1);
+    expect(last?.run).toBe('scripts/finish-release.sh "$TAG" "$RELEASE_ID"');
+    expect(last?.if).toBe(`env.PUBLISH == 'true' && ${here}`);
+    expect(last?.if).toBe(step("Upload to the release")?.if);
+  });
+
+  /** Runs the job's own "Arrange" and "latest.json" steps on made-up packages. */
+  function bundle(macos: "success" | "failure" | "cancelled") {
+    const dir = mkdtempSync(join(tmpdir(), "desktop-bundle-"));
+    try {
+      const put = (folder: string, name: string, signed = true) => {
+        mkdirSync(join(dir, "bundle", folder), { recursive: true });
+        writeFileSync(join(dir, "bundle", folder, name), "x");
+        const sig = Buffer.from(`trusted comment: timestamp:1\tfile:${name}\tversion:1.2.3\n`).toString("base64");
+        if (signed) writeFileSync(join(dir, "bundle", folder, `${name}.sig`), sig);
+      };
+      put("desktop-linux", "Tiedenwerk_1.2.3_amd64.AppImage");
+      put("desktop-linux", "Tiedenwerk_1.2.3_amd64.deb");
+      put("desktop-windows", "Tiedenwerk_1.2.3_x64-setup.exe");
+      if (macos === "success") {
+        put("desktop-macos", "Tiedenwerk.app.tar.gz");
+        put("desktop-macos", "Tiedenwerk_1.2.3_universal.dmg", false);
+      }
+      mkdirSync(join(dir, "desktop", "dev"), { recursive: true });
+      writeFileSync(join(dir, "desktop/dev/make-update-manifest.py"), read("desktop/dev/make-update-manifest.py"));
+      for (const name of ["Arrange the bundle", "latest.json and SHA256SUMS"]) {
+        const r = spawnSync("bash", ["-e", "-c", step(name)?.run ?? "exit 9"], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { NODE_ENV: "test", PATH: process.env.PATH, MACOS: macos, VERSION: "1.2.3", TAG: "v1.2.3", REPO: "o/r" },
+        });
+        expect(r.status, `${name}: ${r.stderr}`).toBe(0);
+      }
+      const manifest = JSON.parse(readFileSync(join(dir, "release/latest.json"), "utf8")) as { platforms: Record<string, unknown> };
+      return { platforms: Object.keys(manifest.platforms).sort(), sums: readFileSync(join(dir, "release/SHA256SUMS-desktop"), "utf8") };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("without the macOS build the manifest names Linux and Windows; with it, all of them", () => {
+    const two = ["linux-x86_64-appimage", "windows-x86_64-nsis"];
+    for (const ended of ["failure", "cancelled"] as const) {
+      const out = bundle(ended);
+      expect(out.platforms).toEqual(two);
+      expect(out.sums).toContain("Tiedenwerk_1.2.3_amd64.deb");
+    }
+    const all = bundle("success");
+    expect(all.platforms).toEqual(["darwin-aarch64", "darwin-x86_64", ...two]);
+    expect(all.sums).toContain(".dmg");
+  });
+});
+
+test.describe("finish-release.sh: published with its update file, or not at all", () => {
+  const marker = (script: string) => /^held_marker='(.+)'$/m.exec(read(script))?.[1] ?? "";
+  const held = `## Upgrading\n\nRun it.\n\n${marker("scripts/publish-release.sh")}\n`;
+
+  /**
+   * `links`: what the tag's link and the "latest" link serve, as versions,
+   * attempt by attempt, the last one repeated; null is a 404.
+   */
+  function finish(
+    tag: string,
+    release: { draft: boolean; body?: string | null; assets?: string[] },
+    links: { tag?: (string | null)[]; latest?: (string | null)[] } = {},
+  ) {
+    const dir = mkdtempSync(join(tmpdir(), "finish-release-"));
+    try {
+      const assets = (release.assets ?? ["compose.yml", "latest.json"]).map((name) => ({ name, state: "uploaded" }));
+      writeFileSync(join(dir, "release"), JSON.stringify({ body: null, ...release, assets }));
+      for (const [k, v] of Object.entries({ tag: [null], latest: [null], ...links })) {
+        writeFileSync(join(dir, `link-${k}`), v.map((x) => x ?? "404").join("\n") + "\n");
+      }
+      writeFileSync(
+        join(dir, "gh"),
+        `#!/usr/bin/env bash
+case "$*" in
+  "api repos/o/r/releases/7") cat "${dir}/release" ;;
+  "api -X PATCH repos/o/r/releases/7 --input -") cat > "${dir}/patch" ;;
+  *) echo "unexpected gh $*" >&2; exit 9 ;;
+esac
+`,
+      );
+      writeFileSync(
+        join(dir, "curl"),
+        `#!/usr/bin/env bash
+case "\${*: -1}" in
+  https://github.com/o/r/releases/download/${tag}/latest.json) k=tag ;;
+  https://github.com/o/r/releases/latest/download/latest.json) k=latest ;;
+  *) exit 9 ;;
+esac
+echo x >> "${dir}/n-$k"; n=$(wc -l < "${dir}/n-$k"); have=$(wc -l < "${dir}/link-$k")
+v=$(sed -n "$((n < have ? n : have))p" "${dir}/link-$k")
+[ "$v" = 404 ] && exit 22
+printf '{"version":"%s"}' "$v"
+`,
+      );
+      for (const f of ["gh", "curl"]) chmodSync(join(dir, f), 0o755);
+      const r = spawnSync("bash", [join(REPO, "scripts/finish-release.sh"), tag, "7"], {
+        encoding: "utf8",
+        env: { NODE_ENV: "test", PATH: `${dir}:${process.env.PATH}`, REPO: "o/r", FINISH_TRIES: "3", FINISH_INTERVAL: "0" },
+      });
+      const patch = existsSync(join(dir, "patch")) ? (JSON.parse(readFileSync(join(dir, "patch"), "utf8")) as unknown) : null;
+      return { status: r.status, out: r.stdout + r.stderr, patch };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("both scripts use the same marker", () => {
+    expect(marker("scripts/publish-release.sh")).toMatch(/^<!-- .+ -->$/);
+    expect(marker("scripts/finish-release.sh")).toBe(marker("scripts/publish-release.sh"));
+  });
+
+  test("a held release is published without the marker, and both links are checked", () => {
+    const r = finish("v1.2.3", { draft: true, body: held }, { tag: [null, "1.2.3"], latest: ["1.2.2", "1.2.3"] });
+    expect(r.out).toContain("published v1.2.3");
+    expect(r.status).toBe(0);
+    expect(r.patch).toEqual({ draft: false, body: "## Upgrading\n\nRun it.\n" });
+  });
+
+  test("a held release without latest.json stays a draft, and fails", () => {
+    const r = finish("v1.2.3", { draft: true, body: held, assets: ["compose.yml"] });
+    expect(r.status).toBe(1);
+    expect(r.patch).toBeNull();
+    expect(r.out).toContain("::error::v1.2.3 has no latest.json");
+  });
+
+  test("the owner's own draft is never published", () => {
+    for (const body of ["Notes to finish.\n", null]) {
+      const r = finish("v1.2.3", { draft: true, body });
+      expect(r.status, r.out).toBe(0);
+      expect(r.patch).toBeNull();
+    }
+  });
+
+  test("a published release whose update file can't be downloaded fails", () => {
+    expect(finish("v1.2.3", { draft: false }).status).toBe(1);
+    const latest = finish("v1.2.3", { draft: false }, { tag: ["1.2.3"] });
+    expect(latest.status).toBe(1);
+    expect(latest.out).toContain("::error::https://github.com/o/r/releases/latest/download/latest.json serves no update manifest");
+  });
+
+  test("a repeated run changes nothing, also when a newer release is out", () => {
+    const r = finish("v1.2.3", { draft: false }, { tag: ["1.2.3"], latest: ["1.3.0"] });
+    expect(r.status, r.out).toBe(0);
+    expect(r.patch).toBeNull();
+  });
+
+  test("a release candidate is checked under its own link only", () => {
+    const r = finish("v1.2.3-rc.1", { draft: false }, { tag: ["1.2.3-rc.1"] });
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).not.toContain("/latest/download/");
+  });
+});
