@@ -362,11 +362,11 @@ test.describe("the container that recreates the webhook", () => {
  * has no -w. A Diun run that found a tick holding the lock was meant to wait
  * for it; with `flock -w` it failed at once ("unrecognized option"), logged
  * "another self-update is running" and dropped the release's git pull and
- * setup.sh. The script's lock block runs here, as it is, inside alpine:3.20
+ * setup.sh. The script's lock block runs here, as it is, inside alpine:3.23
  * (the image's base), while another process holds the lock as a tick.
  */
 test.describe("the run's lock inside the webhook image (busybox flock)", () => {
-  test.skip(spawnSync("docker", ["image", "inspect", "alpine:3.20"]).status !== 0, "needs docker and alpine:3.20");
+  test.skip(spawnSync("docker", ["image", "inspect", "alpine:3.23"]).status !== 0, "needs docker and alpine:3.23");
 
   const lockBlock = (() => {
     const src = readFileSync(SCRIPT, "utf8");
@@ -396,10 +396,10 @@ trap 'echo "ELAPSED $(( $(date +%s) - t0 ))s"' EXIT
 . /w/block.sh
 echo "GOT-LOCK after $(( $(date +%s) - t0 ))s"
 `;
-      const r = spawnSync("docker", ["run", "--rm", "--network", "none", "-v", `${dir}:/w`, "alpine:3.20", "sh", "-c", sh], { encoding: "utf8", timeout: 60_000 });
+      const r = spawnSync("docker", ["run", "--rm", "--network", "none", "-v", `${dir}:/w`, "alpine:3.23", "sh", "-c", sh], { encoding: "utf8", timeout: 60_000 });
       return r.stdout + r.stderr;
     } finally {
-      spawnSync("docker", ["run", "--rm", "-v", `${dir}:/w`, "alpine:3.20", "rm", "-rf", "/w/held", "/w/kinboard-update.lock", "/w/kinboard-update.tick", "/w/tiedenwerk-update.lock", "/w/tiedenwerk-update.tick", "/w/block.sh"]);
+      spawnSync("docker", ["run", "--rm", "-v", `${dir}:/w`, "alpine:3.23", "rm", "-rf", "/w/held", "/w/kinboard-update.lock", "/w/kinboard-update.tick", "/w/tiedenwerk-update.lock", "/w/tiedenwerk-update.tick", "/w/block.sh"]);
       rmSync(dir, { recursive: true, force: true });
     }
   };

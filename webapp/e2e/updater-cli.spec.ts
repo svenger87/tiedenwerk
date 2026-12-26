@@ -166,19 +166,19 @@ test.describe("the old names, until 2.0", () => {
   });
 
   test("as the container's main process (PID 1), kinboard-updater with no argument still starts the loop", () => {
-    test.skip(spawnSync("docker", ["image", "inspect", "alpine:3.20"]).status !== 0, "needs docker and alpine:3.20");
+    test.skip(spawnSync("docker", ["image", "inspect", "alpine:3.23"]).status !== 0, "needs docker and alpine:3.23");
     const r = rig();
     try {
       // The stub writes to the folder's path as seen from the host; inside, it is /b.
       writeFileSync(join(r.dir, "tiedenwerk-self-update.sh"), 'echo "pid=$$ $*" >> /b/calls\n');
-      const out = spawnSync("docker", ["run", "--rm", "--network", "none", "-v", `${r.dir}:/b`, "--entrypoint", "/b/kinboard-updater", "alpine:3.20"], {
+      const out = spawnSync("docker", ["run", "--rm", "--network", "none", "-v", `${r.dir}:/b`, "--entrypoint", "/b/kinboard-updater", "alpine:3.23"], {
         encoding: "utf8",
         timeout: 60_000,
       });
       expect(out.status, out.stderr).toBe(0);
       expect(readFileSync(join(r.dir, "calls"), "utf8").trim()).toBe("pid=1 --tick-loop");
     } finally {
-      spawnSync("docker", ["run", "--rm", "-v", `${r.dir}:/b`, "alpine:3.20", "rm", "-f", "/b/calls"]);
+      spawnSync("docker", ["run", "--rm", "-v", `${r.dir}:/b`, "alpine:3.23", "rm", "-f", "/b/calls"]);
       r.cleanup();
     }
   });
