@@ -191,6 +191,11 @@ export default function CaldavSettingsPage() {
         });
         added++;
       } catch (err) {
+        // The PIN screen is back up; the rest would be refused the same way.
+        if (err instanceof Error && err.message === "pin_required") {
+          setIsSaving(false);
+          return;
+        }
         console.error(`CalDAV: adding ${cal.displayName} failed`, err);
         // The name alone, or with the one reason worth saying; the server's
         // own text stays in the console.
@@ -240,6 +245,7 @@ export default function CaldavSettingsPage() {
           setEditing(null);
         },
         onError: (err) => {
+          if (err.message === "pin_required") return;
           console.error("CalDAV calendar update failed", err);
           toast.error(t("toastError"));
         },
@@ -251,6 +257,7 @@ export default function CaldavSettingsPage() {
     deleteCalendar.mutate(calId, {
       onSuccess: () => toast.success(t("toastDeleted")),
       onError: (err) => {
+        if (err.message === "pin_required") return;
         console.error("CalDAV calendar delete failed", err);
         toast.error(t("toastError"));
       },

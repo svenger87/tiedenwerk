@@ -19,7 +19,10 @@ import {
 } from "@/lib/creatures/backup";
 import { remapIdsInJson } from "@/lib/backup/remap-json";
 import { PHOTO_BUCKET, diskFileAccess, linkPhotoFile, restoredPhotoKey, type DiskFileAccess } from "@/lib/backup/photo-files";
+import { MAX_DOCUMENT_BYTES, MAX_JSON_BYTES } from "@/lib/backup/archive";
 import { archiveFilesFor } from "@/lib/backup/archive-context";
+import { connectionsIn } from "@/lib/backup/reconnect";
+import type { RestoreNotice } from "@/lib/backup/restore-report";
 import { filesRoot, isBucket, placeObject, removeObjects, type Bucket } from "@/lib/files/store";
 import { verifySession } from "@/lib/session";
 import { sessionTokenFrom } from "@/lib/session-cookie";
@@ -72,7 +75,6 @@ import { sessionTokenFrom } from "@/lib/session-cookie";
 // notification_preferences, scheduled_notifications, notification_logs,
 // oauth_credentials, integration_secrets, settings_pin.
 
-const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
 const CHUNK_SIZE = 500;
 const JOIN_CODE_MAX_ATTEMPTS = 10;
 
@@ -303,6 +305,8 @@ interface ExportPayload {
     objects: Array<{ table: string; row_id: string; bucket: string; path: string; column?: string }>;
     note: string;
   };
+  /** The connections whose credentials the export left out; absent from backups made before it was written. */
+  reconnect: string[];
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -384,6 +388,7 @@ function validatePayload(body: unknown): { payload: ExportPayload } | { error: s
       // Which uploaded files the backup refers to (and, in an archive,
       // carries). Read as untrusted like everything else: every use checks it.
       storage: isRecord(body.storage) ? (body.storage as ExportPayload["storage"]) : undefined,
+      reconnect: connectionsIn(body.reconnect),
     },
   };
 }
@@ -429,16 +434,19 @@ export async function POST(request: NextRequest) {
   const refusal = newFamilyRefusal(familiesAtStart);
   if (refusal) return NextResponse.json(refusal.body, { status: refusal.status });
 
+  // An archive's document was read from disk; a .json arrives as the body.
+  const maxBytes = archive ? MAX_DOCUMENT_BYTES : MAX_JSON_BYTES;
+  const tooLarge = `Backup file exceeds ${maxBytes / (1024 * 1024)} MB`;
   const contentLength = request.headers.get("content-length");
-  if (contentLength && Number(contentLength) > MAX_BYTES) {
-    return NextResponse.json({ error: "Backup file exceeds 25 MB" }, { status: 400 });
+  if (contentLength && Number(contentLength) > maxBytes) {
+    return NextResponse.json({ error: tooLarge }, { status: 400 });
   }
 
   let rawBody: unknown;
   try {
     const text = await request.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_BYTES) {
-      return NextResponse.json({ error: "Backup file exceeds 25 MB" }, { status: 400 });
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      return NextResponse.json({ error: tooLarge }, { status: 400 });
     }
     rawBody = JSON.parse(text);
   } catch {
@@ -488,7 +496,8 @@ export async function POST(request: NextRequest) {
   // secret or sentinel a hand-edited backup file could carry, even though
   // export already scrubbed secrets at write time.
   const secretKeys = new Set(Object.keys(SECRET_FIELDS));
-  let scrubbedSettingsCount = 0;
+  // What the export says it left out, and what is still found here.
+  const reconnect = new Set(payload.reconnect);
   const settingsRows: Record<string, unknown>[] = [];
   for (const row of payload.data.settings ?? []) {
     if (!isRecord(row) || typeof row.key !== "string") continue;
@@ -504,7 +513,7 @@ export async function POST(request: NextRequest) {
     if (secretKeys.has(row.key)) {
       const { publicValue, secretValue } = splitSecrets(row.key, row.value);
       if (secretValue && Object.keys(secretValue).length > 0) {
-        scrubbedSettingsCount++;
+        reconnect.add(row.key);
       }
       settingsRows.push({ ...row, value: publicValue });
       continue;
@@ -818,24 +827,31 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  // The same things twice: `warnings` in English for whoever calls the API,
+  // `notices` for the restore page, which says them in the family's language.
   const warnings: string[] = [];
+  const notices: RestoreNotice[] = [];
   for (const [key, count] of skipCounts) {
     const [table, column] = key.split(":");
+    notices.push(table === "settings" ? { kind: "default_calendar", count } : { kind: "rows", table, count });
     warnings.push(`${table}: skipped ${count} row(s) — unresolved ${column}`);
   }
   if (detachedOccurrences > 0) {
+    notices.push({ kind: "single_events", count: detachedOccurrences });
     warnings.push(
       `events: ${detachedOccurrences} occurrence(s) of repeating events restored as single events — this backup has no repeat rules (made before they were included); set the repeat again to keep them going`
     );
   }
   if (droppedSettingsCount > 0) {
+    notices.push({ kind: "settings", count: droppedSettingsCount });
     warnings.push(
       `settings: dropped ${droppedSettingsCount} row(s) with no public value to restore (PIN) — reconnect after import`
     );
   }
-  if (scrubbedSettingsCount > 0) {
+  if (reconnect.size > 0) {
+    notices.push({ kind: "reconnect", count: reconnect.size });
     warnings.push(
-      `settings: stripped secret fields from ${scrubbedSettingsCount} row(s) — reconnect those integrations after import`
+      `integrations: ${reconnect.size} connection(s) came back without their credentials, which a backup never contains — connect them again`
     );
   }
   // A plain JSON backup carries the pictures' URLs and not the files. Say
@@ -849,22 +865,26 @@ export async function POST(request: NextRequest) {
       ? payload.storage.object_count
       : 0;
   if (storageObjectCount > 0) {
+    notices.push({ kind: "pictures", count: storageObjectCount });
     warnings.push(
       `storage: ${storageObjectCount} uploaded image(s) are referenced but not contained in this backup — copy the storage volume too, or they will be missing`
     );
   }
 
   if (photosMissing > 0) {
+    notices.push({ kind: "photos", count: photosMissing });
     warnings.push(
       `photos: skipped ${photosMissing} photo(s) — their files are not on this server: a family's photos are deleted with the family, and a .json backup does not contain them. Restore the .zip backup, which does, or, after moving servers, copy the old server's files folder here and restore again`
     );
   }
   if (picturesRefused > 0) {
+    notices.push({ kind: "pictures_refused", count: picturesRefused });
     warnings.push(
       `storage: left out ${picturesRefused} picture(s) of the archive — their files are not under this backup's family`
     );
   }
   if (photosRefused > 0) {
+    notices.push({ kind: photosRefusedReason === "not_signed_in" ? "photos_sign_in" : "photos_refused", count: photosRefused });
     warnings.push(
       photosRefusedReason === "not_signed_in"
         ? `photos: skipped ${photosRefused} photo(s) — their family is on this server, and only a restore made signed in to it may copy its photos`
@@ -879,6 +899,7 @@ export async function POST(request: NextRequest) {
     join_code: joinCode,
     name: payload.family.name,
     warnings,
+    notices,
     // How many uploaded files came out of the archive (0 for a JSON backup).
     files_restored: filesFromArchive,
   });

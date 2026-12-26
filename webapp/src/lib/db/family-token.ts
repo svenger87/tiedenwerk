@@ -84,12 +84,22 @@ function isFresh(entry: CachedToken | null): entry is CachedToken {
   return entry.expiresAt - now > FAMILY_TOKEN_REFRESH_MARGIN_SECONDS;
 }
 
+/**
+ * How long to wait for a token. Every request waits for the same one, so an
+ * ask that is never answered would hold all of them back long after the
+ * server is there again.
+ */
+const TOKEN_TIMEOUT_MS = 30_000;
+
 async function fetchToken(): Promise<CachedToken | null> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TOKEN_TIMEOUT_MS);
   try {
     const response = await fetch("/api/session/token", {
       // The session cookie is the whole point of the request.
       credentials: "same-origin",
       cache: "no-store",
+      signal: abort.signal,
     });
     if (!response.ok) {
       // The server could not check the session (503), which says nothing
@@ -133,8 +143,12 @@ async function fetchToken(): Promise<CachedToken | null> {
     // Offline. Keep whatever we have — a cached token may still be valid, and
     // the service worker serves cached data regardless (so a request without
     // a token still goes out: there is no server to ask about the session).
-    sessionState = null;
+    // Not so when the server took too long: it is there, and an anonymous
+    // request would be answered with an empty list.
+    sessionState = abort.signal.aborted ? "unavailable" : null;
     return cached;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -112,7 +112,7 @@ export default function ShoppingPage() {
   const tScanner = useTranslations("components.barcodeScanner");
 
   const shopping = useOfflineShopping();
-  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow } = shopping;
+  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow, failedItems, discardFailed } = shopping;
   const saveToCatalog = useSaveToCatalog();
   const { data: people = [] } = usePeople();
   const { family } = useFamilyStore();
@@ -320,7 +320,7 @@ export default function ShoppingPage() {
           }
         />
 
-        <OfflineBanner onSyncClick={syncNow} isSyncing={isSyncing} className="mb-4 rounded-lg overflow-hidden" />
+        <OfflineBanner onSyncClick={syncNow} isSyncing={isSyncing} failedItems={failedItems} onDiscardClick={discardFailed} className="mb-4 rounded-lg overflow-hidden" />
 
         {/* One line to add: amount, unit and note come from what is typed
             ("2kg Kartoffeln Bio") and are changed in the item's sheet. */}

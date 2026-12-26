@@ -205,6 +205,8 @@ case "$1" in
     esac ;;
   run)
     echo "$*" >> "$STUB/runs"
+    # A spec's own daemon for this one call (self-update-backup-cleanup.spec.ts).
+    [ ! -x "$STUB/run-hook" ] || exec "$STUB/run-hook" "$@"
     case "$*" in *app.tiedenwerk.updater-tick=1*)
       # The updater's sibling: Docker refuses a bind mount of a path the host
       # does not have (a Portainer web-editor stack).

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { revokeFamilySessions } from "@/lib/session";
+import { revokeFamilyTokens } from "@/lib/family-token-revocation";
 import { generateJoinCode } from "@/lib/join-code";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,12 @@ export async function POST(request: NextRequest) {
   const familyId = auth.session.familyId;
   const db = createAdminClient();
 
+  // The code is readable with a family token, so the tokens other devices
+  // hold stop working before there is a new code to read, and again below for
+  // any issued until their sessions ended. A device that is still signed in
+  // when this fails half-way just gets a new token.
+  revokeFamilyTokens(familyId, auth.session.deviceId);
+
   for (let attempt = 0; attempt < 10; attempt++) {
     const { data, error } = await db
       .from("families")
@@ -54,6 +61,7 @@ export async function POST(request: NextRequest) {
 
     try {
       await revokeFamilySessions(familyId, { exceptSessionId: auth.session.sessionId });
+      revokeFamilyTokens(familyId, auth.session.deviceId);
     } catch (err) {
       console.error("join-code: the code was rotated, but other devices could not be signed out:", err);
       return NextResponse.json(

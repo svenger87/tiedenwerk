@@ -14,7 +14,7 @@ There are **no user accounts**. There is **no password protection on data access
 **The database enforces the family boundary.** The browser talks to the database API (PostgREST) directly, so row-level security is on for every family-scoped table, and every policy reads the caller's family from a `family_id` claim on the request's token:
 
 - **The anon key in the browser bundle reads nothing.** It is public by design and carries no family. This was not always so: until 2026-08 RLS was off, and on 2026-08-04 an unauthenticated request from outside the network read a family's join code straight from the API. `migrations/049_row_level_security.sql` closed that.
-- **A joined device gets a family-scoped token** from `/api/session/token`, exchanged for the HttpOnly device-session cookie. It lasts an hour and is refreshed automatically. Knowing a `family_id` is not enough: the token is signed with the stack's JWT secret, which never leaves the server.
+- **A joined device gets a family-scoped token** from `/api/session/token`, exchanged for the HttpOnly device-session cookie. It lasts an hour and is refreshed automatically. Removing a device in Settings, or rotating the join code, ends the tokens those devices hold at once; the server keeps that list in memory, so if it restarts within the hour, a token it had ended counts again until it runs out. Knowing a `family_id` is not enough: the token is signed with the stack's JWT secret, which never leaves the server.
 - **Within a family, the rules that matter are enforced by the server, not trusted to the screen.** The browser can't write pocket money, points, rewards, creatures, settings, or create and delete families: those tables are read-only for it, and the change goes through an API route that checks the settings PIN and the other rules. No browser role can `TRUNCATE` a table.
 - **The service-role key bypasses all of this** and is held only by the Next.js server process. API routes and cron jobs establish the family from the device session first and filter on it themselves.
 
@@ -38,12 +38,12 @@ Integration credentials get their own locked-down table, with no browser access 
 
 If something goes wrong, these categories are at risk:
 
-- **OAuth refresh tokens** for Google Calendar, and **CalDAV account passwords** (both in `integration_secrets`, encrypted at rest by Postgres only if you enable disk encryption — Tiedenwerk itself does not encrypt the column, but the table is locked down from anon/authenticated reads; see [Integration credentials](#integration-credentials)). Prefer a provider-issued app password over your main account password for CalDAV: it can be revoked on its own if a backup leaks.
+- **OAuth refresh tokens** for Google Calendar, and **CalDAV account passwords** (both in `integration_secrets`, stored unencrypted in a table only the server's own role can read; see [Integration credentials](#integration-credentials)). Prefer a provider-issued app password over your main account password for CalDAV: it can be revoked on its own if a backup leaks.
 - **Long-lived access tokens** for Home Assistant
-- **API keys** for Immich, OpenWeatherMap, Bring! account credentials
-- **VAPID push notification keys** at host level (in `webapp/docker/.env`)
-- **Family content**: events, todos, shopping lists, recipe library, uploaded avatars, screensaver photo URLs, camera RTSP URLs (and embedded credentials), HA entity history
-- **The Supabase JWT secret** (`JWT_SECRET`) and service role key — host-level, in `webapp/docker/.env`
+- **API keys** for Immich, Unsplash and OpenWeatherMap, and Bring! sign-in tokens
+- **VAPID push notification keys** at host level (where: [Self-hosting → Secrets](Self-hosting#secrets))
+- **Family content**: events, todos, shopping lists, recipe library, uploaded avatars, screensaver photo URLs, calendar feed and camera addresses (and any credentials typed into them), HA entity history
+- **The JWT secret** (`JWT_SECRET`), which signs every screen's database token, and the service role key made from it — host-level, in the same place
 
 A vulnerability that lets an unauthenticated client read or write any of the above qualifies as high-severity. See [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md) in the repo for disclosure.
 
@@ -60,7 +60,7 @@ For the typical home deployment:
 ### Recommended
 
 - **Limit the Postgres port to localhost.** The default `docker-compose.yml` exposes 5432 to the host network so you can `psql` for ops. If you don't need that, change `"5432:5432"` to `"127.0.0.1:5432:5432"`.
-- **Rotate the family join code occasionally.** Settings → the join-code card has a "Rotate" action, plus an opt-in expiry (never / 1 hour / 24 hours / 7 days) — expired codes are rejected at join time.
+- **Rotate the family join code occasionally, and after removing a device you no longer have.** Settings → the join-code card has a "Rotate" action, which also signs every other device out, plus an opt-in expiry (never / 1 hour / 24 hours / 7 days) — expired codes are rejected at join time.
 
 ### Nice-to-have
 
@@ -174,9 +174,11 @@ restart, restore, then remove it again and restart.
 
 Settings → **Settings PIN** sets a 4-digit code that's required to enter `/settings/*`. It's a "keep curious kids out" feature, not a real auth boundary — there's no per-user identity behind it, just a shared 4-digit code for the whole family.
 
-As of v1.4.0, the PIN is checked and stored **server-side**: the value lives in `integration_secrets` (not the `settings` table every screen of the family can read) and verification happens in `/api/pin`, rate-limited to 5 failed attempts per minute per family. Before v1.4.0 the PIN was compared client-side against a plaintext value any device on the network could read via PostgREST — that's fixed now; existing PINs migrated automatically on upgrade.
+As of v1.4.0, the PIN is checked and stored **server-side**: the value lives in `integration_secrets` (not the `settings` table every screen of the family can read) and verification happens in `/api/pin`, limited to 5 failed attempts per minute and 20 per hour for the whole family, whichever device they come from. The PIN is stored unencrypted, like the credentials beside it. Before v1.4.0 the PIN was compared client-side against a plaintext value any device on the network could read via PostgREST — that's fixed now; existing PINs migrated automatically on upgrade.
 
-Once set, the PIN persists for the browser session via `sessionStorage`. Closing the tab requires re-entry; navigating between settings sub-pages does not.
+Connecting, changing or removing the accounts behind Settings (Google, CalDAV, Bring!, Home Assistant and the rest) and creating or showing the calendar feed link are refused by the server until the PIN has been entered on that device. Without a PIN set, nothing is asked.
+
+Entering the PIN opens Settings on that screen only. It locks again when you leave Settings for another page, after 10 minutes without a tap, a key or the mouse wheel, or when the tab is closed; moving between settings pages does not ask again. When it locks over an open page, the PIN screen covers that page and what you had typed is still there after the PIN. A [wall screen](People-and-Devices#wall-screen-toggle) does not get that far: after the same 10 minutes without a touch it goes back to Home, which leaves Settings and locks it, and a form that was not saved is lost. The server keeps its own record for that device: it runs out 15 minutes after the PIN was entered or Settings was last used, only a record that is still running can be extended, and changing the PIN ends it on every other device. The routes that change protected settings check that record rather than what the browser says. If it runs out while a page is still open, the next such change brings the PIN screen back.
 
 ## The desktop app
 
@@ -215,7 +217,11 @@ What keeps that bridge for your server only:
 
 ## Integration credentials
 
-OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. Before v1.4.0 these lived in the same `settings` table as everything else, which every screen of the family can read by design (so the dashboard can live-sync); that meant any device on the network could read another family member's Google refresh token or Home Assistant long-lived token via PostgREST. Settings pages now read a merged, secret-stripped view to show "connected" status without the browser ever receiving the actual token. Existing installs migrate their previously-exposed credentials into the locked-down table automatically on upgrade — no reconnecting required.
+OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. The values are **not encrypted**: whoever has the database has them in clear text. So treat a `pg_dump`, a full backup or a copy of the data folder like a list of passwords: keep it private, and encrypt it before it goes to a cloud drive or another machine. The family backup (Settings → Data & safety → **Download backup**) leaves this table out.
+
+**A secret inside an address is not protected this way.** A camera's address and a calendar feed's address are ordinary family content: every screen of the family can read them, and they are in the family backup. So a user name and password typed into a camera's address (`rtsp://user:password@…`), or a feed's secret link such as Google's secret iCal address, are too. For cameras, use the separate [**Authentication** fields](Cameras#rtsp-most-ip-cameras): that password goes into `integration_secrets`. If you already typed one into an address, take it out there, enter it in the fields, and treat family backups made before as containing it.
+
+Before v1.4.0 the credentials in `integration_secrets` lived in the same `settings` table as everything else, which every screen of the family can read by design (so the dashboard can live-sync); that meant any device on the network could read another family member's Google refresh token or Home Assistant long-lived token via PostgREST. Settings pages now read a merged, secret-stripped view to show "connected" status without the browser ever receiving the actual token. Existing installs migrate their previously-exposed credentials into the locked-down table automatically on upgrade — no reconnecting required.
 
 ## How device recognition works
 
@@ -239,11 +245,11 @@ Source: `webapp/src/lib/device-id.ts` (the device id), `webapp/src/app/api/sessi
 - [ ] If using Traefik publicly, an auth middleware sits in front of it
 - [ ] `setup.sh` was run with no manual edits to the generated secrets
 - [ ] `webapp/docker/.env` is mode 600 and belongs to your own user, not root. `setup.sh` creates it that way and keeps both on every run; an older install's file may need `chmod 600` once; one an earlier automatic update gave to root, the automatic update gives back to the folder's owner by itself
-- [ ] Backups encrypt the `pg_dump` output
+- [ ] Database dumps and full backups are encrypted or kept where only you can read them; they contain working credentials in clear text
 - [ ] `GO2RTC_HTTP_BIND` left at `127.0.0.1` if you use cameras — go2rtc's `/api/streams` lists the sources it holds, and a camera added through Tiedenwerk's settings appears there as a full `rtsp://user:pass@…` URL (see [Cameras](Cameras))
 - [ ] No real production data lives in development checkouts (`webapp/.env.local` should be empty or have non-prod values)
 - [ ] If multiple families share a host, each runs in its own Compose project (`PROJECT_NAME` differs)
 
 ## Reporting a vulnerability
 
-Email **security@tiedenwerk.com**. Don't open public issues. Acknowledgement within 7 days, fix targeted within 30 days for high-severity. Full text in [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md).
+Use [**Report a vulnerability**](https://github.com/svenger87/tiedenwerk/security/advisories/new) on GitHub (private), or email **security@tiedenwerk.com**. Don't open public issues. Acknowledgement within 7 days, fix targeted within 30 days for high-severity. Full text in [`SECURITY.md`](https://github.com/svenger87/tiedenwerk/blob/main/SECURITY.md).

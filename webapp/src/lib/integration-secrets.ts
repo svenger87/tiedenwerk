@@ -411,17 +411,19 @@ export function mergeSecrets(key: string, value: unknown, secrets: unknown): unk
   return out;
 }
 
+/** The stored secrets, null when there are none. A failed read throws SettingUnreadableError. */
 export async function getStoredSecrets(
   familyId: string,
   key: string
 ): Promise<JsonObject | null> {
   const db = createAdminClient();
-  const { data } = await db
+  const { data, error } = await db
     .from("integration_secrets")
     .select("value")
     .eq("family_id", familyId)
     .eq("key", key)
     .maybeSingle();
+  if (error) throw new SettingUnreadableError();
   return (data?.value as JsonObject) ?? null;
 }
 
@@ -509,7 +511,10 @@ export function mergeStoredSecrets(key: string, existing: JsonObject, secretValu
   return merged;
 }
 
-/** Deep-merge new secret paths into the stored row (per-path, not shallow). */
+/**
+ * Deep-merge new secret paths into the stored row (per-path, not shallow).
+ * Throws, and writes nothing, when the stored row cannot be read.
+ */
 export async function upsertSecrets(
   familyId: string,
   key: string,

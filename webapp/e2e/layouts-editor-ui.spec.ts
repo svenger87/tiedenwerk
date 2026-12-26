@@ -1020,12 +1020,19 @@ test("unsaved changes survive the settings locking again", async ({ browser }) =
     sessionStorage.removeItem("tiedenwerk_settings_unlock");
     window.dispatchEvent(new Event("tiedenwerk:settings-relock"));
   });
-  await expect(page.getByTestId("editor-canvas")).toHaveCount(0);
-  await page.locator("input").first().waitFor();
-  await page.locator("input").first().focus();
+  // The PIN screen covers the editor, which stays as it was behind it.
+  const cover = page.getByTestId("pin-cover");
+  await expect(cover).toBeVisible();
+  await expect(page.getByTestId("editor-canvas")).not.toBeVisible();
+  await cover.locator("input").first().focus();
   await page.keyboard.type(PIN);
+  await expect(cover).toHaveCount(0);
   await expect(page.getByTestId("editor-canvas")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("editor-draft-notice")).toBeVisible();
+  await expect.poll(async () => (await boxOf(page.locator("[data-editor-item=date]"))).x).toBe(before.x + 1);
+  // Gone from the screen altogether, they come back from the kept draft.
+  page.on("dialog", (d) => void d.accept());
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("editor-draft-notice")).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await boxOf(page.locator("[data-editor-item=date]"))).x).toBe(before.x + 1);
   await save(page);
   expect(savedItem("date")).toMatchObject({ ...before, x: before.x + 1 });

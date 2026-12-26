@@ -26,18 +26,24 @@ export function postgrestUrl(env: Record<string, string | undefined> = process.e
   return url ? url : null;
 }
 
-/** The `role` claim of a bearer token or bare JWT, when one can be read. */
-export function roleOf(token: string | null): string | null {
+/** The claims of a bearer token or bare JWT, unverified, when they can be read. */
+export function tokenClaims(token: string | null): Record<string, unknown> | null {
   if (!token) return null;
-  const jwt = token.startsWith("Bearer ") ? token.slice(7).trim() : token.trim();
-  const parts = jwt.split(".");
+  // The scheme in any case, as PostgREST reads it.
+  const parts = token.trim().replace(/^bearer\s+/i, "").split(".");
   if (parts.length !== 3) return null;
   try {
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    return typeof payload?.role === "string" ? payload.role : null;
+    return payload && typeof payload === "object" ? payload : null;
   } catch {
     return null;
   }
+}
+
+/** The `role` claim of a bearer token or bare JWT, when one can be read. */
+export function roleOf(token: string | null): string | null {
+  const role = tokenClaims(token)?.role;
+  return typeof role === "string" ? role : null;
 }
 
 /** Whether a request carries the service_role key in either header the PostgREST client sets. */

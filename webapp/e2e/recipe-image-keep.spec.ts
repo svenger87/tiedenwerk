@@ -223,7 +223,7 @@ test("the backup archive packs only what that export listed, so a kept picture t
   // the local copy. It must not collect files of its own from the rows.
   const archive = readFileSync(join(__dirname, "..", "src", "app", "api", "export", "archive", "route.ts"), "utf8");
   expect(archive).toContain('import { GET as exportDocument } from "../route";');
-  const exported = archive.indexOf("await exportDocument(request)");
+  const exported = archive.indexOf("await exportDocument(forArchive(request))");
   const packed = archive.indexOf("for (const o of doc.storage?.objects ?? [])");
   expect(exported).toBeGreaterThan(-1);
   expect(packed).toBeGreaterThan(exported);
