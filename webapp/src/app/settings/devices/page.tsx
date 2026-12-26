@@ -46,6 +46,8 @@ import { useCreatureBedtime } from "@/hooks/use-creature-mood";
 import { DeviceDisplayPolicy } from "@/components/settings/device-display-policy";
 import { DesktopAppControls } from "@/components/settings/desktop-app-controls";
 import { copyText } from "@/lib/clipboard";
+import { useVersionCheck } from "@/hooks/use-version-check";
+import { desktopAppVersion, missedDesktopRelease } from "@/lib/desktop-app-version";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
 function getDeviceType(userAgent: string | null): string {
@@ -95,6 +97,7 @@ export default function DevicesSettingsPage() {
   const { data: layoutDefaults } = useLayoutDefaults();
   const { settings: screensaverSettings } = useScreensaverSettings();
   const bedtime = useCreatureBedtime();
+  const { data: release } = useVersionCheck();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -237,6 +240,8 @@ export default function DevicesSettingsPage() {
                 const isCurrentDevice = currentDevice?.id === device.id;
                 const isEditing = editingId === device.id;
                 const deviceIsOnline = isOnline(device.last_seen);
+                const appVersion = desktopAppVersion(device.user_agent);
+                const missed = appVersion && missedDesktopRelease(appVersion, release?.latest);
 
                 return (
                   <motion.div
@@ -340,6 +345,14 @@ export default function DevicesSettingsPage() {
                                 viewportWidth: device.screen.viewportWidth,
                                 viewportHeight: device.screen.viewportHeight,
                               })}
+                            </p>
+                          )}
+                          {/* Runs in the desktop app: its version, and the release it lacks. */}
+                          {appVersion && (
+                            <p className="mt-0.5 text-xs text-muted-foreground" data-testid="device-app-version">
+                              {missed
+                                ? t("desktopAppMissed", { version: appVersion, latest: missed })
+                                : t("desktopApp", { version: appVersion })}
                             </p>
                           )}
                           {/* Device ID (shown when presence sensor is enabled) */}

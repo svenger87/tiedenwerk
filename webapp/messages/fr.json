@@ -2028,6 +2028,8 @@
       "screenSize": "Écran {screenWidth} × {screenHeight}, {orientation}, mise à l’échelle {scale} % : les pages font {viewportWidth} × {viewportHeight}",
       "screenPortrait": "portrait",
       "screenLandscape": "paysage",
+      "desktopApp": "App de bureau {version}",
+      "desktopAppMissed": "App de bureau {version}. La version {latest} est sortie et n’est pas encore installée ici",
       "copyDeviceIdTooltip": "Copier l'ID de l'appareil",
       "copiedTooltip": "Copié !",
       "presenceTooltipEnable": "Activer le capteur de présence",

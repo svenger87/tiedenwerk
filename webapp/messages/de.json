@@ -2028,6 +2028,8 @@
       "screenSize": "Bildschirm {screenWidth} × {screenHeight}, {orientation}, Skalierung {scale} %: Seiten sind {viewportWidth} × {viewportHeight}",
       "screenPortrait": "hochkant",
       "screenLandscape": "quer",
+      "desktopApp": "Desktop-App {version}",
+      "desktopAppMissed": "Desktop-App {version}. Version {latest} ist erschienen und hier noch nicht installiert",
       "copyDeviceIdTooltip": "Geräte-ID kopieren",
       "copiedTooltip": "Kopiert!",
       "presenceTooltipEnable": "Präsenzsensor aktivieren",

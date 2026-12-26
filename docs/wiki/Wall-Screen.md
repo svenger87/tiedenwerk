@@ -11,7 +11,8 @@ for:
 - the display goes dark when nobody is there and at night, with rules you
   set on the server;
 - the presence radar is read by the app itself;
-- updates install at night.
+- updates install at night (on Linux with the AppImage; see
+  [Updates](#updates)).
 
 The hand-built setups ([Windows](Kiosk-Windows-11-Mele-4C),
 [Linux](Kiosk-Linux-Guidance)) still work, but the app replaces them; don't
@@ -151,9 +152,18 @@ token, no device ID to copy.
 
 ## Updates
 
-A wall screen never asks. It checks every six hours and installs in its
-night window (03:00–05:00 if it has none) once nobody has touched it for
-ten minutes, then starts again on the dashboard.
+On Windows a wall screen never asks. It checks every six hours and installs
+in its night window (03:00–05:00 if it has none) once nobody has touched it
+for ten minutes, then starts again on the dashboard.
+
+**A Linux wall screen installed from the `.deb`, as above, doesn't update
+itself:** install each new `.deb` over the old one
+(`sudo apt install ./Tiedenwerk_<version>_amd64.deb`) and restart the PC. The
+AppImage does update itself, as on Windows.
+
+**Settings → Devices** shows the app's version on every wall screen, and says
+when a newer release is out that it doesn't have yet. A day later it should be
+gone; if it stays, install the update by hand.
 
 ## Moving from a hand-built kiosk
 
