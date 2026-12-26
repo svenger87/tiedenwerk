@@ -36,11 +36,10 @@ export class PinNotEnteredError extends Error {
  * for in place and then made: the same request once more.
  *
  * The usual answer to a `pin_required` is `relockSettings()`, which puts
- * PinGuard's PIN screen back up in place of the page. That is right when
- * nothing is being edited, and wrong on a form: the page unmounts and takes
- * whatever was typed with it. Here the PIN is asked in a dialog over the
- * page, the server unlock is recorded by `/api/pin`'s verify like PinGuard's,
- * and the change goes through without being typed again. Cancel leaves the
+ * PinGuard's PIN screen back up over the page; the change then has to be
+ * made again. On a form that is one step too many. Here the PIN is asked in a
+ * dialog over the page, the server unlock is recorded by `/api/pin`'s verify
+ * like PinGuard's, and the change goes through without being typed again. Cancel leaves the
  * form as it was; the caller says it was not saved.
  *
  * `withSettingsPin(action)` runs `action`; on `pin_required` it asks, and
