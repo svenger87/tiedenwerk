@@ -482,6 +482,17 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       }, STREAM_CHECK_MS);
       es.addEventListener("ping", heard);
 
+      // Sent first on every stream, so again after each deploy.
+      es.addEventListener("build", (event) => {
+        if (disposed) return;
+        try {
+          const { id } = JSON.parse((event as MessageEvent<string>).data) as { id?: unknown };
+          if (typeof id === "string") useRealtimeStatusStore.getState().setServerBuild(id);
+        } catch {
+          // Not a build id: nothing to compare.
+        }
+      });
+
       es.onopen = () => {
         if (disposed) return;
         failures = 0;

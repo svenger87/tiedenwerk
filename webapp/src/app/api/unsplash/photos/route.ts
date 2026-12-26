@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMergedSetting } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { termsForMonth } from "@/lib/unsplash-defaults";
+import { unsplashFrame, type UnsplashFrame } from "@/lib/unsplash-frame";
 import { preferFresh, recentPhotoIds, rememberPhotos } from "@/lib/unsplash-recent";
 
 interface UnsplashSettings {
@@ -67,14 +68,16 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+/** Random photos for one term, or null when Unsplash refused the request. */
 async function fetchRandomPhotos(
   accessKey: string,
   query: string,
   count: number,
-): Promise<UnsplashPhoto[]> {
+  orientation: UnsplashFrame["orientation"],
+): Promise<UnsplashPhoto[] | null> {
   const url = new URL("https://api.unsplash.com/photos/random");
   url.searchParams.set("query", query);
-  url.searchParams.set("orientation", "portrait");
+  url.searchParams.set("orientation", orientation);
   url.searchParams.set("count", String(count));
   // A kitchen wall that children walk past: Unsplash's strictest filter.
   url.searchParams.set("content_filter", "high");
@@ -89,8 +92,10 @@ async function fetchRandomPhotos(
   });
 
   if (!response.ok) {
+    // 404 is Unsplash's "no photos match this term"; anything else is a refusal.
+    if (response.status === 404) return [];
     console.error(`Unsplash /photos/random failed for "${query}":`, response.status);
-    return [];
+    return null;
   }
 
   const data = await response.json();
@@ -151,15 +156,22 @@ export async function GET(request: NextRequest) {
   // If fewer terms are available than TERMS_PER_FETCH, pull more per term so total ~30+.
   const countPerTerm = pickedTerms.length >= 2 ? COUNT_PER_TERM : 30;
 
+  const frame = unsplashFrame(Number(searchParams.get("width")), Number(searchParams.get("height")));
+
   try {
+    let refused = false;
     const seen = new Set<string>();
     const combined: UnsplashPhoto[] = [];
 
     const collect = async (terms: string[]) => {
       const batches = await Promise.all(
-        terms.map((term) => fetchRandomPhotos(unsplashSettings.access_key, term, countPerTerm)),
+        terms.map((term) => fetchRandomPhotos(unsplashSettings.access_key, term, countPerTerm, frame.orientation)),
       );
       for (const batch of batches) {
+        if (!batch) {
+          refused = true;
+          continue;
+        }
         for (const photo of batch) {
           // The random endpoint can return the same photo for overlapping
           // queries, and a narrow term can return almost nothing.
@@ -172,7 +184,7 @@ export async function GET(request: NextRequest) {
 
     await collect(pickedTerms);
 
-    // A term can be narrow enough that Unsplash has barely any portrait
+    // A term can be narrow enough that Unsplash has barely any
     // photos for it — "sunflowers tall rows" returned exactly one. Without
     // this, one such term in the draw shrinks the whole hour's wallpaper,
     // and the screensaver cycles a handful of pictures until the next
@@ -187,6 +199,12 @@ export async function GET(request: NextRequest) {
       await collect(topUp);
     }
 
+    // Refused outright (a spent quota, a revoked key) is not "no photos": the
+    // screensaver keeps the ones it has.
+    if (combined.length === 0 && refused) {
+      return NextResponse.json({ error: "Unsplash refused the request" }, { status: 502 });
+    }
+
     const pool = preferFresh(combined, recent, MIN_POOL_SIZE);
     rememberPhotos(familyId, pool.map((p) => p.id));
 
@@ -195,7 +213,7 @@ export async function GET(request: NextRequest) {
 
     const photos = shuffled.map((photo) => ({
       id: photo.id,
-      url: `/api/unsplash/image?family_id=${familyId}&photo_url=${encodeURIComponent(photo.urls.raw + "&w=1080&h=1920&fit=crop&q=80")}`,
+      url: `/api/unsplash/image?family_id=${familyId}&photo_url=${encodeURIComponent(photo.urls.raw + `&w=${frame.width}&h=${frame.height}&fit=crop&q=80`)}`,
       photographer: photo.user.name,
       photographerUrl: withUtm(photo.user.links.html),
       // Passed through so the screensaver can report the display event; the
