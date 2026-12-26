@@ -4797,6 +4797,7 @@
     "noDevicesHint": "Trag auf der Geräteseite ein, was bei dir im Haus steht — dann taucht es hier auf.",
     "noDevicesAction": "Dinge im Haus öffnen",
     "controlFailed": "Hat nicht geklappt",
+    "controlFailedCode": "{name} hat abgelehnt. Es wird ein Code verlangt, und Tiedenwerk sendet keinen – hinterlege in Home Assistant einen Standardcode dafür",
     "controlFailedVehicleOff": "Die Steuerung über Bildschirme ist für {name} aus – schalte sie in den Einstellungen des Autos ein",
     "controlFailedVehicleOffUnnamed": "Die Steuerung über Bildschirme ist für dieses Auto aus – schalte sie in den Einstellungen des Autos ein",
     "controlFailedNotAllowed": "Diesen Befehl können Bildschirme nicht senden",
@@ -5051,6 +5052,7 @@
       "closeTilt": "Lamellen schließen",
       "stopTilt": "Lamellen stoppen",
       "disarmButton": "Unscharf schalten",
+      "codeNote": "Home Assistant verlangt hier einen Code. Diese Tasten funktionieren nur, wenn für dieses Gerät in Home Assistant ein Standardcode hinterlegt ist.",
       "armHomeButton": "Scharf: zu Hause",
       "armAwayButton": "Scharf: abwesend",
       "armNightButton": "Scharf: Nacht",
@@ -5558,6 +5560,12 @@
         "carbon_monoxide": "Kohlenmonoxid"
       },
       "stale": "Nicht bestätigt – Home Assistant ist nicht erreichbar",
+      "unwatched": {
+        "title": "Rauch-, Gas- und Wassermelder werden nicht überwacht",
+        "unreachable": "Letzter Wert {when}. Home Assistant ist nicht erreichbar.",
+        "tokenRejected": "Letzter Wert {when}. Home Assistant hat den gespeicherten Token abgelehnt – verbinde dich in den Einstellungen neu.",
+        "short": "Melder nicht überwacht · letzter Wert {when}"
+      },
       "allClear": {
         "title": "Entwarnung",
         "line": "{room}: {kind} vorbei",

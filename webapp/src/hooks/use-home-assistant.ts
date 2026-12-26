@@ -28,6 +28,9 @@ import { bucketStarts, dayStartIso, rangeStart, shapeSeries, type SeriesBucket, 
 // Connection & Status Hooks
 // ============================================================================
 
+/** How often a failed read of the Home Assistant settings is tried again. */
+const STATUS_RETRY_MS = 60_000;
+
 // Hook to get Home Assistant connection status and settings
 export function useHomeAssistantStatus() {
   const { family } = useFamilyStore();
@@ -85,6 +88,10 @@ export function useHomeAssistantStatus() {
     },
     enabled: !!family?.id,
     retry: false,
+    // The states poll and the safety alerts wait for this answer, and a wall
+    // screen gets no focus or navigation to ask again: one failed read would
+    // switch them off until the live connection reopens.
+    refetchInterval: (query) => (query.state.status === "error" ? STATUS_RETRY_MS : false),
     staleTime: 30000,
   });
 }

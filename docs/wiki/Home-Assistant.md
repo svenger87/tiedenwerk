@@ -105,11 +105,13 @@ Good to know:
 
 Each device gets a tile with the right control on it: slider for lights, set-point for climate, buttons for alarm panels, and so on. Full list: [Smart-Home → Cards](Smart-Home#cards).
 
-**Alarm panels and codes.** Tiedenwerk never sends an alarm code. A panel that needs a code to arm or disarm can't be armed or disarmed from Tiedenwerk; use Home Assistant or the panel itself. A panel without a code can be: arming acts at once, and disarming asks you to confirm first.
+**Alarm panels and codes.** Tiedenwerk never sends a code. An alarm panel or a lock that needs one can only be used from Tiedenwerk if a default code is saved for it in Home Assistant (the entity's settings, *Default code*), which Home Assistant then fills in itself. The device's sheet says so under the buttons, and so does the message when Home Assistant refuses. Without a default code, use Home Assistant or the panel itself. A panel without a code can be: arming acts at once, and disarming asks you to confirm first.
 
 ## Smoke, leak and gas alerts
 
-Every smoke, water-leak, gas and carbon monoxide sensor in Home Assistant raises a banner on every Tiedenwerk page except the join and setup pages while it reports an alarm, wakes a screen from the screensaver, and clears by itself when the sensor does. There is no dismiss button. It is on by default; the switch is **Settings → Home Assistant → Show on every screen** under *Smoke, leak and gas alarms*, and it needs the settings PIN. Details: [Smart-Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
+Every smoke, water-leak, gas and carbon monoxide sensor in Home Assistant raises a banner on every Tiedenwerk page except the join and setup pages while it reports an alarm, wakes a screen from the screensaver, and clears by itself when the sensor does. There is no dismiss button. It is on by default; the switch is **Settings → Home Assistant → Show on every screen** under *Smoke, leak and gas alarms*, and it needs the settings PIN.
+
+When a screen has had no reading for three minutes, because Home Assistant is away or refused the saved token, a quiet line at the top says the detectors aren't being watched and when they were last read. Over the screensaver it is a faint line at the bottom. It goes with the next good reading. Households without such a detector never see it, and a phone that can't reach Tiedenwerk itself keeps its usual offline notice instead. Details: [Smart-Home → Smoke, leak and gas alerts](Smart-Home#smoke-leak-and-gas-alerts).
 
 ## Hints from Home Assistant
 

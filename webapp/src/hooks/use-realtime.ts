@@ -294,7 +294,14 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
           // change. A delete carries no key, so it refetches too.
           const key = ((payload.new as Record<string, unknown>)?.key ?? null) as string | null;
           if (key === null || key === SETTINGS_KEYS.homeAssistant) {
+            // Read under a key of its own (useHomeAssistantStatus), which the
+            // states poll and the safety alerts wait for.
+            batch.invalidateQueries({ queryKey: ["home-assistant-status", family.id] });
             batch.invalidateQueries({ queryKey: ["ha-states", family.id] });
+          }
+          // Likewise the camera list (useCameraSettings).
+          if (key === null || key === SETTINGS_KEYS.cameras) {
+            batch.invalidateQueries({ queryKey: ["camera-settings", family.id] });
           }
           if (key === null || key === SETTINGS_KEYS.schoolHolidaySync || key === SETTINGS_KEYS.holidayRegion) {
             batch.invalidateQueries({
