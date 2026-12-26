@@ -42,7 +42,7 @@ const SEND_HOUR = 8;
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("todo-reminders", run);
+  return recordJobRun("todo-reminders", () => run());
 }
 
 async function run(): Promise<Response> {

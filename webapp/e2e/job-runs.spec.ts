@@ -65,8 +65,10 @@ test("a note that cannot be written does not fail the job", async () => {
 });
 
 test("every scheduled job's route notes its run under the job's name", () => {
+  // Called, not handed over: the source scans (helpers/route-source.ts) follow
+  // calls, and secret-writes-pin.spec.ts has to see what a job writes.
   for (const job of JOBS) {
-    expect(readFileSync(`src/app/api/cron/${job.route}/route.ts`, "utf8"), job.name).toContain(`return recordJobRun("${job.name}", run);`);
+    expect(readFileSync(`src/app/api/cron/${job.route}/route.ts`, "utf8"), job.name).toContain(`return recordJobRun("${job.name}", () => run());`);
   }
 });
 

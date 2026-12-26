@@ -16,7 +16,7 @@ import { recordJobRun } from "@/lib/job-runs";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("extend-event-series", run);
+  return recordJobRun("extend-event-series", () => run());
 }
 
 async function run(): Promise<Response> {

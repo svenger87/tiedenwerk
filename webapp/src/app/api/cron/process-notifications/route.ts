@@ -196,7 +196,7 @@ export async function POST(request: NextRequest) {
   // Validate cron secret
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("process-notifications", run);
+  return recordJobRun("process-notifications", () => run());
 }
 
 async function run(): Promise<Response> {

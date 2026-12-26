@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("evaluate-attention", run);
+  return recordJobRun("evaluate-attention", () => run());
 }
 
 async function run(): Promise<Response> {

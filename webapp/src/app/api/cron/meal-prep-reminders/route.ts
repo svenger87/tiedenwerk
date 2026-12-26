@@ -44,7 +44,7 @@ function entryTitle(entry: MealPlanEntryRow): string {
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("meal-prep-reminders", run);
+  return recordJobRun("meal-prep-reminders", () => run());
 }
 
 async function run(): Promise<Response> {

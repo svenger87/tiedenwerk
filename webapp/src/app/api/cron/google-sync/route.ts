@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
   // Validate cron secret
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("google-sync", run);
+  return recordJobRun("google-sync", () => run());
 }
 
 async function run(): Promise<Response> {

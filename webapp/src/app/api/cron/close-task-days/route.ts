@@ -35,7 +35,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("close-task-days", run);
+  return recordJobRun("close-task-days", () => run());
 }
 
 async function run(): Promise<Response> {

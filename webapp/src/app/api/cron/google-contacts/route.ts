@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("google-contacts", run);
+  return recordJobRun("google-contacts", () => run());
 }
 
 async function run(): Promise<Response> {

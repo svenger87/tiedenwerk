@@ -48,7 +48,7 @@ interface EventRow {
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("schedule-event-reminders", run);
+  return recordJobRun("schedule-event-reminders", () => run());
 }
 
 async function run(): Promise<Response> {

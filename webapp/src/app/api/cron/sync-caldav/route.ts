@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("sync-caldav", run);
+  return recordJobRun("sync-caldav", () => run());
 }
 
 async function run(): Promise<Response> {

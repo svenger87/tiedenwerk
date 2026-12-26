@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
-  return recordJobRun("pocket-money-process-allowance", run);
+  return recordJobRun("pocket-money-process-allowance", () => run());
 }
 
 async function run(): Promise<Response> {
