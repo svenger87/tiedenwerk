@@ -92,6 +92,25 @@ test.describe("the allowance cron pays and claims the period in one call", () =>
     ]);
   });
 
+  test("an account with an unusable date, or one that fails, does not keep the others from being paid", async () => {
+    const ok = (id: string) => ({ ...base, id, weekly_allowance_cents: 250, allowance_interval_days: 7, ...paid(7) });
+    const odd = ["infinity", "-infinity", "9999-12-31", "0044-03-15 BC", "2026-13-45"].flatMap((value, i) => [
+      { ...ok(`due-${i}`), last_allowance_due: value },
+      { ...ok(`at-${i}`), last_allowance_due: null, last_allowance_at: value },
+      { ...ok(`since-${i}`), allowance_since: value },
+    ]);
+    const throwing = { ...ok("throws"), get last_allowance_due(): string { throw new Error("unreadable"); } };
+    const { client, rpcs } = fakeClient({ tables: { ...tables, pocket_money_accounts: [...odd, throwing, ok("last")] } });
+    expect(await processAllowance(client, NOW)).toHaveProperty("deposited");
+    const calls = rpcs.map((r) => r.args);
+    expect(calls.at(-1)?.p_account_id).toBe("last");
+    // Whatever is asked for, it is a day, and never one still to come.
+    for (const c of calls) {
+      expect(c.p_due, String(c.p_account_id)).toMatch(/^\d{4}-\d\d-\d\d$/);
+      expect(String(c.p_due) <= day(0), String(c.p_account_id)).toBe(true);
+    }
+  });
+
   test("a period another run claimed, or a refused payment, is not counted as paid", async () => {
     const { client } = fakeClient({
       tables: { pocket_money_accounts: accounts.slice(0, 2) },

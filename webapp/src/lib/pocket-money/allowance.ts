@@ -61,11 +61,23 @@ export interface AllowanceColumns {
   last_allowance_at?: string | null;
 }
 
+/**
+ * A stored date or moment as its calendar day (UTC), or null when it names
+ * none this app could have written: a restored backup can hold any date
+ * PostgreSQL knows, `infinity` and the year 9999 among them, and the sums
+ * below need a real day. Unreadable counts as not there.
+ */
+function storedDay(value: string | null | undefined): string | null {
+  if (!value || !/^(19|2\d)\d\d-\d\d-\d\d/.test(value)) return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString().slice(0, 10);
+}
+
 export function allowanceSchedule(account: AllowanceColumns): AllowanceSchedule {
   return {
     // Without a stored pay day: the day it was paid, which was the pay day by UTC.
-    lastDue: account.last_allowance_due ?? (account.last_allowance_at ? new Date(account.last_allowance_at).toISOString().slice(0, 10) : null),
-    since: account.allowance_since ?? null,
+    lastDue: storedDay(account.last_allowance_due) ?? storedDay(account.last_allowance_at),
+    since: storedDay(account.allowance_since),
     intervalDays: account.allowance_interval_days ?? 7,
     dayOfWeek: account.allowance_day_of_week,
     monthDay: account.allowance_month_day ?? null,
