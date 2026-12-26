@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveGoogleClient } from "@/lib/api-keys";
 import { createAdminClient } from "@/lib/db/server";
 import type { PersonMappingRule } from "@/lib/calendar-person-matcher";
-import { getMergedSetting, splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
+import { getMergedSetting, upsertSecrets } from "@/lib/integration-secrets";
 import { reconcileGoogleCalendars } from "@/lib/google-calendar-reconcile";
 import { syncGoogleCalendarEvents } from "@/lib/google-calendar-sync";
+import { googleSyncOutcome, saveGoogleSyncStatus } from "@/lib/google-sync-status";
 import { requireCronAuth } from "@/lib/cron-auth";
 
 interface GoogleCalendarSettings {
@@ -71,6 +72,9 @@ async function syncFamilyCalendar(familyId: string): Promise<SyncResult> {
   }
 
   if (enabledCalendars.length === 0) {
+    // Nothing ticked, so nothing to report as failed (a setting from before
+    // unticking cleared it, say). Written only when there is something to clear.
+    if (settings.auto_sync_error) await saveGoogleSyncStatus(db, familyId, { failed_calendars: [], auto_sync_error: null });
     return { familyId, success: true, synced: 0, created: 0, updated: 0, deleted: reconciled.deletedEvents };
   }
 
@@ -100,41 +104,20 @@ async function syncFamilyCalendar(familyId: string): Promise<SyncResult> {
         ...(newTokens.refresh_token ? { refresh_token: newTokens.refresh_token } : {}),
       });
 
-      const { publicValue: refreshedPublicValue } = splitSecrets("google_calendar", {
-        ...settings,
-        expiry_date: newTokens.expiry_date,
-      });
-
-      await db
-        .from("settings")
-        .update({
-          value: refreshedPublicValue,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("family_id", familyId)
-        .eq("key", "google_calendar");
+      await saveGoogleSyncStatus(db, familyId, { expiry_date: newTokens.expiry_date });
 
       oauth2Client.setCredentials(newTokens);
     } catch (refreshError) {
       console.error(`[google-sync-cron] Token refresh failed for family ${familyId}:`, refreshError);
       const invalidGrant = isInvalidGrant(refreshError);
 
-      const { publicValue: refreshFailedPublicValue } = splitSecrets("google_calendar", {
-        ...settings,
+      await saveGoogleSyncStatus(db, familyId, {
         last_auto_sync: new Date().toISOString(),
         auto_sync_error: "Token refresh failed",
+        failed_calendars: [],
         // Only flag reconnect on a definitively-dead token, not a blip.
-        needs_reauth: invalidGrant ? true : (settings.needs_reauth ?? false),
+        ...(invalidGrant ? { needs_reauth: true } : {}),
       });
-
-      await db
-        .from("settings")
-        .update({
-          value: refreshFailedPublicValue,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("family_id", familyId)
-        .eq("key", "google_calendar");
       return { familyId, success: false, error: "Token refresh failed" };
     }
   }
@@ -153,23 +136,13 @@ async function syncFamilyCalendar(familyId: string): Promise<SyncResult> {
       logTag: "google-sync-cron",
     });
 
-    // Update timestamps
-    const { publicValue: syncedPublicValue } = splitSecrets("google_calendar", {
-      ...settings,
-      last_sync: new Date().toISOString(),
-      last_auto_sync: new Date().toISOString(),
-      auto_sync_error: null,
-      needs_reauth: false,
-    });
+    const now = new Date().toISOString();
+    const outcome = googleSyncOutcome(result, enabledCalendars, now);
+    await saveGoogleSyncStatus(db, familyId, { ...outcome, last_auto_sync: now });
 
-    await db
-      .from("settings")
-      .update({
-        value: syncedPublicValue,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("family_id", familyId)
-      .eq("key", "google_calendar");
+    if (outcome.auto_sync_error) {
+      return { familyId, success: false, error: outcome.auto_sync_error };
+    }
 
     return {
       familyId,
@@ -185,20 +158,11 @@ async function syncFamilyCalendar(familyId: string): Promise<SyncResult> {
     console.error(`[google-sync-cron] Sync error for family ${familyId}:`, err);
 
     // Store error in settings
-    const { publicValue: errorPublicValue } = splitSecrets("google_calendar", {
-      ...settings,
+    await saveGoogleSyncStatus(db, familyId, {
       last_auto_sync: new Date().toISOString(),
       auto_sync_error: errorMessage,
+      failed_calendars: [],
     });
-
-    await db
-      .from("settings")
-      .update({
-        value: errorPublicValue,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("family_id", familyId)
-      .eq("key", "google_calendar");
 
     return { familyId, success: false, error: errorMessage };
   }

@@ -487,8 +487,9 @@ export default function CalendarPage() {
     if (!family?.id) return;
     const value: CalendarDisplaySettings = { ...DEFAULT_CALENDAR_DISPLAY, ...(calendarDisplay ?? {}), showBirthdays: !showBirthdays };
     const key = queryKeys.settings(family.id, SETTINGS_KEYS.calendarDisplay);
-    // At once, not after the round trip: it is a filter.
-    queryClient.setQueryData(key, value);
+    // At once, not after the round trip: it is a filter. Not over a setting
+    // that has not been read, which would then count as read (lib/setting-read.ts).
+    if (calendarDisplay !== undefined) queryClient.setQueryData(key, value);
     updateDisplay.mutate(
       { key: SETTINGS_KEYS.calendarDisplay, value },
       {

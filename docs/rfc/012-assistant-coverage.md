@@ -255,8 +255,8 @@ Compatibility changes, both deliberate:
 Countdowns live in the widget's settings row; `POST /countdowns`
 (`calendar:write`, Idempotency-Key) and `DELETE /countdowns/{id}` (permanent)
 write it with an `updated_at` compare-and-set and up to three retries, so two
-API writers never drop each other's change (a screen saving a stale list
-still can). `GET /messages` lists the 20 newest screen messages;
+writers never drop each other's change; the screens' own card writes the same
+way, through `/api/countdowns`. `GET /messages` lists the 20 newest screen messages;
 `POST /messages/{id}/acknowledge` (`announcements:write`) acknowledges one,
 first acknowledgement wins, and does not spend the edit/delete budget.
 

@@ -277,3 +277,56 @@ export function pullFixCommand(p: PullFailure): string | null {
 function shellQuote(s: string): string {
   return /^[A-Za-z0-9._/@:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 }
+
+/**
+ * The backup an update takes first did not work, so the update waits
+ * (tiedenwerk-self-update.sh record_backup_failure), under its own key so
+ * that it never replaces a rollback notice. The script removes it once a
+ * backup gets through or no update is waiting any more.
+ */
+export const UPDATE_BACKUP_KEY = "update_backup";
+
+export interface BackupFailure {
+  /** `space`: the backup folder's disk has no room for it, and nothing was written; `failed`: anything else. */
+  kind: "space" | "failed";
+  /** When the run stopped, ISO 8601. */
+  at: string;
+  /** space: what the backup needs and what is free, in MB; 0 otherwise. */
+  needMb: number;
+  freeMb: number;
+  /** The updater tries again by itself; otherwise the next update does. */
+  retries: boolean;
+  /** The backup folder and the updater's own log, on the host. */
+  dir: string;
+  logFile: string;
+}
+
+/** The record from its stored text (or an already-parsed value), or null. */
+export function parseBackupFailure(raw: unknown): BackupFailure | null {
+  let v: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (o.status !== "backup_failed") return null;
+  const mb = (n: unknown) => (typeof n === "number" && n > 0 ? n : 0);
+  return {
+    kind: o.kind === "space" ? "space" : "failed",
+    at: str(o.at),
+    needMb: mb(o.need_mb),
+    freeMb: mb(o.free_mb),
+    retries: o.retries === true,
+    dir: str(o.dir),
+    logFile: str(o.log_file),
+  };
+}
+
+/** The record as a device without the settings unlocked may see it: what happened, not the paths. */
+export function backupFailureWithoutDetails(b: BackupFailure): BackupFailure {
+  return { ...b, dir: "", logFile: "" };
+}

@@ -3,10 +3,10 @@ import { createAdminClient } from "@/lib/db/server";
 import { sendPushToMultiple, isVapidConfigured, DatabaseSubscription, deactivateGoneSubscriptions } from "@/lib/push-sender";
 import { getPushTranslator } from "@/lib/notifications/messages";
 import { getFamilyLocale } from "@/lib/family-locale";
-import type { PushSubscription, NotificationPreferences } from "@/types/database";
+import type { PushSubscription } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { familyTimeZone } from "@/lib/family-time";
-import { clockTime, inQuietHours } from "@/lib/notifications/delivery";
+import { readFamilyTimeZone } from "@/lib/family-time";
+import { clockTime, eligibleFromRead } from "@/lib/notifications/delivery";
 
 export const dynamic = "force-dynamic";
 
@@ -77,40 +77,19 @@ export async function POST(request: NextRequest) {
     }
 
     // Check notification preferences for each subscription
-    const { data: preferencesData } = await db
+    const prefsRead = await db
       .from("notification_preferences")
       .select("device_id, shopping_collaborative, quiet_hours_enabled, quiet_hours_start, quiet_hours_end")
       .eq("family_id", familyId);
 
-    const preferences = preferencesData as Pick<NotificationPreferences,
-      "device_id" | "shopping_collaborative" | "quiet_hours_enabled" | "quiet_hours_start" | "quiet_hours_end"
-    >[] | null;
-
-    const prefsMap = new Map(
-      (preferences || []).map((p) => [p.device_id, p])
-    );
-
     // Filter subscriptions based on preferences and quiet hours, on the
     // family's clock (lib/notifications/delivery.ts).
-    const timeZone = await familyTimeZone(familyId, db);
+    // An unreadable zone throws: nobody is pushed to.
+    const timeZone = await readFamilyTimeZone(familyId, db);
     const currentTime = clockTime(new Date(), timeZone);
 
-    const eligibleSubscriptions = subscriptions.filter((sub) => {
-      const prefs = prefsMap.get(sub.device_id);
-
-      // If no preferences, default to receiving notifications
-      if (!prefs) return true;
-
-      // Check if shopping notifications are enabled
-      if (prefs.shopping_collaborative === false) return false;
-
-      if (inQuietHours(prefs, currentTime)) {
-        console.log(`[SendBatch] Device ${sub.device_id} in quiet hours`);
-        return false;
-      }
-
-      return true;
-    });
+    // Unreadable preferences mean nobody, never everybody.
+    const eligibleSubscriptions = eligibleFromRead(subscriptions, prefsRead, "shopping_collaborative", currentTime);
 
     if (eligibleSubscriptions.length === 0) {
       console.log(`[SendBatch] No eligible subscriptions after filtering`);
