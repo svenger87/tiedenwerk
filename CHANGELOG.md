@@ -129,6 +129,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A page that could not load says so.** After a short outage, the settings pages for calendars, rooms, photos, media players, vehicles, stocks, energy, theme, language and others showed "none yet", "Not connected" or default values. They now say that the settings could not be loaded and offer a retry. The status list under Settings shows "Status unknown" instead of "Not connected".
+- **Cards on a custom Home layout** say that they could not load, or are still loading, instead of "No open tasks" or "Nothing to pass on".
+- **A switch that could not be saved says so.** It used to flip back without a word, for example on the Google Calendar, theme, widgets and notifications pages. Saving the energy settings now confirms it, too.
+- **Bring! asks for a new sign-in when it needs one.** When Bring! no longer accepts the saved sign-in, for example after a password change, Settings showed "Connected" while nothing was synced. It now asks you to sign in again; your chosen list stays.
+- **Energy settings show the saved sensor again**, also in a home with many sensors, and mark one that Home Assistant no longer has.
+- **iCloud Shared Album:** the Photos page says when an album is no longer shared, and videos in the album no longer leave an empty picture on the screensaver.
 - **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
 - **Cameras survive a hiccup.** When the camera list or its stored passwords can't be read, adding or changing a camera is refused with a message instead of removing the other cameras or their passwords. A failed load no longer looks like "no cameras".
 - **Countdowns are added and removed one at a time.** Adding one while the list had not loaded removed all the others, and two screens adding at the same moment lost one. The card also says when the countdowns could not be loaded.
