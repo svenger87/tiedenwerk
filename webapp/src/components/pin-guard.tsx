@@ -64,6 +64,8 @@ function PinStatusUnavailable({ cancelHref }: { cancelHref: string }) {
  * for why, and for what it used to do instead. When it lapses over an open
  * page, the PIN screen covers that page and the page stays mounted behind it,
  * so what was being typed is still there after the PIN.
+ * Not on a wall screen: useReturnToDashboard leaves the page first, after the
+ * same ten minutes.
  */
 export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
   const { family } = useFamilyStore();
