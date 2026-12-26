@@ -25,6 +25,11 @@ const buildId = /const CACHE_NAME = '([^']+)'/.exec(
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // `next dev` mounts every component twice; a production build does not. The
+  // setup wizard's last page sends its request once and then never hears the
+  // answer in `next dev`, so the CI job that runs the first-run spec against
+  // `next dev` turns that off.
+  ...(process.env.E2E_NO_STRICT_MODE === "1" && { reactStrictMode: false }),
   // Next 16 blocks cross-origin requests to /_next dev resources, so opening
   // the dev server from any host other than localhost (a phone, the wall
   // display, another machine on the LAN) loads the shell then hangs on

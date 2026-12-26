@@ -71,6 +71,7 @@ or any other Tiedenwerk you can reach. `./start.sh seed-demo` in
 | `TIEDENWERK_SERVICE_ROLE_KEY` | The service-role key itself, instead of deriving it. |
 | `SUPABASE_URL` | The app's address, for specs that act as a family's browser from Node. The name is historical. |
 | `TIEDENWERK_DB_CONTAINER` | The database container the SQL specs `docker exec` into. Unset, the first of `tiedenwerk-db` and `kinboard-db` that answers `SELECT 1` is used. |
+| `HOME_LISTS_CODE` | `CLAUDEHLST`, after loading `fixtures/home-lists-seed.sql`: Home's list widgets with more than fits in each. |
 | `PLAYWRIGHT_DEVICE_NAME` | The device name the smoke suite joins as. |
 | `PLAYWRIGHT_AUTOSTART_DEV` | `1` makes Playwright start `npm run dev` itself and wait for it. Off by default, so it never fights a dev server that is already running. |
 
@@ -85,24 +86,23 @@ the stack specs, in the order and with the settings they need. It is the
 reference when a stack spec behaves differently on your machine.
 
 Which specs it runs is worked out, not listed (`e2e/ci-stack.ts`,
-`scripts/ci-stack-specs.mjs`), in two tiers. **Blocking** ("Boot stack +
-smoke", "Boot stack + WebKit layout"): the specs these jobs ran by hand
-before December 2026, proven on CI's production-build stack; first, one at
-a time, its `*-migration` specs. **Extended** ("Stack specs, extended",
-two halves, reports only): every other spec that needs a stack, phone-only
-specs in `mobile` among them. It never fails the run; its failed and flaky
-tests are listed in the job summary and the Playwright report is uploaded.
-A new spec lands in the extended tier without being registered, and moves
-to blocking after 10 consecutive green extended runs on main, by adding its
-name to `BLOCKING_CHROMIUM`.
+`scripts/ci-stack-specs.mjs`). "Boot stack + smoke" and "Boot stack + WebKit
+layout" run a list chosen by hand; first, one at a time, its `*-migration`
+specs. "Stack specs, extended", two halves, runs every other spec that needs
+a stack, phone-only specs in `mobile` among them: a new spec lands there
+without being registered. "Stack specs on a dev server" runs the first run on
+an empty database, then the specs of the `/dev` pages a production build
+doesn't serve, on the family `fixtures/home-lists-seed.sql` makes. A failure
+in any of them fails the run; failed and flaky tests are listed in the job
+summary and the Playwright report is uploaded.
 
-One that needs something the CI stack doesn't have (a real Home Assistant,
-a dev server, a database it may empty) goes into `NOT_ON_THE_CI_STACK` with
-the reason; `ci-stack.spec.ts` fails on a stack spec that is in no tier or
-in two, and on a spec named in the workflow by hand. A single test that is
+One that needs something the CI stack doesn't have (keys in
+the server's environment, a rig that drives it) goes into `NOT_ON_THE_CI_STACK` with
+the reason; `ci-stack.spec.ts` fails on a stack spec that runs nowhere or
+twice, and on a spec named in the workflow by hand. A single test that is
 known broken on the CI stack (a product problem, or one not understood yet)
-goes into `QUARANTINE` there, with what it showed and "tracked in #711";
-both tiers set `E2E_QUARANTINE=1` and leave it out, a local run keeps it.
+goes into `QUARANTINE` there, with what it showed and the issue it is tracked in;
+every job sets `E2E_QUARANTINE=1` and leaves it out, a local run keeps it.
 It comes off the list with the fix.
 
 ## Writing a spec

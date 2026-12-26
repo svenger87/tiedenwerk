@@ -151,6 +151,7 @@ for p in "${PORTS[@]}"; do
   grep -qE "[:.]${p}\$" < <(ss -lnt 2>/dev/null | awk '{print $4}') && { red "port $p is in use"; exit 1; }
 done
 for sn in 10.241.0.0/24 10.242.0.0/24 10.243.0.0/24 10.244.0.0/24; do
+  # shellcheck disable=SC2046  # one argument per network
   if grep -q "$sn" < <(docker network inspect $(docker network ls -q) -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null); then red "subnet $sn is taken"; exit 1; fi
 done
 GIT_BEFORE="$(git -C "$REPO_ROOT" status --porcelain=v1 2>/dev/null)" || GIT_BEFORE=""

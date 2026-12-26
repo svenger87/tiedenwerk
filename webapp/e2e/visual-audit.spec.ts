@@ -33,7 +33,6 @@ const ROUTES = [
   "/recipes/search",
   "/shopping",
   "/birthdays",
-  "/weather",
   "/energy",
   "/home-automation",
   "/cameras",
@@ -114,7 +113,8 @@ test.describe("Visual Audit", () => {
         }
       });
       const navigation = await page.goto(route);
-      test.skip(navigation?.status() === 404, `${route} is unavailable for this family's plugin configuration`);
+      // Every route listed is a page of the app, whatever plugins the family has on.
+      expect(navigation?.status(), `${route} is not a page any more: take it off ROUTES`).not.toBe(404);
       await page.waitForLoadState("networkidle");
       await expect(page, `${route} redirected away from the authenticated page`).toHaveURL(
         new RegExp(`${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/?$`),

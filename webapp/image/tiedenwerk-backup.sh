@@ -118,7 +118,7 @@ rm -f "$tmp_sql"
 sync "$dir" 2>/dev/null || sync
 
 # Keep the newest $keep of this prefix. The stamp sorts by time.
-# shellcheck disable=SC2012
+# shellcheck disable=SC2010,SC2012  # only our own names match
 ls -1 "$dir" 2>/dev/null | grep -E "^$prefix-[0-9]{8}T[0-9]{6}Z\.sql\.gz\$" | sort -r | tail -n +"$((keep + 1))" | while read -r old; do
   rm -f "$dir/$old" && echo "$tag removed the old backup $old" >&2
 done

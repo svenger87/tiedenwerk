@@ -141,16 +141,16 @@ test.describe("word game: the lists", () => {
       expect(new Set(extra).size, "no duplicate guesses").toBe(extra.length);
       expect(extra.filter((w) => answers.includes(w)), "ALLOWED holds only the extra guesses").toEqual([]);
 
-      for (const w of [...answers, ...extra]) {
-        expect(cells(w).length, `${lang} "${w}" length`).toBe(length);
-        expect(normaliseWord(w, lang), `${lang} "${w}" in the game's alphabet`).toBe(w);
-      }
+      // One assertion on the list of bad words: an expect() per word took a minute.
+      const all = [...answers, ...extra];
+      expect(all.filter((w) => cells(w).length !== length), `${lang}: every word has ${length} letters`).toEqual([]);
+      expect(all.filter((w) => normaliseWord(w, lang) !== w), `${lang}: every word is in the game's alphabet`).toEqual([]);
 
       // Every answer can be typed on the game's keyboard.
       const keyboard = RULES[lang].keyboard;
       if (keyboard) {
         const keys = new Set(Array.from(keyboard.join("")));
-        for (const w of answers) for (const ch of cells(w)) expect(keys.has(ch), `${lang} key ${ch}`).toBe(true);
+        expect(answers.filter((w) => cells(w).some((ch) => !keys.has(ch))), `${lang}: every answer can be typed`).toEqual([]);
       }
 
       // Answers are a subset of what the game accepts.

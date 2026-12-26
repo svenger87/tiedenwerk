@@ -98,8 +98,12 @@ test("a genuinely stalled session check still offers recovery after twelve secon
   await page.goto("/shopping");
   await started.promise;
   try {
-    await page.clock.fastForward(13_000);
-    await expect(page.getByRole("heading", { name: unreachable })).toBeVisible();
+    // The twelve seconds start when the waiting screen mounts, which can be just
+    // after the request above: a jump that came first had no timer to run out.
+    await expect(async () => {
+      await page.clock.fastForward(13_000);
+      await expect(page.getByRole("heading", { name: unreachable })).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
     await expect(page.getByText("Checking again automatically…")).toBeVisible();
   } finally {

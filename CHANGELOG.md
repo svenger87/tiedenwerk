@@ -129,6 +129,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Connecting a CalDAV calendar says what went wrong.** A host name that doesn't exist, a server that isn't running or a certificate that isn't trusted now gets its own explanation instead of "No calendars could be read there".
 - **Desktop app: a release always comes with its update files.** A stable release now becomes public only after the app's Linux and Windows packages are attached. Until now it was public first, and a failed build would have left every installed app without a working update check. A failed macOS build no longer holds back the other two.
 - **Every page has its own name.** The browser tab, the history and bookmarks say "Calendar – Tiedenwerk" instead of "Tiedenwerk" for everything, and a screen reader now announces the page you opened.
 - **Status text you can read.** In the light theme, green, amber and blue text (money received, "in 3 days", recipe difficulty, "offline", the school-end badge, share prices) is darker, in every palette; in the dark theme "Overdue" and "Hard" are lighter. Faint grey hints and footers use the normal grey. Icons keep their colours.

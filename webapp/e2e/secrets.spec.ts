@@ -1,6 +1,6 @@
 /**
  * Milestone A security suite — asserts integration credentials never leak
- * to the browser or to an anon PostgREST caller.
+ * to the browser, nor to a caller of /rest/v1, with a family's token or without.
  *
  * Context: Milestone A moved integration credentials out of the
  * anon-readable `settings` table into a server-only `integration_secrets`
@@ -15,36 +15,26 @@
  *
  * Primarily API-level (Playwright `request` fixture) — no browser needed
  * except for the page-traffic test, which follows smoke.spec.ts's rule of
- * never using `waitForLoadState("networkidle")` (Supabase Realtime keeps a
- * WebSocket open, so the network never goes idle) in favor of a fixed
+ * never using `waitForLoadState("networkidle")` (the live-update connection
+ * stays open, so the network never goes idle) in favor of a fixed
  * `waitForTimeout` after `goto()`.
  *
  * Env contract:
- *   PLAYWRIGHT_BASE_URL  — Tiedenwerk webapp origin, e.g. http://100.82.86.114:3001
- *   SUPABASE_URL         — Kong gateway origin, e.g. http://100.82.86.114:8100
- *   SUPABASE_ANON_KEY    — anon key for direct PostgREST calls via Kong
+ *   PLAYWRIGHT_BASE_URL  — Tiedenwerk webapp origin, e.g. http://localhost:3000;
+ *                          it serves /rest/v1 as well
  *   FAMILY_CODE          — join code on the target stack, e.g. DEMO01
  *
- * Tests 2 and 3 require SUPABASE_URL + SUPABASE_ANON_KEY and skip
- * gracefully when unset, so this spec doesn't hard-fail on stacks that only
- * set PLAYWRIGHT_BASE_URL.
- *
  * Usage:
- *   PLAYWRIGHT_BASE_URL=http://localhost:3000 \
- *   SUPABASE_URL=http://localhost:8100 \
- *   SUPABASE_ANON_KEY=... \
- *   FAMILY_CODE=DEMO01 \
+ *   PLAYWRIGHT_BASE_URL=http://localhost:3000 FAMILY_CODE=DEMO01 \
  *     npx playwright test e2e/secrets.spec.ts --project=desktop
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect, type APIRequestContext } from "@playwright/test";
 import { joinFamilyViaApi, joinFamilyViaUI } from "./helpers";
 
 const FAMILY_ID = "00000000-0000-0000-0000-000000000001";
 const FAMILY_CODE = process.env.FAMILY_CODE ?? "";
 const DEVICE_NAME = process.env.PLAYWRIGHT_DEVICE_NAME ?? "Secrets Test Device";
-const SUPABASE_URL = process.env.SUPABASE_URL ?? "";
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? "";
 
 const SECRET_SENTINEL = "__secret_stored__";
 const RAW_TOKEN = "demo-token-not-real";
@@ -71,109 +61,65 @@ test.describe("Settings API secret masking", () => {
   });
 });
 
-test.describe("PostgREST anon-key boundary", () => {
-  test.skip(
-    !SUPABASE_URL || !SUPABASE_ANON_KEY,
-    "SUPABASE_URL / SUPABASE_ANON_KEY not set — skipping direct PostgREST checks",
-  );
+/**
+ * /rest/v1 as a browser can reach it: with the demo family's own token, which
+ * every one of its screens holds, and with none, which PostgREST runs as anon.
+ */
+test.describe("/rest/v1 keeps the credentials in", () => {
+  const HOME_ASSISTANT = `/rest/v1/settings?family_id=eq.${FAMILY_ID}&key=eq.home_assistant`;
 
-  test("settings.home_assistant has no access_token via anon PostgREST", async ({ request }) => {
-    const response = await request.get(
-      `${SUPABASE_URL}/rest/v1/settings?family_id=eq.${FAMILY_ID}&key=eq.home_assistant&select=value`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-      },
-    );
-    expect(response.status(), "GET settings via PostgREST").toBe(200);
+  /** The headers of a screen signed in to the demo family. */
+  async function familyHeaders(request: APIRequestContext): Promise<Record<string, string>> {
+    const joined = await joinFamilyViaApi(request, "DEMO01", "Secrets REST Test Device");
+    test.skip(joined.status() === 401, "demo family not present on this stack");
+    expect(joined.status(), "join demo family").toBe(200);
+    const { token } = await (await request.get("/api/session/token")).json();
+    expect(token, "the session's token for /rest/v1").toBeTruthy();
+    return { Authorization: `Bearer ${token}` };
+  }
 
+  test("the family's Home Assistant row reads without its token", async ({ request }) => {
+    const headers = await familyHeaders(request);
+    const response = await request.get(`${HOME_ASSISTANT}&select=value`, { headers });
+    expect(response.status()).toBe(200);
     const rows = await response.json();
-    const raw = JSON.stringify(rows);
-    expect(raw, "raw token must not appear in settings row").not.toContain(RAW_TOKEN);
-
-    const value = rows?.[0]?.value;
-    expect(
-      value && typeof value === "object" ? Object.keys(value) : [],
-      "settings.home_assistant.value must not carry an access_token key",
-    ).not.toContain("access_token");
+    // The row is there, so an empty answer cannot be why no token is in it.
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value.url).toBeTruthy();
+    expect(Object.keys(rows[0].value)).not.toContain("access_token");
+    expect(JSON.stringify(rows)).not.toContain(RAW_TOKEN);
   });
 
-  test("integration_secrets is unreadable with the anon key", async ({ request }) => {
-    const response = await request.get(`${SUPABASE_URL}/rest/v1/integration_secrets?select=*`, {
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      },
-    });
-
-    // PostgREST's response for a revoked table varies by version (401,
-    // 403, or a 404-shaped error body) — accept any non-2xx and assert
-    // the raw token never leaks in whatever body comes back.
-    expect(
-      response.status(),
-      `expected a non-2xx (permission failure) status, got ${response.status()}`,
-    ).toBeGreaterThanOrEqual(400);
-
-    const text = await response.text();
-    expect(text, "raw token must not appear in the error response").not.toContain(RAW_TOKEN);
+  test("integration_secrets is refused, signed in or not", async ({ request }) => {
+    const signedIn = await familyHeaders(request);
+    for (const [who, headers, status] of [["signed in", signedIn, 403], ["no token", {}, 401]] as const) {
+      const response = await request.get("/rest/v1/integration_secrets?select=*", { headers });
+      const text = await response.text();
+      expect(response.status(), `${who}: ${text}`).toBe(status);
+      expect(text, who).toContain("permission denied");
+      expect(text, who).not.toContain(RAW_TOKEN);
+    }
   });
 
-  test("settings table is write-locked for the anon role", async ({ request }) => {
-    // Milestone D: INSERT/UPDATE/DELETE on settings are REVOKEd from anon
-    // (migrations/039_settings_write_lockdown.sql) — writes go through
-    // PUT /api/settings only. SELECT stays open (useSetting reads directly).
-    const response = await request.patch(
-      `${SUPABASE_URL}/rest/v1/settings?family_id=eq.${FAMILY_ID}&key=eq.home_assistant`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          "Content-Type": "application/json",
-        },
-        data: { value: { url: "http://attacker.example" } },
-      },
-    );
-
-    // Same non-2xx tolerance as the integration_secrets read test: the
-    // exact status for a permission failure varies by PostgREST version.
-    expect(
-      response.status(),
-      `expected a non-2xx (write denied) status, got ${response.status()}`,
-    ).toBeGreaterThanOrEqual(400);
-
-    // The row must be unchanged — re-read via the still-open SELECT path.
-    const verify = await request.get(
-      `${SUPABASE_URL}/rest/v1/settings?family_id=eq.${FAMILY_ID}&key=eq.home_assistant&select=value`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-      },
-    );
-    const rows = await verify.json();
-    expect(
-      JSON.stringify(rows?.[0]?.value ?? {}),
-      "settings row must be unchanged after the denied write",
-    ).not.toContain("attacker.example");
+  test("settings cannot be written past PUT /api/settings, signed in or not", async ({ request }) => {
+    // Milestone D (migrations/039_settings_write_lockdown.sql): SELECT stays open, writes do not.
+    const signedIn = await familyHeaders(request);
+    for (const [who, headers, status] of [["signed in", signedIn, 403], ["no token", {}, 401]] as const) {
+      const response = await request.patch(HOME_ASSISTANT, { headers, data: { value: { url: "http://attacker.example" } } });
+      expect(response.status(), `${who}: ${await response.text()}`).toBe(status);
+    }
+    const rows = await (await request.get(`${HOME_ASSISTANT}&select=value`, { headers: signedIn })).json();
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain("attacker.example");
   });
 
-  test("settings table holds no PIN rows (anon PostgREST)", async ({ request }) => {
-    const response = await request.get(
-      `${SUPABASE_URL}/rest/v1/settings?key=eq.settings_pin&select=key`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        },
-      },
-    );
-    expect(response.status(), "GET settings?key=eq.settings_pin").toBe(200);
-
-    const rows = await response.json();
-    expect(rows, "settings_pin rows must be absent").toEqual([]);
+  test("without a token no settings are read, and with one no PIN row is there", async ({ request }) => {
+    const anonymous = await request.get(`/rest/v1/settings?family_id=eq.${FAMILY_ID}&select=key`);
+    expect(anonymous.status()).toBe(200);
+    expect(await anonymous.json()).toEqual([]);
+    const pins = await request.get("/rest/v1/settings?key=eq.settings_pin&select=key", { headers: await familyHeaders(request) });
+    expect(pins.status()).toBe(200);
+    expect(await pins.json()).toEqual([]);
   });
 });
 
@@ -182,14 +128,11 @@ test.describe("No secret leakage in page traffic", () => {
 
   test("join + dashboard traffic never carries the raw HA token", async ({ page, baseURL }) => {
     const bodies: string[] = [];
-    const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : "";
     const appOrigin = baseURL ? new URL(baseURL).origin : "";
 
     page.on("response", (response) => {
       const url = response.url();
-      const sameOrigin = appOrigin && url.startsWith(appOrigin);
-      const supabase = supabaseOrigin && url.startsWith(supabaseOrigin);
-      if (!sameOrigin && !supabase) return;
+      if (!appOrigin || !url.startsWith(appOrigin)) return;
 
       const contentType = response.headers()["content-type"] ?? "";
       if (!/json|text/.test(contentType)) return;
@@ -205,8 +148,7 @@ test.describe("No secret leakage in page traffic", () => {
 
     await joinFamilyViaUI(page, FAMILY_CODE, DEVICE_NAME);
 
-    // `networkidle` is unreliable here — Supabase Realtime keeps a
-    // WebSocket open per subscription, so the network never goes idle.
+    // `networkidle` never comes: the live-update connection stays open.
     // Fixed settle for hydration + initial fetches instead.
     await page.waitForTimeout(2500);
 
