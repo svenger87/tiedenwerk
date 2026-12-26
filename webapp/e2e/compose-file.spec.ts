@@ -335,6 +335,13 @@ test.describe("compose.yml is wired as the RFC says", () => {
     }
   });
 
+  test("PostgREST runs in group 0, the only group that may read the secrets, on every architecture", () => {
+    // The image says `User: 1000` and no group. On amd64 it has no
+    // /etc/passwd, so the group is 0; on arm64 the file gives user 1000 a
+    // group of its own, and the secrets (0640 root:0) are closed to it.
+    expect(s.rest.user).toBe("1000:0");
+  });
+
   test("the config volume: read-write in init only, read-only elsewhere, absent from go2rtc (§6.1)", () => {
     const mounts = (svc: Service) => (svc.volumes ?? []).filter((v: string) => v.startsWith("${TIEDENWERK_CONFIG_DIR"));
     expect(mounts(s.init)).toEqual(["${TIEDENWERK_CONFIG_DIR:-${KINBOARD_CONFIG_DIR:-tiedenwerk-config}}:/tiedenwerk"]);

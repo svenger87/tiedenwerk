@@ -376,6 +376,11 @@ export default function SettingsPage() {
           confirm_name: deleteConfirmName,
         }),
       });
+      if (await isPinRequired(res)) {
+        setIsDeletingFamily(false);
+        relockSettings();
+        return;
+      }
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
       clearSession();
       window.location.href = "/join";

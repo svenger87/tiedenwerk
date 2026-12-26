@@ -32,3 +32,9 @@
 # function, SECURITY INVOKER, with the default grants like 126's bell-time
 # triggers: it cannot be called through /rpc (notes-bin-db.spec.ts).
 > ^procacl\|public\.notes_touch_updated_at\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+
+# 131_calendars_caldav_address_server_only.sql: the trigger that keeps a CalDAV
+# calendar's address to the server. A trigger function, SECURITY INVOKER (it
+# reads current_user), with the default grants like 130's: it cannot be called
+# through /rpc (calendars-caldav-address-db.spec.ts).
+> ^procacl\|public\.calendars_caldav_address_server_only\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$

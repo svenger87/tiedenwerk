@@ -209,6 +209,9 @@ services:
     container_name: tiedenwerk-rest
     restart: unless-stopped
     logging: *logging
+    # Group 0 may read the secrets (0640 root:0). The image names only the
+    # user, 1000, and on arm64 that user has a group of its own (1000).
+    user: "1000:0"
     depends_on:
       db:
         condition: service_healthy

@@ -92,6 +92,9 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // Security, not layout: who may decide a reward request, that a decision PIN
   // unlocks nothing, and the withdraw race. Blocking from the start (review of #870).
   "rewards-withdraw-live.spec.ts",
+  // The same: the settings PIN on deleting the family, and a CalDAV calendar's
+  // address set by the server only. Blocking from the start (review of #920).
+  "server-side-pin-live.spec.ts", "calendars-caldav-address-db.spec.ts",
   // Layout, blocking from the start: notification rows, toasts and bottom
   // sheets measured against each other, the nav and the alarm banner (#876).
   "notification-overlaps.spec.ts",
