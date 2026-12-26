@@ -172,7 +172,7 @@ export async function databaseSchema(): Promise<string | null> {
 
 const migrationNumber = (name: unknown) => (typeof name === "string" ? Number(name.match(/^(\d+)_/)?.[1] ?? NaN) : NaN);
 
-/** Whether a backup comes from a newer database than this server's. One that does not say (from before 1.53) does not. */
+/** Whether a backup comes from a newer database than this server's. One made before backups named it counts as older. */
 export function isNewerSchema(backup: unknown, server: unknown): boolean {
   return migrationNumber(backup) > migrationNumber(server);
 }
