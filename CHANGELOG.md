@@ -56,6 +56,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Pages load faster, most of all on a phone and on a small wall computer.** Every page used to bring the charts, the screensaver and the device sheets along, and all of Settings' texts. Now a page loads what it shows; the rest follows while the screen is idle, so the screensaver, a doorbell camera and an assistant's question still appear at once, without a network too. The smoke and leak banner and a ringing timer are part of every page as before.
+- **Less memory for the Google connection.** The server loads only the Google parts it uses, and none of them in a household without Google.
 - **One shared calendar request on Home.** The profile counts and today’s events use the same event window as the calendar widgets. Long notes get their own space next to the clock, and narrow screens show compact counts beside calendar and task icons.
 - **A clearer first setup.** The final step confirms that setup was saved and shows where to find the family code for a second device. You can paste a code, correct a single character or retry a failed sign-in without starting over.
 
@@ -121,6 +123,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The calendar's search no longer downloads the whole calendar.** The database looks for the words, and the page receives the lines it shows. Order and *Show more* are as before.
+- **A change made while a list was loading is shown.** On a slow screen, an edit arriving during a refresh could stay missing from the calendar, tasks or shopping list until something else changed.
 - **The shopping list keeps what you do in the shop.** When reception dropped with the list open, a tick didn't show, adding an item never finished, and closing the app lost both. With mobile data and a server that is only on the home network, every tick jumped back with an error. Now every change shows at once, on the shopping card on Home too, and is kept on the phone until the server has it. Without an answer for five seconds, the list says the server is out of reach and carries on. The shopping app (/einkaufen) also opens within seconds in that state instead of showing a blank screen.
 - **Shopping changes made offline are sent by themselves.** They waited for *Sync now* when the app had been closed in between. They now go out as soon as the server answers, on whatever page the app opens. An item whose confirmation got lost is no longer added twice, and unsent items and ticks no longer vanish from the list while it reloads. A change the server keeps refusing is named in the banner, with *Try again* and *Discard*; it never overwrites a newer change to the same item.
 - **Family backups with many recipes download again.** From about 400 recipes on, **Download backup** failed with an error; it now works however many there are.

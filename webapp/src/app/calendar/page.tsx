@@ -80,7 +80,8 @@ import {
   newEventForm,
   type EventFormTimes,
 } from "@/lib/calendar-event-form";
-import { searchEventRows, SEARCH_MIN_LENGTH } from "@/lib/calendar-search";
+import { SEARCH_MIN_LENGTH } from "@/lib/calendar-search";
+import { useEventSearch } from "@/hooks/use-event-search";
 import { PageHeader } from "@/components/page-header";
 import { PersonChip } from "@/components/person-chip";
 import { FAB } from "@/components/fab";
@@ -350,10 +351,9 @@ export default function CalendarPage() {
   // Deep-link resolve: the linked event may fall outside the current view's
   // date range, so it's fetched by id directly.
   const { data: deepLinkEventData, isFetched: deepLinkFetched } = useEventById(eventParam ?? undefined);
-  // Unbounded search — only runs while actively searching (2+ chars) so it
-  // doesn't fire a full-family query on every calendar visit.
+  // Over every date, not just the current view, once two letters are typed.
   const searchActive = searchQuery.trim().length >= SEARCH_MIN_LENGTH;
-  const { data: searchEventsData } = useEvents(undefined, undefined, { enabled: searchActive });
+  const search = useEventSearch(searchQuery, searchLimit, () => familyTime.fromWall(familyTime.now()));
   const { data: people, isLoading: loadingPeople, error: peopleError, refetch: refetchPeople } = usePeople();
 
   // Declared after `people`, not before it: a closure that reads a binding
@@ -597,15 +597,6 @@ export default function CalendarPage() {
     if (!eventsData) return [];
     return eventsData.map(toCalendarEvent);
   }, [eventsData, toCalendarEvent]);
-
-  // Search: what is still to come first, then the past (lib/calendar-search.ts).
-  const search = useMemo(
-    () =>
-      searchActive && searchEventsData
-        ? searchEventRows(searchEventsData, searchQuery, familyTime.fromWall(familyTime.now()), searchLimit)
-        : { hits: [], total: 0 },
-    [searchActive, searchEventsData, searchQuery, searchLimit, familyTime],
-  );
 
   // Apply the person filter, then the search filter. null personIds = no
   // filter yet (show all). Person-less events are always visible.
@@ -1193,7 +1184,9 @@ export default function CalendarPage() {
                   className="mt-2 rounded-xl border bg-card p-2 max-h-[22rem] overflow-y-auto"
                   data-search-results
                 >
-                  {search.hits.length === 0 ? (
+                  {search.searching ? (
+                    <Loader2 className="m-3 size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+                  ) : search.hits.length === 0 ? (
                     <p className="text-sm text-muted-foreground p-3">{t("searchNoResults")}</p>
                   ) : (
                     <ul className="flex flex-col gap-1">

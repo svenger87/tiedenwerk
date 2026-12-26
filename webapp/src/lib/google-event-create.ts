@@ -1,4 +1,4 @@
-import type { calendar_v3 } from "googleapis";
+import type { calendar_v3 } from "@/lib/google-apis";
 import { forPatch, googleEventEnd, googleEventStart, type GoogleEventTime } from "@/lib/google-event-times";
 
 /**
