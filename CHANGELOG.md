@@ -353,6 +353,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The balance forecast in Settings.** It left out most of the interest on small balances: 20.00 at 10% showed nothing after a year, though 2.10 is paid. It now uses the same rules and pay days as the server.
 - **Editing a task while someone else does.** Saving the task sheet wrote every field as it was when the sheet opened, so correcting a title could put back a date another screen had just moved. Only what you changed is saved.
 - **Pocket money page.** For a child whose creature grows with points, the balance and the next allowance are now right under the creature instead of below the points and the rewards.
+- **Settings stays open while you use it.** With a settings PIN, Settings locked ten minutes after the PIN was entered, even in the middle of typing, and an open form was gone. Now it locks after ten minutes without a touch, and the PIN screen covers the page: enter the PIN and what you had typed is still there. A wall screen is the exception: it goes back to Home after ten minutes without a touch, as before, and a form that was not saved is lost. The server applies the same rule and never extends an unlock that has ended.
+- **The setup's PIN step no longer goes on with a PIN typed only once.** Continue used to leave the step without a PIN being set. It now asks for the PIN a second time; "Skip for now" is the way on without one.
+- **The wall screen is set up when it joins.** *This is the wall screen* on the create and join pages makes a new device one. Under Settings → Devices the *Kiosk* switch is now called *Wall screen*, with a line saying what it does. The last setup page shows the family code for the next device.
+- **Connecting Google during setup comes back to the setup.** You choose the calendars right there, a feed you had started to type is kept, and automatic synchronization is on from the start.
+- **"Add person" starts empty.** Closing "Edit person" with X or Esc left that person's name, birthday and colour in the form for the next one.
+- **The keyboard stays where you were.** Closing any dialog returns to the button that opened it, and after a wrong family code or a PIN that could not be checked you can type again straight away.
 
 ### Security
 

@@ -306,9 +306,12 @@ export function useJoinFamily() {
     mutationFn: async ({
       joinCode,
       deviceName,
+      wallScreen,
     }: {
       joinCode: string;
       deviceName: string;
+      /** This device hangs on the wall (devices.is_kiosk); only counts for a device the family does not know yet. */
+      wallScreen?: boolean;
     }) => {
       const hardwareId = await getDeviceId();
       const fingerprint = getDeviceFingerprint();
@@ -326,7 +329,7 @@ export function useJoinFamily() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ joinCode, deviceName, hardwareId, fingerprint }),
+        body: JSON.stringify({ joinCode, deviceName, hardwareId, fingerprint, wallScreen }),
       });
 
       // The reason travels with the error, so the join page can tell a wrong
@@ -372,9 +375,12 @@ export function useCreateFamilyWithDevice() {
     mutationFn: async ({
       familyName,
       deviceName,
+      wallScreen,
     }: {
       familyName: string;
       deviceName: string;
+      /** This device hangs on the wall (devices.is_kiosk). */
+      wallScreen?: boolean;
     }) => {
       const hardwareId = await getDeviceId();
       const fingerprint = getDeviceFingerprint();
@@ -387,7 +393,7 @@ export function useCreateFamilyWithDevice() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ familyName, deviceName, hardwareId, fingerprint }),
+        body: JSON.stringify({ familyName, deviceName, hardwareId, fingerprint, wallScreen }),
       });
 
       if (!response.ok) {
