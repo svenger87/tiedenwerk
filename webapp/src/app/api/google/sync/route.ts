@@ -123,6 +123,9 @@ export async function POST(request: NextRequest) {
   }
 
   if (enabledCalendars.length === 0) {
+    // Nothing ticked, so nothing to report as failed (a setting from before
+    // unticking cleared it, say). Written only when there is something to clear.
+    if (settings.auto_sync_error) await saveGoogleSyncStatus(db, family_id, { failed_calendars: [], auto_sync_error: null });
     return NextResponse.json({
       synced: 0,
       created: 0,

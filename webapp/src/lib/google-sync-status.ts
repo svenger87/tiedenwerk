@@ -1,5 +1,5 @@
 import { jsonObject } from "@/lib/db/json";
-import type { GoogleEventsSyncResult } from "@/lib/google-calendar-sync";
+import type { FailedGoogleCalendar, GoogleEventsSyncResult } from "@/lib/google-calendar-sync";
 import { splitSecrets } from "@/lib/integration-secrets";
 import type { Json } from "@/types/database";
 
@@ -14,8 +14,8 @@ export interface GoogleSyncStatus {
   last_sync?: string;
   last_auto_sync?: string;
   auto_sync_error?: string | null;
-  /** Names of the calendars the last sync could not read; empty when it read them all. */
-  failed_calendars?: string[];
+  /** The calendars the last sync could not read; empty when it read them all. */
+  failed_calendars?: FailedGoogleCalendar[];
   needs_reauth?: boolean;
 }
 
@@ -39,11 +39,31 @@ export function googleSyncOutcome(
     ...(nothingRead ? {} : { last_sync: now, needs_reauth: false }),
     // The access token had not expired yet, but the permission behind it is gone.
     ...(nothingRead && result.failed.some((f) => f.reason.includes("invalid_grant")) ? { needs_reauth: true } : {}),
-    failed_calendars: result.failed.map((f) => f.name),
-    auto_sync_error: result.failed.length > 0
-      ? `Could not sync ${result.failed.map((f) => `"${f.name}" (${f.reason})`).join(", ")}`
-      : null,
+    ...failureStatus(result.failed),
   };
+}
+
+function failureStatus(failed: FailedGoogleCalendar[]) {
+  return {
+    failed_calendars: failed,
+    auto_sync_error: failed.length > 0
+      ? `Could not sync ${failed.map((f) => `"${f.name}" (${f.reason})`).join(", ")}`
+      : null,
+  } satisfies GoogleSyncStatus;
+}
+
+/**
+ * The setting without failures of calendars that are not ticked (any more):
+ * their events are gone, so there is nothing left that could be out of date.
+ * With no calendar ticked, no failure is left at all.
+ */
+export function withoutUntickedFailures<T extends object>(setting: T): T {
+  const { enabled_calendars: enabled, failed_calendars: failed, auto_sync_error: error } =
+    setting as GoogleSyncStatus & { enabled_calendars?: string[] };
+  if (!Array.isArray(enabled) || (!failed?.length && !error)) return setting;
+  const left = (failed ?? []).filter((f) => enabled.includes(f.id));
+  if (enabled.length > 0 && left.length === (failed ?? []).length) return setting;
+  return { ...setting, ...failureStatus(left) };
 }
 
 /**
@@ -52,7 +72,8 @@ export function googleSyncOutcome(
  * A sync takes seconds, and the family can tick a calendar or edit a mapping
  * rule while it runs — ticking one is what starts a sync. Writing back the
  * copy read at the start undid that change, and put the expired token's
- * `expiry_date` back after a refresh.
+ * `expiry_date` back after a refresh. A calendar unticked meanwhile is not
+ * reported as failed either.
  */
 export async function saveGoogleSyncStatus(dbClient: unknown, familyId: string, status: GoogleSyncStatus): Promise<void> {
   const db = dbClient as any;
@@ -68,7 +89,7 @@ export async function saveGoogleSyncStatus(dbClient: unknown, familyId: string, 
     if (error) console.error(`[google-sync] Could not read the settings of family ${familyId}:`, error.message);
     return;
   }
-  const { publicValue } = splitSecrets("google_calendar", { ...stored, ...status });
+  const { publicValue } = splitSecrets("google_calendar", withoutUntickedFailures({ ...stored, ...status }));
   await db
     .from("settings")
     .update({ value: publicValue, updated_at: new Date().toISOString() })

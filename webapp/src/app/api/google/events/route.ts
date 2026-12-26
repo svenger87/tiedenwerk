@@ -8,6 +8,7 @@ import {
   createGoogleEvent,
   GOOGLE_EVENT_ROW_COLUMNS,
   googleEventFromRow,
+  linkGoogleEvent,
   type GoogleEventRow,
 } from "@/lib/google-event-create";
 import { providerAlreadyDeleted } from "@/lib/calendar-write-through";
@@ -217,12 +218,7 @@ export async function POST(request: NextRequest) {
     // exist.
     if (event_id && googleEventId) {
       const owned = await loadOwnedEvent(db, family_id, event_id);
-      if (owned) {
-        await db
-          .from("events")
-          .update({ google_event_id: googleEventId })
-          .eq("id", event_id);
-      }
+      if (owned) await linkGoogleEvent(db, owned, googleEventId);
     }
 
     return NextResponse.json({
@@ -305,11 +301,7 @@ export async function PATCH(request: NextRequest) {
         eventData.id,
         googleEventFromRow(row as unknown as GoogleEventRow, timeZone),
       );
-      const { error: linkError } = await db
-        .from("events")
-        .update({ google_event_id: googleEventId })
-        .eq("id", eventData.id);
-      if (linkError) throw linkError;
+      if (googleEventId) await linkGoogleEvent(db, eventData, googleEventId);
       return NextResponse.json({ success: true, google_event_id: googleEventId });
     }
 

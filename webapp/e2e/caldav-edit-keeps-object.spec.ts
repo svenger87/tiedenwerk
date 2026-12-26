@@ -132,10 +132,26 @@ test.describe("an edit changes its own property and nothing else", () => {
 });
 
 test.describe("times that cannot be kept in the server's form are written in UTC", () => {
-  test("an hour that exists twice, the night the clocks go back", () => {
-    // 01:30Z is the second 02:30 in Berlin; wall-clock time alone would read as the first.
-    const night = { start_at: "2026-10-25T01:30:00.000Z", end_at: "2026-10-25T03:00:00.000Z" };
-    expect(read(patch(night))).toMatchObject(night);
+  // Both are 02:30 in Berlin, the night the clocks go back. "02:30 Berlin" means
+  // the first of them to a calendar app and the second to our own parser.
+  for (const [which, start] of [["first", "2026-10-25T00:30:00.000Z"], ["second", "2026-10-25T01:30:00.000Z"]]) {
+    test(`an hour that comes twice, the ${which} time`, () => {
+      const night = { start_at: start, end_at: "2026-10-25T03:00:00.000Z" };
+      const patched = patch(night);
+      expect(difference(OBJECT, patched).added).toEqual([
+        `DTSTART:${start.slice(0, 19).replace(/[-:]/g, "")}Z`, "DTEND:20261025T030000Z",
+      ]);
+      expect(read(patched)).toMatchObject(night);
+    });
+  }
+
+  test("an end in that hour takes the start along; the hours beside it, and the one skipped in spring, stay in the zone", () => {
+    expect(difference(OBJECT, patch({ start_at: "2026-10-24T20:00:00.000Z", end_at: "2026-10-25T00:00:00.000Z" })).added)
+      .toEqual(["DTSTART:20261024T200000Z", "DTEND:20261025T000000Z"]);
+    expect(difference(OBJECT, patch({ start_at: "2026-10-24T23:59:00.000Z", end_at: "2026-10-25T02:00:00.000Z" })).added)
+      .toEqual(["DTSTART;TZID=Europe/Berlin:20261025T015900", "DTEND;TZID=Europe/Berlin:20261025T030000"]);
+    expect(difference(OBJECT, patch({ start_at: "2027-03-28T00:30:00.000Z", end_at: "2027-03-28T01:30:00.000Z" })).added)
+      .toEqual(["DTSTART;TZID=Europe/Berlin:20270328T013000", "DTEND;TZID=Europe/Berlin:20270328T033000"]);
   });
 
   test("a zone name only that server knows", () => {
@@ -224,6 +240,19 @@ test.describe("updateCaldavEvent", () => {
     onRead = () => { stored = { body: OBJECT.replace("Zahnartz", "Phone"), version: 2 }; };
     await expect(updateCaldavEvent(client, calendar(), href, revise, null)).rejects.toBeInstanceOf(CaldavConflictError);
     expect(stored?.body).toContain("Phone");
+  });
+
+  test("an address on another host gets no request, neither the read nor the write", async () => {
+    const seen: string[] = [];
+    const other = createServer((req, res) => { seen.push(req.method ?? ""); res.writeHead(200).end(OBJECT); });
+    await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
+    try {
+      const foreign = `http://127.0.0.1:${(other.address() as AddressInfo).port}/cal/arzt-1.ics`;
+      await expect(updateCaldavEvent(client, calendar(), foreign, revise, null)).rejects.toThrow("not on its calendar's server");
+      expect(seen).toEqual([]);
+    } finally {
+      other.close();
+    }
   });
 
   test("an event deleted on a phone is a conflict, not a new event", async () => {

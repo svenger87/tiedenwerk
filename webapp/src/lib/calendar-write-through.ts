@@ -19,6 +19,7 @@ import {
 } from "@/lib/caldav-serialize";
 
 import { calendarWriteMode, type WritableCalendar } from "@/lib/calendar-write-mode";
+import { createGoogleEvent, linkGoogleEvent } from "@/lib/google-event-create";
 
 export { calendarWriteMode, type WritableCalendar };
 
@@ -77,24 +78,16 @@ export async function syncCreatedCalendarEvent(
       const auth = await getGoogleOAuth2Client(familyId);
       if (!auth) return { provider: "google", synced: false, reason: "google_not_connected" };
       const client = google.calendar({ version: "v3", auth: auth.oauth2Client });
-      const { data } = await client.events.insert({
-        calendarId: calendar.google_calendar_id!,
-        requestBody: {
-          summary: event.title,
-          description: event.description ?? undefined,
-          location: event.location ?? undefined,
-          start: event.all_day ? { date: allDayDates?.start } : { dateTime: event.start_at },
-          end: event.all_day ? { date: allDayDates?.endExclusive } : { dateTime: event.end_at },
-          ...(event.person_id ? { extendedProperties: googlePersonProperty(event.person_id) } : {}),
-        },
+      const googleEventId = await createGoogleEvent(client.events, calendar.google_calendar_id!, event.id, {
+        summary: event.title,
+        description: event.description ?? undefined,
+        location: event.location ?? undefined,
+        start: event.all_day ? { date: allDayDates?.start } : { dateTime: event.start_at },
+        end: event.all_day ? { date: allDayDates?.endExclusive } : { dateTime: event.end_at },
+        ...(event.person_id ? { extendedProperties: googlePersonProperty(event.person_id) } : {}),
       });
-      if (!data.id) return { provider: "google", synced: false, reason: "provider_no_id" };
-      const { error } = await db
-        .from("events")
-        .update({ google_event_id: data.id })
-        .eq("id", event.id)
-        .eq("calendar_id", calendar.id);
-      if (error) throw error;
+      if (!googleEventId) return { provider: "google", synced: false, reason: "provider_no_id" };
+      await linkGoogleEvent(db, { id: event.id, calendar_id: calendar.id }, googleEventId);
       return { provider: "google", synced: true };
     }
 

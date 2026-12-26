@@ -424,7 +424,7 @@ export default function GoogleSettingsPage() {
                   </div>
                   {!!googleStatus?.failed_calendars?.length && (
                     <p className="mt-3 border-t border-border/50 pt-3 text-sm text-destructive [overflow-wrap:anywhere]">
-                      {t("calendarsFailed", { names: googleStatus.failed_calendars.join(", ") })}
+                      {t("calendarsFailed", { names: googleStatus.failed_calendars.map((c) => c.name).join(", ") })}
                     </p>
                   )}
                   {syncProgress > 0 && (

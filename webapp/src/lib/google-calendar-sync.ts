@@ -4,6 +4,7 @@ import { familyMembers, familyPersonIds, syncedEventPersonId } from "@/lib/googl
 import { orphanedEventIds, prunableCalendars, type CalendarFetch } from "@/lib/google-sync-prune";
 import { eventRowChanged, syncedColumns } from "@/lib/event-sync-write";
 import { familyTimeZone } from "@/lib/family-time";
+import { rowIdForGoogleEvent } from "@/lib/google-event-create";
 import { googleAllDayRow } from "@/lib/google-event-times";
 
 /**
@@ -282,7 +283,7 @@ export async function syncGoogleCalendarEvents(args: {
           updated_at: new Date().toISOString(),
         };
 
-        const { data: existing } = await db
+        const { data: linked } = await db
           .from("events")
           .select(syncedColumns(eventData))
           .eq("google_event_id", event.id)
@@ -290,6 +291,21 @@ export async function syncGoogleCalendarEvents(args: {
           .order("created_at", { ascending: true })
           .limit(1)
           .maybeSingle();
+
+        // Created from a row here whose link is still missing, because
+        // Google's answer was lost or is on its way: that row is this event,
+        // and gets the link with the update below instead of a second copy.
+        const madeFromRow = linked ? null : rowIdForGoogleEvent(event.id);
+        const { data: unlinked } = madeFromRow
+          ? await db
+              .from("events")
+              .select(syncedColumns(eventData))
+              .eq("id", madeFromRow)
+              .eq("calendar_id", localCalendar.id)
+              .is("google_event_id", null)
+              .maybeSingle()
+          : { data: null };
+        const existing = linked ?? unlinked;
 
         if (existing && !eventRowChanged(existing, eventData)) {
           unchanged++;

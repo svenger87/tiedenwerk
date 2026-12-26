@@ -73,6 +73,9 @@ async function syncFamilyCalendar(familyId: string): Promise<SyncResult> {
   }
 
   if (enabledCalendars.length === 0) {
+    // Nothing ticked, so nothing to report as failed (a setting from before
+    // unticking cleared it, say). Written only when there is something to clear.
+    if (settings.auto_sync_error) await saveGoogleSyncStatus(db, familyId, { failed_calendars: [], auto_sync_error: null });
     return { familyId, success: true, synced: 0, created: 0, updated: 0, deleted: reconciled.deletedEvents };
   }
 

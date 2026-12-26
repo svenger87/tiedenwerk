@@ -126,21 +126,52 @@ function findVEvent(lines: ContentLine[], uid: string): { begin: number; end: nu
   return own.find((v) => !v.override) ?? (own.length === 1 ? own[0] : null);
 }
 
-/** `DTSTART:<UTC>` as wall-clock time in the zone the server's own line names, when that zone is a known one. */
-function inServerZone(line: string, zoneLine: string | undefined): string {
-  const utc = /^(DTSTART|DTEND):(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(line);
+/** Wall-clock time in `timeZone` as iCalendar writes it: `20261005T090000`. */
+function wallClock(instant: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone, hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(new Date(instant));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}${get("month")}${get("day")}T${get("hour")}${get("minute")}${get("second")}`;
+}
+
+/** `20261005T090000` read as if it were UTC. */
+function asUtc(wall: string): number {
+  const [, y, mo, d, h, mi, s] = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/.exec(wall)!;
+  return Date.UTC(+y, +mo - 1, +d, +h, +mi, +s);
+}
+
+/**
+ * Whether another instant has the same wall-clock time in this zone: the hour
+ * that comes twice when the clocks go back. RFC 5545 (3.3.5) reads such a time
+ * as the first of the two and has no way to write the second. Asked of the
+ * zone, not of a parser: ours reads it as the second.
+ */
+function comesTwice(instant: number, timeZone: string): boolean {
+  const DAY = 86_400_000;
+  const wall = wallClock(instant, timeZone);
+  return [instant - DAY, instant + DAY].some((near) => {
+    const offset = asUtc(wallClock(near, timeZone)) - near;
+    const other = asUtc(wall) - offset;
+    return other !== instant && wallClock(other, timeZone) === wall;
+  });
+}
+
+/**
+ * `DTSTART:<UTC>` as wall-clock time in the zone the server's own line names.
+ * Null when that would not surely name the same instant, and UTC has to.
+ */
+function inServerZone(line: string, zoneLine: string | undefined): string | null {
+  const utc = /^(DTSTART|DTEND):(\d{8}T\d{6})Z$/.exec(line);
   const zone = zoneLine && /;TZID=("[^"]*"|[^;:]*)/i.exec(zoneLine)?.[1];
   if (!utc || !zone) return line;
-  const [, name, y, mo, d, h, mi, s] = utc;
+  const instant = asUtc(utc[2]);
+  const timeZone = zone.replaceAll('"', "");
   try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone.replaceAll('"', ""), hourCycle: "h23",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-    }).formatToParts(new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s)));
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-    return `${name};TZID=${zone}:${get("year")}${get("month")}${get("day")}T${get("hour")}${get("minute")}${get("second")}`;
+    return comesTwice(instant, timeZone) ? null : `${utc[1]};TZID=${zone}:${wallClock(instant, timeZone)}`;
   } catch {
-    return line; // Not an IANA name ("W. Europe Standard Time"): UTC says the same instant.
+    return null; // Not an IANA name ("W. Europe Standard Time").
   }
 }
 
@@ -162,35 +193,6 @@ export function patchCaldavCalendarObject(
   event: ExportEvent,
   uid: string,
   timeZone: string,
-): string {
-  const patched = patchObject(current, event, uid, timeZone, true);
-  // A wall-clock time can be ambiguous (the hour the clocks go back), and a
-  // server may define a familiar zone name its own way. If the result does
-  // not read as the wanted instants, write them in UTC.
-  const wanted = vEventProperties(event, uid, timeZone);
-  const written = serverProperties(patched, uid, timeZone);
-  const sameTimes = written && ["DTSTART", "DTEND"].every((name) => written.get(name) === wanted.get(name));
-  return sameTimes ? patched : patchObject(current, event, uid, timeZone, false);
-}
-
-/** An event's properties as `buildVEventLines` writes them, by name. */
-function vEventProperties(event: ExportEvent, uid: string, timeZone: string): Map<string, string> {
-  return new Map(buildVEventLines(event, uid, "", timeZone).map((line) => [propertyName(line), line]));
-}
-
-/** The same, for the event as the sync reads it from a calendar object. */
-function serverProperties(document: string, uid: string, timeZone: string): Map<string, string> | null {
-  const everything = { start: new Date(-8.64e15), end: new Date(8.64e15) };
-  const parsed = parseIcsEvents(document, everything).find((e) => e.uid === uid);
-  return parsed ? vEventProperties({ id: uid, ...parsed }, uid, timeZone) : null;
-}
-
-function patchObject(
-  current: string,
-  event: ExportEvent,
-  uid: string,
-  timeZone: string,
-  keepZone: boolean,
 ): string {
   const lines = contentLines(current);
   const target = findVEvent(lines, uid);
@@ -216,11 +218,10 @@ function patchObject(
   for (const { write, stale } of OWNED) {
     if (onServer && write.every((name) => onServer.get(name) === wanted.get(name))) continue;
     for (const name of [...write, ...stale]) drop.add(name);
-    for (const name of write) {
-      const line = wanted.get(name);
-      if (!line) continue;
-      add.push(keepZone ? inServerZone(line, serverLine(name) ?? serverLine("DTSTART")) : line);
-    }
+    const utc = write.flatMap((name) => wanted.get(name) ?? []);
+    // Start and end in the event's own zone, or both in UTC.
+    const zoned = utc.map((line) => inServerZone(line, serverLine(propertyName(line)) ?? serverLine("DTSTART")));
+    add.push(...(zoned.every((line) => line !== null) ? zoned : utc));
   }
 
   return [
@@ -229,4 +230,16 @@ function patchObject(
     ...add.map(foldLine),
     ...lines.slice(firstChild).map((l) => l.raw),
   ].join("\r\n") + "\r\n";
+}
+
+/** An event's properties as `buildVEventLines` writes them, by name. */
+function vEventProperties(event: ExportEvent, uid: string, timeZone: string): Map<string, string> {
+  return new Map(buildVEventLines(event, uid, "", timeZone).map((line) => [propertyName(line), line]));
+}
+
+/** The same, for the event as the sync reads it from a calendar object. */
+function serverProperties(document: string, uid: string, timeZone: string): Map<string, string> | null {
+  const everything = { start: new Date(-8.64e15), end: new Date(8.64e15) };
+  const parsed = parseIcsEvents(document, everything).find((e) => e.uid === uid);
+  return parsed ? vEventProperties({ id: uid, ...parsed }, uid, timeZone) : null;
 }

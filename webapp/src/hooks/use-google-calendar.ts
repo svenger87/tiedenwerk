@@ -15,8 +15,8 @@ interface GoogleCalendarSettings {
   auto_sync?: boolean;
   last_auto_sync?: string;
   auto_sync_error?: string | null;
-  /** Names of the calendars the last sync could not read. */
-  failed_calendars?: string[];
+  /** The calendars the last sync could not read. */
+  failed_calendars?: Array<{ id: string; name: string }>;
   needs_reauth?: boolean;
 }
 

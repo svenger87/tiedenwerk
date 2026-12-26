@@ -26,9 +26,11 @@ test.beforeAll(async ({}, testInfo) => {
   joinCode = createOwnFamily(prefix).joinCode;
 });
 
-test.afterAll(() => {
+test.afterAll(({}, testInfo) => {
+  // This project's own screen only: the others may still be running.
+  const device = `${DEVICE}-${testInfo.project.name}`;
   execFileSync("docker", ["exec", dbContainer(), "psql", "-U", "postgres", "-d", "postgres", "-tA", "-q", "-c",
-    `DELETE FROM devices WHERE hardware_id LIKE 'e2e-${DEVICE}%' OR hardware_id LIKE '${DEVICE}%'`]);
+    `DELETE FROM devices WHERE hardware_id LIKE 'e2e-${device}%' OR hardware_id LIKE '${device}%'`]);
   if (prefix) deleteOwnFamilies(prefix);
 });
 
@@ -52,7 +54,7 @@ async function open(page: Page, project: string, status: Record<string, unknown>
   });
   await page.route("**/api/google/sync", (r) => {
     seen.syncs++;
-    stored.failed_calendars = sync.body.failed_calendars;
+    stored.failed_calendars = (sync.body.failed_calendars as string[]).map((name) => ({ id: name, name }));
     return r.fulfill(json(sync.body, sync.status));
   });
   await establishSession(page, joinCode, `${DEVICE}-${project}`);

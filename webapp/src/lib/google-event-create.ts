@@ -21,7 +21,7 @@ export interface NewGoogleEvent {
   location?: string;
   start: GoogleEventTime;
   end: GoogleEventTime;
-  extendedProperties?: { private: Record<string, string> };
+  extendedProperties?: calendar_v3.Schema$Event["extendedProperties"];
 }
 
 /** The row's UUID without dashes: Google takes 5 to 1024 characters of a-v and 0-9. */
@@ -29,6 +29,36 @@ export function googleEventIdForRow(rowId: unknown): string | null {
   if (typeof rowId !== "string") return null;
   const hex = rowId.replaceAll("-", "").toLowerCase();
   return /^[0-9a-f]{32}$/.test(hex) ? hex : null;
+}
+
+/** The row an id from `googleEventIdForRow` was made from; null for an id Google made. */
+export function rowIdForGoogleEvent(eventId: string): string | null {
+  const parts = /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(eventId);
+  return parts && parts.slice(1).join("-");
+}
+
+/**
+ * Record on the row which Google event it is. A second row holding that event
+ * in the same calendar is a copy a sync made of it before the link was there:
+ * it goes, or the unique index would refuse the link at every later edit.
+ *
+ * Never throws: the event is on Google either way, and a row left without its
+ * link gets it at the next sync or edit.
+ */
+export async function linkGoogleEvent(
+  dbClient: unknown,
+  row: { id: string; calendar_id: string },
+  googleEventId: string,
+): Promise<void> {
+  const db = dbClient as any;
+  const link = () => db.from("events").update({ google_event_id: googleEventId }).eq("id", row.id);
+  let { error } = await link();
+  if (error?.code === "23505") {
+    ({ error } = await db.from("events").delete()
+      .eq("calendar_id", row.calendar_id).eq("google_event_id", googleEventId).neq("id", row.id));
+    if (!error) ({ error } = await link());
+  }
+  if (error) console.error(`[google-events] Could not link event ${row.id} to Google:`, error.message);
 }
 
 /** Create `event` on Google and return its id there. */
