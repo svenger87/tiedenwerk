@@ -25,3 +25,15 @@ export function withArchiveFiles(request: Request, files: ArchiveFiles): Request
 export function archiveFilesFor(request: Request): ArchiveFiles | undefined {
   return contexts.get(request);
 }
+
+const exportsForArchive = new WeakSet<Request>();
+
+/** Marks a request /api/export/archive hands to /api/export in process: the document goes into an archive. */
+export function forArchive<R extends Request>(request: R): R {
+  exportsForArchive.add(request);
+  return request;
+}
+
+export function isForArchive(request: Request): boolean {
+  return exportsForArchive.has(request);
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { TrendingUp, TrendingDown, Minus, LineChart } from "lucide-react";
 import type { Ticker } from "@/types/database";
@@ -13,10 +14,15 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CandleChart } from "@/components/stonks/candle-chart";
 import type { StonksDriver } from "./types";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatNumber } from "@/i18n/format-number";
+
+// The driver also draws the Home widget; the charting library comes only with the ticker's own page.
+const CandleChart = dynamic(() => import("@/components/stonks/candle-chart").then((m) => m.CandleChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[400px] w-full" />,
+});
 
 const TIMEFRAMES: Timeframe[] = ["1d", "1w", "1m", "3m", "1y", "max"];
 

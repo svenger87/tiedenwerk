@@ -263,6 +263,11 @@ jobs:
         # No NEXT_PUBLIC_* values: nothing in the app reads one that a build
         # could bake in (RFC-024 §4.6 step 3), so the build needs none.
         run: npm run build
+      # The JavaScript every page loads before it is usable, and the largest
+      # server file, against scripts/ci/first-load-limits.json. The table is
+      # in the job summary.
+      - name: First-load size
+        run: node ../scripts/ci/check-first-load-js.mjs
 
   # RFC-024 §6.5 and §7: every app-store listing is generated from one
   # metadata file (dist/<app>.yaml) with compose.yml and docker.yml, and

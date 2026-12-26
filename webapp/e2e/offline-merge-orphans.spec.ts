@@ -142,3 +142,20 @@ test("a mixed queue leaves nothing behind", () => {
   expect(operations).toHaveLength(3); // the create, the merged update, the delete
   expect(discarded).toHaveLength(2); // the create-then-delete pair
 });
+
+test("an item that may have reached the server is deleted there, not forgotten", () => {
+  // The create was sent and its answer lost; the row can be in the database.
+  const create = op("create", undefined, { name: "milk" }, { attempted: true });
+  create.data.localId = "item-7";
+  const { operations, discarded } = accountsForEverything([create, op("delete", "item-7")]);
+  expect(discarded).toEqual([]);
+  expect(operations.map((o) => o.type)).toEqual(["delete"]);
+});
+
+test("the edits folded into a create are also kept apart, for a create that had arrived without them", () => {
+  const create = op("create", undefined, { name: "milk" });
+  create.data.localId = "item-8";
+  const { operations } = accountsForEverything([create, op("update", "item-8", { checked: true }), op("update", "item-8", { quantity: 2 })]);
+  expect(operations[0].data.payload).toEqual({ name: "milk", checked: true, quantity: 2 });
+  expect(operations[0].laterChanges).toEqual({ checked: true, quantity: 2 });
+});

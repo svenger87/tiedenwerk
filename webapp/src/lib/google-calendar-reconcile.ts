@@ -202,7 +202,14 @@ export interface GoogleConnection {
  * reconcile treats as "do nothing" -- and the family ticks the new account's
  * calendars afresh. Mapping rules and auto-sync are not about an account and
  * stay. The status fields of the dead connection (`needs_reauth`,
- * `auto_sync_error`) are cleared.
+ * `auto_sync_error`, `failed_calendars`) are cleared.
+ *
+ * A first connection turns the scheduled sync on, unless the setting already
+ * says otherwise: without it the events shown on day one were never refreshed
+ * while the page said "Connected". `connected_at` tells a first connection
+ * from a reconnect (the row can exist without one, for its mapping rules). A
+ * family connected before this keeps what it has, and the settings page says
+ * when the sync is off.
  */
 export function mergeReconnectedGoogleSettings(
   existing: unknown,
@@ -217,7 +224,9 @@ export function mergeReconnectedGoogleSettings(
   if (previousEmail && newEmail && previousEmail !== newEmail) {
     delete previous.enabled_calendars;
   }
+  delete previous.failed_calendars;
   return {
+    ...(previous.connected_at ? {} : { auto_sync: true }),
     ...previous,
     ...connection,
     needs_reauth: false,

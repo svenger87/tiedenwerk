@@ -3,23 +3,24 @@ import { useFamilyStore } from "@/stores/family-store";
 import type { CameraConfig, CameraSettings } from "@/types/home-assistant";
 import { safeRandomUUID } from "@/lib/uuid";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { SettingNotReadError } from "@/lib/setting-read";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
 const cameraSettingsKey = (familyId: string | undefined) => ["camera-settings", familyId];
 
+/**
+ * A family without cameras is an answer (200 with null); a failed read is an
+ * error. It used to come back as an empty list too, which said "no cameras"
+ * and, inside a mutation, was saved over the real one.
+ */
 async function fetchCameraSettings(familyId: string): Promise<CameraSettings> {
-  try {
-    const response = await fetch(`/api/settings?family_id=${familyId}&key=${SETTINGS_KEYS.cameras}`);
-    if (!response.ok) {
-      if (response.status === 404) return { cameras: [] };
-      throw new Error("Failed to fetch camera settings");
-    }
-    const data = await response.json();
-    return (data.value as CameraSettings) || { cameras: [] };
-  } catch (error) {
-    console.warn("[Cameras] Settings fetch error:", error);
-    return { cameras: [] };
+  const response = await fetch(`/api/settings?family_id=${familyId}&key=${SETTINGS_KEYS.cameras}`);
+  if (!response.ok) {
+    if (response.status === 404) return { cameras: [] };
+    throw new Error("Failed to fetch camera settings");
   }
+  const data = await response.json();
+  return (data.value as CameraSettings) || { cameras: [] };
 }
 
 // Hook to get camera settings. `enabled: false` reads only what is already
@@ -49,19 +50,22 @@ export function useCameraSettings({ enabled = true }: { enabled?: boolean } = {}
  * second write still had it. `staleTime: 30000` widened that window
  * considerably.
  *
- * Reading through the query client instead returns the freshest value and
- * joins an in-flight refetch rather than racing it.
+ * So the list is asked for from the server each time, and not through the
+ * query client: offline that holds a read until the network returns, or joins
+ * a refetch already held, and the change would sit on "Saving…" and go out by
+ * itself later.
+ *
+ * When that read fails the mutation stops before it writes
+ * (lib/setting-read.ts).
  */
 function useCurrentCameras() {
-  const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return async (): Promise<CameraConfig[]> => {
     if (!family?.id) return [];
-    const settings = await queryClient.fetchQuery({
-      queryKey: cameraSettingsKey(family.id),
-      queryFn: () => fetchCameraSettings(family.id),
-      staleTime: 0,
+    const settings = await fetchCameraSettings(family.id).catch((error: unknown) => {
+      console.warn("[Cameras] Settings fetch error:", error);
+      throw new SettingNotReadError();
     });
     return settings?.cameras ?? [];
   };
@@ -104,6 +108,8 @@ export function useSaveCameraSettings() {
           relockSettings();
           throw new Error("pin_required");
         }
+        // The server could not read what is stored, so it changed nothing.
+        if (response.status === 503) throw new SettingNotReadError();
         // The server names what it refused — a doorbell another camera
         // already has, say — so that, not a generic failure, is what the
         // dialog shows.

@@ -46,9 +46,9 @@ Deleting a person doesn't touch any device — devices and people are independen
 
 Each row shows an auto-detected icon, an editable name, an online indicator (green = active in the last 5 minutes, from a 60-second heartbeat), a "this device" badge, and edit/delete actions.
 
-### Kiosk mode toggle
+### Wall screen toggle
 
-Hides the nav drawer, disables admin actions (creating/leaving a family), and renders larger touch targets for wall-display ergonomics. Toggle on for the wall-mounted display, off for personal devices. To keep kids from disabling it, set a [Settings PIN](Security-and-Threat-Model#the-settings-pin).
+For the display on the wall (called *Kiosk* up to 1.51): it goes back to Home by itself after ten minutes without a touch, hides the mouse pointer, and keeps the display on where the browser allows it, which needs `https` or the desktop app. Leave it off for phones and computers. A new device can say so straight away: *This is the wall screen* on the create and join pages. To keep kids from disabling it, set a [Settings PIN](Security-and-Threat-Model#the-settings-pin).
 
 In a browser it's UI-only and doesn't add real security. On a PC running the [desktop app](Desktop-App) it also makes that PC a [wall screen](Wall-Screen): after a yes at the PC itself, the app fills the screen, starts with the computer and closes the ways out of it. Switching it off turns the app back into a window.
 

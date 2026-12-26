@@ -4,6 +4,7 @@ import { useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { openerOf, restoreFocus } from "@/lib/return-focus";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,43 +62,6 @@ export interface ConfirmDialogProps {
   returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
-function canTakeFocus(el: HTMLElement | null | undefined): el is HTMLElement {
-  return !!el && el.isConnected && !el.matches(":disabled") && el.getClientRects().length > 0;
-}
-
-/** The page's main landmark, made focusable the way the skip link needs it. */
-function mainLandmark(): HTMLElement | null {
-  const main = document.getElementById("main-content") ?? document.querySelector("main");
-  if (main && !main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
-  return main;
-}
-
-/**
- * Puts focus back after the dialog closes. Radix only does this for a
- * dialog with its own trigger; every dialog opened from state (a menu item,
- * a row's button, another dialog) left focus on <body>, so the next Tab
- * started from the top of the page and a screen reader lost its place.
- *
- * In order: the given element, the control that had focus when the dialog
- * opened, the menu button of a menu item that opened it, and the main
- * landmark. A confirmed delete usually takes its own button with it a moment
- * later; when that happens while it holds focus, focus moves on to the main
- * landmark rather than falling to <body>.
- */
-function restoreFocus(candidates: Array<HTMLElement | null | undefined>) {
-  const target = candidates.find(canTakeFocus) ?? mainLandmark();
-  if (!target) return;
-  target.focus({ preventScroll: true });
-  if (target.tagName === "MAIN") return;
-  const watch = new MutationObserver(() => {
-    if (target.isConnected) return;
-    watch.disconnect();
-    if (!document.activeElement || document.activeElement === document.body) mainLandmark()?.focus({ preventScroll: true });
-  });
-  watch.observe(document.body, { childList: true, subtree: true });
-  window.setTimeout(() => watch.disconnect(), 10_000);
-}
-
 /**
  * The one way the app asks "are you sure?".
  *
@@ -143,10 +107,9 @@ export function ConfirmDialog({
         data-testid={contentTestId}
         onOpenAutoFocus={() => {
           // Runs before focus moves in: what has it now is what opened us.
-          const active = document.activeElement;
-          opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
-          const menu = opener.current?.closest<HTMLElement>("[role=menu]");
-          menuButton.current = menu?.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) : null;
+          const { opener: active, menuButton: menu } = openerOf(document.activeElement);
+          opener.current = active;
+          menuButton.current = menu;
         }}
         onCloseAutoFocus={(event) => {
           // A dialog with its own trigger: Radix already returns focus to it

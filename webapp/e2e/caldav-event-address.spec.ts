@@ -38,14 +38,14 @@ test("a change or delete reaches the calendar's server, and no other one", async
     client.authHeaders = { authorization: "Basic dTpw" };
 
     const href = `${own.origin}/dav/family/a.ics`;
-    expect(await updateCaldavEvent(client, calendar, href, ICAL, '"1"')).toEqual({ href, etag: '"2"' });
+    expect(await updateCaldavEvent(client, calendar, href, () => ICAL, '"1"')).toEqual({ href, etag: '"2"' });
     await deleteCaldavEvent(client, calendar, href, '"2"');
-    expect(own.seen).toEqual(["PUT /dav/family/a.ics with account", "DELETE /dav/family/a.ics with account"]);
+    expect(own.seen).toEqual(["GET /dav/family/a.ics with account", "PUT /dav/family/a.ics with account", "DELETE /dav/family/a.ics with account"]);
 
     const foreign = `${other.origin}/dav/family/a.ics`;
-    await expect(updateCaldavEvent(client, calendar, foreign, ICAL, null)).rejects.toThrow("not on its calendar's server");
+    await expect(updateCaldavEvent(client, calendar, foreign, () => ICAL, null)).rejects.toThrow("not on its calendar's server");
     await expect(deleteCaldavEvent(client, calendar, foreign, null)).rejects.toThrow("not on its calendar's server");
-    expect(other.seen, "nothing was sent there").toEqual([]);
+    expect(other.seen, "nothing was sent there, not even the read before a change").toEqual([]);
   } finally {
     own.server.close();
     other.server.close();

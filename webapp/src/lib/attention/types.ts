@@ -67,7 +67,17 @@ export interface Signals {
    * absent. Never carries where a car is.
    */
   vehicles?: SignalVehicle[];
+  /**
+   * The sources that could not be read this time and are therefore empty
+   * above. "Nothing there" and "could not look" propose the same hints --
+   * none -- but only the first means a hint already on the board is no
+   * longer true (runner.ts).
+   */
+  unread?: SignalSource[];
 }
+
+/** The signals read from the family's own tables, one read each. */
+export type SignalSource = "events" | "todos" | "lessons" | "meals" | "birthdays" | "shoppingItemCount" | "holidayRegion";
 
 export interface SignalVehicle {
   id: string;
@@ -240,6 +250,8 @@ export interface Rule {
   title: string;
   /** One sentence a person can read to decide whether they want it. */
   description: string;
+  /** Which of the family's own tables the rule reads; a spec holds this to its `evaluate`. */
+  reads?: readonly SignalSource[];
   /** Which contexts this rule may speak in. Empty means any. */
   contexts?: DayContext[];
   defaultConfig?: Record<string, unknown>;

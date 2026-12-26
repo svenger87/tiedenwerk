@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { isPinRequired } from "@/lib/pin-session";
+import { grantUnlock, isPinRequired } from "@/lib/pin-session";
 
 export interface PinDigitsHandle {
   /** Empty the four boxes and put the cursor in the first. */
@@ -89,11 +89,8 @@ export async function saveSettingsPin(familyId: string, pin: string): Promise<"o
   });
   if (await isPinRequired(res)) return "pin_required";
   if (!res.ok) throw new Error(`PIN save failed: ${res.status}`);
-  // Refresh the unlock session so the new PIN becomes the current session proof
-  try {
-    sessionStorage.setItem("tiedenwerk_settings_unlock", "unlocked");
-  } catch {
-    /* noop */
-  }
+  // The server unlocked this device (choosing the PIN proves knowing it), so
+  // the browser's unlock follows and nobody types it a third time.
+  grantUnlock(familyId);
   return "ok";
 }

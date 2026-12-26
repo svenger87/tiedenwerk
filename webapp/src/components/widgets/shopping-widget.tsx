@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WidgetStatus, WidgetCard, widgetHeaderLink } from "@/components/widget-card";
 import { ChecklistItem } from "@/components/checklist-item";
-import { useShoppingItems, useUpdateShoppingItem } from "@/hooks";
+import { useOfflineUpdateShoppingItem, useShoppingItemsWithQueue } from "@/hooks";
 import { toast } from "sonner";
 import { useEntrance } from "@/hooks/use-entrance";
 
@@ -24,10 +24,13 @@ export function openShoppingItems<T extends { checked: boolean | null }>(items: 
   return (items || []).filter((i) => !i.checked);
 }
 
-/** Ticking an item off from Home, in one tap; says so when it fails. */
+/**
+ * Ticking an item off from Home, in one tap; says so when it fails. Through
+ * the queue like on the shopping page: the item may still be waiting there.
+ */
 export function useTickShoppingItem() {
   const t = useTranslations("shoppingWidget");
-  const updateItem = useUpdateShoppingItem();
+  const updateItem = useOfflineUpdateShoppingItem();
   return async (id: string) => {
     try {
       await updateItem.mutateAsync({ id, checked: true });
@@ -54,7 +57,7 @@ function ShoppingWidgetSkeleton() {
 export function ShoppingWidget({ maxItems = 4, className = "" }: ShoppingWidgetProps) {
   const entrance = useEntrance({ y: 16, delay: 0.5, duration: 0.5 });
   const t = useTranslations("shoppingWidget");
-  const { data: items, isLoading, isError } = useShoppingItems();
+  const { items, isLoading, isError } = useShoppingItemsWithQueue();
   const handleToggle = useTickShoppingItem();
 
   const openItems = useMemo(() => openShoppingItems(items), [items]);
@@ -65,7 +68,8 @@ export function ShoppingWidget({ maxItems = 4, className = "" }: ShoppingWidgetP
     return <ShoppingWidgetSkeleton />;
   }
 
-  if (isError) {
+  // A list already here stays when fetching it again fails.
+  if (isError && !items) {
     return (
       <Card className={`accent-border-top h-full ${className}`}>
         <CardContent className="flex flex-col gap-4 p-4">
