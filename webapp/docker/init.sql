@@ -250,7 +250,6 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_devices_family ON public.devices(family_id);
 CREATE INDEX IF NOT EXISTS idx_people_family ON public.people(family_id);
 CREATE INDEX IF NOT EXISTS idx_calendars_family ON public.calendars(family_id);
-CREATE INDEX IF NOT EXISTS idx_events_calendar ON public.events(calendar_id);
 CREATE INDEX IF NOT EXISTS idx_events_start ON public.events(start_at);
 CREATE INDEX IF NOT EXISTS idx_todos_family ON public.todos(family_id);
 CREATE INDEX IF NOT EXISTS idx_todos_person ON public.todos(person_id);
@@ -262,7 +261,6 @@ CREATE INDEX IF NOT EXISTS idx_birthdays_family ON public.birthdays(family_id);
 CREATE INDEX IF NOT EXISTS idx_birthdays_date ON public.birthdays(date);
 CREATE INDEX IF NOT EXISTS idx_gift_ideas_birthday ON public.birthday_gift_ideas(birthday_id);
 CREATE INDEX IF NOT EXISTS idx_notes_family ON public.notes(family_id);
-CREATE INDEX IF NOT EXISTS idx_settings_family ON public.settings(family_id);
 
 -- ===================
 -- ROW LEVEL SECURITY
@@ -604,21 +602,17 @@ CREATE TABLE IF NOT EXISTS public.notification_logs (
 -- ===================
 
 -- Recipes indexes
-CREATE INDEX IF NOT EXISTS idx_recipes_family ON public.recipes(family_id);
 CREATE INDEX IF NOT EXISTS idx_recipes_favorite ON public.recipes(family_id, is_favorite);
 CREATE INDEX IF NOT EXISTS idx_recipes_difficulty ON public.recipes(family_id, difficulty);
 CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_recipe ON public.recipe_ingredients(recipe_id);
-CREATE INDEX IF NOT EXISTS idx_recipe_tags_family ON public.recipe_tags(family_id);
 
 -- Meal plan indexes
-CREATE INDEX IF NOT EXISTS idx_meal_plans_family ON public.meal_plans(family_id);
 CREATE INDEX IF NOT EXISTS idx_meal_plans_week ON public.meal_plans(week_start);
 CREATE INDEX IF NOT EXISTS idx_meal_plan_entries_plan ON public.meal_plan_entries(meal_plan_id);
 CREATE INDEX IF NOT EXISTS idx_meal_plan_entries_date ON public.meal_plan_entries(date);
 CREATE INDEX IF NOT EXISTS idx_meal_plan_entries_recipe ON public.meal_plan_entries(recipe_id);
 
 -- Item catalog indexes
-CREATE INDEX IF NOT EXISTS idx_item_catalog_family ON public.item_catalog(family_id);
 CREATE INDEX IF NOT EXISTS idx_item_catalog_name ON public.item_catalog(name_normalized);
 CREATE INDEX IF NOT EXISTS idx_item_catalog_barcode ON public.item_catalog(barcode) WHERE barcode IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_item_catalog_popularity ON public.item_catalog(popularity DESC);

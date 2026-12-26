@@ -87,8 +87,8 @@ function senderIntervals(): Record<string, number> {
   const py = (file: string) => Number(/^REPORT_EVERY\s*=\s*(\d+)/m.exec(read(file))?.[1]);
   const rs = Number(/const REPORT_EVERY: Duration = Duration::from_secs\((\d+)\)/.exec(read("desktop/src-tauri/src/radar.rs"))?.[1]);
   return {
-    "kiosk/presence-sensor.py": py("kiosk/presence-sensor.py"),
-    "hardware/presence-sensor.py": py("hardware/presence-sensor.py"),
+    "kiosk/presence-sensor-linux.py": py("kiosk/presence-sensor-linux.py"),
+    "kiosk/presence-sensor-windows.py": py("kiosk/presence-sensor-windows.py"),
     "desktop/src-tauri/src/radar.rs": rs,
   };
 }

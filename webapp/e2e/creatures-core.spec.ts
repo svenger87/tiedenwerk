@@ -153,9 +153,8 @@ test.describe("the stages a child's screen may record", () => {
     expect(clamp).toBeGreaterThan(0);
     expect(clamp).toBeLessThan(src.indexOf(".update(patch)"));
     expect(src).toContain("const growsWith = patch.grows_with ?? creature.grows_with;");
-    // and both routes that write a creature use it
+    // and the route that writes a creature uses it
     expect(read("src/app/api/creatures/[personId]/route.ts")).toContain("applyCreaturePatch({");
-    expect(read("src/app/api/pocket-money/accounts/[id]/route.ts")).toContain("applyCreaturePatch({");
   });
 
   test("a child in the recycle bin is not in the family, for every creature route", () => {
@@ -362,8 +361,6 @@ test.describe("RFC-017 step 5: nothing in the app still uses the account's creat
       /^src\/lib\/schema-expectations\.json:/,
       // the import takes them off old backups' account rows and derives the creature from them
       /^src\/lib\/creatures\/backup\.ts:/,
-      // a screen still on the bundle from before RFC-017 sends them; forwarded to `creatures`, never to the account
-      /^src\/app\/api\/pocket-money\/accounts\/\[id\]\/route\.ts:\d+:\s+(avatar_species|avatar_style|avatar_look|reward_mode): "/,
     ];
     const code = hits.filter((line) => {
       const text = line.replace(/^[^:]+:\d+:/, "").trim();

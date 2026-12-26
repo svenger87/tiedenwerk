@@ -147,7 +147,7 @@ The `Run …, 0, False` arguments mean: window-style 0 = hidden, wait = no-wait.
 
 ### 5. Drop the presence-sensor script
 
-Copy `presence-sensor.py` from the [Tiedenwerk repo](https://github.com/svenger87/tiedenwerk/blob/main/hardware/presence-sensor.py) to `C:\presence-sensor.py`.
+Copy [`kiosk/presence-sensor-windows.py`](https://github.com/svenger87/tiedenwerk/blob/main/kiosk/presence-sensor-windows.py) from the Tiedenwerk repo to `C:\presence-sensor.py`.
 
 Edit the URL constant:
 
@@ -258,7 +258,7 @@ The Mele just runs a browser pointing at your Tiedenwerk host. When you update t
 Push the new `presence-sensor.py` to the Mele over SSH:
 
 ```bash
-scp hardware/presence-sensor.py calendar@<mele-ip>:C:\presence-sensor.py
+scp kiosk/presence-sensor-windows.py calendar@<mele-ip>:C:\presence-sensor.py
 ssh calendar@<mele-ip> "schtasks /End /TN PresenceSensor; schtasks /Run /TN PresenceSensor"
 ```
 

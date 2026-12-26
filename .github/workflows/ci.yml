@@ -125,6 +125,12 @@ jobs:
       # live updates come from the kinboard_change_feed trigger since 1.15.
       - name: Check migrations are additive and add nothing to a publication
         run: node scripts/ci/check-additive-migrations.mjs
+      # An edited migration runs again on every install, with every file after
+      # it. Compared with the release tags, which a checkout does not bring.
+      - name: Check released migrations are unchanged
+        run: |
+          git fetch --quiet --depth=1 --filter=blob:none origin 'refs/tags/v*:refs/tags/v*'
+          node scripts/ci/check-released-migrations.mjs
 
   # RFC-024 §4.6 step 4: src/types/database.generated.ts is what the
   # migrations build, never a hand edit. This starts a throwaway PostgreSQL

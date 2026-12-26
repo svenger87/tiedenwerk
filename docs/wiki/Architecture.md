@@ -92,8 +92,7 @@ Since 1.15 the webapp is the only thing a browser talks to. It serves the pages,
 │       ├── seed-demo.sql            # Optional demo dataset
 │       ├── start.sh                 # up/down/logs/restart/migrate/seed-demo
 │       └── tiedenwerk-self-update.sh  # Live-host upgrade helper (Diun webhook or by hand)
-├── kiosk/                       # Kiosk-side scripts (presence sensor)
-├── tools/                       # Debugging / development helpers
+├── kiosk/                       # Kiosk-side scripts and wiring (presence sensor)
 ├── docs/wiki/                   # This wiki
 ├── setup.sh                     # First-run bootstrap
 ├── README.md

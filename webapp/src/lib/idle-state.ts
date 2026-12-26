@@ -2,7 +2,7 @@
  * When a screen counts as idle, for the screensaver (hooks/use-idle-timeout.ts).
  *
  * A presence sensor does not report continuously. The sensor scripts
- * (kiosk/ and hardware/presence-sensor.py) and the desktop app's radar
+ * (kiosk/presence-sensor-*.py) and the desktop app's radar
  * (desktop/src-tauri/src/radar.rs) send a change at once and the same state
  * again every 15 s (#737). /api/presence called a report older than 10 s
  * stale, so for five seconds of every fifteen the screen had no sensor and

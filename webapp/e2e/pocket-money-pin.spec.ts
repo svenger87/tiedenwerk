@@ -62,9 +62,6 @@ const PIN_FREE_BY_DESIGN: Record<string, string> = {
   // request has booked nothing, and the DELETE matches a pending row on an
   // account of the session's family only, so it cannot undo an approval.
   "pocket-money/withdrawal-requests/[id]/withdraw/route.ts": "a child taking back their own waiting money request, which books nothing",
-  // The same request on its old path, kept one release (RFC-017): it looks
-  // the account's child up in the session's family and asks for them.
-  "pocket-money/accounts/[id]/redemptions/route.ts": "a child's own request to redeem points, on its old path for one release",
   // Buying something for their creature in the shop (RFC-017 §5) is the
   // child's own action, paid from their own points, like asking for a
   // reward. A parent's say is the Shop switch (creatures.shop_enabled, behind
@@ -73,17 +70,6 @@ const PIN_FREE_BY_DESIGN: Record<string, string> = {
   "creatures/[personId]/purchases/route.ts": "a child buying an item for their creature with their own points",
   // An image candidate for a goal. No family money or settings touched.
   "pocket-money/goal-image-upload/route.ts": "uploads an image for a goal; moves no money and changes no setting",
-};
-
-/**
- * Thin forwards kept for one release (RFC-017 review): an old path that hands
- * the request to the new route, which does every check. Each must import the
- * route it names, contain nothing but the hand-over, and say it goes away.
- */
-const FORWARDS: Record<string, string> = {
-  "pocket-money/rewards/route.ts": "rewards/route.ts",
-  "pocket-money/rewards/[id]/route.ts": "rewards/[id]/route.ts",
-  "pocket-money/redemptions/[id]/route.ts": "rewards/redemptions/[id]/route.ts",
 };
 
 function routeFiles(root: string): string[] {
@@ -138,7 +124,6 @@ test("every mutating pocket-money, creature and reward route checks the settings
     const source = readFileSync(join(API, rel), "utf8");
     if (!MUTATING_VERB.test(source)) continue; // read-only: nothing to gate
     if (rel in PIN_FREE_BY_DESIGN) continue;
-    if (rel in FORWARDS) continue; // checked below: the target is what holds the PIN
     if (!checksPin(source)) missing.push(rel);
   }
 
@@ -151,48 +136,16 @@ test("the kid-side allowlist is the only thing keeping those routes PIN-free", (
   // first test would pass empty and hide that the allowlist protects nothing.
   const flagged = allRoutes().filter((rel) => {
     const source = readFileSync(join(API, rel), "utf8");
-    return MUTATING_VERB.test(source) && !checksPin(source) && !(rel in FORWARDS);
+    return MUTATING_VERB.test(source) && !checksPin(source);
   });
 
   expect(flagged.sort()).toEqual(Object.keys(PIN_FREE_BY_DESIGN).sort());
-});
-
-test("each forward only hands over to a route that checks the PIN, and is marked for removal", () => {
-  const forwards = Object.entries(FORWARDS);
-  expect(forwards.length).toBe(3);
-  for (const [from, to] of forwards) {
-    const source = readFileSync(join(API, from), "utf8");
-    const target = readFileSync(join(API, to), "utf8");
-    expect(source, from).toContain(`from "@/app/api/${to.replace(/\/route\.ts$/, "/route")}"`);
-    expect(source, from).toMatch(/REMOVE in the release after RFC-017 step 1/);
-    // no client, no write of its own
-    expect(source, from).not.toMatch(/createAdminClient|\.from\(/);
-    for (const verb of source.match(/export function (POST|PATCH|PUT|DELETE)/g) ?? []) {
-      const name = verb.split(" ").pop()!;
-      expect(target, `${to} ${name}`).toMatch(new RegExp(`export async function ${name}[\\s\\S]*?(requireSettingsUnlock|requireUnlockOrPin)\\(`));
-    }
-  }
 });
 
 test("the kid-side allowlist names routes that exist", () => {
   const present = new Set(allRoutes());
   const stale = Object.keys(PIN_FREE_BY_DESIGN).filter((rel) => !present.has(rel));
   expect(stale).toEqual([]);
-});
-
-test("the account PATCH gates the money settings, and forwards the creature's old fields under the creature's rules", () => {
-  // Until RFC-017 the account carried the creature too. For one release it
-  // still takes those fields from a screen on the previous bundle, renames
-  // them and hands them to applyCreaturePatch: one PIN check covers both
-  // halves, before either is written.
-  const source = readFileSync(join(API, "pocket-money/accounts/[id]/route.ts"), "utf8");
-  const moved = source.slice(source.indexOf("MOVED_TO_CREATURES: Record"), source.indexOf("};", source.indexOf("MOVED_TO_CREATURES: Record")));
-  for (const [old, now] of [["avatar_species", "species"], ["avatar_style", "style"], ["avatar_look", "look"], ["best_tier", "best_tier"], ["last_seen_tier", "last_seen_tier"], ["reward_mode", "grows_with"]]) {
-    expect(moved, old).toContain(`${old}: "${now}"`);
-  }
-  expect(source).toMatch(/PIN_PROTECTED_FIELDS\.some\(.*\) \|\| \(creature\?\.ok && creature\.parental\)\) \{\s*const locked = await requireSettingsUnlock/);
-  expect(source.indexOf("requireSettingsUnlock(auth.session)")).toBeLessThan(source.indexOf("applyCreaturePatch({"));
-  expect(source).toMatch(/REMOVE in the release after RFC-017 step 1/);
 });
 
 test("the shop: buying is the child's, a refund is the parent's and checks the PIN before anything moves", () => {
@@ -381,57 +334,27 @@ test.describe("live: the decide route 403s a device that never entered the PIN",
     psql(`DELETE FROM todo_point_awards WHERE completion_key = 'claude-pin-stage'`);
   });
 
-  test("the old account PATCH forwards the creature's fields for one release, under the creature's rules", async () => {
-    lock();
-    // kid-side: the style, no PIN
-    const style = await api.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, avatar_style: "storybook" } });
-    expect(style.status(), await style.text()).toBe(200);
-    expect((await style.json()).account.id).toBe(accountId);
-    expect(creature("style")).toBe("storybook");
-    // the stage, clamped like the new route
-    const stage = await api.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, best_tier: 8 } });
-    expect(stage.status(), await stage.text()).toBe(200);
-    expect(Number(creature("best_tier"))).toBeLessThan(8);
-    // parental: the species and the mode need the PIN, and a look sent with them is not written either
-    const before = creature("species || '|' || grows_with || '|' || look::text");
-    for (const data of [{ avatar_species: "cat", avatar_look: { body: "#56B6E8" } }, { reward_mode: "money" }]) {
-      const res = await api.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, ...data } });
-      expect(res.status(), `${JSON.stringify(data)}: ${await res.text()}`).toBe(403);
-    }
-    expect(creature("species || '|' || grows_with || '|' || look::text")).toBe(before);
-    // nothing outside the editor's sets
-    const bogus = await api.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, avatar_style: "neon" } });
-    expect(bogus.status(), await bogus.text()).toBe(400);
-    // with the PIN, the species goes to the creature; the account column stays as it was
+  test("the account PATCH takes the money settings only: a creature's fields change nothing there", async () => {
     await unlock();
-    const species = await api.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, avatar_species: "cat" } });
-    expect(species.status(), await species.text()).toBe(200);
-    expect(creature("species")).toBe("cat");
-    expect(psql(`SELECT avatar_species || '|' || avatar_style FROM pocket_money_accounts WHERE id = '${accountId}'`)).toBe("dragon|classic");
-    expect((await api.patch(`/api/creatures/${childId}`, { data: { species: "dragon", style: "sticker" } })).status()).toBe(200);
+    const before = creature("species || '|' || style || '|' || grows_with || '|' || best_tier");
+    for (const data of [{ avatar_species: "cat" }, { avatar_style: "storybook" }, { best_tier: 8 }, { reward_mode: "money" }]) {
+      const res = await api.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, ...data } });
+      expect(res.status(), `${JSON.stringify(data)}: ${await res.text()}`).toBe(400);
+    }
+    expect(creature("species || '|' || style || '|' || grows_with || '|' || best_tier")).toBe(before);
   });
 
-  test("the old reward paths forward for one release", async () => {
-    lock();
-    const add = await api.post("/api/pocket-money/rewards", { data: { title: `${P}old-path`, cost_points: 1 } });
-    expect(add.status(), await add.text()).toBe(403);
+  test("the paths rewards had under pocket-money are gone", async () => {
     await unlock();
-    const added = await api.post("/api/pocket-money/rewards", { data: { title: `${P}old-path`, cost_points: 1 } });
-    expect(added.status(), await added.text()).toBe(201);
-    const id = (await added.json()).reward.id;
-    expect((await api.patch(`/api/pocket-money/rewards/${id}`, { data: { cost_points: 2 } })).status()).toBe(200);
-    psql(`INSERT INTO todo_point_awards (family_id, person_id, points, completion_key) VALUES ('${famId}', '${childId}', 5, 'claude-pin-old')`);
-    lock();
-    const ask = await api.post(`/api/pocket-money/accounts/${accountId}/redemptions`, { data: { reward_id: id } });
-    expect(ask.status(), await ask.text()).toBe(201);
-    const redemption = (await ask.json()).redemption;
-    expect(redemption.person_id).toBe(childId);
-    const decide = await api.patch(`/api/pocket-money/redemptions/${redemption.id}`, { data: { status: "denied" } });
-    expect(decide.status(), await decide.text()).toBe(403);
-    await unlock();
-    expect((await api.patch(`/api/pocket-money/redemptions/${redemption.id}`, { data: { status: "denied" } })).status()).toBe(200);
-    expect((await api.delete(`/api/pocket-money/rewards/${id}`)).status()).toBe(200);
-    psql(`DELETE FROM todo_point_awards WHERE completion_key = 'claude-pin-old'`);
+    const id = "c1a0de00-0010-4000-8000-000000000404";
+    for (const [method, path] of [
+      ["POST", "rewards"], ["PATCH", `rewards/${id}`], ["DELETE", `rewards/${id}`],
+      ["PATCH", `redemptions/${id}`], ["POST", `accounts/${accountId}/redemptions`],
+    ]) {
+      const res = await api.fetch(`/api/pocket-money/${path}`, { method, data: {} });
+      expect(res.status(), `${method} ${path}`).toBe(404);
+      expect(res.headers()["content-type"], `${method} ${path}`).not.toContain("application/json");
+    }
   });
 
   test("a child in the recycle bin cannot be given a creature, and cannot redeem", async () => {
