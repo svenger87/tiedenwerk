@@ -9,6 +9,7 @@ import {
   listCountdowns,
   MAX_COUNTDOWN_RETRIES,
   parseCountdown,
+  removeCountdown,
   visibleCountdowns,
   type CountdownDb,
 } from "../src/lib/countdowns";
@@ -290,5 +291,24 @@ test.describe("routes", () => {
   test("adding needs an Idempotency-Key, and a refusal is not remembered", () => {
     expect(list).toContain('validateIdempotencyKey(request.headers.get("idempotency-key"))');
     expect(list).toContain("if (result.status < 400)");
+  });
+});
+
+test.describe("the card's own add and remove (/api/countdowns)", () => {
+  test("two screens adding at the same moment both keep their countdown, and a passed one is tidied away", async () => {
+    const { db, countdownsOf } = fakeDb();
+    const add = (title: string) => addCountdown(OURS, { title, date: "2026-11-20", icon: "🚗" }, TODAY, db, true);
+    const results = await Promise.all([add("Oma"), add("Opa")]);
+    expect(results.map((r) => r.status)).toEqual([201, 201]);
+    expect(countdownsOf(OURS)!.map((c) => c.title).sort()).toEqual(["Herbstferien", "Oma", "Opa", "Weihnachten"]);
+  });
+
+  test("removes one entry by whatever id it was stored with", async () => {
+    const { db, rows, countdownsOf } = fakeDb();
+    (rows[0].value as Row[]).push({ id: "demo-1", title: "Sample", date: "2026-12-01", icon: "⭐" });
+    expect((await removeCountdown(OURS, "demo-1", db)).status).toBe(200);
+    expect(countdownsOf(OURS)).toHaveLength(3);
+    for (const id of [undefined, "", 7, C_FOREIGN]) expect((await removeCountdown(OURS, id, db)).status).toBe(404);
+    expect(countdownsOf(THEIRS)).toHaveLength(1);
   });
 });

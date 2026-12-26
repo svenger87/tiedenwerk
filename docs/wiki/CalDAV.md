@@ -45,6 +45,8 @@ Per-calendar colour, the assigned family member, and the holidays/waste-pickup f
 - **Change detection** — Tiedenwerk reads the collection's CTag first and skips the full fetch when nothing has changed, so a quiet calendar costs one cheap request per cycle.
 - **Recurring events** — expanded locally, capped at 200 instances per series. Server-side expansion is optional in RFC 4791 and implemented inconsistently, so Tiedenwerk does it the same way for every provider.
 - **Writes** — sent the moment you save, not on the sync cycle. Creating, editing or deleting an event in Tiedenwerk issues a `PUT`/`DELETE` against that event's resource straight away.
+- **An edit keeps the rest of the event.** Tiedenwerk reads the event from the server and changes only what you changed: reminders, guests, categories, links and the time zone set in another app stay as they are. If the server's copy no longer contains the event, or it has become a repeating one, the edit is refused.
+- **Cancelled events** (`STATUS:CANCELLED`), a whole event or one date of a series, are not shown. The same goes for ICS feeds.
 
 ## Conflicts and read-only calendars
 
@@ -68,7 +70,7 @@ A **self-signed certificate** will be rejected. Either use a certificate the Tie
 
 - **Editing a single occurrence of a repeating event.** A recurring series is one resource on the server; changing one occurrence needs a `RECURRENCE-ID` override that Tiedenwerk's event model has nowhere to store. Tiedenwerk declines the edit and points you at your calendar app. Whole series still sync and display normally.
 - **Creating recurring events.** Same reason — add them in your calendar app and they'll sync in.
-- **Attendees and invitations.** Tiedenwerk writes no `ATTENDEE` lines and does not RSVP; these are your household's own events, not meeting invites.
+- **Attendees and invitations.** Tiedenwerk adds no `ATTENDEE` lines and does not RSVP (guests already on an event stay on it); these are your household's own events, not meeting invites.
 - **Tasks (`VTODO`) and journals.** Calendars that hold only tasks are filtered out of the picker. Tiedenwerk's [Tasks](Tasks) feature is separate and not CalDAV-backed.
 - **Creating new calendars on the server.** Tiedenwerk subscribes to calendars that already exist; make new ones in your provider's UI.
 

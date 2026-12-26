@@ -452,7 +452,7 @@ export default function NotificationSettingsPage() {
                     {t("calendarMinutesLabel")}
                   </Label>
                   <Select
-                    value={String(prefs.default_event_reminder_minutes ?? 30)}
+                    value={String(prefs.default_event_reminder_minutes ?? DEFAULT_NOTIFICATION_PREFERENCES.default_event_reminder_minutes)}
                     onValueChange={(val) =>
                       handlePreferenceChange("default_event_reminder_minutes", Number(val))
                     }
