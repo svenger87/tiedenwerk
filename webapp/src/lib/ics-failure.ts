@@ -14,6 +14,14 @@ export type IcsTestFailure =
   | "unreachable"
   | "unknown";
 
+/**
+ * What `calendars.ics_last_error` holds: a failed read, or a feed that was
+ * read but whose events could not all be stored. A CalDAV calendar has the
+ * second one in `caldav_last_error`, beside the server's own messages.
+ */
+export const EVENTS_NOT_SAVED = "not_saved";
+export type IcsSyncFailure = IcsTestFailure | typeof EVENTS_NOT_SAVED;
+
 export function icsFailureReason(err: unknown): IcsTestFailure {
   const name = err instanceof Error ? err.name : "";
   const message = err instanceof Error ? err.message : String(err);
@@ -41,7 +49,7 @@ export function icsFailureReason(err: unknown): IcsTestFailure {
   return "unknown";
 }
 
-const KEYS: Record<IcsTestFailure, string> = {
+const KEYS: Record<IcsSyncFailure, string> = {
   bad_url: "badUrl",
   denied: "denied",
   not_found: "notFound",
@@ -50,13 +58,14 @@ const KEYS: Record<IcsTestFailure, string> = {
   not_calendar: "notCalendar",
   unreachable: "unreachable",
   unknown: "unknown",
+  not_saved: "notSaved",
 };
 
 /**
- * The key under `settings.ics.testReasons` for a failed test, from the
- * `reason` the route sent. Anything it does not know, including no reason at
+ * The key under `settings.ics.testReasons` for a failed test or sync, from
+ * the `reason` the route sent or the stored `ics_last_error`. Anything it does not know, including no reason at
  * all (an older server, or the request itself failing), is "unknown".
  */
 export function icsTestReasonKey(reason: unknown): string {
-  return typeof reason === "string" && reason in KEYS ? KEYS[reason as IcsTestFailure] : KEYS.unknown;
+  return typeof reason === "string" && reason in KEYS ? KEYS[reason as IcsSyncFailure] : KEYS.unknown;
 }
