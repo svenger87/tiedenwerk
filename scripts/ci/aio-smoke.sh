@@ -73,12 +73,15 @@ case "$health" in *'"db":true'*) echo "healthy after $((SECONDS - start))s: $hea
 
 listen="$(docker exec "$NAME" netstat -ltn | awk '$4 ~ /:3010$/ { print $4 }')"
 [ "$listen" = "127.0.0.1:3010" ] || fail "PostgREST listens on '${listen:-nothing}', want 127.0.0.1:3010 only"
-# Without a family token the database itself refuses the table (42501): the
-# answer comes from PostgreSQL, so the whole path to it works.
+# Without a family token the database refuses the table (42501) or, before
+# migration 138, finds no row in it. The webapp in this image can be main's
+# published one, so either answer: both come from PostgreSQL, and so prove the
+# whole path to it.
+from_db() { case "$1" in '[]' | *'"42501"'*) return 0 ;; *) return 1 ;; esac; }
 answer="$(docker exec "$NAME" curl -s -m 30 http://127.0.0.1:3010/families)"
-case "$answer" in *'"42501"'*) ;; *) fail "PostgREST /families answered ${answer:-nothing}" ;; esac
+from_db "$answer" || fail "PostgREST /families answered ${answer:-nothing}"
 answer="$(curl -s -m 30 "http://127.0.0.1:$SMOKE_PORT/rest/v1/families")"
-case "$answer" in *'"42501"'*) ;; *) fail "the webapp's /rest/v1/families answered ${answer:-nothing}" ;; esac
-echo "PostgREST on 127.0.0.1:3010 only, /families refused by the database straight and through the webapp"
+from_db "$answer" || fail "the webapp's /rest/v1/families answered ${answer:-nothing}"
+echo "PostgREST on 127.0.0.1:3010 only, no family without a token, straight and through the webapp"
 
 echo "OK: kinboard-aio builds and starts on $PLATFORM"
