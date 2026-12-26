@@ -4,12 +4,14 @@ import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { Home, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 export default function NotFound() {
   const t = useTranslations("components.notFound");
+  usePageTitle(t("title"));
   const router = useRouter();
 
   return (

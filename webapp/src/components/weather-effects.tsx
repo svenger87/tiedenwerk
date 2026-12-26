@@ -27,6 +27,7 @@ import {
   type WeatherEffect,
 } from "@/lib/weather-effects";
 import { displayWindToKmh } from "@/lib/weather-units";
+import { weatherExpired } from "@/lib/weather-age";
 
 /**
  * Weather effects on Home (Settings -> Weather): snow, rain, a storm with
@@ -89,12 +90,14 @@ export function WeatherEffects({
     return enabled === undefined ? s : { ...s, enabled };
   }, [stored, enabled]);
   const home = placement === "home";
-  const { data: weather } = useWeather();
+  const { data: latest } = useWeather();
   // The chance of rain is the forecast's: its next slot, the next few hours.
   // The weather widget's query; asked for here only when the rain effect is on.
   const { data: forecast } = useWeatherForecast({ enabled: settings.enabled && settings.effects.rain });
   // The slot under way, picked again every minute as the clock moves on.
   const now = useMinuteClock();
+  // A reading hours old is not the weather outside: nothing falls for it.
+  const weather = weatherExpired(latest, now) ? undefined : latest;
   const slot = currentSlot(forecast?.hourly, now);
   const reading = useMemo(
     () => (weather ? { ...weather, nextSlot: slot ? { chance: slot.precipProbability, conditionMain: slot.conditionMain } : undefined } : weather),

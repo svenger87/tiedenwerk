@@ -93,8 +93,8 @@ enum NotAsked {
 async fn server_session(app: &AppHandle) -> Result<(url::Url, String), NotAsked> {
     let url = shell::state(app).server.lock().unwrap().clone().ok_or(NotAsked::Refused)?;
     match shell::verify_identity(app, &url).await {
-        Ok(true) => {}
-        Ok(false) => return Err(NotAsked::Unreachable),
+        Ok(shell::Identity::Proven) => {}
+        Ok(_) => return Err(NotAsked::Unreachable),
         Err(_) => return Err(NotAsked::Refused),
     }
     let page = app.get_webview(shell::PAGE).ok_or(NotAsked::Refused)?;

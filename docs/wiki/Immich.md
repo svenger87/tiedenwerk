@@ -39,22 +39,19 @@ In Immich: your profile (top-right) → **Account Settings** → **API Keys** �
 
 The dropdown shows all albums you can access with that key. Two modes:
 
-- **Automatic (monthly album)** — Tiedenwerk looks for an album whose name matches the current month + year (e.g. `2026-05`, `May 2026`, `Mai 2026`) and uses it. Falls back to a default album if none match.
+- **Automatic (monthly album)** — Tiedenwerk looks for this month's album by its name (see below) and uses it. Settings names the album it found. With no album for the month, Settings says so and the screensaver shows no Immich photos.
 - **Specific album** — pick one and the screensaver always uses it.
 
 The **Refresh albums** button re-queries Immich if you've just created a new album.
 
 ## Album naming for monthly auto mode
 
-Tiedenwerk matches against three patterns when picking the "current month" album:
+The album's name decides, upper or lower case, with anything else around it:
 
-```
-${year}-${MM}                     → "2026-05"
-toLocaleDateString("en-US", …)    → "May 2026"
-toLocaleDateString("de-DE", …)    → "Mai 2026"
-```
+1. **Wallpaper and the month**: `Wallpaper May`, `Wallpaper Mai`, `Wallpaper 05`. The year can be left out, so the same twelve albums serve every year. If there is one, it wins.
+2. **The month and the year**: `2026-05`, or `May 2026` / `Mai 2026` / `mai 2026` in any language Tiedenwerk speaks.
 
-Match is case-insensitive substring against `album.name`. Pick whichever convention you already use in Immich.
+An album with only the month in its name (`Trip in May`) is not used. Settings and the screensaver apply the same rule, so the album named under the dropdown is the one on the wall.
 
 ## Rotation interval
 
@@ -68,8 +65,10 @@ Settings → Photos → **Disconnect** (under the Immich connection panel). The 
 
 | Symptom | Likely cause |
 |---|---|
-| **"Connection failed"** on connect | URL has `/api` suffix (drop it), or wrong protocol, or API key invalid |
-| **Album dropdown is empty** | API key has no album access — Immich permissions issue |
+| **"Immich does not accept this API key"** | The key is mistyped or was deleted in Immich |
+| **"This API key may not read albums"** | The key was created with limited permissions. It needs `album.read`, `asset.read`, `asset.view` and `asset.download` |
+| **"No Immich answers at this address"** | URL has an `/api` suffix (drop it), the wrong port, or no `http://` / `https://` |
+| **"Tiedenwerk's server cannot reach Immich"** | The connection is made by the Tiedenwerk server, not by your browser. The address has to work from inside its container: `localhost` is the container itself |
 | **Photos load slowly on the screensaver** | First load fetches asset metadata + thumbnails; subsequent loads are cached. If chronically slow, your Immich box may be the bottleneck |
 | **Photos rotate but always the same N** | The album has fewer photos than you expected. Tiedenwerk caches the asset list per session. |
 

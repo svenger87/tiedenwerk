@@ -7,6 +7,7 @@ import { Images, ChevronLeft, ChevronRight, Loader2, FolderOpen, Upload, CloudOf
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { PhotoPositionNotice } from "@/components/photo-position-notice";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -320,6 +321,9 @@ export default function PhotosPage() {
               onRetryAll={() => void queue.retryFailed()}
               onClear={() => queue.clearFinished()}
             />
+            <div className="mt-3">
+              <PhotoPositionNotice />
+            </div>
           </Card>
         )}
 

@@ -19,7 +19,7 @@ import { RecipeIngredientList } from "@/components/recipes/recipe-ingredient-lis
 import { formatDate, useRecipe } from "@/hooks";
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { scaleFactor } from "@/lib/recipe-amount";
-import { emptyCooking, readCooking, writeCooking } from "@/lib/recipe-cooking";
+import { cookPlannedMeal, readCooking, writeCooking } from "@/lib/recipe-cooking";
 import { MEAL_ORDER, mealName, recipeInBin } from "@/lib/meal-plan";
 import type { MealType, Person, Recipe } from "@/types/database";
 import type { MealDraft, MealSheetState } from "./use-meal-sheet";
@@ -89,8 +89,7 @@ export function MealSheet({
 
   const cook = (recipeId: string) => {
     const storage = typeof window === "undefined" ? null : window.localStorage;
-    const ongoing = readCooking(storage, recipeId);
-    writeCooking(storage, recipeId, ongoing ? { ...ongoing, open: true } : { ...emptyCooking(), servings: draft.servings });
+    writeCooking(storage, recipeId, cookPlannedMeal(readCooking(storage, recipeId), draft.servings));
     router.push(`/recipes/${recipeId}`);
   };
 

@@ -1,0 +1,36 @@
+/**
+ * How old a weather reading is, and what that means for a screen.
+ *
+ * A failed refresh does not reach the browser as an error: Next's data cache
+ * keeps answering with the last good copy (lib/weather-provider.ts). So
+ * /api/weather says when the provider gave the reading (`updatedAt`), and
+ * these limits decide from it.
+ *
+ * In normal running a reading is at most about 20 minutes old: the server's
+ * copy is good for 10, and a screen asks every 10.
+ */
+
+/** Older than this, the refreshes are failing: the card says from when the reading is. */
+export const WEATHER_OLD_MS = 45 * 60_000;
+
+/** Older than this, it is no longer "now": no snow, rain or storm on screen, and no reading on the screensaver. */
+export const WEATHER_EXPIRED_MS = 2 * 60 * 60_000;
+
+/** How often a screen asks: as often as the server's copy changes, and every minute while the reading is old. */
+export const WEATHER_POLL_MS = 10 * 60_000;
+export const WEATHER_POLL_OLD_MS = 60_000;
+
+type Dated = { updatedAt?: number } | null | undefined;
+
+const olderThan = (weather: Dated, now: number, ms: number) =>
+  typeof weather?.updatedAt === "number" && now - weather.updatedAt > ms;
+
+export const weatherOld = (weather: Dated, now: number) => olderThan(weather, now, WEATHER_OLD_MS);
+export const weatherExpired = (weather: Dated, now: number) => olderThan(weather, now, WEATHER_EXPIRED_MS);
+
+/**
+ * The first answer after a quiet spell is the server's old copy, with a new
+ * one fetched behind it: asking again a minute later gets that one, instead
+ * of showing last night's weather for another ten minutes.
+ */
+export const weatherPollMs = (weather: Dated, now: number) => (weatherOld(weather, now) ? WEATHER_POLL_OLD_MS : WEATHER_POLL_MS);

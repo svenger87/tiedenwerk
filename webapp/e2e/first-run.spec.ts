@@ -221,7 +221,8 @@ test.describe("what reads the install settings", () => {
 
   test("push: VAPID_SUBJECT, else the saved contact, else the old default, on every send", () => {
     const sender = read("src/lib/push-sender.ts");
-    expect(sender).toContain("vapidDetails: { subject: await instanceVapidSubject(), publicKey: publicKey!, privateKey: privateKey! }");
+    expect(sender).toContain("const vapidDetails = { subject: await instanceVapidSubject(), publicKey: publicKey!, privateKey: privateKey! };");
+    expect(sender).toMatch(/webpush\.sendNotification\([^;]*\bvapidDetails,/);
     const lib = read("src/lib/instance-config.ts");
     const fn = lib.slice(lib.indexOf("export async function instanceVapidSubject"));
     expect(fn.indexOf("process.env.VAPID_SUBJECT")).toBeLessThan(fn.indexOf("stored(INSTANCE_VAPID_SUBJECT_KEY)"));

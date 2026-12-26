@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { UUID } from "@/lib/home/action-requests";
 import { parseDeviceOwner } from "@/lib/device-owner";
+import { revokeDeviceTokens } from "@/lib/family-token-revocation";
 import { apiError, logApiError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
@@ -82,7 +83,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  *
  * Removes a device from the family. Its sessions go with it
  * (device_sessions cascades on the device), so that screen is signed out and
- * shows that it was removed the next time it asks for its session.
+ * shows that it was removed the next time it asks for its session. The
+ * database token it may still hold stops working at once
+ * (lib/family-token-revocation.ts).
  *
  * Behind the settings PIN like the rest of Settings -> Devices, and the only
  * way to do it: the browser roles hold no DELETE privilege on devices
@@ -135,5 +138,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     return apiError("could not remove the screen", "internal_error");
   }
   if (!data || data.length === 0) return NextResponse.json({ error: "not found" }, { status: 404 });
+  revokeDeviceTokens(auth.session.familyId, id);
   return NextResponse.json({ removed: true });
 }

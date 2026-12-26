@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom";
+import type { parseInstructions } from "@/lib/recipe-import";
 
 export interface SchemaOrgRecipe {
   "@type": string | string[];
@@ -10,11 +11,8 @@ export interface SchemaOrgRecipe {
   cookTime?: string;
   totalTime?: string;
   recipeYield?: string | number | (string | number)[] | { value?: string | number };
-  recipeIngredient?: string[];
-  recipeInstructions?:
-    | string
-    | string[]
-    | { "@type": string; text?: string; name?: string }[];
+  recipeIngredient?: string | string[];
+  recipeInstructions?: Parameters<typeof parseInstructions>[0];
   recipeCuisine?: string | string[];
   recipeCategory?: string | string[];
   keywords?: string | string[];

@@ -72,6 +72,8 @@ If you don't have Immich (or don't want to share family photos with the wall dis
 
 (See `webapp/src/lib/unsplash-defaults.ts` for the full list.)
 
+Photos are asked for in the screen's own shape: upright for a portrait screen, wide for a landscape one.
+
 The terms rotate **hourly** — every hour, the screensaver picks a fresh term and refreshes the photo. Customize per-month terms in [Settings → Photos](Immich).
 
 ## Photo rotation

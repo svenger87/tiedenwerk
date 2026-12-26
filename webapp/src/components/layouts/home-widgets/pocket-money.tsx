@@ -12,7 +12,6 @@ import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { useFitToBox } from "@/hooks/use-fit-to-box";
 import { valueBox } from "@/lib/layouts/grid";
 import { readLook } from "@/lib/pocket-money/creatures/look";
-import { daysUntil } from "@/lib/pocket-money/allowance";
 import { formatCents } from "@/lib/pocket-money/format";
 import { pocketMoneyChildren } from "@/lib/pocket-money/widget-children";
 import type { HomeWidgetProps } from "./shared";
@@ -31,7 +30,7 @@ const CREATURE_EM = 3;
 function ChildValue({ child, name, fontPx, lines }: { child: Child; name: string; fontPx: number; lines: boolean }) {
   const t = useTranslations("pocketMoney");
   const intlLocale = useIntlLocale();
-  const { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, ownedFor, festive, mood } =
+  const { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, nextAllowanceInDays, ownedFor, festive, mood } =
     usePocketMoneyValue(child);
   const size = Math.max(16, Math.round(fontPx * CREATURE_EM));
   const sub = pointsMode
@@ -41,7 +40,7 @@ function ChildValue({ child, name, fontPx, lines }: { child: Child; name: string
       : account && nextAllowance
         ? t("nextAllowanceShort", {
             amount: formatCents(account.weekly_allowance_cents, account.currency, intlLocale),
-            days: daysUntil(nextAllowance),
+            days: nextAllowanceInDays,
           })
         : null;
   return (

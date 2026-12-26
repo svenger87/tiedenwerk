@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  * Without this, a fresh install could not get past its own first screen.
  */
 export async function POST(request: NextRequest) {
-  let body: { familyName?: string; deviceName?: string; hardwareId?: string; fingerprint?: string };
+  let body: { familyName?: string; deviceName?: string; hardwareId?: string; fingerprint?: string; wallScreen?: boolean };
   try {
     body = await request.json();
   } catch {
@@ -103,6 +103,8 @@ export async function POST(request: NextRequest) {
       hardware_id: hardwareId,
       fingerprint: body.fingerprint ?? null,
       user_agent: userAgent,
+      // "This is the wall screen" on the join page. Later only Settings changes it.
+      ...(body.wallScreen === true ? { is_kiosk: true } : {}),
     })
     .select()
     .single();

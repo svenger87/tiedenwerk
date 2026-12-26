@@ -249,8 +249,8 @@ export function batteryTone(battery: Reading | null): BatteryTone {
 
 /** The text colour for a tone. Spelt out in full so Tailwind finds the classes. */
 export const BATTERY_TEXT: Record<BatteryTone, string> = {
-  good: "text-success",
-  mid: "text-warning",
+  good: "text-success-strong",
+  mid: "text-warning-strong",
   low: "text-destructive",
   unknown: "text-muted-foreground",
 };

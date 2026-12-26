@@ -2,7 +2,7 @@
 
 A wall screen is a PC with a touchscreen that shows the family's dashboard
 all day: in the kitchen, the hallway. With the [desktop app](Desktop-App)
-it takes three steps: install the app, connect, switch on kiosk mode. The
+it takes three steps: install the app, connect, say it is the wall screen. The
 app then does what a hand-built kiosk needed scripts and scheduled tasks
 for:
 
@@ -11,7 +11,8 @@ for:
 - the display goes dark when nobody is there and at night, with rules you
   set on the server;
 - the presence radar is read by the app itself;
-- updates install at night.
+- updates install at night (on Linux with the AppImage; see
+  [Updates](#updates)).
 
 The hand-built setups ([Windows](Kiosk-Windows-11-Mele-4C),
 [Linux](Kiosk-Linux-Guidance)) still work, but the app replaces them; don't
@@ -23,12 +24,13 @@ screen in the browser: see [Raspberry Pi](#raspberry-pi-in-the-browser).
 1. Install the [desktop app](Desktop-App). On Windows, say yes to **"Use
    this PC as a wall screen?"**.
 2. Connect and sign in with the family's join code.
-3. In Tiedenwerk, open **Settings → Devices** and switch on **kiosk mode**
+3. If you did not switch on **This is the wall screen** while signing in,
+   open **Settings → Devices** in Tiedenwerk and switch on **Wall screen**
    for this PC.
 4. The app asks once, on this PC, whether it should become a wall screen.
    Say yes. (A kiosk flag set from a phone can't take over a PC on its own.)
 
-It now fills the screen and starts with the computer. Switch kiosk mode off
+It now fills the screen and starts with the computer. Switch **Wall screen** off
 again and it is a normal window.
 
 **Set a [Settings PIN](Security-and-Threat-Model#the-settings-pin).** On a
@@ -75,8 +77,8 @@ when the Pi signs in by itself; the [Linux kiosk guidance](Kiosk-Linux-Guidance)
 has the autostart entries and launch flags for Chromium. It runs day to
 day on a Pi at 1920×1200.
 
-- Join with the family's code and switch on **kiosk mode** for the Pi under
-  **Settings → Devices**, as for any wall screen.
+- Join with the family's code and switch on **This is the wall screen** there,
+  or later **Wall screen** for the Pi under **Settings → Devices**.
 - Under **Settings → Design** set **Animations** to *Reduced* or *Off* for
   that device if the display stutters, and **Text size** to read it from
   across the room. Both are stored per device, so the phones keep theirs.
@@ -150,9 +152,18 @@ token, no device ID to copy.
 
 ## Updates
 
-A wall screen never asks. It checks every six hours and installs in its
-night window (03:00–05:00 if it has none) once nobody has touched it for
-ten minutes, then starts again on the dashboard.
+On Windows a wall screen never asks. It checks every six hours and installs
+in its night window (03:00–05:00 if it has none) once nobody has touched it
+for ten minutes, then starts again on the dashboard.
+
+**A Linux wall screen installed from the `.deb`, as above, doesn't update
+itself:** install each new `.deb` over the old one
+(`sudo apt install ./Tiedenwerk_<version>_amd64.deb`) and restart the PC. The
+AppImage does update itself, as on Windows.
+
+**Settings → Devices** shows the app's version on every wall screen, and says
+when a newer release is out that it doesn't have yet. A day later it should be
+gone; if it stays, install the update by hand.
 
 ## Moving from a hand-built kiosk
 
@@ -162,7 +173,7 @@ ten minutes, then starts again on the dashboard.
    `DisplaySleep`, `DisplayWake`) on Windows, the autostart entry and
    `presence-sensor.service` on Linux. Leave the auto-signed-in user.
 3. Install the app and follow *Making a PC a wall screen* above. The app
-   joins as a new device: switch kiosk mode, the layout and the presence
+   joins as a new device: switch **Wall screen**, the layout and the presence
    sensor on for it, then delete the old browser row.
 
 ## Related
