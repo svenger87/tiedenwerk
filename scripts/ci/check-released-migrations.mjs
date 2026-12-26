@@ -11,6 +11,9 @@
 // read from the v* tags in the repository. Files added since are free to
 // change until they are in a release.
 //
+// A hotfix/X.Y.Z branch starts from an older release (RELEASE.md), so it lacks
+// what a newer candidate added. It is compared only with releases up to X.Y.Z.
+//
 // Run: node scripts/ci/check-released-migrations.mjs   (from anywhere in the repo)
 //      [--repo <git checkout>]
 // The tags have to be there: git fetch --tags.
@@ -25,16 +28,23 @@ const repo = i > 0 ? resolve(process.argv[i + 1]) : resolve(dirname(fileURLToPat
 const DIR = "webapp/docker/migrations";
 const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
 
+const compare = (a, b) => {
+  const k = a.findIndex((v, n) => v !== b[n]);
+  return k < 0 ? 0 : a[k] - b[k];
+};
+
+/** The version a hotfix branch is for; null on any other branch. */
+const hotfix = /^hotfix\/(\d+)\.(\d+)\.(\d+)$/.exec(git("branch", "--show-current").trim());
+const limit = hotfix && [+hotfix[1], +hotfix[2], +hotfix[3], Infinity];
+
 /** Newest first; a release candidate sorts before the release it became. */
 const releases = git("tag", "--list", "v*")
   .split("\n")
   .map((tag) => ({ tag, m: /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(tag) }))
   .filter((r) => r.m)
   .map(({ tag, m }) => ({ tag, stable: m[4] === undefined, key: [+m[1], +m[2], +m[3], m[4] === undefined ? Infinity : +m[4]] }))
-  .sort((a, b) => {
-    const k = a.key.findIndex((v, n) => v !== b.key[n]);
-    return k < 0 ? 0 : b.key[k] - a.key[k];
-  });
+  .filter((r) => !limit || compare(r.key, limit) <= 0)
+  .sort((a, b) => compare(b.key, a.key));
 if (releases.length === 0) {
   console.error("No release tag (v1.2.3) in this checkout, so there is nothing to compare with. Run: git fetch --tags");
   process.exit(1);

@@ -66,6 +66,26 @@ test("a stable release counts as newer than its candidates", () => {
   expect(check().out).toBe("Released migrations unchanged: 3 files compared with v1.10.0.\n");
 });
 
+test("a hotfix branch is not held to releases newer than its own version", () => {
+  git("checkout", "-q", "-b", "hotfix/1.9.1", "v1.9.0");
+  writeFileSync(file("003_fix.sql"), "SELECT 3;\n");
+  commit();
+  // 002 is only in the candidate of the next version, which this branch doesn't have.
+  expect(check()).toEqual({ code: 0, out: "Released migrations unchanged: 1 files compared with v1.9.0.\n" });
+  // Its own line still counts.
+  writeFileSync(file("001_base.sql"), "SELECT 1; -- typo\n");
+  const r = check();
+  expect(r.code).toBe(1);
+  expect(r.out).toContain("001_base.sql differs from v1.9.0");
+});
+
+test("a branch that is not a hotfix has to have the newest candidate's files", () => {
+  git("checkout", "-q", "-b", "fix/something", "v1.9.0");
+  const r = check();
+  expect(r.code).toBe(1);
+  expect(r.out).toContain("002_more.sql is in v1.10.0-rc.2, but missing here");
+});
+
 test("a checkout without release tags fails instead of comparing nothing", () => {
   git("tag", "-d", "v1.9.0", "v1.10.0-rc.2");
   const r = check();

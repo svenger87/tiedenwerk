@@ -66,10 +66,11 @@ log() { [ "$PENDING_ONLY" = 1 ] || echo "[migrate] $*"; }
 # Released files that moved a family's data once and carry no marker of it, so
 # a second run would undo what the family did since: 010 brings back devices
 # removed from the catalogue, 046 a deleted car, 096 moves everyone who chose
-# Sand off it again. Applied when new (or themselves changed), never again
+# Sand off it again, 108 a drawn note as it was before it was redrawn or
+# deleted. Applied when new (or themselves changed), never again
 # because an earlier file changed. A new one-time move records its own marker
 # instead (034's rooms_reconciled_at, 094's instance_settings row).
-ONCE="010_catalogue_items.sql 046_vehicles.sql 096_tiedenwerk_palette.sql"
+ONCE="010_catalogue_items.sql 046_vehicles.sql 096_tiedenwerk_palette.sql 108_notes_drawn.sql"
 once() { case " $ONCE " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # shellcheck disable=SC2086

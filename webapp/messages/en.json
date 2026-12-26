@@ -2014,7 +2014,7 @@
       "presenceHelpStep1Heading": "1. Hardware",
       "presenceHelpStep1Body": "Connect an <bold>LD2410 radar sensor</bold> to the wall screen's PC with a USB-to-serial adapter.",
       "presenceHelpStep2Heading": "2. Software",
-      "presenceHelpStep2Body": "With the Tiedenwerk desktop app there is nothing to install: it finds the sensor and reports for this device by itself. A browser kiosk without the app needs the presence script instead: make a token under <bold>Presence sensor token</bold> on this page (or use <code>PRESENCE_SENSOR_TOKEN</code> from the server's <code>.env</code>), set <code>TIEDENWERK_PRESENCE_TOKEN</code> on the kiosk to it, and run <code>hardware/presence-sensor.py</code> on Windows or <code>kiosk/presence-sensor.py</code> on Linux.",
+      "presenceHelpStep2Body": "With the Tiedenwerk desktop app there is nothing to install: it finds the sensor and reports for this device by itself. A browser kiosk without the app needs the presence script instead: make a token under <bold>Presence sensor token</bold> on this page (or use <code>PRESENCE_SENSOR_TOKEN</code> from the server's <code>.env</code>), set <code>TIEDENWERK_PRESENCE_TOKEN</code> on the kiosk to it, and run <code>kiosk/presence-sensor-windows.py</code> on Windows or <code>kiosk/presence-sensor-linux.py</code> on Linux.",
       "presenceHelpStep3Heading": "3. Switch it on",
       "presenceHelpStep3Body": "Enable the presence sensor for the wall screen (toggle with radar icon). The script of a browser kiosk also needs this device's ID as its first argument; the app doesn't.",
       "presenceHelpStep4Heading": "4. Test",
