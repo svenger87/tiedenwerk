@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by init-perms (as root, for recover_switch only) and init-db (as
 # PUID:PGID): the database folder's lifecycle in the all-in-one image
 # (RFC-024 §4.2.2, §4.3, §4.4, §4.7).

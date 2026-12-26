@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # lib.sh — shared by the numbered scripts. Source it; do not run it.
 #
 # Loads demo.env, fills in defaults, and defines `dc` (docker compose with the

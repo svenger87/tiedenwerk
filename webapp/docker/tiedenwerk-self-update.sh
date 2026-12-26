@@ -928,7 +928,7 @@ services_to_recreate() {
         continue
       fi
       if [ "$ref" != "$want_ref" ]; then
-        why=image-reference
+        why="image-reference"
       elif [ -z "$wanted" ]; then
         echo "skip $svc image-not-on-disk"
         continue

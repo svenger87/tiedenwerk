@@ -787,6 +787,7 @@ case "$cmd" in
     # .env and nothing else, and refuses to run without it.
     refuse_if_adopted
     shift || true
+    # shellcheck disable=SC2097,SC2098  # KINBOARD_TAG takes what TIEDENWERK_TAG already is here
     TIEDENWERK_MOVE_FROM_START=1 COMPOSE="$COMPOSE" COMPOSE_FILES="$COMPOSE_FILES" PROJECT_NAME="$PROJECT_NAME" \
       TIEDENWERK_TAG="${TIEDENWERK_TAG:-}" KINBOARD_TAG="${TIEDENWERK_TAG:-}" DATA_DIR="${DATA_DIR:-./data}" exec bash ./move-to-aio.sh "$@"
     ;;

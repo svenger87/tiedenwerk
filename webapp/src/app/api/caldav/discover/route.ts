@@ -91,7 +91,10 @@ type DiscoveryFailure = "auth" | "not_found" | "dns" | "refused" | "tls" | "time
 function describeDiscoveryError(err: unknown): { message: string; reason: DiscoveryFailure } {
   if (err instanceof CaldavAuthError) return { message: err.message, reason: "auth" };
 
-  const raw = err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  // Node's fetch only says "fetch failed"; which failure it was is in the cause.
+  const cause = err instanceof Error ? (err.cause as { code?: unknown; message?: unknown } | undefined) : undefined;
+  const raw = [message, cause?.code, cause?.message].filter(Boolean).join(" ");
 
   if (/401|unauthor/i.test(raw)) {
     return { message: "Authentication failed — check the username and password", reason: "auth" };
@@ -117,5 +120,5 @@ function describeDiscoveryError(err: unknown): { message: string; reason: Discov
   if (/abort|timeout/i.test(raw)) {
     return { message: "Timed out while contacting the server", reason: "timeout" };
   }
-  return { message: raw, reason: "unknown" };
+  return { message, reason: "unknown" };
 }

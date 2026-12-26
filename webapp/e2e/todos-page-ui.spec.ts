@@ -27,6 +27,14 @@ const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 let familyId = "";
 let prefix = "";
+/**
+ * The family's today, as the page counts it. CURRENT_DATE is UTC's: between
+ * midnight in Berlin and midnight UTC that is yesterday, and a task meant to
+ * be due today was overdue.
+ */
+const familyToday = () => `public.family_today(${q(familyId)})`;
+/** Noon on the family's day before. */
+const yesterdayNoon = () => `((${familyToday()} - 1 + time '12:00') AT TIME ZONE public.family_time_zone(${q(familyId)}))`;
 test.beforeEach(async ({}, testInfo) => {
   await acquireWholeDatabase();
   familyId = psql(`SELECT id FROM families WHERE join_code = ${q(familyCode!)}`);
@@ -62,7 +70,8 @@ function row(page: Page, title: string): Locator {
 
 /** Opens a task's sheet by tapping its text. Retried: under `next dev` a first tap can land on a page being remounted. */
 async function openSheet(page: Page, title: string): Promise<Locator> {
-  const dialog = page.getByRole("dialog");
+  // By its id: the date picker's own popover is a dialog too, while it closes.
+  const dialog = page.getByTestId("todo-sheet");
   const opener = page.getByText(title, { exact: true }).first();
   await expect(opener).toBeVisible({ timeout: 30_000 });
   await expect(async () => {
@@ -74,8 +83,8 @@ async function openSheet(page: Page, title: string): Promise<Locator> {
 
 test("the header line is the sections' own numbers, and rows have no delete button", async ({ page }) => {
   psql(`INSERT INTO todos (family_id, title, due_date) VALUES
-          (${q(familyId)}, ${q(`${prefix} late`)}, CURRENT_DATE - 3),
-          (${q(familyId)}, ${q(`${prefix} today`)}, CURRENT_DATE);
+          (${q(familyId)}, ${q(`${prefix} late`)}, ${familyToday()} - 3),
+          (${q(familyId)}, ${q(`${prefix} today`)}, ${familyToday()});
         INSERT INTO todos (family_id, title, completed) VALUES (${q(familyId)}, ${q(`${prefix} done`)}, true);`);
   await openTodos(page);
   await expect(page.getByTestId("todos-by-person")).toHaveAttribute("data-state", "on");
@@ -105,9 +114,9 @@ test("a chore ticked today keeps its place with a green check, and a second tap 
   // Done yesterday at noon (the family's day before, in any zone a test runs
   // in): due again today, so it sits among the repeating ones due.
   psql(`INSERT INTO todos (family_id, title, recurrence, last_completed, last_completed_day)
-        VALUES (${q(familyId)}, ${q(`${prefix} chore`)}, 'daily', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1);
+        VALUES (${q(familyId)}, ${q(`${prefix} chore`)}, 'daily', ${yesterdayNoon()}, ${familyToday()} - 1);
         INSERT INTO todo_events (family_id, todo_id, kind, day, at)
-        SELECT family_id, id, 'completed', CURRENT_DATE - 1, last_completed FROM todos WHERE title = ${q(`${prefix} chore`)};`);
+        SELECT family_id, id, 'completed', ${familyToday()} - 1, last_completed FROM todos WHERE title = ${q(`${prefix} chore`)};`);
   const before = psql(`SELECT to_char(last_completed AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM todos WHERE title = ${q(`${prefix} chore`)}`);
   await openTodos(page);
   await expect(page.getByTestId("todos-by-person")).toHaveAttribute("data-state", "on");
@@ -134,11 +143,11 @@ test("a chore ticked today stays exactly where it was, among several in its sect
   // high, medium and low priority so their order is fixed; two weekly ones
   // done 9 and 10 days ago (overdue), the older first.
   psql(`INSERT INTO todos (family_id, title, recurrence, priority, last_completed, last_completed_day) VALUES
-        (${q(familyId)}, ${q(`${prefix} due A`)}, 'daily', 'high', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1),
-        (${q(familyId)}, ${q(`${prefix} due B`)}, 'daily', 'medium', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1),
-        (${q(familyId)}, ${q(`${prefix} due C`)}, 'daily', 'low', date_trunc('day', now()) - interval '12 hours', CURRENT_DATE - 1),
-        (${q(familyId)}, ${q(`${prefix} late 1`)}, 'weekly', 'medium', now() - interval '10 days', CURRENT_DATE - 10),
-        (${q(familyId)}, ${q(`${prefix} late 2`)}, 'weekly', 'medium', now() - interval '9 days', CURRENT_DATE - 9);`);
+        (${q(familyId)}, ${q(`${prefix} due A`)}, 'daily', 'high', ${yesterdayNoon()}, ${familyToday()} - 1),
+        (${q(familyId)}, ${q(`${prefix} due B`)}, 'daily', 'medium', ${yesterdayNoon()}, ${familyToday()} - 1),
+        (${q(familyId)}, ${q(`${prefix} due C`)}, 'daily', 'low', ${yesterdayNoon()}, ${familyToday()} - 1),
+        (${q(familyId)}, ${q(`${prefix} late 1`)}, 'weekly', 'medium', now() - interval '10 days', ${familyToday()} - 10),
+        (${q(familyId)}, ${q(`${prefix} late 2`)}, 'weekly', 'medium', now() - interval '9 days', ${familyToday()} - 9);`);
   await openTodos(page);
   await expect(page.getByTestId("todos-by-person")).toHaveAttribute("data-state", "on");
   await page.getByTestId("todos-by-date").click();
