@@ -3186,6 +3186,8 @@
       "deleteAria": "Delete {name}",
       "testReasons": {
         "badUrl": "that isn't a calendar address (it starts with https:// or webcal://)",
+        "ownAddress": "that address belongs to the Tiedenwerk server itself; use the calendar server's address on your home network",
+        "rateLimited": "too many tests in a short time; try again in a minute",
         "denied": "the server refused access; check that this is the public or secret link",
         "notFound": "nothing at that address; the link may have expired",
         "http": "the server answered with an error",

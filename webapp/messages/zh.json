@@ -3186,6 +3186,8 @@
       "deleteAria": "删除 {name}",
       "testReasons": {
         "badUrl": "这不是日历地址（应以 https:// 或 webcal:// 开头）",
+        "ownAddress": "该地址指向 Tiedenwerk 服务器本身；请使用日历服务器在家庭网络中的地址",
+        "rateLimited": "短时间内测试次数过多；请一分钟后再试",
         "denied": "服务器拒绝访问；请确认这是公开或私密链接",
         "notFound": "该地址没有内容；链接可能已失效",
         "http": "服务器返回了错误",
