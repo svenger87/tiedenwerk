@@ -1,3 +1,5 @@
+import { addDays } from "@/lib/local-date";
+import { allowanceDue, type AllowanceSchedule } from "./allowance";
 import { TIER_THRESHOLDS_CENTS, type AvatarTier } from "./types";
 
 /** One cent, expressed in the carry unit. */
@@ -62,21 +64,6 @@ export function applyDailyAccrual(args: {
 }
 
 /**
- * Whole-cent daily accrual.
- *
- * Kept because the forecast card projects with it, where a per-day cent
- * figure is what's wanted. It is NOT what the cron uses — see
- * `applyDailyAccrual`, which carries the fraction.
- */
-export function accrueDailyInterest(args: {
-  balanceCents: number;
-  maxBalanceEligibleCents: number;
-  aprBps: number;
-}): number {
-  return Math.floor(accrueDailyInterestMicros(args) / MICROS_PER_CENT);
-}
-
-/**
  * The avatar stage for a given balance.
  *
  * Balance, not lifetime earnings: the stage is meant to answer "how is
@@ -130,61 +117,49 @@ export function effectiveBestTier(
 }
 
 /**
- * Day-by-day projection of balance under current APR + allowance,
- * mirroring the cron path: accrue daily, commit pending → balance
- * daily, drop a fresh allowance on each interval boundary. Used by
- * the settings page to telegraph "if you keep things as-is, here's
- * what the balance looks like in N days."
+ * Day-by-day projection of the balance with interest and allowance as they
+ * are now, with the crons' own rules (runs.ts): the allowance on its pay
+ * days, then the day's accrual with the sub-cent fraction carried
+ * (applyDailyAccrual), committed the same day. Used by the settings page to
+ * telegraph "if you keep things as-is, here's what the balance looks like in
+ * N days."
  *
- * Pure function, no dependencies on cron / DB. Returns balance at each
- * requested day-offset (sorted, deduped) so the caller renders the
- * milestones it cares about.
+ * Pure function, no dependencies on cron / DB. `today` is the family's date;
+ * a pay day still open today counts. Returns the balance at each requested
+ * day-offset (sorted, deduped).
  */
 export function projectBalance(args: {
   balanceCents: number;
   pendingInterestCents: number;
+  pendingInterestMicros: number;
   maxBalanceEligibleCents: number;
   aprBps: number;
-  weeklyAllowanceCents: number;
-  allowanceIntervalDays: number;
+  allowanceCents: number;
+  schedule: AllowanceSchedule;
+  today: string;
   horizonDays: number;
   milestoneDays: ReadonlyArray<number>;
 }): ReadonlyArray<{ day: number; balanceCents: number }> {
-  const {
-    balanceCents,
-    pendingInterestCents,
-    maxBalanceEligibleCents,
-    aprBps,
-    weeklyAllowanceCents,
-    allowanceIntervalDays,
-    horizonDays,
-    milestoneDays,
-  } = args;
+  const { maxBalanceEligibleCents, aprBps, allowanceCents, today, horizonDays } = args;
 
-  let balance = balanceCents;
-  let pending = pendingInterestCents;
+  let balance = args.balanceCents + args.pendingInterestCents;
+  let carryMicros = args.pendingInterestMicros;
+  let schedule = args.schedule;
 
-  const wantedDays = new Set(milestoneDays.filter((d) => d > 0 && d <= horizonDays));
+  const wantedDays = new Set(args.milestoneDays.filter((d) => d > 0 && d <= horizonDays));
   const snapshots: { day: number; balanceCents: number }[] = [];
 
-  // Allowance interval guard: 0/negative would loop forever; clamp to ≥1.
-  const interval = Math.max(1, allowanceIntervalDays);
-
-  for (let day = 1; day <= horizonDays; day++) {
-    pending += accrueDailyInterest({
-      balanceCents: balance,
-      maxBalanceEligibleCents,
-      aprBps,
-    });
-    // Daily commit (mirrors the cron's once-per-day commit cadence).
-    balance += pending;
-    pending = 0;
-    if (day % interval === 0 && weeklyAllowanceCents > 0) {
-      balance += weeklyAllowanceCents;
+  for (let day = 0; day <= horizonDays; day++) {
+    const due = allowanceCents > 0 ? allowanceDue(schedule, addDays(today, day)) : null;
+    if (due) {
+      balance += allowanceCents;
+      schedule = { ...schedule, lastDue: due };
     }
-    if (wantedDays.has(day)) {
-      snapshots.push({ day, balanceCents: balance + pending });
-    }
+    if (day === 0) continue; // today's interest is already in pending
+    const accrued = applyDailyAccrual({ balanceCents: balance, maxBalanceEligibleCents, aprBps, carryMicros });
+    balance += accrued.addCents;
+    carryMicros = accrued.carryMicros;
+    if (wantedDays.has(day)) snapshots.push({ day, balanceCents: balance });
   }
 
   return snapshots;

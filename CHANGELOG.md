@@ -53,6 +53,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rezepte: one import for every way in.** *Importieren*, *Neues Rezept* and the Chefkoch search show the same preview, save what it showed (the page is read once), open the saved recipe, say when it is already in the collection, and say why an import failed ("Auf dieser Seite wurde kein Rezept gefunden"). *Neues Rezept* starts with the link field, with "oder selbst schreiben" below.
 - **Rezepte: ingredients are edited as one line each** ("1,5 kg Kartoffeln, festkochend"), read like an import, with what was understood shown under the line. "1,5", "½" and "1/2" all work, and a save keeps groups, shopping categories, step pictures, an empty difficulty and empty servings; a save without a change writes nothing.
 - **Rezepte: the library is the page.** It scrolls itself, the search has its own line, the filters are one row of chips, *Suchen* is now *Chefkoch*, and empty states say what is empty ("Kein Rezept mit dem Schlagwort Grillen"). Wall screens get larger card text.
+- **A monthly allowance.** Settings → Pocket money → *Allowance every* now offers *Every month*, with the day of the month. In a shorter month it is paid on the last day. If you go back to an earlier version, which does not know this setting, a monthly allowance is not paid there; after updating again, a pay day missed meanwhile is paid once.
 
 ### Changed
 
@@ -334,6 +335,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A setting you are in the middle of changing is no longer replaced when the same setting is saved on another screen.** On a few settings pages (the Home Assistant browser address and tab names, Unsplash search terms, a vehicle's details, the creatures' bedtime, automatic backups and the weather effect thresholds), a change saved elsewhere replaced what you had typed but not yet saved as soon as this screen picked it up. What you type now stays until you save or leave; once saved, the page shows what was stored.
 - **The city search in the weather settings no longer leaves its spinner turning.** Typing two letters and deleting one again before the search had started kept the little spinner beside the field going until the next search finished; it now stops as soon as there is nothing to search for.
 - **The weekly installation tests test again, and say so when they fail.** The tests that install Tiedenwerk from nothing, move it to the all-in-one image and back, update that image and start the Portainer and TrueNAS listings had been failing for weeks because of the test setup, not Tiedenwerk, so they could not have caught a real problem. They run again, a failed weekly run now opens an issue, and the release checklist asks for a green one.
+- **Points for a chore done late.** A chore on picked weekdays that was done a day late across a Monday, or a monthly one done after its date, paid no points the next time it was done on its day. Each due day now pays once, however late the one before was.
+- **The allowance when the server was off.** An allowance whose pay day fell into an outage was skipped. It is now paid once when the server is back, with the day it was for in the history, and the next pay day stays where it was. Nothing from before this update is paid afterwards.
+- **The allowance comes on the family's day.** The pay day was a day in UTC, so a family in New York was paid on Friday evening for Saturday and saw Friday as the next date. It now follows the family's time zone.
+- **The balance forecast in Settings.** It left out most of the interest on small balances: 20.00 at 10% showed nothing after a year, though 2.10 is paid. It now uses the same rules and pay days as the server.
+- **Editing a task while someone else does.** Saving the task sheet wrote every field as it was when the sheet opened, so correcting a title could put back a date another screen had just moved. Only what you changed is saved.
+- **Pocket money page.** For a child whose creature grows with points, the balance and the next allowance are now right under the creature instead of below the points and the rewards.
 
 ### Security
 

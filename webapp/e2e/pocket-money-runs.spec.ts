@@ -39,6 +39,7 @@ function fakeClient(opts: {
         gt(c: string, v: unknown) { filters.push([`${c}>`, v]); return chain; },
         gte(c: string, v: unknown) { filters.push([`${c}>=`, v]); return chain; },
         is(c: string, v: unknown) { filters.push([`${c} is`, v]); return chain; },
+        async maybeSingle() { return { data: opts.tables?.[table]?.[0] ?? null, error: null }; },
         then(resolve: (v: unknown) => void) {
           resolve({ data: opts.tables?.[table] ?? [], error: null, count: opts.counts ? opts.counts(filters) : 0 });
         },
@@ -54,27 +55,60 @@ function fakeClient(opts: {
 }
 
 test.describe("the allowance cron pays and claims the period in one call", () => {
+  const day = (ago: number) => new Date(NOW.getTime() - ago * DAY).toISOString().slice(0, 10);
+  const paid = (ago: number) => ({ last_allowance_at: `${day(ago)}T00:00:00.183Z`, last_allowance_due: day(ago) });
+  const base = { family_id: FAMILY, allowance_day_of_week: 4, allowance_month_day: null, allowance_since: "2026-01-01", last_allowance_at: null, last_allowance_due: null };
   const accounts: Row[] = [
-    { id: "weekly", family_id: FAMILY, weekly_allowance_cents: 250, allowance_interval_days: 7, last_allowance_at: null },
-    { id: "biweekly", family_id: FAMILY, weekly_allowance_cents: 500, allowance_interval_days: 14, last_allowance_at: new Date(NOW.getTime() - 14 * DAY).toISOString() },
-    { id: "paid-this-week", family_id: FAMILY, weekly_allowance_cents: 250, allowance_interval_days: 7, last_allowance_at: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString() },
-    // Paid four days ago, on another weekday: the parent moved the day, and
+    { ...base, id: "weekly", weekly_allowance_cents: 250, allowance_interval_days: 7, allowance_since: day(1) },
+    { ...base, id: "biweekly", weekly_allowance_cents: 500, allowance_interval_days: 14, ...paid(14) },
+    { ...base, id: "paid-today", weekly_allowance_cents: 250, allowance_interval_days: 7, ...paid(0) },
+    // Paid four days ago, for another weekday: the parent moved the day, and
     // over half a week has passed, so it is paid now.
-    { id: "moved-day", family_id: FAMILY, weekly_allowance_cents: 100, allowance_interval_days: 7, last_allowance_at: new Date(NOW.getTime() - 4 * DAY).toISOString() },
-    // Paid three days ago on another weekday: too soon, it waits a week
+    { ...base, id: "moved-day", weekly_allowance_cents: 100, allowance_interval_days: 7, ...paid(4) },
+    // Paid three days ago for another weekday: too soon, it waits a week
     // (e2e/allowance-calendar.spec.ts runs these over months).
-    { id: "moved-day-too-soon", family_id: FAMILY, weekly_allowance_cents: 100, allowance_interval_days: 7, last_allowance_at: new Date(NOW.getTime() - 3 * DAY).toISOString() },
+    { ...base, id: "moved-day-too-soon", weekly_allowance_cents: 100, allowance_interval_days: 7, ...paid(3) },
+    // Tuesday's was missed.
+    { ...base, id: "missed", weekly_allowance_cents: 300, allowance_interval_days: 7, allowance_day_of_week: 2, ...paid(9) },
+    { ...base, id: "monthly", weekly_allowance_cents: 2000, allowance_interval_days: 7, allowance_month_day: 1, ...paid(30) },
   ];
+  const tables = { pocket_money_accounts: accounts, settings: [{ value: "UTC" }] };
 
-  test("each due account: one pay_pocket_money_allowance with its amount, note and the period it read", async () => {
-    const { client, rpcs, reads } = fakeClient({ tables: { pocket_money_accounts: accounts } });
-    expect(await processAllowance(client, NOW)).toEqual({ deposited: 3 });
-    expect(reads[0]).toEqual({ table: "pocket_money_accounts", filters: [["allowance_day_of_week", 4], ["weekly_allowance_cents>", 0], ["people.deleted_at is", null]] });
+  test("each due account: one pay_pocket_money_allowance_for with its amount, note, what it read and the pay day", async () => {
+    const { client, rpcs, reads } = fakeClient({ tables });
+    expect(await processAllowance(client, NOW)).toEqual({ deposited: 5 });
+    expect(reads[0]).toEqual({ table: "pocket_money_accounts", filters: [["weekly_allowance_cents>", 0], ["people.deleted_at is", null]] });
+    const today = day(0);
+    const call = (id: string, cents: number, note: string, last: unknown, due = today) => ({
+      fn: "pay_pocket_money_allowance_for",
+      args: { p_account_id: id, p_amount_cents: cents, p_note: note, p_expected_last: last, p_due: due },
+    });
     expect(rpcs).toEqual([
-      { fn: "pay_pocket_money_allowance", args: { p_account_id: "weekly", p_amount_cents: 250, p_note: "Weekly allowance", p_expected_last: null } },
-      { fn: "pay_pocket_money_allowance", args: { p_account_id: "biweekly", p_amount_cents: 500, p_note: "Allowance (every 14 days)", p_expected_last: accounts[1].last_allowance_at } },
-      { fn: "pay_pocket_money_allowance", args: { p_account_id: "moved-day", p_amount_cents: 100, p_note: "Weekly allowance", p_expected_last: accounts[3].last_allowance_at } },
+      call("weekly", 250, "Weekly allowance", null),
+      call("biweekly", 500, "Allowance (every 14 days)", paid(14).last_allowance_at),
+      call("moved-day", 100, "Weekly allowance", paid(4).last_allowance_at),
+      call("missed", 300, `Weekly allowance for ${day(2)}`, paid(9).last_allowance_at, day(2)),
+      call("monthly", 2000, "Monthly allowance", paid(30).last_allowance_at),
     ]);
+  });
+
+  test("an account with an unusable date, or one that fails, does not keep the others from being paid", async () => {
+    const ok = (id: string) => ({ ...base, id, weekly_allowance_cents: 250, allowance_interval_days: 7, ...paid(7) });
+    const odd = ["infinity", "-infinity", "9999-12-31", "0044-03-15 BC", "2026-13-45"].flatMap((value, i) => [
+      { ...ok(`due-${i}`), last_allowance_due: value },
+      { ...ok(`at-${i}`), last_allowance_due: null, last_allowance_at: value },
+      { ...ok(`since-${i}`), allowance_since: value },
+    ]);
+    const throwing = { ...ok("throws"), get last_allowance_due(): string { throw new Error("unreadable"); } };
+    const { client, rpcs } = fakeClient({ tables: { ...tables, pocket_money_accounts: [...odd, throwing, ok("last")] } });
+    expect(await processAllowance(client, NOW)).toHaveProperty("deposited");
+    const calls = rpcs.map((r) => r.args);
+    expect(calls.at(-1)?.p_account_id).toBe("last");
+    // Whatever is asked for, it is a day, and never one still to come.
+    for (const c of calls) {
+      expect(c.p_due, String(c.p_account_id)).toMatch(/^\d{4}-\d\d-\d\d$/);
+      expect(String(c.p_due) <= day(0), String(c.p_account_id)).toBe(true);
+    }
   });
 
   test("a period another run claimed, or a refused payment, is not counted as paid", async () => {
