@@ -158,24 +158,6 @@ export async function currentEventCursor(familyId: string): Promise<number> {
   return Number(data.id) || 0;
 }
 
-/**
- * The newest event id a family has, or 0 when it has none. Throws when it
- * cannot be read: "behind the cursor" and "could not look" must not be the
- * same answer to a caller about to move that cursor back.
- */
-export async function newestEventId(familyId: string): Promise<number> {
-  const db = createAdminClient();
-  const { data, error } = await db
-    .from("domain_events")
-    .select("id")
-    .eq("family_id", familyId)
-    .order("id", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return data ? Number(data.id) || 0 : 0;
-}
-
 /** How long an event waits before it is handed out. */
 export const EVENT_SETTLE_MS = 5_000;
 /** An event dated further ahead than this is a clock that was wrong, not a new event. */
@@ -190,10 +172,38 @@ const EVENT_CLOCK_SLACK_MS = 60_000;
  * the first event younger than a few seconds, which is longer than any write
  * here takes, and the next poll starts there.
  */
-export function settledEvents(events: readonly StoredEvent[], now: Date): StoredEvent[] {
+export function settledEvents<T extends Pick<StoredEvent, "occurred_at">>(events: readonly T[], now: Date): T[] {
   const fresh = events.findIndex((e) => {
     const age = now.getTime() - Date.parse(e.occurred_at);
     return age < EVENT_SETTLE_MS && age > -EVENT_CLOCK_SLACK_MS;
   });
   return fresh === -1 ? [...events] : events.slice(0, fresh);
+}
+
+/** More than are written within the few seconds an event is held. */
+const NEWEST_EVENTS = 50;
+
+/**
+ * Where a family's log ends: `newest`, the highest id there is, and `settled`,
+ * the id a consumer can go on from without missing one still held back. Both
+ * 0 when there are no events. Throws when it cannot be read: "behind the
+ * cursor" and "could not look" must not be the same answer to a caller about
+ * to move that cursor back.
+ */
+export async function eventLogEnd(familyId: string, now: Date): Promise<{ newest: number; settled: number }> {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("domain_events")
+    .select("id, occurred_at")
+    .eq("family_id", familyId)
+    .order("id", { ascending: false })
+    .limit(NEWEST_EVENTS);
+  if (error) throw error;
+  const rows = ((data ?? []) as { id: number | string; occurred_at: string }[])
+    .map((row) => ({ id: Number(row.id), occurred_at: row.occurred_at }))
+    .reverse();
+  if (rows.length === 0) return { newest: 0, settled: 0 };
+  // All of them held back: start before the first.
+  const settled = settledEvents(rows, now).at(-1)?.id ?? rows[0].id - 1;
+  return { newest: rows[rows.length - 1].id, settled };
 }
