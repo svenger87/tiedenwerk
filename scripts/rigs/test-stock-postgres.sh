@@ -531,8 +531,8 @@ YML
     [ "$(docker inspect -f '{{.Config.Image}}' tiedenwerk-db)" = "$KINBOARD_POSTGRES_IMAGE" ] && pass "stack: tiedenwerk-db runs $KINBOARD_POSTGRES_IMAGE" || fail "stack: wrong db image"
     docker logs tiedenwerk-db-init 2>&1 | grep -c "roles created" >/dev/null && pass "stack: db-init ran the role bootstrap" || fail "stack: no bootstrap in db-init's log"
     docker exec tiedenwerk-db test -f /var/lib/postgresql/data/TIEDENWERK_POSTGRES && pass "stack: the data folder carries tiedenwerk-postgres's marker" || fail "stack: no marker in the data folder"
-    body="$(curl -s "$BASE_URL/api/health")"
-    jq -e '.db == true' >/dev/null 2>&1 <<<"$body" && pass "stack: /api/health db: true" || fail "stack: /api/health: $(head -c 200 <<<"$body")"
+    health="$(curl -s "$BASE_URL/api/health")"
+    jq -e '.db == true' >/dev/null 2>&1 <<<"$health" && pass "stack: /api/health db: true" || fail "stack: /api/health: $(head -c 200 <<<"$health")"
     family_and_join stack
     if [ -s "$WORK/pg17.dump" ]; then
       dump_db tiedenwerk-db >"$WORK/stack.dump"
@@ -634,6 +634,7 @@ fi
 # migrations again; on CI's demo family; and stopped early when they fail:
 # three failures, a minute a test, SPECS_TIMEOUT for the lot.
 db_spec_files() {
+  # shellcheck disable=SC2046  # one argument per spec
   (cd "$REPO_ROOT/webapp" && ./node_modules/.bin/playwright test $(grep -l 'whole-database' e2e/*.spec.ts) --project=unit --list 2>/dev/null \
     | grep -oE '^  \[unit\] › [a-z0-9-]+\.spec\.ts' | sed 's/.* › /e2e\//' | sort -u)
 }

@@ -39,7 +39,7 @@ RIG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rig_require_intent "$@"; set -- "${RIG_ARGS[@]}"
 REPO_ROOT="$(cd "$RIG_DIR/../.." && pwd)"
 DOCKER_DIR="$REPO_ROOT/webapp/docker"
-cd "$DOCKER_DIR"
+cd "$DOCKER_DIR" || exit 1
 
 ITERATIONS="${1:-20}"
 

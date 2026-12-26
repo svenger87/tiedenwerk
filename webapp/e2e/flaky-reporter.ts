@@ -11,9 +11,7 @@ import type { FullConfig, Reporter, Suite, TestCase } from "@playwright/test/rep
  * each one to the job summary (GITHUB_STEP_SUMMARY) and as a warning
  * annotation, which GitHub shows on the run and on the pull request.
  *
- * Failed tests go into the same summary, in a table of their own: the
- * extended stack jobs (e2e.yml) never fail the workflow, so their summary is
- * where a failure there is seen.
+ * Failed tests go into the same summary, in a table of their own.
  *
  * Outside GitHub Actions it prints the flaky list to the console.
  */

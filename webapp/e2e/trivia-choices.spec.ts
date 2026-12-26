@@ -22,42 +22,60 @@ const route = readFileSync("src/app/api/trivia/route.ts", "utf8");
 const banks = readFileSync("src/lib/trivia/banks.ts", "utf8");
 const component = readFileSync("src/components/screensaver-trivia.tsx", "utf8");
 
+/**
+ * What is wrong with a bank's rows, one line each. The tests assert once on
+ * the whole list: an expect() per field of 8,000 questions took minutes.
+ */
+function badRows(b: { cats: string[]; qs: unknown[][] }): string[] {
+  const bad: string[] = [];
+  b.qs.forEach((row, i) => {
+    const [cat, difficulty, ...texts] = row as [number, number, ...string[]];
+    const [q, a, ...wrong] = texts;
+    const say = (what: string) => bad.push(`#${i} ${JSON.stringify(q)}: ${what}`);
+    if (row.length !== 7) say(`${row.length} fields, not 7`);
+    if (!b.cats[cat]) say(`no category ${cat}`);
+    if (![0, 1, 2].includes(difficulty)) say(`difficulty ${difficulty}`);
+    if (!texts.every((t) => typeof t === "string" && t.length > 0)) say("an empty text");
+    if (new Set(wrong).size !== 3) say("not three different wrong answers");
+    if (wrong.includes(a)) say("the correct answer is among the wrong ones");
+  });
+  return bad;
+}
+
 test("every bank question carries three wrong answers beside the correct one", () => {
   expect(bank.qs.length).toBeGreaterThan(4000);
-  for (const row of bank.qs) {
-    expect(row).toHaveLength(7);
-    const [cat, difficulty, q, a, w1, w2, w3] = row as [number, number, string, string, string, string, string];
-    expect(bank.cats[cat]).toBeTruthy();
-    expect([0, 1, 2]).toContain(difficulty);
-    expect(q.length).toBeGreaterThan(0);
-    expect(a.length).toBeGreaterThan(0);
-    const wrong = [w1, w2, w3];
-    for (const w of wrong) expect(w.length).toBeGreaterThan(0);
-    expect(new Set(wrong).size).toBe(3);
-    expect(wrong).not.toContain(a);
-  }
+  expect(badRows(bank)).toEqual([]);
 });
 
 test("every French bank question passes the same integrity checks", () => {
   expect(bankFr.qs.length).toBeGreaterThan(4000);
+  expect(badRows(bankFr)).toEqual([]);
+  // The builder drops repeats; a duplicate question in the packed
+  // bank would show the same question twice on the board.
   const seen = new Set<string>();
+  const repeated: string[] = [];
   for (const row of bankFr.qs) {
-    expect(row).toHaveLength(7);
-    const [cat, difficulty, q, a, w1, w2, w3] = row as [number, number, string, string, string, string, string];
-    expect(bankFr.cats[cat]).toBeTruthy();
-    expect([0, 1, 2]).toContain(difficulty);
-    expect(q.length).toBeGreaterThan(0);
-    expect(a.length).toBeGreaterThan(0);
-    const wrong = [w1, w2, w3];
-    for (const w of wrong) expect(w.length).toBeGreaterThan(0);
-    expect(new Set(wrong).size).toBe(3);
-    expect(wrong).not.toContain(a);
-    // The builder drops repeats; a duplicate question in the packed
-    // bank would show the same question twice on the board.
-    const key = q.replace(/["'«»“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-    expect(seen.has(key)).toBe(false);
+    const key = String(row[2]).replace(/["'«»“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (seen.has(key)) repeated.push(key);
     seen.add(key);
   }
+  expect(repeated).toEqual([]);
+});
+
+test("the integrity check finds each kind of broken row", () => {
+  const cats = ["History"];
+  const ok = [0, 1, "Q?", "A", "B", "C", "D"];
+  expect(badRows({ cats, qs: [ok] })).toEqual([]);
+  const broken: [unknown[], RegExp][] = [
+    [[0, 1, "Q?", "A", "B", "C"], /6 fields/],
+    [[1, 1, "Q?", "A", "B", "C", "D"], /no category 1/],
+    [[0, 3, "Q?", "A", "B", "C", "D"], /difficulty 3/],
+    [[0, 1, "", "A", "B", "C", "D"], /empty text/],
+    [[0, 1, "Q?", "A", "B", "", "D"], /empty text/],
+    [[0, 1, "Q?", "A", "B", "B", "D"], /not three different/],
+    [[0, 1, "Q?", "A", "A", "C", "D"], /among the wrong ones/],
+  ];
+  for (const [row, what] of broken) expect(badRows({ cats, qs: [ok, row] }).join("\n")).toMatch(what);
 });
 
 test("the French bank's source and licence are noted beside it", () => {
