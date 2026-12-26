@@ -27,6 +27,7 @@ import { clearUnlock, isSettingsPath } from "@/lib/pin-session";
 import { PWAProvider } from "@/components/pwa-provider";
 import { KioskProvider } from "@/components/kiosk-provider";
 import { MotionProvider } from "@/components/motion-provider";
+import { useOfflineQueueAutoSync } from "@/hooks/use-offline-queue";
 import { TimerAlarm } from "@/components/timer-alarm";
 import { ThemeSettingsProvider } from "@/components/theme-settings-provider";
 import { usePathname } from "next/navigation";
@@ -307,6 +308,12 @@ function SafetyBannerSlot() {
   return isSafetyBannerSkipPath(pathname) ? null : <SafetyBanner />;
 }
 
+/** Sends shopping changes made offline, on whatever page the app opens. */
+function OfflineQueueSync() {
+  useOfflineQueueAutoSync();
+  return null;
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   const common = useTranslations("common");
   const [queryClient] = useState(
@@ -351,6 +358,7 @@ export function Providers({ children }: { children: ReactNode }) {
                           <ShellChrome />
                           <RealtimeStatusPill />
                           <TimerAlarm />
+                          <OfflineQueueSync />
                           <KeyboardShortcutsDialog />
                         </ScreensaverProvider>
                       </ErrorBoundary>

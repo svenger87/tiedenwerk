@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
+import { isServerReachable, subscribeServerConnection } from "@/lib/server-connection";
 
 interface OnlineStatusState {
   isOnline: boolean;
@@ -128,44 +129,11 @@ export function useIsOnline(): boolean {
 }
 
 /**
- * Hook to check if we can make network requests
- * More aggressive - also checks if the server is reachable
+ * Whether the server can be reached, not only whether there is a network
+ * (lib/server-connection.ts). `isConnected` is both.
  */
-export function useNetworkAvailable(): {
-  isAvailable: boolean;
-  checkNow: () => Promise<boolean>;
-} {
+export function useServerConnection(): { isOnline: boolean; isReachable: boolean; isConnected: boolean } {
   const { isOnline } = useOnlineStatus();
-  const [isServerReachable, setIsServerReachable] = useState(true);
-
-  const checkNow = useCallback(async (): Promise<boolean> => {
-    if (!isOnline) {
-      setIsServerReachable(false);
-      return false;
-    }
-
-    try {
-      // Try to fetch a small resource to verify connectivity
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-      const response = await fetch("/api/health", {
-        method: "HEAD",
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-      const reachable = response.ok;
-      setIsServerReachable(reachable);
-      return reachable;
-    } catch {
-      setIsServerReachable(false);
-      return false;
-    }
-  }, [isOnline]);
-
-  return {
-    isAvailable: isOnline && isServerReachable,
-    checkNow,
-  };
+  const isReachable = useSyncExternalStore(subscribeServerConnection, isServerReachable, () => true);
+  return { isOnline, isReachable, isConnected: isOnline && isReachable };
 }

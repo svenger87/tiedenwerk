@@ -12,6 +12,8 @@ import type { CatalogSearchResult } from "@/hooks/use-item-catalog";
 import type { ScannedItem } from "@/components/shopping/barcode-scanner-dialog";
 import { detectCategory } from "@/lib/shopping-categories";
 import { itemFromInput, renameUnlinks, restoredRowForUndo, UNLINKED } from "@/lib/shopping-list";
+import { abortAfter, isUnanswered } from "@/lib/shopping-sync";
+import { canReachServer } from "@/lib/server-connection";
 import { bringSpecification } from "@/lib/bring-spec";
 import { useBringSettings } from "@/hooks/use-bring";
 
@@ -55,20 +57,22 @@ export function useShoppingActions({
 }: {
   shopping: Shopping;
   messages: ShoppingMessages;
-  /** After every change that reached the list. */
+  /** After every change that reached the server. */
   changed: () => void;
   /** A little feedback once a change went through (the shop app vibrates). */
   done?: () => void;
 }) {
-  const { items, isOnline, createItem, updateItem, deleteItem } = shopping;
+  const { items, createItem, updateItem, deleteItem } = shopping;
   const queryClient = useQueryClient();
   // Two-way sync unless switched off, as the server reads it (bring-sync.ts).
   const { data: bringSettings } = useBringSettings();
   const twoWay = bringSettings?.twoWaySync !== false;
   const { family } = useFamilyStore();
 
-  const after = useCallback(() => {
-    changed();
+  // A change that waits in the queue tells Bring! once it has been sent
+  // (use-bring-link.ts, onQueueDrained).
+  const after = useCallback(({ sent }: { sent: boolean }) => {
+    if (sent) changed();
     done?.();
   }, [changed, done]);
 
@@ -78,12 +82,12 @@ export function useShoppingActions({
     if (!parsed) return false;
     const match = catalogMatch(parsed.name, catalog);
     try {
-      await createItem.mutateAsync({
+      const result = await createItem.mutateAsync({
         ...parsed,
         image_url: match ? match.thumbnail_url || match.image_url || null : null,
         catalog_item_id: match?.id ?? null,
       });
-      after();
+      after(result);
       return true;
     } catch {
       toast.error(messages.addFailed);
@@ -101,7 +105,7 @@ export function useShoppingActions({
     if (!name) return false;
     const extra = itemFromInput(typed);
     try {
-      await createItem.mutateAsync({
+      const result = await createItem.mutateAsync({
         name,
         category: suggestion.category || detectCategory(name),
         quantity: extra?.quantity ?? null,
@@ -110,7 +114,7 @@ export function useShoppingActions({
         image_url: suggestion.thumbnail_url || suggestion.image_url || null,
         catalog_item_id: suggestion.id,
       });
-      after();
+      after(result);
       return true;
     } catch {
       toast.error(messages.addFailed);
@@ -120,8 +124,9 @@ export function useShoppingActions({
 
   /** What the barcode scanner found. Throws on failure so the scanner keeps the product up. */
   const addScanned = async (item: ScannedItem) => {
+    let result;
     try {
-      await createItem.mutateAsync({
+      result = await createItem.mutateAsync({
         name: item.name,
         category: item.category,
         quantity: null,
@@ -134,13 +139,12 @@ export function useShoppingActions({
       toast.error(messages.addFailed);
       throw err;
     }
-    after();
+    after(result);
   };
 
   const toggle = async (item: OfflineShoppingItem) => {
     try {
-      await updateItem.mutateAsync({ id: item.id, checked: !item.checked });
-      after();
+      after(await updateItem.mutateAsync({ id: item.id, checked: !item.checked }));
     } catch {
       toast.error(messages.toggleFailed);
     }
@@ -175,8 +179,7 @@ export function useShoppingActions({
       update.bring_spec = bringSpecification(item);
     }
     try {
-      await updateItem.mutateAsync({ id: item.id, ...update });
-      after();
+      after(await updateItem.mutateAsync({ id: item.id, ...update }));
       return true;
     } catch {
       toast.error(failMessage);
@@ -185,25 +188,31 @@ export function useShoppingActions({
   };
 
   /**
-   * Put deleted items back. Deleted online and known to the server: the rows
-   * go back under their own ids (unlinked from Bring!, see
-   * restoredRowForUndo). Deleted offline, or never on the server: they are
-   * added again through the normal path — content, not identity, so a delete
-   * still waiting in the queue can never reach the new row.
+   * Put deleted items back. Where the server has deleted the row, it goes back
+   * under its own id (unlinked from Bring!, see restoredRowForUndo). Where the
+   * delete is still waiting in the queue, or was never needed, the item is
+   * added again as a new one — content, not identity, so that delete can never
+   * reach it.
    */
-  const restore = async (snapshots: OfflineShoppingItem[], wasOnline: boolean) => {
-    const back = snapshots.filter((i) => wasOnline && !i.id.startsWith("local_"));
-    const again = snapshots.filter((i) => !back.includes(i));
+  const restore = async (deleted: { item: OfflineShoppingItem; sent: boolean }[]) => {
+    const back = deleted.filter((d) => d.sent).map((d) => d.item);
+    let sent = false;
     if (back.length > 0) {
-      const { error } = await createClient()
-        .from("shopping_items")
-        .insert(back.map((i) => restoredRowForUndo(i)) as never);
-      if (error) throw error;
+      const { error, status } = canReachServer()
+        ? await createClient().from("shopping_items").insert(back.map((i) => restoredRowForUndo(i)) as never).abortSignal(abortAfter(5_000))
+        : { error: null, status: 0 };
+      if (isUnanswered(status)) {
+        // Out of reach since: one by one through the queue, under the same
+        // ids, so it does not matter whether they did arrive.
+        for (const i of back) await createItem.mutateAsync(restoredRowForUndo(i));
+      } else if (error) throw error;
+      else sent = true;
     }
-    for (const i of again) {
-      const created = await createItem.mutateAsync({
+    for (const { item: i } of deleted.filter((d) => !d.sent)) {
+      const result = await createItem.mutateAsync({
         name: i.name,
-        category: i.category ?? undefined,
+        checked: i.checked,
+        category: i.category,
         quantity: i.quantity,
         unit: i.unit,
         notes: i.notes,
@@ -212,28 +221,27 @@ export function useShoppingActions({
         recipe_id: i.recipe_id,
         added_by: i.added_by,
       });
-      if (i.checked) await updateItem.mutateAsync({ id: created.id, checked: true });
+      sent ||= result.sent;
     }
     if (family?.id) await queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(family.id) });
-    changed();
+    if (sent) changed();
   };
 
   const remove = async (item: OfflineShoppingItem): Promise<boolean> => {
-    // Decided at delete time: a delete queued offline needs a re-create on
-    // undo even if the device is back online when the toast is tapped.
-    const wasOnline = isOnline;
+    let result;
     try {
-      await deleteItem.mutateAsync(item.id);
+      result = await deleteItem.mutateAsync(item.id);
     } catch {
       toast.error(messages.deleteFailed);
       return false;
     }
-    after();
+    after(result);
+    const deleted = [{ item, sent: result.sent }];
     showUndoToast({
       message: messages.itemDeleted,
       undoLabel: messages.undo,
       errorMessage: messages.undoFailed,
-      onUndo: () => restore([item], wasOnline),
+      onUndo: () => restore(deleted),
     });
     return true;
   };
@@ -245,24 +253,23 @@ export function useShoppingActions({
   const clearChecked = async () => {
     const ticked = items.filter((i) => i.checked);
     if (ticked.length === 0) return;
-    const wasOnline = isOnline;
-    const gone: OfflineShoppingItem[] = [];
+    const gone: { item: OfflineShoppingItem; sent: boolean }[] = [];
     for (const item of ticked) {
       try {
-        await deleteItem.mutateAsync(item.id);
-        gone.push(item);
+        const { sent } = await deleteItem.mutateAsync(item.id);
+        gone.push({ item, sent });
       } catch {
         // The rest still go; the toast says how many.
       }
     }
-    if (gone.length > 0) after();
+    if (gone.length > 0) after({ sent: gone.some((d) => d.sent) });
     if (gone.length < ticked.length) toast.error(messages.clearedPartial(gone.length, ticked.length));
     if (gone.length === 0) return;
     showUndoToast({
       message: messages.cleared(gone.length),
       undoLabel: messages.undo,
       errorMessage: messages.undoFailed,
-      onUndo: () => restore(gone, wasOnline),
+      onUndo: () => restore(gone),
     });
   };
 
