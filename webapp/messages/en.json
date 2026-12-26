@@ -4788,6 +4788,7 @@
     "noDevicesHint": "Add what is in your house on the devices screen, and it shows up here.",
     "noDevicesAction": "Open Things in your house",
     "controlFailed": "That did not go through",
+    "controlFailedCode": "{name} refused. It asks for a code, and Tiedenwerk doesn't send one — save a default code for it in Home Assistant",
     "controlFailedVehicleOff": "Control from screens is off for {name} — switch it on in the car's settings",
     "controlFailedVehicleOffUnnamed": "Control from screens is off for this car — switch it on in the car's settings",
     "controlFailedNotAllowed": "Screens can't send that command",
@@ -5042,6 +5043,7 @@
       "closeTilt": "Tilt closed",
       "stopTilt": "Stop tilting",
       "disarmButton": "Disarm",
+      "codeNote": "Home Assistant asks for a code here. These buttons only work if a default code is saved for this device in Home Assistant.",
       "armHomeButton": "Arm at home",
       "armAwayButton": "Arm away",
       "armNightButton": "Arm for the night",
@@ -5549,6 +5551,12 @@
         "carbon_monoxide": "Carbon monoxide"
       },
       "stale": "Not confirmed — Home Assistant isn't reachable",
+      "unwatched": {
+        "title": "Smoke, gas and water detectors aren't being watched",
+        "unreachable": "Last reading {when}. Home Assistant isn't reachable.",
+        "tokenRejected": "Last reading {when}. Home Assistant refused the saved token — reconnect in Settings.",
+        "short": "Detectors not being watched · last reading {when}"
+      },
       "allClear": {
         "title": "All clear",
         "line": "{kind} in {room} stopped",

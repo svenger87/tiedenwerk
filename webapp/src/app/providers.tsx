@@ -46,7 +46,7 @@ import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
 import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
 import { AssistantActionPrompt } from "@/components/assistant-action-prompt";
 import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
-import { SafetyBanner } from "@/components/home-assistant/safety-banner";
+import { SafetyBanner, SafetyUnwatchedOnScreensaver } from "@/components/home-assistant/safety-banner";
 import { useSafetyAlerts, useSafetyAllClear } from "@/hooks/use-safety-alerts";
 import { useDesktopAlert } from "@/hooks/use-desktop-alert";
 import { desktopAlertHeld } from "@/lib/desktop-alert";
@@ -298,6 +298,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
       <AnimatePresence>
         {showScreensaver && <Screensaver key="screensaver" previewLayout={preview ? preview.layout : null} />}
       </AnimatePresence>
+      {showScreensaver && !preview && <SafetyUnwatchedOnScreensaver />}
     </>
   );
 }

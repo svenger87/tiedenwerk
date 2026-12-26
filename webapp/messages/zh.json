@@ -4788,6 +4788,7 @@
     "noDevicesHint": "在设备屏幕上添加你家里的物品，它会显示在这里。",
     "noDevicesAction": "打开家里的物品",
     "controlFailed": "操作未成功",
+    "controlFailedCode": "{name} 已拒绝。它需要代码，而 Tiedenwerk 不会发送代码 — 请在 Home Assistant 中为它保存默认代码",
     "controlFailedVehicleOff": "{name} 已关闭屏幕控制——请在车辆设置中开启",
     "controlFailedVehicleOffUnnamed": "此车辆已关闭屏幕控制——请在车辆设置中开启",
     "controlFailedNotAllowed": "屏幕无法发送此命令",
@@ -5042,6 +5043,7 @@
       "closeTilt": "关闭倾斜",
       "stopTilt": "停止倾斜",
       "disarmButton": "撤防",
+      "codeNote": "Home Assistant 在此需要代码。只有在 Home Assistant 中为该设备保存了默认代码，这些按钮才有效。",
       "armHomeButton": "在家布防",
       "armAwayButton": "外出布防",
       "armNightButton": "夜间布防",
@@ -5549,6 +5551,12 @@
         "carbon_monoxide": "一氧化碳"
       },
       "stale": "未确认 — 无法连接 Home Assistant",
+      "unwatched": {
+        "title": "烟雾、燃气和漏水探测器未受监控",
+        "unreachable": "最后读数:{when}。无法连接 Home Assistant。",
+        "tokenRejected": "最后读数:{when}。Home Assistant 拒绝了已保存的令牌 — 请在设置中重新连接。",
+        "short": "探测器未受监控 · 最后读数 {when}"
+      },
       "allClear": {
         "title": "警报解除",
         "line": "{room}的{kind}警报已解除",
