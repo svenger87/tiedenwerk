@@ -995,12 +995,12 @@ fn verify_page_load(app: AppHandle, generation: u64, load: u64) {
             return;
         };
         let mut attempt = 0;
-        let mut unproven = false;
         while bridge::is_current_load(&app, generation, load) {
             match verify_identity(&app, &url).await {
-                // The page came while something else answered for the server:
-                // it may be a proxy's error page. Loaded and checked again.
-                Ok(Identity::Proven) if unproven => {
+                // Only a first check that proves the key speaks for the page on
+                // show. After a proxy's answer, or none, the page may come from
+                // whatever was at the address then. Loaded and checked again.
+                Ok(Identity::Proven) if attempt > 0 => {
                     trace("page-reloaded", json!({ "load": load }));
                     if let Some(page) = app.get_webview(PAGE) {
                         let _ = page.reload();
@@ -1013,8 +1013,7 @@ fn verify_page_load(app: AppHandle, generation: u64, load: u64) {
                     trace("page-verified", json!({ "load": load }));
                     return;
                 }
-                Ok(found) => {
-                    unproven |= found == Identity::Unproven;
+                Ok(_) => {
                     if attempt == 0 {
                         trace("page-unverified", json!({ "load": load }));
                     }

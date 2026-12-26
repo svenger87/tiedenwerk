@@ -283,6 +283,20 @@ wait_for "$trace" '"event":"online"' 25 2 || fail "the notice stayed"
 sleep 1
 ok "a proxy's error on the key check: the dashboard waits, reloads and is verified; no other-server alarm"
 
+# No answer at all to the first check, and the key a moment later: that proves
+# who is there now, not who sent the page on show, so it is loaded again too.
+echo drop >"$tmp/mock/identity-off"
+unverified=$(count "$trace" '"page-unverified"')
+reloaded=$(count "$trace" '"page-reloaded"')
+verified=$(count "$trace" '"page-verified"')
+send blank
+wait_for "$trace" '"page-unverified"' 15 $((unverified + 1)) || fail "the page load was not checked while nothing answered"
+rm "$tmp/mock/identity-off"
+wait_for "$trace" '"page-reloaded"' 10 $((reloaded + 1)) || fail "a page was trusted by a later check than its first"
+wait_for "$trace" '"page-verified"' 15 $((verified + 1)) || fail "the page was not verified after the reload"
+sleep 1
+ok "no answer to the key check at first: the page is loaded again before it is trusted"
+
 send kiosk
 if [[ $session == cage ]]; then
   # The page alone can't make this a wall screen: the app asks, here.

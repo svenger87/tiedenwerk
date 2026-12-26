@@ -203,7 +203,11 @@ def handler(page):
                 return self.send(200, body, "application/json")
             if url.path == "/api/desktop/identity":
                 from urllib.parse import parse_qs
-                if (STATE / "identity-off").exists():
+                off = STATE / "identity-off"
+                if off.exists() and off.read_text().strip() == "drop":
+                    self.close_connection = True  # hang up without an answer
+                    return None
+                if off.exists():
                     return self.send(status_in("identity-off", 404), b"")
                 challenge = parse_qs(url.query).get("challenge", [""])[0]
                 with open(STATE / "reports", "a") as out:
