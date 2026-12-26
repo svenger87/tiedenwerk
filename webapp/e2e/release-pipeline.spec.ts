@@ -557,7 +557,7 @@ printf '{"version":"%s"}' "$v"
   }
 
   test("both scripts use the same marker", () => {
-    expect(marker("scripts/publish-release.sh")).toMatch(/^<!-- .+ -->$/);
+    expect(marker("scripts/publish-release.sh")).toContain("Held back until the desktop packages are attached");
     expect(marker("scripts/finish-release.sh")).toBe(marker("scripts/publish-release.sh"));
   });
 
