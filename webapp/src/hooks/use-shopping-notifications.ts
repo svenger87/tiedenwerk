@@ -187,14 +187,13 @@ export function useShoppingNotifications(): UseShoppingNotificationsReturn {
 }
 
 /**
- * Hook that combines creating shopping items with notification batching
- * Use this instead of the regular useCreateShoppingItem when you want notifications
+ * Queues a notification for a shopping item that was just created
  */
 export function useCreateShoppingItemWithNotification() {
   const { queueNotification } = useShoppingNotifications();
 
   // This is a simple wrapper that queues a notification after successful creation
-  // The actual mutation should be done separately using useCreateShoppingItem
+  // The item itself goes through the offline queue (use-offline-shopping.ts)
   const notifyItemCreated = useCallback((itemName: string) => {
     queueNotification(itemName);
   }, [queueNotification]);

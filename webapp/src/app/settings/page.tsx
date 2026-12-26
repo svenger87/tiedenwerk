@@ -310,7 +310,7 @@ export default function SettingsPage() {
     }
     if (connected && unreachable) {
       return {
-        node: <span className="text-warning font-medium">{t("statusUnreachable")}</span>,
+        node: <span className="text-warning-strong font-medium">{t("statusUnreachable")}</span>,
         right: statusDot("bg-warning"),
       };
     }

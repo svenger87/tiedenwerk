@@ -19,7 +19,8 @@ cleanup() {
   kill "${app_pid:-}" "${mock_pid:-}" "${wm_pid:-}" "${radar_pid:-}" "${announce_pid:-}" "${mock2_pid:-}" "${mock3_pid:-}" \
     "${mock4_pid:-}" "${mock5_pid:-}" "${impostor_pid:-}" "${a_pid:-}" "${b_pid:-}" "${tls_pid:-}" 2>/dev/null || true
   pkill -f "/${binary##*/}$" 2>/dev/null || true
-  rm -rf "$tmp"
+  # What was just stopped may still be writing there.
+  rm -rf "$tmp" 2>/dev/null || { sleep 1; rm -rf "$tmp" || true; }
 }
 trap cleanup EXIT
 

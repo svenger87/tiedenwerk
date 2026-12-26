@@ -405,7 +405,7 @@ export async function POST(request: NextRequest) {
       return NOTHING_SENT;
     }
 
-    const { locale, intlLocale } = await localeForFamily(familyId);
+    const { locale, clockLocale } = await localeForFamily(familyId);
     const t = getPushTranslator(locale);
 
     // Marked processed now, before the push: from here on a failure loses
@@ -415,7 +415,7 @@ export async function POST(request: NextRequest) {
     if (claimed.length === 0) return NOTHING_SENT;
 
     // Build notification payload
-    const { title, body, tag, url } = buildNotificationPayload(notificationType, claimed, t, intlLocale, timeZone);
+    const { title, body, tag, url } = buildNotificationPayload(notificationType, claimed, t, clockLocale, timeZone);
 
     const result = await sendPushToMultiple(eligible as DatabaseSubscription[], {
       title,
@@ -465,7 +465,7 @@ function buildNotificationPayload(
   type: string,
   notifications: ScheduledNotification[],
   t: ReturnType<typeof getPushTranslator>,
-  intlLocale: string,
+  clockLocale: string,
   timeZone: string,
 ): { title: string; body: string; tag: string; url: string } {
   switch (type) {
@@ -511,7 +511,7 @@ function buildNotificationPayload(
       if (notifications.length === 1) {
         const n = notifications[0];
         const eventTime = n.data?.start_at as string | undefined;
-        const timeStr = eventTime ? formatEventTime(eventTime, intlLocale, timeZone) : null;
+        const timeStr = eventTime ? formatEventTime(eventTime, clockLocale, timeZone) : null;
         return {
           title: n.title || t("eventFallbackTitle"),
           body: timeStr ? t("eventStartsAt", { time: timeStr }) : t("eventStartsSoon"),

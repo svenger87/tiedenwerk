@@ -3,8 +3,9 @@
  *
  * A failed refresh does not reach the browser as an error: Next's data cache
  * keeps answering with the last good copy (lib/weather-provider.ts). So
- * /api/weather says when the provider gave the reading (`updatedAt`), and
- * these limits decide from it.
+ * /api/weather says how old the reading is, by the server's clock, useWeather
+ * turns that into a time on the screen's own clock (`updatedAt`), and these
+ * limits decide from it. So a screen whose clock is wrong is not misled.
  *
  * In normal running a reading is at most about 20 minutes old: the server's
  * copy is good for 10, and a screen asks every 10.

@@ -5,6 +5,7 @@ import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { parseRegionSetting } from "@/lib/holidays/region";
 import { familyHolidayRegion } from "@/lib/family-time";
 import { getIntlLocale } from "@/i18n/intl-locale";
+import { clockLocaleFor } from "@/lib/clock-locale";
 
 /**
  * The family's language for everything the server says on its behalf with
@@ -32,13 +33,15 @@ export async function getFamilyLocale(familyId: string, db: ReturnType<typeof cr
 /**
  * The family's language and its Intl tag (RFC-015 §4.3): the language written
  * the way its holiday region writes dates and numbers, for times and numbers
- * the server puts into a push. Never throws: without the region it is the
- * language's default tag.
+ * the server puts into a push. `clockLocale` is the same tag with the family's
+ * 12- or 24-hour clock, for anything with a time in it. Never throws: without
+ * the region it is the language's default tag, and without the clock setting
+ * 24 hours, as on the screens.
  */
 export async function getFamilyFormat(
   familyId: string,
   db: ReturnType<typeof createAdminClient> = createAdminClient(),
-): Promise<{ locale: Locale; intlLocale: string }> {
+): Promise<{ locale: Locale; intlLocale: string; clockLocale: string }> {
   const locale = await getFamilyLocale(familyId, db);
   let region: string | null = null;
   try {
@@ -46,7 +49,20 @@ export async function getFamilyFormat(
   } catch {
     // The language's default tag.
   }
-  return { locale, intlLocale: getIntlLocale(locale, region) };
+  let use24Hour = true;
+  try {
+    const { data } = await db
+      .from("settings")
+      .select("value")
+      .eq("family_id", familyId)
+      .eq("key", SETTINGS_KEYS.theme)
+      .maybeSingle();
+    use24Hour = (data as { value: { use24Hour?: boolean } | null } | null)?.value?.use24Hour !== false;
+  } catch {
+    // 24 hours.
+  }
+  const intlLocale = getIntlLocale(locale, region);
+  return { locale, intlLocale, clockLocale: clockLocaleFor(intlLocale, use24Hour) };
 }
 
 /**

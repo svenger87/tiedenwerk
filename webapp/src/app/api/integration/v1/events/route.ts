@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withIntegrationAuth } from "@/lib/integration-route";
-import { readEventsAfter, currentEventCursor, newestEventId, settledEvents } from "@/lib/integration-store";
+import { readEventsAfter, currentEventCursor, eventLogEnd, settledEvents } from "@/lib/integration-store";
 import { logApiError } from "@/lib/api-error";
 import { eventTypeFor, parseEventNames } from "@/lib/event-names";
 
@@ -51,7 +51,7 @@ export function parseLimit(raw: string | null): number {
  * An `after` beyond the newest event there is means the log went back, because
  * a backup was restored, or that everything up to it has expired. Echoed back
  * it would silence every event until the ids caught up, so the answer carries
- * `reset: true` and the newest id as `cursor`.
+ * `reset: true` and, as `cursor`, the newest id that is not held back.
  *
  * Omitting `after` deliberately returns the oldest retained events rather than
  * the newest. A consumer that has never connected should call /info first and
@@ -94,9 +94,9 @@ export async function GET(request: NextRequest) {
       cursor = after.value;
       if (!held) {
         try {
-          const newest = await newestEventId(context.familyId);
-          if (newest < after.value) {
-            cursor = newest;
+          const end = await eventLogEnd(context.familyId, new Date());
+          if (end.newest < after.value) {
+            cursor = end.settled;
             reset = true;
           }
         } catch (err) {

@@ -159,7 +159,7 @@ export function IntegrationStatusBanner({
         <span
           className={cn(
             "grid size-12 shrink-0 place-items-center rounded-xl",
-            unreachable ? "bg-warning/15 text-warning" : "bg-success text-success-foreground"
+            unreachable ? "bg-warning/15 text-warning-strong" : "bg-success text-success-foreground"
           )}
         >
           {unreachable ? (

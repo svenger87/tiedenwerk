@@ -237,6 +237,14 @@ test.describe("PATCH /lists/tasks/{id}, sent the way Home Assistant sends an edi
       .toMatchObject({ status: 200, written: { recurrence: "weekly" } });
   });
 
+  test("the status sent along is compared with the task as it was, not under its new repetition", async () => {
+    // Done yesterday: done as a weekly chore, due again as a daily one.
+    expect(await patch(done(), { summary: "Bins", status: "completed", due: null, recurrence: "daily" }))
+      .toMatchObject({ status: 200, written: { title: "Bins", due_date: null, recurrence: "daily" } });
+    expect(asked.filter((q) => q.method === "PATCH").at(-1)?.body).not.toHaveProperty("last_completed");
+    expect((await patch(done(), { status: "needs_action", recurrence: "daily" })).status).toBe(409);
+  });
+
   test("a tick with a new date in one request is refused with a reason, not a 500", async () => {
     const refusal = { status: 400, rows: { code: "P0001", message: "a tick cannot change how the task repeats in the same write", hint: "tick_with_edit", details: null } };
     expect(await patch(task(), { status: "completed", due: "2027-01-05" }, refusal))
@@ -253,7 +261,7 @@ test.describe("GET /events", () => {
 
   async function poll(log: ReturnType<typeof event>[], query = "", newest?: Answer): Promise<EventsPage> {
     answer = (q) => {
-      if (q.params.get("order") === "id.desc") return newest ?? { rows: [...log].sort((a, b) => b.id - a.id).slice(0, 1) };
+      if (q.params.get("order") === "id.desc") return newest ?? { rows: [...log].sort((a, b) => b.id - a.id).slice(0, Number(q.params.get("limit"))) };
       const after = Number(q.params.get("id")?.replace("gt.", "") ?? 0);
       return { rows: log.filter((e) => e.id > after).slice(0, Number(q.params.get("limit"))) };
     };
@@ -290,6 +298,11 @@ test.describe("GET /events", () => {
     expect(page).toMatchObject({ events: [], cursor: 300, reset: true, has_more: false });
     // From there the next event arrives.
     expect(ids(await poll([event(300, 600), event(301, 10)], `?after=${page.cursor}`))).toEqual([301]);
+    // Not past an event that is still held back: it would never be delivered.
+    const held = await poll([event(300, 600), event(301, 1)], "?after=500");
+    expect(held).toMatchObject({ events: [], cursor: 300, reset: true });
+    expect(ids(await poll([event(300, 610), event(301, 11)], `?after=${held.cursor}`))).toEqual([301]);
+    expect(await poll([event(301, 1), event(302, 1)], "?after=500")).toMatchObject({ cursor: 300, reset: true });
     // An empty log: nothing to replay, start over.
     expect(await poll([], "?after=500")).toMatchObject({ cursor: 0, reset: true });
   });
