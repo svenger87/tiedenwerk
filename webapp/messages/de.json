@@ -1779,7 +1779,7 @@
       "quotesLanguageDescription": "Die Sprachen der Zitate auf der Bildschirmschoner-Karte. Kreuzen Sie die Sprachen an, aus denen gezogen wird; bei mehreren kommen die Zitate abwechselnd in diesen Sprachen. Für jede Sprache des Boards gibt es eine Zitatebank",
       "quotesLanguageHint": "Keines angekreuzt ist Automatisch: die Zitate folgen der Sprache des Boards.",
       "showPhotoInfoLabel": "Fotoinformationen",
-      "showPhotoInfoDescription": "Unter jedem Foto der Tag, an dem es aufgenommen wurde, und der Ort, sofern die Quelle sie kennt, sowie seine Bildunterschrift",
+      "showPhotoInfoDescription": "Unter jedem Foto der Tag, an dem es aufgenommen wurde, und der Ort, sofern die Quelle sie kennt, sowie seine Bildunterschrift. Für den Ortsnamen werden bei eigenen Fotos und iCloud-Fotos die Aufnahmeorte (auf etwa 100 m gerundet) an Kartendienste außerhalb deines Zuhauses geschickt: Photon von komoot und Nominatim von OpenStreetMap, sofern dieser Server keine eigenen nutzt. Ausgeschaltet wird nichts gesendet.",
       "weatherEffectsLabel": "Wettereffekte",
       "weatherEffectsDescription": "Schnee, Regen, Frost und mehr über den Fotos, wie auf dem Startbildschirm. Welche Effekte und ab wann, steht unter <link>Wetter</link>.",
       "birthdayCountLabel": "Anzahl der Geburtstage",
@@ -2505,6 +2505,7 @@
       "albumAuto": "Automatisch (Monatsalbum)",
       "albumPhotosCount": "{count} Fotos",
       "currentMonthAlbumHint": "Aktuelles Monatsalbum: {name} ({count} Fotos)",
+      "noMonthAlbumHint": "Für diesen Monat wurde kein Album gefunden, der Bildschirmschoner zeigt also keine Immich-Fotos. Nenne eines „{wallpaper}“ oder „{month}“, oder wähle hier ein Album aus.",
       "albumsRefreshButton": "Alben aktualisieren",
       "immichDisconnectButton": "Trennen",
       "immichDisconnectDialogTitle": "Immich-Verbindung trennen?",
@@ -2522,6 +2523,12 @@
       "showKey": "Schlüssel anzeigen",
       "hideKey": "Schlüssel verbergen",
       "immichConnectionFailed": "Verbindung fehlgeschlagen",
+      "immichError": {
+        "wrong_key": "Immich akzeptiert diesen API-Key nicht. Kopiere ihn noch einmal oder erstelle in Immich einen neuen.",
+        "no_permission": "Dieser API-Key darf keine Alben lesen. Erstelle in Immich einen mit den Rechten zum Lesen von Alben und Fotos (album.read, asset.read, asset.view, asset.download).",
+        "not_immich": "Unter dieser Adresse antwortet kein Immich. Prüfe sie: mit http:// oder https://, ohne /api.",
+        "unreachable": "Der Tiedenwerk-Server erreicht Immich gerade nicht. Prüfe die Adresse und ob Immich läuft."
+      },
       "immichConnectionSuccess": "Verbindung erfolgreich!",
       "immichConnecting": "Verbinde...",
       "immichConnectSubmit": "Verbinden",
@@ -2613,6 +2620,7 @@
       },
       "sourceIcloudLabel": "iCloud geteiltes Album",
       "sourceIcloudSuffix": "von deinem iPhone",
+      "positionNotice": "Enthält ein Foto seinen Aufnahmeort, wird diese Position (auf etwa 100 m gerundet) für den Ortsnamen an Kartendienste außerhalb deines Zuhauses geschickt: Photon von komoot und Nominatim von OpenStreetMap, sofern dieser Server keine eigenen nutzt. Das Foto selbst wird nicht gesendet. Ausschalten kannst du das unter <link>Einstellungen → Bildschirmschoner → Fotoinformationen</link>.",
       "upload": {
         "heading": "Eigene Fotos",
         "description": "Lade Bilder direkt hoch — kein Server, kein Konto, kein Schlüssel.",

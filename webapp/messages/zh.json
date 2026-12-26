@@ -1779,7 +1779,7 @@
       "quotesLanguageDescription": "屏保卡片上名言的语言。勾选要抽取的语言；勾选多种时，名言会轮流以这些语言出现，相邻名言的语言各不相同。看板的每种语言都有对应的名言库",
       "quotesLanguageHint": "都不勾选即为自动：名言跟随看板语言。",
       "showPhotoInfoLabel": "照片信息",
-      "showPhotoInfoDescription": "在每张照片下方显示拍摄日期、地点（来源有记录时）和说明文字",
+      "showPhotoInfoDescription": "在每张照片下方显示拍摄日期、地点（来源有记录时）和说明文字。为了获取你自己的照片和 iCloud 照片的地名，拍摄位置（四舍五入到约 100 米）会发送到你家以外的地图服务：komoot 的 Photon 和 OpenStreetMap 的 Nominatim，除非此服务器使用自建服务。关闭后不会发送任何内容。",
       "weatherEffectsLabel": "天气效果",
       "weatherEffectsDescription": "像主页一样，在照片上叠加雪、雨、霜等效果。哪些效果、何时显示，在 <link>天气</link> 中设置。",
       "birthdayCountLabel": "生日数量",
@@ -2505,6 +2505,7 @@
       "albumAuto": "自动（每月相册）",
       "albumPhotosCount": "{count} 张照片",
       "currentMonthAlbumHint": "本月相册：{name}（{count} 张照片）",
+      "noMonthAlbumHint": "没有找到本月的相册，因此屏保不会显示 Immich 照片。请将某个相册命名为“{wallpaper}”或“{month}”，或在此选择一个相册。",
       "albumsRefreshButton": "刷新相册",
       "immichDisconnectButton": "断开连接",
       "immichDisconnectDialogTitle": "断开 Immich？",
@@ -2522,6 +2523,12 @@
       "showKey": "显示密钥",
       "hideKey": "隐藏密钥",
       "immichConnectionFailed": "连接失败",
+      "immichError": {
+        "wrong_key": "Immich 不接受此 API 密钥。请重新复制，或在 Immich 中创建新的密钥。",
+        "no_permission": "此 API 密钥无权读取相册。请在 Immich 中创建一个有权读取相册和照片的密钥（album.read、asset.read、asset.view、asset.download）。",
+        "not_immich": "此地址没有 Immich 响应。请检查地址：需带 http:// 或 https://，不带 /api。",
+        "unreachable": "Tiedenwerk 服务器目前无法连接到 Immich。请检查地址以及 Immich 是否正在运行。"
+      },
       "immichConnectionSuccess": "连接成功！",
       "immichConnecting": "连接中…",
       "immichConnectSubmit": "连接",
@@ -2613,6 +2620,7 @@
       },
       "sourceIcloudLabel": "iCloud 共享相册",
       "sourceIcloudSuffix": "来自你的 iPhone",
+      "positionNotice": "如果照片带有拍摄位置，该位置（四舍五入到约 100 米）会发送到你家以外的地图服务（komoot 的 Photon 和 OpenStreetMap 的 Nominatim，除非此服务器使用自建服务）以获取地名。照片本身不会发送。可在<link>设置 → 屏保 → 照片信息</link>中关闭。",
       "upload": {
         "heading": "你自己的照片",
         "description": "直接上传图片 — 无需服务器、无需账户、无需 API 密钥。",
