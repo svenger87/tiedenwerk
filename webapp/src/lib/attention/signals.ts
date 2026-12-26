@@ -7,7 +7,7 @@ import {
   type PackItemConfig,
 } from "@/lib/schedule-pack-items";
 import { fetchHome, fetchVehicles, fetchWeather } from "./external-signals";
-import { familyHolidayRegion, familyTimeZone } from "@/lib/family-time";
+import { familyHolidayRegion, readFamilyTimeZone } from "@/lib/family-time";
 import { zonedWallTimeToUtc } from "@/lib/integration-event-input";
 import { errorText } from "@/lib/api-error";
 import { calendarDayKey, calendarDayOf, nextBirthdayOn } from "@/lib/birthday";
@@ -51,13 +51,16 @@ export interface CollectOptions {
  * family whose calendar sync is broken should still be told to pack the sports
  * kit — one dead signal must not silence the whole board. Which ones failed is
  * in `unread`, so the runner does not take their emptiness for an answer.
+ *
+ * The family's time zone is the exception: every rule depends on what day and
+ * hour it is, so an unreadable one throws and the board stays as it is.
  */
 export async function collectSignals(
   familyId: string,
   options: CollectOptions = {}
 ): Promise<Signals> {
   const now = options.now ?? new Date();
-  const timeZone = options.timeZone ?? (await familyTimeZone(familyId));
+  const timeZone = options.timeZone ?? (await readFamilyTimeZone(familyId));
 
   const unread: SignalSource[] = [];
   const orElse = async <T>(source: SignalSource, read: Promise<T>, empty: T): Promise<T> => {

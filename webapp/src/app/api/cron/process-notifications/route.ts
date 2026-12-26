@@ -11,7 +11,7 @@ import { desktopOutbox } from "@/lib/notifications/desktop-outbox";
 import { databaseInbox, retentionCutoff } from "@/lib/notifications/inbox";
 import type { PushSubscription } from "@/types/database";
 import { clockTime, eligibleFromRead, getPreferenceColumn, subscriptionsForLead, type DevicePreferences } from "@/lib/notifications/delivery";
-import { familyTimeZone } from "@/lib/family-time";
+import { readFamilyTimeZone } from "@/lib/family-time";
 import { NOTHING_SENT, deliverGroups, type GroupOutcome } from "@/lib/notifications/group-delivery";
 import {
   REWARD_DECIDED, REWARD_REQUESTED, audienceFor, batchKey, filterAudience, rewardPushPayload, type DeviceOwnerRow,
@@ -312,7 +312,7 @@ export async function POST(request: NextRequest) {
   function zoneForFamily(familyId: string): Promise<string> {
     let cached = zoneCache.get(familyId);
     if (!cached) {
-      cached = familyTimeZone(familyId, db);
+      cached = readFamilyTimeZone(familyId, db);
       zoneCache.set(familyId, cached);
     }
     return cached;
@@ -391,7 +391,8 @@ export async function POST(request: NextRequest) {
 
     // Unreadable preferences: nobody, as for unreadable device owners above.
     // Quiet hours and switches cannot be honoured without them.
-    // Quiet hours on the family's clock, not the server's.
+    // Quiet hours on the family's clock, not the server's. An unreadable zone
+    // throws before the claim, so the group waits for the next tick.
     const timeZone = await zoneForFamily(familyId);
     const allowed = eligibleFromRead(subscriptions, prefsRead, notificationType, clockTime(new Date(), timeZone));
     // An event reminder is for the devices that chose its lead time.

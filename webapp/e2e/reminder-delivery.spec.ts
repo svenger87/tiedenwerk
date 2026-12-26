@@ -296,11 +296,34 @@ test.describe("a read that fails", () => {
     expect(sent()).toHaveLength(1);
   });
 
+  test("settings: a push waits for the next tick when nobody can say whether the device is in its quiet hours", async () => {
+    zone("Asia/Tokyo");
+    device("phone", QUIET);
+    const timer = () => void (tables.scheduled_notifications = [{
+      id: "q", family_id: FAMILY, notification_type: "timer", scheduled_for: "2026-12-05T13:59:00.000Z", title: "Timer", processed: false, data: {},
+    }]);
+    const tick = (iso: string) => at(iso, () => processNotifications(cron()));
+    timer();
+    failing.add("settings");
+    await tick("2026-12-05T14:00:00Z"); // 23:00 in Tokyo, 15:00 in Berlin
+    expect(sent()).toEqual([]);
+    expect(tables.scheduled_notifications[0].processed).toBe(false);
+    expect(logged.join("\n")).toContain("57014");
+    // Readable again: quiet at 23:00, so not sent; a push at 07:00 comes through.
+    failing.clear();
+    await tick("2026-12-05T14:00:30Z");
+    expect(sent()).toEqual([]);
+    expect(tables.scheduled_notifications[0].processed).toBe(true);
+    timer();
+    await tick("2026-12-05T22:00:00Z");
+    expect(sent()).toHaveLength(1);
+  });
+
   for (const [name, route, body] of [
     ["send-batch", sendBatch, { items: ["Milk"] }],
     ["send-todo", sendTodo, { type: "created", items: [{ title: "Bins" }] }],
   ] as const) {
-    test(`notification_preferences: ${name} pushes to nobody`, async () => {
+    test(`notification_preferences or settings: ${name} pushes to nobody`, async () => {
       tables.device_sessions = [{ id: "s", family_id: FAMILY, device_id: "sender", expires_at: "2999-01-01T00:00:00Z", revoked_at: null, last_used_at: new Date().toISOString(), settings_unlocked_until: null }];
       device("phone", { shopping_collaborative: true, todo_collaborative: true });
       const call = async () => {
@@ -315,6 +338,10 @@ test.describe("a read that fails", () => {
       expect(sent()).toHaveLength(1);
       failing.add("notification_preferences");
       expect(await (await call()).json()).toMatchObject({ sent: 0 });
+      expect(sent()).toHaveLength(1);
+      // Nor when the family's zone, which quiet hours are counted in, is unreadable.
+      failing = new Set(["settings"]);
+      expect((await call()).status).toBe(500);
       expect(sent()).toHaveLength(1);
     });
   }
@@ -352,7 +379,7 @@ test.describe("the board's hints", () => {
   });
 
   const hint = (rule: string, key: string): Row => ({ id: key, family_id: FAMILY, rule_id: rule, item_key: key, state: "active", snoozed_until: null, resolved_at: null });
-  const open = () => tables.attention_items.filter((i) => i.resolved_at === null).map((i) => i.rule_id).sort();
+  const open = () => (tables.attention_items ?? []).filter((i) => (i.resolved_at ?? null) === null).map((i) => i.rule_id).sort();
 
   for (const [table, kept] of [["todos", "overdue-tasks"], ["events", "leave-soon"], ["calendars", "leave-soon"], ["shopping_items", "shopping-before-the-weekend"]]) {
     test(`${table} unreadable: ${kept} stays, a hint from another source still resolves`, async () => {
@@ -366,6 +393,29 @@ test.describe("the board's hints", () => {
       // Readable again, and nothing there: now it is over.
       await runAttentionForFamily(FAMILY, { now: new Date("2026-12-05T10:05:00Z") });
       expect(open()).toEqual([]);
+    });
+  }
+
+  // The day before is over in Auckland but not on the server; in New York it is the other way round.
+  for (const [timeZone, now, open_] of [
+    ["Pacific/Auckland", "2026-12-04T12:00:00Z", ["overdue-tasks"]],
+    ["America/New_York", "2026-12-05T01:00:00Z", []],
+  ] as const) {
+    test(`settings unreadable: the board of a family in ${timeZone} stays as it is`, async () => {
+      const tz = process.env.TZ;
+      process.env.TZ = "Europe/Berlin";
+      try {
+        zone(timeZone);
+        task("2026-12-04");
+        await runAttentionForFamily(FAMILY, { now: new Date(now) });
+        expect(open()).toEqual(open_);
+        failing.add("settings");
+        await expect(runAttentionForFamily(FAMILY, { now: new Date(now) })).rejects.toThrow("time zone");
+        expect(open()).toEqual(open_);
+      } finally {
+        if (tz === undefined) delete process.env.TZ;
+        else process.env.TZ = tz;
+      }
     });
   }
 

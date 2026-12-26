@@ -5,7 +5,7 @@ import { getPushTranslator } from "@/lib/notifications/messages";
 import { getFamilyLocale } from "@/lib/family-locale";
 import type { PushSubscription } from "@/types/database";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { familyTimeZone } from "@/lib/family-time";
+import { readFamilyTimeZone } from "@/lib/family-time";
 import { clockTime, eligibleFromRead } from "@/lib/notifications/delivery";
 
 export const dynamic = "force-dynamic";
@@ -84,7 +84,8 @@ export async function POST(request: NextRequest) {
 
     // Filter subscriptions based on preferences and quiet hours, on the
     // family's clock (lib/notifications/delivery.ts).
-    const timeZone = await familyTimeZone(familyId, db);
+    // An unreadable zone throws: nobody is pushed to.
+    const timeZone = await readFamilyTimeZone(familyId, db);
     const currentTime = clockTime(new Date(), timeZone);
 
     // Unreadable preferences mean nobody, never everybody.
