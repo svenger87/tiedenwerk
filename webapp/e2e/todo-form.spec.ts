@@ -5,6 +5,7 @@ import {
   cannotSave,
   dateOfDayKey,
   fieldsFromTodo,
+  todoChanges,
   todoPayload,
   usesMore,
 } from "../src/app/todos/todo-options";
@@ -72,4 +73,24 @@ test("save stays off without a title, without picked days, or with turns and nob
   expect(cannotSave({ ...ok, recurrence: "daily", turns: ["a"] })).toBe(false);
   // A one-off ignores turns left over from switching back.
   expect(cannotSave({ ...ok, recurrence: "once", turns: [] })).toBe(false);
+});
+
+test("an edit writes only what was changed, so another screen's change meanwhile stays", () => {
+  const opened = fieldsFromTodo({ ...stored, points: 3 });
+  expect(todoChanges(opened, { ...opened, title: "Fahrradlicht vorne reparieren" })).toEqual({ title: "Fahrradlicht vorne reparieren" });
+  expect(todoChanges(opened, { ...opened })).toEqual({});
+  // Taken off again: null is a change.
+  expect(todoChanges(opened, { ...opened, person: NOBODY, dueDate: undefined })).toEqual({ person_id: null, due_date: null });
+  expect(todoChanges(opened, { ...opened, points: 0, inEvents: true })).toEqual({ points: 0, show_in_events: true });
+});
+
+test("how a task repeats, its turns and its tracking are written together", () => {
+  const opened = fieldsFromTodo({ ...stored, recurrence: "weekly", rotation_person_ids: ["a", "b"], track_completion: true });
+  expect(todoChanges(opened, { ...opened, turns: ["b", "a"] })).toEqual({
+    recurrence: "weekly", rotation_person_ids: ["b", "a"], track_completion: true,
+  });
+  expect(todoChanges(opened, { ...opened, recurrence: "once" })).toEqual({
+    recurrence: "once", rotation_person_ids: null, track_completion: false,
+  });
+  expect(todoChanges(opened, { ...opened, title: "x" })).toEqual({ title: "x" });
 });
