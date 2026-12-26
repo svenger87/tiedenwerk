@@ -26,6 +26,7 @@ export function casaos(src) {
     if (s.containerName) svc.container_name = s.containerName;
     if (s.entrypoint !== undefined) svc.entrypoint = s.entrypoint;
     if (s.command !== undefined) svc.command = s.command;
+    if (s.user !== undefined) svc.user = s.user;
     if (s.restart !== undefined) svc.restart = s.restart;
     if (s.logging) svc.logging = s.logging;
     if (s.healthcheck) svc.healthcheck = s.healthcheck;

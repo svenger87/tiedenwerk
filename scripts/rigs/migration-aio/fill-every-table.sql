@@ -1,5 +1,5 @@
 -- fill-every-table.sql: after seed-demo.sql, one or more rows in every table
--- of `public` the demo family leaves empty, so an export/import is checked on
+-- the demo family leaves empty, so an export/import is checked on
 -- every table rather than on the ones a demo happens to use. Rows belong to
 -- the demo family (DEMO01). Text values carry what COPY must escape (tab,
 -- newline, backslash, a quote) and characters outside ASCII, and NULLs sit
@@ -34,13 +34,16 @@ BEGIN
   INSERT INTO pocket_money_transactions (account_id, amount_cents, type, note, related_goal_id)
     VALUES (acct, 500, 'allowance', awkward, goal), (acct, -120, 'withdrawal', '', NULL), (acct, 3, 'interest', NULL, NULL);
   INSERT INTO pocket_money_withdrawal_requests (account_id, amount_cents, reason, status) VALUES (acct, 250, 'Kino', 'pending');
-  INSERT INTO ledger_sync_mirror (family_id, account_id, ledger_entry_id, transaction_id, amount_cents, note, entry_date, auto, adopted)
-    SELECT fam, acct, 9001, id, amount_cents, awkward, current_date, true, false FROM pocket_money_transactions
-     WHERE account_id = acct AND type = 'allowance' AND note = awkward LIMIT 1 ON CONFLICT DO NOTHING;
-  INSERT INTO integration_sync_runs (family_id, kind, token_name, counts) VALUES (fam, 'ledger', awkward, '{"inserted": 1}');
-  INSERT INTO shopping_sync_items (family_id, source, external_id, shopping_item_id, name, checked)
-    SELECT fam, 'mig-fill', 'id:' || awkward, id, name, checked FROM shopping_items WHERE family_id = fam ORDER BY created_at LIMIT 1
-    ON CONFLICT DO NOTHING;
+  -- From 107 on; an older release's database (the rigs' v1.17.0) has none of these.
+  IF to_regclass('public.ledger_sync_mirror') IS NOT NULL THEN
+    INSERT INTO ledger_sync_mirror (family_id, account_id, ledger_entry_id, transaction_id, amount_cents, note, entry_date, auto, adopted)
+      SELECT fam, acct, 9001, id, amount_cents, awkward, current_date, true, false FROM pocket_money_transactions
+       WHERE account_id = acct AND type = 'allowance' AND note = awkward LIMIT 1 ON CONFLICT DO NOTHING;
+    INSERT INTO integration_sync_runs (family_id, kind, token_name, counts) VALUES (fam, 'ledger', awkward, '{"inserted": 1}');
+    INSERT INTO shopping_sync_items (family_id, source, external_id, shopping_item_id, name, checked)
+      SELECT fam, 'mig-fill', 'id:' || awkward, id, name, checked FROM shopping_items WHERE family_id = fam ORDER BY created_at LIMIT 1
+      ON CONFLICT DO NOTHING;
+  END IF;
   INSERT INTO point_rewards (id, family_id, title, cost_points, icon, active) VALUES (rew, fam, 'Extra story', 30, '📚', true) ON CONFLICT DO NOTHING;
   INSERT INTO point_redemptions (family_id, account_id, reward_id, title, icon, cost_points, status, person_id)
     VALUES (fam, acct, rew, 'Extra story', '📚', 30, 'approved', per);
@@ -49,6 +52,10 @@ BEGIN
     VALUES (fam, per, todo, 'mig-fill-' || todo, 5, 'task', NULL), (fam, per, NULL, 'mig-fill-adj', -2, 'adjustment', awkward);
   INSERT INTO todo_occurrences (family_id, todo_id, day, person_id, status, completed_at, completed_by)
     VALUES (fam, todo, current_date - 1, per, 'done', now() - interval '1 day', per), (fam, todo, current_date, per, 'open', NULL, NULL) ON CONFLICT DO NOTHING;
+  IF to_regclass('tiedenwerk.todo_rotation_leaves') IS NOT NULL THEN  -- from 113 on
+    INSERT INTO tiedenwerk.todo_rotation_leaves (todo_id, person_id, position, rotation_after)
+      VALUES (todo, per, 2, NULL) ON CONFLICT DO NOTHING;
+  END IF;
   INSERT INTO creatures (person_id, family_id, species, style, look, best_tier, last_seen_tier, grows_with, shop_enabled, enabled)
     VALUES (per, fam, 'fox', 'storybook', '{"hat":"wizard","colour":"#ff8800"}', 3, 2, 'points', true, true) ON CONFLICT DO NOTHING;
 
@@ -66,7 +73,9 @@ BEGIN
   INSERT INTO family_photos (family_id, storage_path, thumbnail_path, mime_type, byte_size, width, height, taken_at)
     VALUES (fam, fam || '/mig-fill-photo.jpg', NULL, 'image/jpeg', 1234, 640, 480, now() - interval '30 days');
   INSERT INTO kept_images (family_id, local_url, source_url) VALUES (fam, '/storage/v1/object/public/recipe-images/' || fam || '/kept.jpg', 'https://example.invalid/kept.jpg') ON CONFLICT DO NOTHING;
-  INSERT INTO birthday_contact_tombstones (family_id, contact_source) VALUES (fam, 'people/c0') ON CONFLICT DO NOTHING;
+  IF to_regclass('public.birthday_contact_tombstones') IS NOT NULL THEN  -- from 103 on
+    INSERT INTO birthday_contact_tombstones (family_id, contact_source) VALUES (fam, 'people/c0') ON CONFLICT DO NOTHING;
+  END IF;
   INSERT INTO recipe_tag_assignments (recipe_id, tag_id) SELECT rec, tag WHERE rec IS NOT NULL AND tag IS NOT NULL ON CONFLICT DO NOTHING;
 
   -- Integrations, OAuth and the assistant: hashes and ciphertext are dummies.
@@ -85,6 +94,10 @@ BEGIN
     VALUES (fam, tok, 'Claude-free test client', 'light.kitchen', 'Kitchen light', 'light', 'turn_on', '{"brightness":128}', 'pending', now() + interval '1 hour', 'home');
   INSERT INTO notification_logs (family_id, device_id, notification_type, title, body, data, status)
     VALUES (fam, dev, 'event_reminder', 'Schwimmen', awkward, '{"event":"x"}', 'sent');
+  IF to_regclass('tiedenwerk.desktop_notifications') IS NOT NULL THEN  -- from 101 on
+    INSERT INTO tiedenwerk.desktop_notifications (family_id, device_id, title, body, url, tag)
+      VALUES (fam, dev, 'Schwimmen', awkward, '/calendar', NULL);
+  END IF;
   INSERT INTO push_subscriptions (device_id, family_id, endpoint, p256dh_key, auth_key, user_agent, is_active)
     VALUES (dev, fam, 'https://push.example.invalid/mig-fill/' || dev, 'BMigFillDummyP256dhKey', 'MigFillAuth', 'rig', true) ON CONFLICT DO NOTHING;
   INSERT INTO camera_takeovers (family_id, camera_id, device_ids, ends_at) VALUES (fam, 'doorbell', ARRAY[dev], now() + interval '4 minutes') ON CONFLICT DO NOTHING;
