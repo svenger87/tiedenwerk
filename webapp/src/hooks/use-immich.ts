@@ -85,12 +85,15 @@ export function useImmichAlbums(isConnected?: boolean) {
         const data = await response.json();
         return data.albums;
       } catch (error) {
+        // Thrown on: on Automatic the screensaver finds its album in this
+        // list, and [] would take its photos away along with the album.
         console.warn("[Immich] Albums fetch error:", error);
-        return [];
+        throw error;
       }
     },
     enabled: !!family?.id && isConnected !== false,
     retry: false,
+    refetchInterval: photoRefetchInterval(false),
   });
 }
 

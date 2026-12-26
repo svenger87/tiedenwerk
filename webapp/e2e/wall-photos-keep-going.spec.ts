@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { GET as unsplashGet } from "../src/app/api/unsplash/photos/route";
 import { GET as icloudGet } from "../src/app/api/icloud/photos/route";
 import { GET as dlnaGet } from "../src/app/api/dlna/photos/route";
+import { getSharedAlbumPhotos, IcloudAlbumNotFound } from "../src/lib/icloud-album";
 import { readImmichAlbumAssets } from "../src/lib/immich/album-assets";
 import { photoRefetchInterval, PHOTO_RETRY_MS } from "../src/lib/photo-refetch";
 import { choosePhotoFit } from "../src/lib/photo-fit";
@@ -90,16 +91,21 @@ test.describe("one failed refresh keeps the photos already there", () => {
   let client: QueryClient;
   let fail: () => Response;
   let failing: boolean;
+  let pickedAlbum: string | undefined;
 
   test.beforeEach(async () => {
     failing = false;
+    pickedAlbum = "a1";
     fail = () => json({ error: "x" }, 500);
     useFamilyStore.setState({ family: { id: "fam-wall", name: "Test" } as Family });
     globalThis.fetch = (async (input: string) => {
       const url = String(input);
-      if (url.startsWith("/api/settings")) return json({ value: { url: "http://immich.local", selected_album: "a1" } });
-      if (url.startsWith("/api/immich/albums")) return json({ albums: [] });
+      if (url.startsWith("/api/settings")) return json({ value: { url: "http://immich.local", selected_album: pickedAlbum } });
       if (failing) return fail();
+      if (url.startsWith("/api/immich/albums")) {
+        const month = String(new Date().getMonth() + 1).padStart(2, "0");
+        return json({ albums: [{ id: "auto", name: `Wallpaper ${month}`, assetCount: 1, thumbnailId: null, shared: false }] });
+      }
       if (url.startsWith("/api/unsplash/photos")) return json([{ id: "one" }]);
       return json({ photos: [{ id: "one" }] });
     }) as typeof fetch;
@@ -143,6 +149,53 @@ test.describe("one failed refresh keeps the photos already there", () => {
       expect(text(), "a failure, over the same photos").toBe("error one");
     });
   }
+
+  test("Immich on Automatic: a failed album list keeps the album and its photos, and is asked for again", async () => {
+    pickedAlbum = undefined;
+    const { useImmichMonthlyPhotos } = require("../src/hooks/use-immich") as typeof import("../src/hooks/use-immich");
+    function Probe() {
+      const r = useImmichMonthlyPhotos();
+      return createElement("pre", null, `${r.status} ${(r.data ?? []).map((p) => p.id).join(",")}`);
+    }
+    await dom.render(createElement(QueryClientProvider, { client }, createElement(Probe)));
+    const text = () => dom.document.querySelector("pre")?.textContent;
+    for (let i = 0; i < 80 && text() !== "success one"; i++) await dom.wait(25);
+    expect(text()).toBe("success one");
+    const albums = client.getQueryCache().findAll({ queryKey: ["immich-albums"] })[0];
+    const askedAgainIn = () => {
+      const { refetchInterval } = albums.observers[0].options;
+      return typeof refetchInterval === "function" ? refetchInterval(albums as never) : refetchInterval;
+    };
+    expect(askedAgainIn()).toBe(false);
+
+    failing = true;
+    await client.refetchQueries({ queryKey: ["immich-albums"] });
+    await client.refetchQueries({ queryKey: ["immich-monthly-photos"] });
+    for (let i = 0; i < 20 && text() !== "error one"; i++) await dom.wait(25);
+    expect(text(), "a failure, over the same photos").toBe("error one");
+    expect(askedAgainIn()).toBe(PHOTO_RETRY_MS);
+  });
+
+  test("Immich on Automatic: photos appear once an album list that failed at first arrives", async () => {
+    pickedAlbum = undefined;
+    failing = true;
+    const { useImmichMonthlyPhotos } = require("../src/hooks/use-immich") as typeof import("../src/hooks/use-immich");
+    function Probe() {
+      const r = useImmichMonthlyPhotos();
+      return createElement("pre", null, `${r.status} ${(r.data ?? []).map((p) => p.id).join(",")}`);
+    }
+    await dom.render(createElement(QueryClientProvider, { client }, createElement(Probe)));
+    const albums = () => client.getQueryCache().findAll({ queryKey: ["immich-albums"] })[0];
+    for (let i = 0; i < 80 && albums()?.state.status !== "error"; i++) await dom.wait(25);
+    const { refetchInterval } = albums().observers[0].options;
+    expect((refetchInterval as (q: unknown) => unknown)(albums())).toBe(PHOTO_RETRY_MS);
+
+    failing = false;
+    await client.refetchQueries({ queryKey: ["immich-albums"] });
+    const text = () => dom.document.querySelector("pre")?.textContent;
+    for (let i = 0; i < 80 && text() !== "success one"; i++) await dom.wait(25);
+    expect(text()).toBe("success one");
+  });
 
   test("DLNA draws again every hour by itself", async () => {
     const { useDlnaPhotos } = require("../src/hooks/use-dlna") as typeof import("../src/hooks/use-dlna");
@@ -221,6 +274,30 @@ test.describe("the routes say a failure is one", () => {
     const gone = await icloudGet(ask("icloud"));
     expect(gone.status).toBe(200);
     expect(await gone.json()).toEqual({ photos: [] });
+  });
+
+  // The read itself, not the route: a list that succeeds goes on to ask for the
+  // request's language, which throws outside a server, so the route would
+  // answer 502 here whatever Apple said.
+  test("iCloud listing the photos but refusing their links is an error; some links are enough", async () => {
+    const photos = Array.from({ length: 101 }, (_, i) => ({
+      photoGuid: `g${i}`,
+      dateCreated: "2026-01-01T00:00:00Z",
+      derivatives: { "100": { checksum: `c${i}`, fileSize: 1, width: 100, height: 100 } },
+    }));
+    const links = () => json({ items: Object.fromEntries(photos.map((_, i) => [`c${i}`, { url_location: "cvws.icloud-content.com", url_path: `/${i}` }])) });
+    const read = (...linkAnswers: Response[]) => {
+      globalThis.fetch = (async (url: string) =>
+        url.endsWith("/webstream") ? json({ streamName: "A", photos }) : linkAnswers.shift()!) as typeof fetch;
+      return getSharedAlbumPhotos("B0aBcDeFgHiJkLm", 200);
+    };
+
+    const refused = await read(json({}, 503), json({}, 503)).catch((e) => e);
+    expect(refused).toBeInstanceOf(Error);
+    expect(refused).not.toBeInstanceOf(IcloudAlbumNotFound);
+    expect(refused.message).toContain("503");
+
+    expect((await read(links(), json({}, 503))).photos).toHaveLength(100);
   });
 
   test("Immich failing is an error; an album it does not know is empty", async () => {

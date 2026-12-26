@@ -9,8 +9,9 @@
  * appears on the wall.
  *
  * This is an unofficial interface. It is stable enough that a small industry
- * of photo frames depends on it, but Apple owes us nothing, so every failure
- * path here degrades to "no photos" rather than to an exception.
+ * of photo frames depends on it, but Apple owes us nothing. A read that fails
+ * throws, so that callers can keep the photos they have; an empty list means
+ * an album without photos.
  *
  * THE THREE THINGS THAT MAKE IT AWKWARD
  *
@@ -260,13 +261,17 @@ export async function getSharedAlbumPhotos(
 
   const photos: IcloudResolvedPhoto[] = [];
   const CHUNK = 100;
+  let failed: number | null = null;
 
   for (let i = 0; i < chosen.length; i += CHUNK) {
     const slice = chosen.slice(i, i + CHUNK);
     const res = await postJson(`${baseUrl(album.host, token)}/webasseturls`, {
       photoGuids: slice.map((s) => s.photo.guid),
     });
-    if (!res.ok) continue;
+    if (!res.ok) {
+      failed = res.status;
+      continue;
+    }
     const urls = parseAssetUrls(await res.json());
 
     for (const { photo, derivative } of slice) {
@@ -281,6 +286,12 @@ export async function getSharedAlbumPhotos(
         height: derivative.height,
       });
     }
+  }
+
+  // Some photos without a link are left out; none at all because Apple would
+  // not hand out links is a failed read, not an empty album.
+  if (photos.length === 0 && failed !== null) {
+    throw new Error(`icloud: webasseturls returned ${failed}`);
   }
 
   return { streamName: album.streamName, photos };
