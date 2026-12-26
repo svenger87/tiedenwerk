@@ -1,4 +1,4 @@
-import type { calendar_v3 } from "googleapis";
+import type { calendar_v3 } from "@/lib/google-apis";
 import type { PersonMappingRule } from "@/lib/calendar-person-matcher";
 import { familyMembers, familyPersonIds, syncedEventPersonId } from "@/lib/google-sync-person";
 import { orphanedEventIds, prunableCalendars, type CalendarFetch } from "@/lib/google-sync-prune";

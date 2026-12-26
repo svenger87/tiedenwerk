@@ -14,11 +14,10 @@ import { usePresence } from "@/hooks/use-presence";
 import { useTimerAlarms } from "@/hooks/use-timers";
 import { useTakeoverMessage } from "@/hooks/use-messages";
 import { useCameraTakeover } from "@/hooks/use-camera-takeover";
-import { CameraTakeover } from "@/components/camera-takeover";
 import { useCameras } from "@/hooks/use-cameras";
 import { takeoverCamera } from "@/lib/camera-takeover";
 import { useFamilyStore } from "@/stores/family-store";
-import { Screensaver } from "@/components/screensaver";
+import { AssistantActionPrompt, CameraTakeover, OnDemandPreload, Screensaver, useScreensaverReady } from "@/components/on-demand";
 import { useLayoutDefaults, useLayouts, useOwnDeviceLayout } from "@/hooks/use-layouts";
 import { AppQueryClient } from "@/lib/app-query-client";
 import { AuthGuard } from "@/components/auth-guard";
@@ -44,7 +43,6 @@ import { slideshowHeld, subscribeSlideshowHold } from "@/lib/slideshow-hold";
 import { promptShownOn } from "@/lib/home/action-prompt";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
 import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
-import { AssistantActionPrompt } from "@/components/assistant-action-prompt";
 import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
 import { SafetyBanner, SafetyUnwatchedOnScreensaver } from "@/components/home-assistant/safety-banner";
 import { useSafetyAlerts, useSafetyAllClear } from "@/hooks/use-safety-alerts";
@@ -261,7 +259,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
 
   // Hide nav bars during screensaver to save GPU (backdrop-blur is expensive on ARM)
   // And an assistant request waiting for a person must not sit under it either.
-  const showScreensaver = !!preview || screensaverAllowed({
+  const wantScreensaver = !!preview || screensaverAllowed({
     isIdle,
     skipPath: skipScreensaver,
     handheld: suppressForViewport,
@@ -275,6 +273,8 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     slideshow,
     cooking,
   });
+  // Its code comes after the first load (components/on-demand.tsx).
+  const showScreensaver = useScreensaverReady(wantScreensaver);
   useEffect(() => {
     if (showScreensaver) {
       document.documentElement.setAttribute("data-screensaver", "true");
@@ -287,6 +287,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      <OnDemandPreload />
       {device && screensaverTimeout > 0 && <LayoutQueriesWarm />}
       {promptShownOn(pathname, !!device) && <AssistantActionPrompt />}
       {shownTakeover && shownCamera && (
