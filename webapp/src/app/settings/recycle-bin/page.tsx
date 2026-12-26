@@ -22,6 +22,7 @@ import {
   type DeletedRow,
 } from "@/lib/recycle-bin";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 /** Offered retention windows, in days. 0 keeps everything. */
 const WINDOWS = [7, 30, 90, 0] as const;
@@ -33,6 +34,7 @@ interface RecycleBinSetting {
 export default function RecycleBinPage() {
   const t = useTranslations("settings.recycleBin");
   const intlLocale = useIntlLocale();
+  const { formatDateTime } = useTimeFormat();
   const { family } = useFamilyStore();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -94,9 +96,6 @@ export default function RecycleBinPage() {
       toast.error(t("retentionFailed"));
     }
   }
-
-  const fmt = (iso: string) =>
-    new Date(iso).toLocaleString(intlLocale, { dateStyle: "medium", timeStyle: "short" });
 
   // Some of what the bin shows is a bare date rather than a name — a birthday's
   // date, a meal plan entry's day — and reaching the page as "2014-08-26" next
@@ -160,7 +159,7 @@ export default function RecycleBinPage() {
                   <div className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
                     <p className="break-words font-medium">{humanise(item.title)}</p>
                     <p className="text-xs text-muted-foreground">
-                      {t(`types.${item.table}` as never)} · <time className="tabular-nums" dateTime={item.deleted_at}>{fmt(item.deleted_at)}</time>
+                      {t(`types.${item.table}` as never)} · <time className="tabular-nums" dateTime={item.deleted_at}>{formatDateTime(item.deleted_at)}</time>
                       {item.subtitle ? ` · ${humanise(item.subtitle)}` : ""}
                     </p>
                     {RESTORES_DEPENDENTS.includes(item.table) && (

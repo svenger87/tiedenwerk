@@ -77,11 +77,12 @@ import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { RecipeShoppingSheet } from "@/components/recipes/recipe-shopping-sheet";
 import { RecipeIngredientList } from "@/components/recipes/recipe-ingredient-list";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 const DIFFICULTY_COLORS: Record<string, string> = {
-  einfach: "bg-success/10 text-success",
-  mittel: "bg-warning/10 text-warning",
-  schwer: "bg-destructive/10 text-destructive",
+  einfach: "bg-success/10 text-success-strong",
+  mittel: "bg-warning/10 text-warning-strong",
+  schwer: "bg-destructive/10 text-destructive-strong",
 };
 
 /*
@@ -156,6 +157,7 @@ export default function RecipeDetailPage() {
   // …and keep the app's own screensaver and the walk back to Home off it.
   useEffect(() => (cookingOpen ? holdWhileCooking(window) : undefined), [cookingOpen]);
 
+  usePageTitle(recipe?.title ?? t("title"));
   const toggleFavorite = useToggleRecipeFavorite();
   const deleteRecipe = useDeleteRecipe();
   const addMealPlanEntry = useAddMealPlanEntry();

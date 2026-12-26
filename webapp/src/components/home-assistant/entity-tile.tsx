@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { usePendingNumber } from "@/components/home-assistant/entity-actions";
 import { formatNumber } from "@/i18n/format-number";
 import { NO_READING, type EntityAction } from "@/hooks/use-entity-action";
@@ -301,6 +302,7 @@ export function EntityTile({
   const tState = useTranslations("homeAutomation.entityState");
   const tDetail = useTranslations("homeAutomation.entityDetail");
   const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
   const domain = domainOf(entityId);
 
   /*
@@ -348,7 +350,7 @@ export function EntityTile({
     let said: string | null = null;
     if (word) {
       // "18:42" today, with the date otherwise — the sheet's own rule.
-      const clock = word.time?.toLocaleTimeString(intlLocale, { hour: "numeric", minute: "2-digit" });
+      const clock = word.time?.toLocaleTimeString(clockLocale, { hour: "numeric", minute: "2-digit" });
       const time = !word.time
         ? ""
         : word.time.toDateString() === new Date().toDateString()

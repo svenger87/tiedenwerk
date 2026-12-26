@@ -89,7 +89,7 @@ export function IcloudSection() {
               </p>
             </div>
             {connected && (
-              <span className="ml-auto flex items-center gap-1.5 text-sm text-success">
+              <span className="ml-auto flex items-center gap-1.5 text-sm text-success-strong">
                 <Check className="size-4" />
                 {t("statusConnected")}
               </span>

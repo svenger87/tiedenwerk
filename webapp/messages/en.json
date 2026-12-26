@@ -1385,6 +1385,7 @@
     "deleteFamilyButton": "Delete family…",
     "deleteFamilyTitle": "Delete this family?",
     "deleteFamilyDescription": "This permanently erases the family and ALL its data — events, recipes, lists, notes, photos settings — for every device. This cannot be undone. Type the family name to confirm.",
+    "deleteFamilyNameLabel": "Family name, to confirm",
     "deleteFamilyConfirm": "Delete forever",
     "deleteFamilyFailed": "Could not delete the family. Please try again.",
     "dataCardTitle": "Data & backup",
@@ -2299,6 +2300,7 @@
       "headerTitle": "Manage rooms",
       "headerSubtitle": "Add, rename, and reorder your rooms",
       "addRoomButton": "Room",
+      "reorderAria": "Reorder {name}",
       "devicesMovedTitle": "Devices are assigned on the devices screen",
       "devicesMovedBody": "Each device carries its own room now, so it is set in one place instead of two.",
       "devicesMovedLink": "Open Things in your house",
@@ -5302,6 +5304,7 @@
     },
     "entityBrowser": {
       "searchPlaceholder": "Search devices…",
+      "filterAria": "Filter by kind",
       "filterAll": "All",
       "filterSensor": "Sensors",
       "filterSwitch": "Switches",
@@ -6223,6 +6226,7 @@
     "title": "Stonks",
     "emptyState": "Your watchlist is empty. Add a symbol to get started.",
     "addFirst": "Add your first ticker",
+    "timeframeLabel": "Period",
     "manage": "Manage",
     "driverMissing": "No data driver registered for this symbol.",
     "marketState": {

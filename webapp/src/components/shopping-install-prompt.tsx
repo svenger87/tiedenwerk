@@ -133,7 +133,7 @@ function PhoneInstallPrompt() {
               <Compass className="size-5 text-info" />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 className="font-medium text-info">{t("iosStandaloneHintTitle")}</h3>
+              <h3 className="font-medium text-info-strong">{t("iosStandaloneHintTitle")}</h3>
               <p className="text-sm text-muted-foreground mt-1">
                 {t("iosStandaloneHintBody")}
               </p>
@@ -170,7 +170,7 @@ function PhoneInstallPrompt() {
                 <Smartphone className="size-5 text-success" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-success">{t("title")}</h3>
+                <h3 className="font-medium text-success-strong">{t("title")}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {isIOS ? t("iosBody") : t("androidBody")}
                 </p>

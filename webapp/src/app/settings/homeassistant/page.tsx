@@ -303,7 +303,7 @@ export default function HomeAssistantSettingsPage() {
               )}
 
               {testSuccess && (
-                <div className="flex items-center gap-2 text-success text-sm">
+                <div className="flex items-center gap-2 text-success-strong text-sm">
                   <Check className="size-4" />
                   {t("connectionSuccess")}
                 </div>

@@ -346,7 +346,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
                 {stageName(stage.tier)}
                 {stage.best > stage.tier && (
                   <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${TYPE.chip} bg-amber-400/15 text-amber-500 dark:text-amber-300`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${TYPE.chip} bg-amber-400/15 text-warning-strong`}
                     title={tPM("bestStageTooltip")}
                   >
                     <Star className="size-3 fill-current" aria-hidden="true" />

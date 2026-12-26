@@ -171,11 +171,11 @@ export function IntegrationStatusBanner({
         <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
           <p className="font-display font-semibold text-foreground">{unreachable?.title ?? connectedLabel}</p>
           {connectedSubtitle && (
-            <p className={cn("text-sm", unreachable ? "text-muted-foreground" : "text-success")}>{connectedSubtitle}</p>
+            <p className={cn("text-sm", unreachable ? "text-muted-foreground" : "text-success-strong")}>{connectedSubtitle}</p>
           )}
           {unreachable && <p className="mt-0.5 text-sm text-muted-foreground">{unreachable.body}</p>}
           {metaRows.length > 0 && (
-            <p className="mt-0.5 text-sm text-success">
+            <p className="mt-0.5 text-sm text-success-strong">
               {metaRows
                 .map((m) => (m.label ? `${m.label} ${m.value}` : m.value))
                 .join(" · ")}

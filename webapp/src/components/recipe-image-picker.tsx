@@ -322,6 +322,7 @@ export function RecipeImagePicker({
             <TabsContent value="search" className="flex flex-col gap-4">
               <div className="flex gap-2">
                 <Input
+                  aria-label={t("searchPlaceholder")}
                   placeholder={t("searchPlaceholder")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}

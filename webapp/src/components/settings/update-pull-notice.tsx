@@ -2,9 +2,8 @@
 
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { format } from "date-fns";
 import { pullFixCommand, type PullFailure } from "@/lib/update-status";
-import { useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 /**
  * The top of Settings when the automatic update could not fetch or pull the
@@ -15,13 +14,9 @@ import { useDateFnsLocale } from "@/hooks/use-intl-locale";
  */
 export function UpdatePullNotice({ failure }: { failure: PullFailure | null | undefined }) {
   const t = useTranslations("settings.updateStatus");
-  const dateLocale = useDateFnsLocale();
+  const { formatDateTime: when } = useTimeFormat();
   if (!failure) return null;
 
-  const when = (iso: string) => {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? iso : format(d, "PPp", { locale: dateLocale });
-  };
   const command = pullFixCommand(failure);
   const body =
     failure.kind === "ownership"

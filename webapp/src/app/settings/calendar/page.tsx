@@ -88,7 +88,7 @@ export default function CalendarSettingsPage() {
                 {googleLoading ? (
                   <Skeleton className="h-5 w-20" />
                 ) : googleConnected ? (
-                  <Badge variant="outline" className="border-success/50 text-success text-xs">
+                  <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
                     <Check className="size-3 mr-1" />
                     {t("statusConnected")}
                   </Badge>
@@ -129,7 +129,7 @@ export default function CalendarSettingsPage() {
                 {calendarsLoading ? (
                   <Skeleton className="h-5 w-16" />
                 ) : icsCount > 0 ? (
-                  <Badge variant="outline" className="border-success/50 text-success text-xs">
+                  <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
                     {t("statusFeedCount", { count: icsCount })}
                   </Badge>
                 ) : (
@@ -165,7 +165,7 @@ export default function CalendarSettingsPage() {
                 {calendarsLoading ? (
                   <Skeleton className="h-5 w-16" />
                 ) : caldavCount > 0 ? (
-                  <Badge variant="outline" className="border-success/50 text-success text-xs">
+                  <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
                     {t("statusCalendarCount", { count: caldavCount })}
                   </Badge>
                 ) : (
@@ -201,7 +201,7 @@ export default function CalendarSettingsPage() {
                 {calendarsLoading ? (
                   <Skeleton className="h-5 w-16" />
                 ) : localCount > 0 ? (
-                  <Badge variant="outline" className="border-success/50 text-success text-xs">
+                  <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
                     {t("statusCalendarCount", { count: localCount })}
                   </Badge>
                 ) : (

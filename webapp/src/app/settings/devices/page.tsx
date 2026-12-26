@@ -263,7 +263,7 @@ export default function DevicesSettingsPage() {
                     <div
                       className={`shrink-0 p-3 rounded-xl ${
                         deviceIsOnline
-                          ? "bg-success/10 text-success"
+                          ? "bg-success/10 text-success-strong"
                           : "bg-muted text-muted-foreground"
                       }`}
                     >
@@ -275,6 +275,7 @@ export default function DevicesSettingsPage() {
                       {isEditing ? (
                         <div className="flex items-center gap-2">
                           <Input
+                            aria-label={t("editAria", { name: device.name })}
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             className="h-11"

@@ -125,6 +125,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Every page has its own name.** The browser tab, the history and bookmarks say "Calendar – Tiedenwerk" instead of "Tiedenwerk" for everything, and a screen reader now announces the page you opened.
+- **Status text you can read.** In the light theme, green, amber and blue text (money received, "in 3 days", recipe difficulty, "offline", the school-end badge, share prices) is darker, in every palette; in the dark theme "Overdue" and "Hard" are lighter. Faint grey hints and footers use the normal grey. Icons keep their colours.
+- **Fields say what they are for.** The person and calendar of a new event, quiet hours, the screensaver's times and about 40 other fields and pickers are connected to their label, for screen readers and voice control. In Safari the chosen calendar is no longer cut to "Al…".
+- **Rooms are sorted by a grip.** Settings → Home Assistant → Rooms has a handle per room, for dragging and for the arrow keys, so swiping over a room scrolls the page.
+- **The 24-hour setting counts everywhere.** Home Assistant tiles and sheets, Bring!, calendar syncs, backups, the task log and the recycle bin followed the language and could show "6:42 PM" on a 24-hour board.
+- **The stock chart shows your time.** Its hours were UTC, one or two hours off in Germany. Prices follow your language, and the grid is visible in the light theme.
 - **Smoke, leak and gas detectors nobody is watching.** When Home Assistant is away for three minutes or refuses the saved token, every screen says that the detectors aren't being watched and when they were last read, with a faint line over the screensaver too. Until now the board looked the same as with all detectors quiet.
 - **Locks and alarm panels that need a code.** Their sheet says that the buttons only work with a default code saved in Home Assistant, and a refusal gives that reason instead of "That did not go through". Tiedenwerk still never sends a code.
 - **Home Assistant and camera settings on other screens.** A wall screen follows a change made on another device at once, and a settings read that failed is tried again every minute, so tiles and safety alerts no longer stay off until the connection reopens.

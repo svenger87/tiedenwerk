@@ -372,7 +372,7 @@ export default function BringSettingsPage() {
             <div className="flex gap-3">
               <AlertCircle className="size-5 text-warning shrink-0" />
               <div className="text-sm">
-                <p className="font-medium text-warning mb-1">{t("infoHeading")}</p>
+                <p className="font-medium text-warning-strong mb-1">{t("infoHeading")}</p>
                 <p className="text-muted-foreground">
                   {t("infoDescription")}
                 </p>

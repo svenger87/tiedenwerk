@@ -1385,6 +1385,7 @@
     "deleteFamilyButton": "Familie löschen…",
     "deleteFamilyTitle": "Diese Familie löschen?",
     "deleteFamilyDescription": "Das löscht die Familie und ALLE Daten — Termine, Rezepte, Listen, Notizen, Einstellungen — dauerhaft für alle Geräte. Das kann nicht rückgängig gemacht werden. Gib zur Bestätigung den Familiennamen ein.",
+    "deleteFamilyNameLabel": "Name der Familie zur Bestätigung",
     "deleteFamilyConfirm": "Endgültig löschen",
     "deleteFamilyFailed": "Die Familie konnte nicht gelöscht werden. Bitte versuche es erneut.",
     "dataCardTitle": "Daten & Sicherung",
@@ -2299,6 +2300,7 @@
       "headerTitle": "Räume verwalten",
       "headerSubtitle": "Räume anlegen, umbenennen und sortieren",
       "addRoomButton": "Raum",
+      "reorderAria": "{name} verschieben",
       "devicesMovedTitle": "Geräte werden auf der Geräteseite zugeordnet",
       "devicesMovedBody": "Jedes Gerät trägt seinen Raum jetzt selbst, damit du ihn an einer Stelle setzt statt an zwei.",
       "devicesMovedLink": "Dinge im Haus öffnen",
@@ -5302,6 +5304,7 @@
     },
     "entityBrowser": {
       "searchPlaceholder": "Geräte suchen…",
+      "filterAria": "Nach Art filtern",
       "filterAll": "Alle",
       "filterSensor": "Sensoren",
       "filterSwitch": "Schalter",
@@ -6223,6 +6226,7 @@
     "title": "Stonks",
     "emptyState": "Deine Watchlist ist leer. Füge ein Symbol hinzu, um zu starten.",
     "addFirst": "Erste Aktie hinzufügen",
+    "timeframeLabel": "Zeitraum",
     "manage": "Verwalten",
     "driverMissing": "Kein Datentreiber für dieses Symbol registriert.",
     "marketState": {

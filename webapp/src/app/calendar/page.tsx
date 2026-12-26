@@ -1020,7 +1020,7 @@ export default function CalendarPage() {
     return (
       <>
         {holiday && (
-          <Badge variant="outline" className="text-xs border-amber-500/40 text-amber-400">
+          <Badge variant="outline" className="text-xs border-amber-500/40 text-warning-strong">
             {holiday.emoji} {holidayLabel(holiday, tHolidays)}
           </Badge>
         )}
@@ -1030,7 +1030,7 @@ export default function CalendarPage() {
             variant="outline"
             data-school-break={entry.title}
             title={t("schoolHolidayLabel")}
-            className="max-w-full whitespace-normal break-words text-left text-xs border-dashed border-amber-500/50 bg-amber-400/10 text-amber-400"
+            className="max-w-full whitespace-normal break-words text-left text-xs border-dashed border-amber-500/50 bg-amber-400/10 text-warning-strong"
           >
             <span className="sr-only">{t("schoolHolidayLabel")}: </span>
             {schoolBreakText(entry, intlLocale)}
@@ -1427,14 +1427,14 @@ export default function CalendarPage() {
 
                   {/* Person */}
                   <div className="flex flex-col gap-2">
-                    <Label>{t("fieldPerson")}</Label>
+                    <Label htmlFor="person">{t("fieldPerson")}</Label>
                     <Select
                       value={newEvent.person_id || "none"}
                       onValueChange={(value) =>
                         setNewEvent((prev) => (prev ? { ...prev, person_id: value === "none" ? null : value } : prev))
                       }
                     >
-                      <SelectTrigger className="h-11">
+                      <SelectTrigger id="person" className="h-11">
                         <SelectValue placeholder={t("fieldPersonPlaceholder")} />
                       </SelectTrigger>
                       <SelectContent>
@@ -1453,7 +1453,7 @@ export default function CalendarPage() {
                     </Select>
                     {/* Show hint when person was auto-selected by mapping rule */}
                     {newEvent.person_id && matchPersonForEvent(newEvent.title, mappingRules, people ?? []) === newEvent.person_id && (
-                      <p className="text-xs text-success">
+                      <p className="text-xs text-success-strong">
                         ✓ {t("autoAssignedHint")}
                       </p>
                     )}
@@ -1575,14 +1575,14 @@ export default function CalendarPage() {
 
                   {/* Person */}
                   <div className="flex flex-col gap-2">
-                    <Label>{t("fieldPerson")}</Label>
+                    <Label htmlFor="edit-person">{t("fieldPerson")}</Label>
                     <Select
                       value={editForm.person_id || "none"}
                       onValueChange={(value) =>
                         setEditForm((prev) => (prev ? { ...prev, person_id: value === "none" ? null : value } : prev))
                       }
                     >
-                      <SelectTrigger className="h-11">
+                      <SelectTrigger id="edit-person" className="h-11">
                         <SelectValue placeholder={t("fieldPersonPlaceholder")} />
                       </SelectTrigger>
                       <SelectContent>

@@ -58,12 +58,8 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
   const t = useTranslations("vehicles.card");
   const intlLocale = useIntlLocale();
   const timeZone = useTimeZone();
-  const { use24Hour } = useTimeFormat();
   // The household's clock (24-hour unless it chose otherwise), in its language.
-  const clockLocale = useMemo(
-    () => new Intl.Locale(intlLocale, { hourCycle: use24Hour ? "h23" : "h12" }).toString(),
-    [intlLocale, use24Hour],
-  );
+  const { clockLocale } = useTimeFormat();
   const qc = useQueryClient();
   const familyId = useFamilyStore((s) => s.family?.id);
   const { config, readings: r, entities, pluggedIn, haConnected, configured, isLoading } = useVehicleReadings(vehicle);
@@ -189,7 +185,7 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
             {r.online !== null && (
               <Badge
                 variant="outline"
-                className={r.online ? "border-success/50 text-success" : "border-muted-foreground/50 text-muted-foreground"}
+                className={r.online ? "border-success/50 text-success-strong" : "border-muted-foreground/50 text-muted-foreground"}
               >
                 {r.online ? t("online") : t("asleep")}
               </Badge>

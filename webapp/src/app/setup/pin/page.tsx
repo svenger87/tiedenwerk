@@ -12,6 +12,7 @@ import { PinDigits, saveSettingsPin, type PinDigitsHandle } from "@/components/s
 import { useSetupState } from "@/hooks";
 import { relockSettings } from "@/lib/pin-session";
 import { useFamilyStore } from "@/stores/family-store";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 /**
  * The settings PIN (RFC-024 §8, last step): the same PIN as Settings →
@@ -21,6 +22,7 @@ import { useFamilyStore } from "@/stores/family-store";
  */
 export default function SetupPinPage() {
   const t = useTranslations("setup.pin");
+  usePageTitle(t("title"));
   const { family } = useFamilyStore();
   const qc = useQueryClient();
   const { data: state } = useSetupState();

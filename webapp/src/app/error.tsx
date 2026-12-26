@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { AlertCircle, RefreshCw, Home } from "lucide-react";
 import Link from "next/link";
 import {
@@ -57,6 +58,7 @@ export default function Error({
   reset: () => void;
 }) {
   const t = useTranslations("components.appError");
+  usePageTitle(t("title"));
   useEffect(() => {
     console.error("App error:", error);
   }, [error]);
@@ -167,7 +169,7 @@ export default function Error({
 
           {/* Quiet, but never silent: an unattended panel reloading itself
               out of nowhere is confusing to whoever does eventually look. */}
-          <p className="text-xs text-muted-foreground/70 mb-6" aria-live="polite">
+          <p className="text-xs text-muted-foreground mb-6" aria-live="polite">
             {secondsLeft !== null
               ? t("autoRetry", { seconds: secondsLeft })
               : t("autoRetryExhausted")}

@@ -13,6 +13,7 @@ import { useFamilyStore } from "@/stores/family-store";
 import { useRouter } from "next/navigation";
 import { isPinRequired, isUnlocked, grantUnlock, relockSettings, renewUnlock, RELOCK_EVENT } from "@/lib/pin-session";
 import { useReturnFocus } from "@/lib/return-focus";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { readPinCheck } from "@/lib/sign-in-failures";
 
 const PIN_LENGTH = 4;
@@ -38,6 +39,7 @@ interface PinGuardProps {
  */
 function PinStatusUnavailable({ cancelHref }: { cancelHref: string }) {
   const t = useTranslations("components.pin");
+  usePageTitle(t("statusUnavailableTitle"));
   const router = useRouter();
   return (
     <div className="flex min-h-page items-center justify-center p-6">
@@ -294,6 +296,7 @@ function PinEntryScreen({
   cover?: boolean;
 }) {
   const t = useTranslations("components.pin");
+  usePageTitle(t("title"));
   const Screen = cover ? "div" : "main";
   const Title = cover ? DialogPrimitive.Title : "h2";
   const [verifying, setVerifying] = useState(false);

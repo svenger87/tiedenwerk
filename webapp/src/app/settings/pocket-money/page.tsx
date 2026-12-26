@@ -539,7 +539,7 @@ function AccountCard({
                 .catch(() => toast.error(t("errorGeneric")))
             }
           />
-          {acct.apr_bps > 2000 && <p className="text-sm text-amber-600 dark:text-amber-400">{t("aprHighWarning")}</p>}
+          {acct.apr_bps > 2000 && <p className="text-sm text-warning-strong">{t("aprHighWarning")}</p>}
         </div>
       </div>
 
