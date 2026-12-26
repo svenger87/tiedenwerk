@@ -27,9 +27,13 @@ use tauri::{AppHandle, Manager};
 
 /// Set on the child: it is the app, not the supervisor.
 const CHILD: &str = "TIEDENWERK_WATCHDOG_CHILD";
-/// Set on the child after three deaths in five minutes: the seconds until it
-/// starts again by itself, or 0 when it waits for someone (not a wall screen).
+/// Set on the child after three deaths in five minutes: a plain flag. Until
+/// the PC restarts after an update, a supervisor of the version before can
+/// start this one, so what this says stays the same.
 const CRASHED: &str = "TIEDENWERK_CRASHED";
+/// Set along with it on a wall screen: the seconds until it starts again by
+/// itself. Without it the message waits for someone.
+const CRASH_PAUSE: &str = "TIEDENWERK_CRASH_PAUSE";
 /// How the previous child ended, for the next one's log.
 const LAST_CRASH: &str = "TIEDENWERK_LAST_CRASH";
 static AFTER_CRASH: Mutex<Option<String>> = Mutex::new(None);
@@ -72,6 +76,19 @@ fn pause_after(earlier: u32) -> Duration {
     (FIRST_PAUSE * 2u32.pow(earlier.min(3))).min(LONGEST_PAUSE)
 }
 
+/// What the supervisor tells a child that starts after too many crashes.
+fn crash_env(pause: Option<Duration>) -> Vec<(&'static str, String)> {
+    let mut env = vec![(CRASHED, "1".to_string())];
+    env.extend(pause.map(|p| (CRASH_PAUSE, p.as_secs().to_string())));
+    env
+}
+
+/// What the child makes of it: None for an ordinary start, else its pause.
+fn crash_start(var: impl Fn(&str) -> Option<String>) -> Option<Option<Duration>> {
+    var(CRASHED)?;
+    Some(var(CRASH_PAUSE).and_then(|s| s.parse().ok()).filter(|s| *s > 0).map(Duration::from_secs))
+}
+
 /// Called first in `main`. In the supervisor it never returns: it runs the
 /// app as a child until that ends cleanly. In the child it returns.
 pub(crate) fn supervise_or_continue() {
@@ -86,10 +103,11 @@ pub(crate) fn supervise_or_continue() {
             *AFTER_CRASH.lock().unwrap_or_else(|e| e.into_inner()) = Some(status);
         }
         end_with_parent(parent);
-        if let Ok(pause) = std::env::var(CRASHED) {
+        if let Some(pause) = crash_start(|name| std::env::var(name).ok()) {
             std::env::remove_var(CRASHED);
+            std::env::remove_var(CRASH_PAUSE);
             CRASHED_START.store(true, Ordering::SeqCst);
-            if let Some(pause) = pause.parse().ok().filter(|s| *s > 0).map(Duration::from_secs) {
+            if let Some(pause) = pause {
                 *TRY_AGAIN_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + pause);
                 // A thread, not the page: the page may be what is broken.
                 let _ = std::thread::Builder::new().name("try-again".into()).spawn(move || {
@@ -117,7 +135,7 @@ pub(crate) fn supervise_or_continue() {
         let mut command = std::process::Command::new(&exe);
         command.args(&args).env(CHILD, "1").env(PARENT, std::process::id().to_string());
         if crashed {
-            command.env(CRASHED, pause.map_or(0, |p| p.as_secs()).to_string());
+            command.envs(crash_env(pause));
         }
         if let Some(status) = &last_crash {
             command.env(LAST_CRASH, status);
@@ -295,6 +313,18 @@ mod tests {
     fn a_wall_screen_tries_again_with_growing_pauses_up_to_an_hour() {
         let minutes: Vec<u64> = (0..6).map(|n| pause_after(n).as_secs() / 60).collect();
         assert_eq!(minutes, [10, 20, 40, 60, 60, 60]);
+    }
+
+    #[test]
+    fn a_crashed_start_waits_for_someone_unless_it_is_told_a_pause() {
+        let told = |env: Vec<(&'static str, String)>| {
+            crash_start(move |name| env.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone()))
+        };
+        assert_eq!(told(vec![]), None);
+        assert_eq!(told(crash_env(None)), Some(None));
+        assert_eq!(told(crash_env(Some(FIRST_PAUSE))), Some(Some(FIRST_PAUSE)));
+        // From a supervisor of the version before: the flag alone.
+        assert_eq!(told(vec![(CRASHED, "1".into())]), Some(None));
     }
 
     #[test]

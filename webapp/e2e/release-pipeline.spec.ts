@@ -565,7 +565,7 @@ printf '{"version":"%s"}' "$v"
     const r = finish("v1.2.3", { draft: true, body: held }, { tag: [null, "1.2.3"], latest: ["1.2.2", "1.2.3"] });
     expect(r.out).toContain("published v1.2.3");
     expect(r.status).toBe(0);
-    expect(r.patch).toEqual({ draft: false, body: "## Upgrading\n\nRun it.\n" });
+    expect(r.patch).toEqual({ draft: false, make_latest: "legacy", body: "## Upgrading\n\nRun it.\n" });
   });
 
   test("a held release without latest.json stays a draft, and fails", () => {
@@ -594,6 +594,12 @@ printf '{"version":"%s"}' "$v"
     const r = finish("v1.2.3", { draft: false }, { tag: ["1.2.3"], latest: ["1.3.0"] });
     expect(r.status, r.out).toBe(0);
     expect(r.patch).toBeNull();
+  });
+
+  test("a release that never becomes the latest fails: installed apps would not be offered it", () => {
+    const r = finish("v1.10.0", { draft: true, body: held }, { tag: ["1.10.0"], latest: ["1.9.2"] });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("::error::https://github.com/o/r/releases/latest/download/latest.json serves 1.9.2, expected 1.10.0");
   });
 
   test("a release candidate is checked under its own link only", () => {
