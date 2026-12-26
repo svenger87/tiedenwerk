@@ -51,7 +51,8 @@ traffic. So you paste the server's *device description URL*:
 
 Then pick a folder. DLNA has no notion of an album — it publishes whatever
 folder tree the server was configured with — so the picker walks it one level
-at a time and shows how many photos are in the folder you are looking at.
+at a time and shows how many photos are in the folder you are looking at. The
+screensaver draws 60 photos from anywhere in that folder, and others every hour.
 
 Images are fetched through Tiedenwerk rather than linked directly. A DLNA server
 speaks plain HTTP, and a wall display served over HTTPS will silently refuse to
