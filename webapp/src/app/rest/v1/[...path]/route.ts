@@ -5,6 +5,7 @@ import {
   postgrestUrl,
   upstreamRequestHeaders,
 } from "@/lib/rest-proxy";
+import { carriesRevokedToken } from "@/lib/family-token-revocation";
 import { legacyKongAnonKey, legacyKongUrl } from "@/lib/db/legacy-kong";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,9 @@ export const dynamic = "force-dynamic";
  *
  * Authorisation is PostgREST's and the database's: the family-scoped token in
  * Authorization is verified there and read by the row-level-security policies.
- * This route only forwards.
+ * This route only forwards, except a token whose device was removed or signed
+ * out since: that one is refused here (lib/family-token-revocation.ts), and
+ * the 401 sends the browser to ask for a new one, which says why it can't.
  */
 async function forward(
   request: NextRequest,
@@ -26,6 +29,13 @@ async function forward(
     return NextResponse.json(
       { error: "service_role is not accepted from the public endpoint" },
       { status: 403 },
+    );
+  }
+
+  if (carriesRevokedToken(request.headers)) {
+    return NextResponse.json(
+      { code: "session_ended", message: "this device was signed out" },
+      { status: 401 },
     );
   }
 
