@@ -1,0 +1,47 @@
+# Version updates for what this repository pins by commit or digest. Pins
+# don't move by themselves; these pull requests move them, once a month, so
+# there is a change to look at. npm and Cargo are not listed: they keep
+# Dependabot's security updates, which need no entry here.
+version: 2
+updates:
+  # Every action is pinned to a commit, with its version in a comment
+  # (webapp/e2e/pinned-dependencies.spec.ts checks it); both are updated.
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
+
+  # The updater's and the webhook's base image (Dockerfile.webhook): only the
+  # digest. A newer Alpine release brings another Docker CLI and Compose to
+  # every household's updates, so that is moved by hand.
+  - package-ecosystem: docker
+    directory: "/webapp/docker"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    allow:
+      - dependency-name: alpine
+    ignore:
+      - dependency-name: alpine
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    commit-message:
+      prefix: "chore(docker)"
+
+  # Diun, in the auto-update overlay (docker-compose.diun.yml).
+  - package-ecosystem: docker-compose
+    directory: "/webapp/docker"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    allow:
+      - dependency-name: crazymax/diun
+    commit-message:
+      prefix: "chore(docker)"

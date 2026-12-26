@@ -50,7 +50,7 @@ export function HolidaysHomeWidget({ editing }: HomeWidgetProps) {
             <p className="flex flex-wrap items-center gap-x-[0.4em] home-meta tabular-nums text-muted-foreground">
               <span className="whitespace-nowrap">{day(h.date)}</span>
               {h.dayOff && (
-                <span className="inline-flex min-w-0 items-start gap-[0.25em] text-success">
+                <span className="inline-flex min-w-0 items-start gap-[0.25em] text-success-strong">
                   <TreePalm className="mt-[0.1em] size-[1em] shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span className="min-w-0">{h.observed ? t("dayOffOn", { date: day(h.observed) }) : t("dayOff")}</span>
                 </span>
@@ -59,7 +59,7 @@ export function HolidaysHomeWidget({ editing }: HomeWidgetProps) {
           </div>
           <span
             className={`shrink-0 rounded-full px-[0.6em] py-[0.15em] home-meta font-semibold tabular-nums ${
-              isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"
+              isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/15 text-warning-strong" : "bg-muted text-muted-foreground"
             }`}
           >
             {isToday ? t("todayBadge") : t("daysSuffix", { count: h.daysUntil })}

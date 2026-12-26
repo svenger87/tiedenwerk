@@ -307,12 +307,14 @@ test.describe("when the update takes the config archive (stub harness)", () => {
       expect(res.log).not.toMatch(/config/i);
       // What the backup writes into the backup folder, in order: as before.
       const w = writes(res.runs);
-      expect(w).toHaveLength(5);
+      expect(w).toHaveLength(7);
       expect(w[0]).toContain("sh -c mkdir -p /out");
-      expect(w[1]).toContain("cat > /out/pre-upgrade-STAMP.sql.gz");
-      expect(w[2]).toContain("-czf /out/pre-upgrade-STAMP-storage.tar.gz -C /data storage");
-      expect(w[3]).toContain("tar -tzf /out/pre-upgrade-STAMP-storage.tar.gz");
-      expect(w[4]).toMatch(/^run --rm -v RIG\/data\/backups:\/out --entrypoint sh /);
+      expect(w[1]).toContain("df -Pk /out");
+      expect(w[2]).toContain("cat > /out/.pre-upgrade-STAMP.sql.gz.partial");
+      expect(w[3]).toContain("-czf /out/.pre-upgrade-STAMP-storage.tar.gz.partial -C /data storage");
+      expect(w[4]).toContain("tar -tzf /out/.pre-upgrade-STAMP-storage.tar.gz.partial");
+      expect(w[5]).toContain(".pre-upgrade-STAMP-storage.tar.gz.partial pre-upgrade-STAMP-storage.tar.gz .pre-upgrade-STAMP.sql.gz.partial pre-upgrade-STAMP.sql.gz");
+      expect(w[6]).toMatch(/^run --rm -v RIG\/data\/backups:\/out --entrypoint sh /);
       expect(res.recreated).toEqual(["webapp"]);
     } finally {
       r.cleanup();
@@ -327,8 +329,8 @@ test.describe("when the update takes the config archive (stub harness)", () => {
       const res = r.run();
       expect(res.status, res.out).toBe(0);
       const w = writes(res.runs);
-      expect(w[1]).toContain("umask 077; cat > /out/pre-upgrade-STAMP.sql.gz");
-      expect(w[2]).toContain("umask 077; tar -czf /out/pre-upgrade-STAMP-storage.tar.gz -C /data storage");
+      expect(w[2]).toContain("umask 077; cat > /out/.pre-upgrade-STAMP.sql.gz.partial");
+      expect(w[3]).toContain("umask 077; tar -czf /out/.pre-upgrade-STAMP-storage.tar.gz.partial -C /data storage");
       // and the dump's temporary file inside the webhook, before it is compressed
       expect(script).toMatch(/\(\s*umask 077; exec docker exec "\$db_cid" pg_dumpall/);
     } finally {

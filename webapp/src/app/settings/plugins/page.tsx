@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Puzzle } from "lucide-react";
 import { useState } from "react";
 import { SettingsListFilter } from "@/components/settings/settings-list-filter";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -18,7 +19,8 @@ export default function PluginsSettingsPage() {
   const t = useTranslations("settings.plugins");
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
-  const { data: enabled = {} as EnabledPluginsMap } = useEnabledPlugins();
+  const saved = useEnabledPlugins();
+  const enabled = saved.data ?? ({} as EnabledPluginsMap);
   const update = useUpdateEnabledPlugins();
 
   const visiblePlugins = PLUGINS.filter(p =>
@@ -53,6 +55,7 @@ export default function PluginsSettingsPage() {
 
         <p className="text-sm text-muted-foreground">{t("intro")}</p>
         <SettingsListFilter value={query} onChange={setQuery} empty={!!PLUGINS.length && !visiblePlugins.length} />
+        <SettingsLoadGate queries={[saved]}>
         <Card className={PLUGINS.length && !visiblePlugins.length ? "hidden" : "p-4 sm:px-5"}>
 
           {PLUGINS.length === 0 ? (
@@ -96,6 +99,7 @@ export default function PluginsSettingsPage() {
             </div>
           )}
         </Card>
+        </SettingsLoadGate>
 
         <p className="text-xs text-muted-foreground">{t("footnote")}</p>
       </div>

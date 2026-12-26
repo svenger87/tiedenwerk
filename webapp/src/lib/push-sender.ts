@@ -1,8 +1,12 @@
+import { Agent } from "node:https";
 import webpush from "web-push";
 import { instanceVapidSubject } from "@/lib/instance-config";
 import { desktopRow, isDesktopTarget, oneTargetPerDevice } from "@/lib/notifications/desktop";
 import { desktopOutbox, type DesktopOutbox } from "@/lib/notifications/desktop-outbox";
 import { recordSent, type NotificationInbox } from "@/lib/notifications/inbox";
+import { getVapidConfig } from "@/lib/vapid";
+
+export { getPublicVapidKey, isVapidConfigured } from "@/lib/vapid";
 
 // Push subscription type (matches what the browser returns)
 export interface PushSubscriptionJSON {
@@ -61,20 +65,34 @@ export interface DatabaseSubscription {
 export type DeactivateVerdict = "gone" | "suspect" | false;
 
 /**
- * Read VAPID keys from the runtime environment, at call time.
+ * How long one send may take, from connecting to the end of the answer. The
+ * processor sends one group after another, so an endpoint that never finishes
+ * holds up every later one.
  *
- * Through `env`, never as `process.env.NEXT_PUBLIC_*`: Next replaces that
- * expression at build time with whatever the build machine had, in server
- * code too, so a baked public key could pair with another install's private
- * one. The entrypoint may also take these from the secrets store at start
- * (image/secrets-store.mjs), which no build can know.
+ * web-push's own `timeout` is no such limit: it only counts silence, so an
+ * answer that trickles in never reaches it, and when the connection breaks in
+ * the middle of an answer the library's promise never settles at all.
  */
-function getVapidConfig(env: Record<string, string | undefined> = process.env) {
-  // Try VAPID_PUBLIC_KEY first (server-only), fall back to NEXT_PUBLIC_ variant
-  const publicKey = env.VAPID_PUBLIC_KEY || env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = env.VAPID_PRIVATE_KEY;
-  const subject = env.VAPID_SUBJECT || "mailto:admin@example.com";
-  return { publicKey, privateKey, subject };
+const PUSH_DEADLINE_MS = 15_000;
+
+/**
+ * Runs one send with an agent of its own, and fails it at the deadline.
+ * Destroying the agent closes the connection, so nothing is left reading.
+ */
+async function withinDeadline<T>(send: (agent: Agent) => Promise<T>): Promise<T> {
+  const agent = new Agent();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      send(agent),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`No complete answer within ${PUSH_DEADLINE_MS / 1000} s`)), PUSH_DEADLINE_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    agent.destroy();
+  }
 }
 
 let vapidConfigured = false;
@@ -150,18 +168,19 @@ export async function sendPushNotification(
     const webPushSub = toWebPushSubscription(subscription);
     const { publicKey, privateKey } = getVapidConfig();
 
-    await webpush.sendNotification(
-      webPushSub,
-      JSON.stringify(payload),
-      {
+    // The contact push services see: VAPID_SUBJECT, else the one the
+    // install's operator gave in the first-run sequence or Settings
+    // (RFC-024 §8), else the old default. Per send, so a change in
+    // Settings needs no restart.
+    const vapidDetails = { subject: await instanceVapidSubject(), publicKey: publicKey!, privateKey: privateKey! };
+
+    await withinDeadline((agent) =>
+      webpush.sendNotification(webPushSub, JSON.stringify(payload), {
         TTL: 60 * 60, // 1 hour
         urgency: "normal",
-        // The contact push services see: VAPID_SUBJECT, else the one the
-        // install's operator gave in the first-run sequence or Settings
-        // (RFC-024 §8), else the old default. Per send, so a change in
-        // Settings needs no restart.
-        vapidDetails: { subject: await instanceVapidSubject(), publicKey: publicKey!, privateKey: privateKey! },
-      }
+        agent,
+        vapidDetails,
+      }),
     );
 
     console.log(`[Push] Notification sent to device ${subscription.device_id}`);
@@ -290,20 +309,4 @@ export async function deactivateGoneSubscriptions(db: unknown, ids: string[], co
   } catch (err) {
     console.error(`[${context}] Could not deactivate ${ids.length} expired subscription(s):`, err);
   }
-}
-
-/**
- * Check if VAPID keys are configured
- */
-export function isVapidConfigured(): boolean {
-  const { publicKey, privateKey } = getVapidConfig();
-  return !!(publicKey && privateKey);
-}
-
-/**
- * Get the public VAPID key (for client-side subscription)
- */
-export function getPublicVapidKey(): string | null {
-  const { publicKey } = getVapidConfig();
-  return publicKey || null;
 }

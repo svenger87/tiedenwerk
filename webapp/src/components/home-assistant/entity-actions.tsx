@@ -71,6 +71,7 @@ import {
   WATER_HEATER_OPERATIONS, classifyEntityState, inputDatetimeData, isRestingUnknown,
   isSecretText, numberControlKind, textValueAllowed, withSeconds,
 } from "@/lib/ha-entity-display";
+import { serviceNeedsCode } from "@/lib/ha/code-needed";
 import { OPTIMISTIC_SETTLE_MS } from "@/lib/home-assistant-optimism";
 import type { HAEntity } from "@/types/home-assistant";
 import { formatNumber } from "@/i18n/format-number";
@@ -101,6 +102,12 @@ function ActionsSection({ busy, children }: { busy?: boolean; children: ReactNod
       </div>
     </>
   );
+}
+
+/** Under a lock's or an alarm panel's buttons: what they depend on when Home Assistant asks for a code. */
+function CodeNote() {
+  const t = useTranslations("homeAutomation.entityDetail");
+  return <p className="text-sm text-muted-foreground">{t("codeNote")}</p>;
 }
 
 /**
@@ -737,6 +744,7 @@ function LockActions({ entity }: DomainProps) {
           {t("openLatch")}
         </Button>
       )}
+      {serviceNeedsCode("lock", "unlock", entity.attributes) && <CodeNote />}
     </ActionsSection>
   );
 }
@@ -1298,6 +1306,10 @@ function AlarmActions({ entity }: DomainProps) {
   const canArmVacation = supportsFeature(attrs, ALARM_FEATURE.ARM_VACATION);
   const canArmCustom = supportsFeature(attrs, ALARM_FEATURE.ARM_CUSTOM_BYPASS);
 
+  const canArm = canArmHome || canArmAway || canArmNight || canArmVacation || canArmCustom;
+
+  const needsCode = (service: string) => serviceNeedsCode("alarm_control_panel", service, attrs);
+
   const armed = entity.state !== "disarmed";
 
   return (
@@ -1311,7 +1323,7 @@ function AlarmActions({ entity }: DomainProps) {
       >
         {t("disarmButton")}
       </Button>
-      {(canArmHome || canArmAway || canArmNight || canArmVacation || canArmCustom) && (
+      {canArm && (
         <div className="flex flex-wrap gap-2">
           {canArmHome && (
             <Button
@@ -1383,6 +1395,7 @@ function AlarmActions({ entity }: DomainProps) {
           )}
         </div>
       )}
+      {(needsCode("alarm_disarm") || (canArm && needsCode("alarm_arm_away"))) && <CodeNote />}
     </ActionsSection>
   );
 }

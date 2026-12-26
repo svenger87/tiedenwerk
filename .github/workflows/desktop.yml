@@ -16,6 +16,13 @@ name: Desktop app
 # never reach an installed app by itself, and a stable release kept as a
 # draft until its notes are written updates nobody until it is published.
 #
+# A stable release with finished notes is a draft as well until this workflow
+# has attached the packages, and is published by its last step
+# (scripts/finish-release.sh): a "latest" release without latest.json would
+# break the update check of every installed app. Linux and Windows are needed
+# for that. macOS (beta) is not: without it the others are published, and
+# re-running the failed job adds it.
+#
 # What goes into latest.json: the AppImage, the NSIS installer and the macOS
 # app archive (one universal build for both architectures), the packages
 # that update themselves; the .dmg is for the first install. A .deb is updated through a newer .deb
@@ -78,11 +85,15 @@ jobs:
     # everything newer.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+      # The runner's own rustup, brought up to date: no action needed for it.
+      - name: Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - name: Tauri's Linux prerequisites
@@ -103,7 +114,7 @@ jobs:
           [ "$PRERELEASE" = true ] || bundles=deb,appimage
           npx --yes "$TAURI_CLI" build --ci --bundles "$bundles" \
             --config "{\"version\":\"$VERSION\"}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-linux
           path: |
@@ -119,11 +130,15 @@ jobs:
     needs: version
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+      # The runner's own rustup, brought up to date: no action needed for it.
+      - name: Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - name: Build
@@ -136,7 +151,7 @@ jobs:
         run: |
           npx --yes "$TAURI_CLI" build --ci --bundles nsis \
             --config "{\"version\":\"$VERSION\"}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-windows
           path: |
@@ -150,14 +165,18 @@ jobs:
     needs: version
     # Apple silicon; the build covers Intel too (universal-apple-darwin).
     runs-on: macos-15
+    # The release waits for this job's end, whichever it is. Normally 8 minutes.
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - uses: actions/setup-node@v4
+      - name: Rust (stable), for both architectures
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup default stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - name: Build
@@ -265,13 +284,13 @@ jobs:
           grep -q 'GET /Tiedenwerk.app.tar.gz' "$work/serve.log"
           pkill -f tiedenwerk-desktop || true
           echo "ok: 1.0.0 updated itself to 1.0.1 and started again"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: smoke-macos
           path: ${{ runner.temp }}/smoke
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-macos
           path: |
@@ -284,6 +303,8 @@ jobs:
   publish:
     name: Attach to the release
     needs: [version, linux, windows, macos]
+    # Not without Linux and Windows, but whatever became of macOS.
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -294,21 +315,28 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PUBLISH: ${{ needs.version.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: desktop-*
           path: bundle
       - name: Arrange the bundle
+        env:
+          MACOS: ${{ needs.macos.result }}
         run: |
-          mkdir -p out/appimage out/nsis out/deb out/macos out/dmg
+          mkdir -p out/appimage out/nsis out/deb
           find bundle -name '*.AppImage*' -exec mv {} out/appimage/ \;
           find bundle -name '*-setup.exe*' -exec mv {} out/nsis/ \;
           find bundle -name '*.deb*' -exec mv {} out/deb/ \;
-          find bundle -name '*.app.tar.gz*' -exec mv {} out/macos/ \;
-          find bundle -name '*.dmg' -exec mv {} out/dmg/ \;
+          if [ "$MACOS" = success ]; then
+            mkdir -p out/macos out/dmg
+            find bundle -name '*.app.tar.gz*' -exec mv {} out/macos/ \;
+            find bundle -name '*.dmg' -exec mv {} out/dmg/ \;
+          else
+            echo "::warning::the macOS build ended as '$MACOS': continuing without it. Re-run the failed jobs to add it."
+          fi
           find out -type f | sort
       - name: Every signature verifies against the app's key
         run: |
@@ -317,7 +345,8 @@ jobs:
       - name: latest.json and SHA256SUMS
         run: |
           # Only the self-updating packages go into the manifest.
-          mkdir -p manifest release && cp -r out/appimage out/nsis out/macos manifest/
+          mkdir -p manifest release && cp -r out/appimage out/nsis manifest/
+          if [ -d out/macos ]; then cp -r out/macos manifest/; fi
           python3 desktop/dev/make-update-manifest.py "$VERSION" \
             "https://github.com/$REPO/releases/download/${TAG:-check}/" manifest > release/latest.json
           find out -type f -exec cp {} release/ \;
@@ -327,15 +356,18 @@ jobs:
           mv SHA256SUMS-desktop release/
           cat release/latest.json release/SHA256SUMS-desktop
       - name: Upload to the release
+        id: upload
         if: env.PUBLISH == 'true' && github.repository == 'svenger87/tiedenwerk'
         run: |
           # By tag first: the list below can lag behind a release made
           # minutes earlier (v1.52.0-rc.1's was missing from it for over an
-          # hour while the tag lookup found it). The tag lookup can't see a
-          # draft, so a draft is still found by listing, drafts included.
+          # hour while the tag lookup found it). That lookup can't see a draft;
+          # `gh release view` asks for a draft by its tag, and the list,
+          # drafts included, is the last resort.
           id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id 2>/dev/null || true)
           # A 404 prints its error body to stdout; only a number is an id.
           case "$id" in ''|*[!0-9]*) id= ;; esac
+          [ -n "$id" ] || id=$(gh release view "$TAG" --repo "$REPO" --json databaseId --jq .databaseId 2>/dev/null || true)
           [ -n "$id" ] || id=$(gh api "repos/$REPO/releases?per_page=100" --paginate \
                  --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
           [ -n "$id" ] || { echo "::error::no release for $TAG (docker.yml's release job makes it)"; exit 1; }
@@ -351,3 +383,9 @@ jobs:
               "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$name" -o /dev/null
             echo "uploaded $name"
           done
+          echo "release=$id" >> "$GITHUB_OUTPUT"
+      - name: Publish a stable release, and check the update file can be downloaded
+        if: env.PUBLISH == 'true' && github.repository == 'svenger87/tiedenwerk'
+        env:
+          RELEASE_ID: ${{ steps.upload.outputs.release }}
+        run: scripts/finish-release.sh "$TAG" "$RELEASE_ID"

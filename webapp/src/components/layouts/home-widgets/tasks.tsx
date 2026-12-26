@@ -69,7 +69,7 @@ export function TasksHomeWidget({ editing }: HomeWidgetProps) {
                 {todo.title}
                 {todo.points > 0 && <span className="ml-[0.5em] home-body text-primary">⭐ {todo.points}</span>}
               </span>
-              {overdue && <span className="home-meta text-destructive">{t("overdue")}</span>}
+              {overdue && <span className="home-meta text-destructive-strong">{t("overdue")}</span>}
             </span>
           }
           meta={person ? <PersonAvatar name={person.name} color={person.color} avatarUrl={person.avatar_url} size="1.3em" /> : undefined}

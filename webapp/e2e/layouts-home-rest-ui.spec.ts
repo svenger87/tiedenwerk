@@ -87,9 +87,8 @@ async function stub(page: Page) {
     hits.ha++;
     return route.fulfill({ json: { value: { url: "http://ha.invalid", access_token: "x", dashboards: [] } } });
   });
-  await page.route(/\/api\/homeassistant\/states\?/, (route) => {
+  await page.route(/\/api\/homeassistant\/family-states\?/, (route) => {
     hits.states++;
-    const ids = new URL(route.request().url()).searchParams.get("entity_ids")?.split(",") ?? [];
     const all: Record<string, unknown> = {
       "sensor.claude_s4r_battery": { entity_id: "sensor.claude_s4r_battery", state: "76", attributes: { unit_of_measurement: "%" } },
       "sensor.claude_s4r_range": { entity_id: "sensor.claude_s4r_range", state: "312", attributes: { unit_of_measurement: "km" } },
@@ -108,7 +107,7 @@ async function stub(page: Page) {
         },
       },
     };
-    return route.fulfill({ json: { entities: ids.map((id) => all[id]).filter(Boolean) } });
+    return route.fulfill({ json: { entities: Object.values(all), fetchedAt: new Date().toISOString() } });
   });
   await page.route(/\/api\/stonks\/quote\?/, (route) => {
     hits.quote++;

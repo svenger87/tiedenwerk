@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { reloadOntoWaitingWorker } from "@/lib/stale-bundle";
+import { isOtherBuild, updateReady } from "@/lib/build-id";
 import { useBrowserValue } from "@/hooks/use-browser-value";
+import { useRealtimeStatusStore } from "@/stores/realtime-status-store";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -28,7 +30,11 @@ function noteServiceWorkerUnavailable(reason: unknown): void {
  */
 export function useServiceWorker() {
   const [isRegistered, setIsRegistered] = useState(false);
-  const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
+  const [worker, setWorker] = useState({ waiting: false, installing: false });
+  // The server runs another build than this page (told over the live-update
+  // stream), and whether the browser has looked for its worker since.
+  const otherBuild = useRealtimeStatusStore((s) => isOtherBuild(s.serverBuild));
+  const [checked, setChecked] = useState(false);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
 
   useEffect(() => {
@@ -74,7 +80,10 @@ export function useServiceWorker() {
           // A first install can claim the page before its "installed" event
           // reaches WebKit. Only a distinct waiting worker is an update.
           const waiting = watched.waiting;
-          setIsUpdateAvailable(Boolean(waiting && container.controller && waiting !== container.controller));
+          setWorker({
+            waiting: Boolean(waiting && container.controller && waiting !== container.controller),
+            installing: Boolean(watched.installing),
+          });
         };
         const watchInstall = () => {
           installing?.removeEventListener("statechange", checkWaiting);
@@ -103,6 +112,32 @@ export function useServiceWorker() {
       stopWatching?.();
     };
   }, []);
+
+  // Browsers look for a new sw.js on a page load, and a wall screen that
+  // stays on Home never loads one: look now. Without a worker (plain http)
+  // there is nothing to look for, and the page is simply out of date.
+  useEffect(() => {
+    if (!otherBuild) return;
+    let alive = true;
+    void (async () => {
+      const container = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+      try {
+        const reg = await container?.getRegistration();
+        await reg?.update();
+        const installing = Boolean(reg?.installing);
+        if (alive) setWorker((w) => ({ ...w, installing }));
+      } catch {
+        // No worker to be had: the reload alone gets the new build.
+      }
+      if (alive) setChecked(true);
+    })();
+    return () => {
+      alive = false;
+      setChecked(false);
+    };
+  }, [otherBuild]);
+
+  const isUpdateAvailable = updateReady({ ...worker, otherBuild, checked });
 
   const updateServiceWorker = useCallback(() => {
     const waiting = registration?.waiting;

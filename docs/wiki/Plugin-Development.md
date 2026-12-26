@@ -50,8 +50,10 @@ Three fields on `SurfacePlugin` are declared but consumed by nothing today:
 - **`i18nNamespace`** — also required, also unread. Your namespace works
   because your own components call `useTranslations("<namespace>")`, not
   because the manifest declares it.
-- **`dashboardWidget`** — optional. The dashboard renders widgets by hand in
-  `webapp/src/app/page.tsx`; only the test above reads this field.
+- **`hasDashboardWidget`** — optional, `true` when the plugin has a widget. The
+  dashboard renders widgets by hand in `webapp/src/app/page.tsx`; only the test
+  above reads the marker. Don't import the widget into the manifest: the
+  navigation loads every manifest, so its code would be on every page.
 
 Write them to match the shipped plugins — the type demands two of them and
 consistency is worth something if they are ever wired up — but do not expect
@@ -89,7 +91,6 @@ no migration, no `families` column, no `/api/plugins/*`.
 import { Images } from "lucide-react";
 import type { SurfacePlugin } from "../types";
 import { usePhotoLibraryCount } from "@/hooks/use-photo-library-count";
-import { PhotosWidget } from "@/components/widgets/photos-widget";
 
 export const photosPlugin: SurfacePlugin = {
   id: "photos",
@@ -104,7 +105,7 @@ export const photosPlugin: SurfacePlugin = {
   },
   i18nNamespace: "photosViewer",
 
-  dashboardWidget: PhotosWidget,   // optional
+  hasDashboardWidget: true,   // optional
 
   isNavVisible: (ctx) => {
     if (ctx.ownDataLoading) return "loading";

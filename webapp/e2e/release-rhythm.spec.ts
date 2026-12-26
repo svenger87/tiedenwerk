@@ -366,7 +366,7 @@ test.describe("what the automation may do", () => {
     expect(Object.keys(wf.on).sort()).toEqual(["release", "schedule", "workflow_dispatch", "workflow_run"]);
     for (const job of Object.values(wf.jobs)) {
       expect(job.permissions).toBeUndefined();
-      for (const step of job.steps) if (step.uses) expect(step.uses).toMatch(/^actions\/(checkout|setup-node)@v\d+$/);
+      for (const step of job.steps) if (step.uses) expect(step.uses).toMatch(/^actions\/(checkout|setup-node)@[0-9a-f]{40}$/);
       // inputs reach the shell through env, never spliced into the script
       for (const step of job.steps) if (step.run) expect(step.run).not.toMatch(/\$\{\{/);
     }

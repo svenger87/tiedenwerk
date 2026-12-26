@@ -52,6 +52,33 @@ function navigationFallbackFor(url) {
   return url.pathname.startsWith(SHOPPING_SCOPE) ? SHOPPING_SCOPE : '/';
 }
 
+// How long the shopping app waits for the server before it opens from the
+// cache. A phone on mobile data asking for a server that is only on the home
+// network gets no refusal, just silence, and showed a blank screen for as
+// long as the browser cared to wait.
+const SHOPPING_PAGE_TIMEOUT_MS = 5000;
+
+// A page from the network. For the shopping app, silence and a proxy that
+// cannot reach the server (502-504) count as a failure when there is a cached
+// page to open instead; the page then says itself that the server is out of
+// reach.
+async function fetchPage(request, url) {
+  if (!url.pathname.startsWith(SHOPPING_SCOPE)) return fetch(request);
+  const cached = (await caches.match(request)) || (await caches.match(SHOPPING_SCOPE));
+  if (!cached) return fetch(request);
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('no answer in time')), SHOPPING_PAGE_TIMEOUT_MS);
+  });
+  try {
+    const response = await Promise.race([fetch(request), timeout]);
+    if (response.status >= 502 && response.status <= 504) throw new Error('server out of reach');
+    return response;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Install event - precache essential assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -126,7 +153,7 @@ self.addEventListener('fetch', (event) => {
   // For navigation requests (HTML pages)
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetchPage(request, url)
         .then((response) => {
           // Clone and cache successful responses
           if (response.ok) {

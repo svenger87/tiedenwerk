@@ -6,7 +6,7 @@ import {
 } from "@/lib/weather-units";
 import {
   fetchAirQuality,
-  fetchOpenWeather,
+  fetchDatedOpenWeather,
   mapCondition,
   OpenWeatherError,
   placeFrom,
@@ -51,8 +51,9 @@ export async function GET(request: NextRequest) {
     // Through lib/weather-provider so the assistant's /weather shares this
     // request's cache entry (10 minutes) instead of paying for its own.
     let data: OpenWeatherCurrent;
+    let answeredAt: number | null;
     try {
-      data = await fetchOpenWeather<OpenWeatherCurrent>("weather", where.place, units, lang, apiKey);
+      ({ data, answeredAt } = await fetchDatedOpenWeather<OpenWeatherCurrent>("weather", where.place, units, lang, apiKey));
     } catch (err) {
       if (err instanceof OpenWeatherError && err.status === 404) {
         return NextResponse.json(
@@ -100,6 +101,10 @@ export async function GET(request: NextRequest) {
       // they were actually produced in, even if the setting changed
       // while this response was in flight.
       units,
+      // When the provider gave this reading, epoch milliseconds: the copy the
+      // server holds outlives a provider that stopped answering, and the
+      // screen has to be able to tell (lib/weather-age.ts).
+      updatedAt: answeredAt ?? (typeof data.dt === "number" ? data.dt * 1000 : undefined),
     };
 
     return NextResponse.json(weather);

@@ -322,7 +322,9 @@ tiedenwerk.example.com {
 
 Caddy sends `X-Forwarded-Proto` and passes live updates through on its own.
 For a name only your network knows, `tls internal` makes Caddy its own
-certificate authority, whose root you then have to trust on every device.
+certificate authority, whose root you then have to trust on every device. The
+desktop app goes by the PC's own certificate store
+([Desktop app](Desktop-App#when-something-goes-wrong)).
 `SITE_URL` and moving screens as [above](#whichever-way-you-choose).
 **Not tested by us.**
 

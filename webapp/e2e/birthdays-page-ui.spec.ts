@@ -51,20 +51,27 @@ function purge() {
     DELETE FROM families WHERE id = '${FAMILY}';`);
 }
 
+/**
+ * The family's today, as the page counts it. Postgres' current_date is UTC's:
+ * between midnight in Berlin and midnight UTC that is yesterday, and the
+ * birthday meant for today showed as one that has passed.
+ */
+const TODAY = `public.family_today('${FAMILY}')`;
+
 test.beforeAll(() => {
   purge();
   psql(`INSERT INTO families (id, name, join_code, setup_completed) VALUES ('${FAMILY}', 'claude-bdays', '${JOIN_CODE}', true);
     INSERT INTO settings (family_id, key, value) VALUES ('${FAMILY}', 'locale', '"de"');
     INSERT INTO settings (family_id, key, value) VALUES ('${FAMILY}', 'festivals', '{"enabled": false, "chosen": null}'::jsonb);
     INSERT INTO people (id, family_id, name, color, birth_date) VALUES
-      ('${MIRA}', '${FAMILY}', 'claude-Mira', '#16a34a', (current_date - interval '8 years')::date),
-      ('${KAT}', '${FAMILY}', 'claude-Kat', '#e11d48', (current_date + 5 - interval '30 years')::date);
+      ('${MIRA}', '${FAMILY}', 'claude-Mira', '#16a34a', (${TODAY} - interval '8 years')::date),
+      ('${KAT}', '${FAMILY}', 'claude-Kat', '#e11d48', (${TODAY} + 5 - interval '30 years')::date);
     INSERT INTO birthdays (family_id, name, date, person_id) VALUES
-      ('${FAMILY}', 'claude-Mira', (current_date - interval '8 years')::date, '${MIRA}'),
-      ('${FAMILY}', 'claude-Karl', (current_date - 4 - interval '40 years')::date, NULL),
-      ('${FAMILY}', 'claude-Opa', (current_date + 1 - interval '76 years')::date, NULL);
+      ('${FAMILY}', 'claude-Mira', (${TODAY} - interval '8 years')::date, '${MIRA}'),
+      ('${FAMILY}', 'claude-Karl', (${TODAY} - 4 - interval '40 years')::date, NULL),
+      ('${FAMILY}', 'claude-Opa', (${TODAY} + 1 - interval '76 years')::date, NULL);
     INSERT INTO birthdays (id, family_id, name, date, person_id) VALUES
-      ('${BABY}', '${FAMILY}', 'claude-Baby', current_date, NULL);`);
+      ('${BABY}', '${FAMILY}', 'claude-Baby', ${TODAY}, NULL);`);
 });
 test.afterAll(purge);
 

@@ -5,8 +5,8 @@
 
     node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci-stack-specs.mjs <list> [--count]
 
-  <list> is one of e2e/ci-stack.ts's CI_LISTS: serial, chromium and webkit
-  (blocking), extended-serial, extended and extended-mobile (report only).
+  <list> is one of e2e/ci-stack.ts's CI_LISTS: serial, chromium, webkit,
+  extended-serial, extended, extended-mobile, first-run and dev-server.
 
   The rules are in e2e/ci-stack.ts; which specs need a browser comes from
   e2e/spec-projects.ts, the same split playwright.config.ts uses. Both are

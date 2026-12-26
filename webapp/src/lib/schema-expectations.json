@@ -508,6 +508,8 @@
   "pocket_money_accounts": [
     "allowance_day_of_week",
     "allowance_interval_days",
+    "allowance_month_day",
+    "allowance_since",
     "apr_bps",
     "avatar_look",
     "avatar_species",
@@ -522,6 +524,7 @@
     "interest_committed_day_of_week",
     "last_accrued_date",
     "last_allowance_at",
+    "last_allowance_due",
     "last_seen_tier",
     "lifetime_saved_cents",
     "max_balance_eligible_cents",
@@ -804,6 +807,7 @@
   "todo_point_awards": [
     "completion_key",
     "created_at",
+    "due_day",
     "family_id",
     "id",
     "kind",

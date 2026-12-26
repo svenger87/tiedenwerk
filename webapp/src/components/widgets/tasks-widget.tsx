@@ -242,7 +242,7 @@ export function TasksWidget({
                           {todo.title}
                           {todo.points > 0 && <span className="ml-2 text-xs text-primary">⭐ {todo.points}</span>}
                         </span>
-                        {overdue && <span className="text-2xs text-destructive">{t("overdue")}</span>}
+                        {overdue && <span className="text-2xs text-destructive-strong">{t("overdue")}</span>}
                       </span>
                     }
                     meta={

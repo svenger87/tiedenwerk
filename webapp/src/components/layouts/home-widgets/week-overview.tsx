@@ -124,7 +124,7 @@ export function WeekOverviewHomeWidget({ box }: HomeWidgetProps) {
                   : day.hasBirthday
                     ? "bg-pink-500/20 text-pink-600 dark:text-pink-400"
                     : day.publicHoliday
-                      ? "bg-amber-400/15 text-amber-600 dark:text-amber-400"
+                      ? "bg-amber-400/15 text-warning-strong"
                       : "text-foreground"
               } ${day.publicHoliday ? "ring-1 ring-amber-400/70" : ""}`}
               style={{ width: circle, height: circle, fontSize: Math.min(em * 0.85, circle * 0.5) }}
@@ -176,7 +176,7 @@ export function WeekOverviewHomeWidget({ box }: HomeWidgetProps) {
       {s.holidays && holidays.length > 0 && (
         <ul className="flex shrink-0 flex-col gap-[0.15em]" aria-label={t("holidaysAria")}>
           {holidays.slice(0, MAX_HOLIDAY_LINES).map((h) => (
-            <li key={h.id} data-holiday={h.kind} className="flex min-w-0 items-baseline gap-[0.4em] home-meta text-amber-600 dark:text-amber-400">
+            <li key={h.id} data-holiday={h.kind} className="flex min-w-0 items-baseline gap-[0.4em] home-meta text-warning-strong">
               <span className="shrink-0 tabular-nums opacity-80">{holidayDayLabel(h)}</span>
               <span className="min-w-0 truncate font-medium">{h.emoji ? `${h.emoji} ${h.title}` : h.title}</span>
             </li>

@@ -23,13 +23,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useWeather, useWeatherForecast, useWeatherUnits } from "@/hooks";
+import { useWeatherUnits } from "@/hooks";
+import { useHomeWeather } from "@/hooks/use-home-weather";
 import { rainChanceShown } from "@/lib/rain-chance";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { WeatherModal } from "./weather-modal";
 import { WidgetCard } from "@/components/widget-card";
 import { weatherIcon } from "@/lib/weather-icon";
-import { locationDateKey, todayRange } from "@/lib/weather-today";
 import { compassPoint, windArrowRotation } from "@/lib/wind-direction";
 import { aqiDotClass, aqiOnCard, isAqiLevel } from "@/lib/air-quality";
 import { useEntrance } from "@/hooks/use-entrance";
@@ -120,17 +120,31 @@ function WeatherError({ error, className = "" }: { error: Error | null; classNam
   );
 }
 
+/** "As of 14:05" beside the title, once the reading can no longer be refreshed. */
+export function WeatherAsOf({ time, icon = true, className = "text-xs" }: { time: string; icon?: boolean; className?: string }) {
+  const t = useTranslations("weather");
+  return (
+    <span
+      className={`flex items-center gap-1 whitespace-nowrap text-muted-foreground tabular-nums ${className}`}
+      data-testid="weather-stale"
+      title={t("staleAria", { time })}
+    >
+      {icon && <CloudOff className="size-3.5" aria-hidden="true" />}
+      <span aria-hidden="true">{t("staleAsOf", { time })}</span>
+      <span className="sr-only">{t("staleAria", { time })}</span>
+    </span>
+  );
+}
+
 export function Weather({ className = "" }: WeatherProps) {
   const entrance = useEntrance({ scale: 0.98, delay: 0.03, duration: 0.24 });
   const t = useTranslations("weather");
   const [modalOpen, setModalOpen] = useState(false);
-  const { data: weatherData, isPending, error, dataUpdatedAt } = useWeather();
+  const { weather: weatherData, isPending, error, range, upcomingDays, asOf } = useHomeWeather();
   const { labels: unitLabels } = useWeatherUnits();
-  const { data: forecast } = useWeatherForecast();
   // Sunrise and sunset arrive as "HH:mm" at the weather location — the server
   // works them out there and cannot know this household's clock setting.
-  // `formatTime` is for "as of", which is an instant on this screen's clock.
-  const { formatWallClock, formatTime } = useTimeFormat();
+  const { formatWallClock } = useTimeFormat();
 
   // `isPending`, not `isLoading`: the query is held back until the location
   // and unit settings have loaded, and a held-back query is pending but not
@@ -153,20 +167,9 @@ export function Weather({ className = "" }: WeatherProps) {
   if (!weatherData) {
     return <WeatherError error={error} className={className} />;
   }
-  // The last refetch failed, so the reading on screen is getting old: say from when.
-  const asOf = error ? formatTime(dataUpdatedAt) : null;
 
   const WeatherIcon = weatherIcon(weatherData.conditionMain ?? weatherData.condition, weatherData.conditionIcon);
 
-  // The days after today, at most six. Usually the forecast's first day is
-  // today and is skipped; after today's last 3-hour step it starts with
-  // tomorrow, which `slice(1)` used to drop.
-  const daily = forecast?.daily ?? [];
-  const today = locationDateKey(new Date(), weatherData.timezoneOffset);
-  const upcomingDays = (daily[0] && daily[0].date > today ? daily : daily.slice(1)).slice(0, 6);
-  // Today's range from the forecast and the reading now (lib/weather-today.ts),
-  // not the current-weather min/max, which is a spread across the city.
-  const range = todayRange(weatherData.temp, daily, weatherData.timezoneOffset);
   const wind = compassPoint(weatherData.windDeg);
   const aqi = isAqiLevel(weatherData.airQuality) ? weatherData.airQuality : undefined;
 
@@ -180,17 +183,7 @@ export function Weather({ className = "" }: WeatherProps) {
           title={t("title")}
           onClick={() => setModalOpen(true)}
           className={`h-full ${className}`}
-          headerRight={asOf && (
-            <span
-              className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
-              data-testid="weather-stale"
-              title={t("staleAria", { time: asOf })}
-            >
-              <CloudOff className="size-3.5" aria-hidden="true" />
-              <span aria-hidden="true">{t("staleAsOf", { time: asOf })}</span>
-              <span className="sr-only">{t("staleAria", { time: asOf })}</span>
-            </span>
-          )}
+          headerRight={asOf && <WeatherAsOf time={asOf} />}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">

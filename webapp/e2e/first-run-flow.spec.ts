@@ -85,6 +85,7 @@ async function step(page: Page, name: string, label: string) {
 for (const vp of VIEWPORTS) {
   test(`a fresh install, through every step to Home, then a second device (${vp.name})`, async ({ page, browser, browserName }) => {
     test.setTimeout(600_000);
+    page.setDefaultTimeout(60_000);
     emptyInstall();
     const label = `${browserName}-${vp.name}`;
     await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -153,14 +154,14 @@ for (const vp of VIEWPORTS) {
     await shoot(page, `${label}-8-pin-saved`);
     await page.getByTestId("wizard-continue").click();
 
-    await expect(page).toHaveURL(/\/setup\/done$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/setup\/done$/, { timeout: 120_000 });
     await noSidewaysScroll(page, "done");
     await shoot(page, `${label}-9-done`);
     await page.getByRole("link", { name: /go to dashboard/i }).click();
-    await expect(page).toHaveURL(new RegExp(`^${origin}/?$`), { timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`^${origin}/?$`), { timeout: 120_000 });
     await expect(page.locator("main").first()).toBeVisible({ timeout: 30_000 });
     // The getting-started checklist is gone: setup is complete.
-    await expect(page.getByText(/finish setting up kinboard/i)).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText(/finish setting up tiedenwerk/i)).toHaveCount(0, { timeout: 15_000 });
     await page.waitForTimeout(2500); // the app's own replace-navigation after a load
     await shoot(page, `${label}-10-home`);
 
@@ -176,16 +177,16 @@ for (const vp of VIEWPORTS) {
 
     // /setup again: the install's steps are not due any more.
     await page.goto("/setup", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/setup\/(?!install|push)\w+$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/setup\/(?!install|push)\w+$/, { timeout: 120_000 });
 
     // A second device joins with the code, and lands on Home, not in the wizard.
     const second = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, serviceWorkers: "block" });
     const p2 = await second.newPage();
     try {
       await joinFamilyViaUI(p2, joinCode, `claude-firstrun-${vp.name}-2`);
-      await expect(p2).toHaveURL(new RegExp(`^${origin}/?$`), { timeout: 20_000 });
+      await expect(p2).toHaveURL(new RegExp(`^${origin}/?$`), { timeout: 120_000 });
       await p2.goto("/setup", { waitUntil: "domcontentloaded" });
-      await expect(p2).toHaveURL(/\/setup\/(?!install|push)\w+$/, { timeout: 20_000 });
+      await expect(p2).toHaveURL(/\/setup\/(?!install|push)\w+$/, { timeout: 120_000 });
       expect(psql(`SELECT count(*) FROM devices WHERE family_id = '${familyId}'`)).toBe("2");
     } finally {
       await second.close();

@@ -102,6 +102,7 @@ PUBLISHED_NEW="ghcr.io/svenger87/tiedenwerk"
 LABEL=kb.agent=kbmig-rig
 P_LEG=3081 P_LEGDB=5481 P_AIO=3082 P_ERR=3083 P_NEW=3084 P_KILL=3085 P_FULL=3086 P_PUID=3087
 P_ONE=3088 P_ONE2=3089 P_FRESH=3090 P_FRESH2=3091 P_DOCS=3092 P_DOCSCMP=3093
+# shellcheck disable=SC2206  # port numbers
 PORTS=($P_LEG $P_LEGDB $P_AIO $P_ERR $P_NEW $P_KILL $P_FULL $P_PUID $P_ONE $P_ONE2 $P_FRESH $P_FRESH2 $P_DOCS $P_DOCSCMP 19841)
 SUBNET=10.224.0.0/24
 PIN=2468
@@ -193,6 +194,7 @@ fi
 for p in "${PORTS[@]}"; do
   grep -qE "[:.]${p}\$" < <(ss -lnt 2>/dev/null | awk '{print $4}') && { red "port $p is in use"; exit 1; }
 done
+# shellcheck disable=SC2046  # one argument per network
 if grep -q "$SUBNET" < <(docker network inspect $(docker network ls -q) -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null); then
   red "the subnet $SUBNET is taken by another Docker network"; exit 1
 fi

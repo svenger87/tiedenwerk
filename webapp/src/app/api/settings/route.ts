@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import {
   SECRET_FIELDS,
   applySentinels,
-  getMergedSetting,
+  getMergedSettingOrThrow,
   getStoredSecrets,
   resolveSentinels,
   splitSecrets,
@@ -158,7 +158,15 @@ export async function GET(request: NextRequest) {
   }
 
   if (SECRET_FIELDS[key]) {
-    const secrets = await getStoredSecrets(familyId, key);
+    // Without the stored secrets the value would look as if none were set, and
+    // a page saving it back would remove them: an error instead.
+    let secrets: Awaited<ReturnType<typeof getStoredSecrets>>;
+    try {
+      secrets = await getStoredSecrets(familyId, key);
+    } catch (err) {
+      await logApiError("settings GET secrets", err);
+      return apiError("could not load the setting", "unavailable");
+    }
     return NextResponse.json({
       ...data,
       value: applySentinels(key, data.value, secrets),
@@ -281,7 +289,16 @@ export async function PUT(request: NextRequest) {
     // it has never been given the real ones. Put them back before splitting,
     // or the split drops the path and the sentinel isn't worth storing, and
     // the secret ceases to exist. See resolveSentinels.
-    const previous = await getMergedSetting<unknown>(family_id, key);
+    //
+    // Only against what is really stored: a failed read taken for "nothing
+    // stored" would drop every secret, so then nothing is written at all.
+    let previous: unknown;
+    try {
+      previous = await getMergedSettingOrThrow<unknown>(family_id, key);
+    } catch (err) {
+      await logApiError("settings PUT read", err);
+      return apiError("could not read the saved setting, so nothing was changed", "unavailable");
+    }
     const { publicValue, secretValue } = splitSecrets(
       key,
       resolveSentinels(key, value, previous)
@@ -330,10 +347,12 @@ export async function PUT(request: NextRequest) {
   if (usesEntities(key)) invalidateUsedEntities(family_id);
 
   if (SECRET_FIELDS[key]) {
-    const secrets = await getStoredSecrets(family_id, key);
+    // Saved by now, so a failed read of the secrets is no failed save: then the
+    // value as it was sent, its new secrets masked too.
+    const secrets = await getStoredSecrets(family_id, key).catch(() => null);
     return NextResponse.json({
       ...data,
-      value: applySentinels(key, data.value, secrets),
+      value: secrets ? applySentinels(key, data.value, secrets) : applySentinels(key, value, null),
     });
   }
 

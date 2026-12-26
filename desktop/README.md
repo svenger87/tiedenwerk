@@ -27,8 +27,11 @@ one window:
   token. The app's keys and the sheet's links use two internal messages.
 - **Whose page it is** (§4): the server signs a challenge with its identity
   key; the app keeps the first key per server and checks it at connect, on
-  every page load and on every connection check. A changed key closes the
-  dashboard and Connect asks ("Trust the new key" / "Change server"). The
+  every page load and on every connection check. A changed key or a wrong
+  signature closes the dashboard and Connect asks ("Trust the new key" /
+  "Change server"). Any other answer (a proxy's 404 or 502) proves nothing:
+  the bridge stays closed, the reconnect notice shows, and the app asks again
+  until the server itself answers. The
   first wall-screen switch for a server is confirmed in the overlay, on the
   PC.
 - **Leaving a wall screen** (§5.4): the menu, Ctrl+Shift+Q and "Change
@@ -55,7 +58,9 @@ Added in the later phases:
   keys that lead out of the app (the Windows key, Alt+Tab, Alt+F4, …);
   Ctrl+Alt+Del stays the way out (`keyhook.rs`).
 - **The watchdog** (§7.5): a crashed app is restarted, a hung page reloaded,
-  a frozen app ended and started again (`watchdog.rs`).
+  a frozen app ended and started again. After three crashes in five minutes a
+  message with "Restart"; a wall screen also tries again by itself after ten
+  minutes, then twenty, up to an hour (`watchdog.rs`).
 - **Presence** (§7.1): an HLK-LD2410 radar on a USB serial adapter is found
   and read on a wall screen, and reported to the server (`radar.rs`).
 - **The display policy** (§7.2): at night the display is off (a touch wakes
@@ -79,8 +84,9 @@ another site. Use
 `XDG_CONFIG_HOME` pointing at a temporary directory to avoid saving a mock
 address in your normal desktop profile. The mock page verifies that a remote
 page cannot call a setup-only native command and can call its scoped bridge.
-On Linux, the automated check (18 checks; debug build, it reads a trace the
-app writes only in debug builds):
+On Linux, the automated check (debug build, it reads a trace the app writes
+only in debug builds; `desktop-check.yml` runs both on every pull request that
+touches `desktop/`):
 
 ```sh
 cd desktop/src-tauri && cargo build && cd ../..
@@ -156,7 +162,10 @@ job for every version tag:
 - writes `latest.json` (`dev/make-update-manifest.py`; the AppImage, the
   installer and the macOS archive, listed for `darwin-aarch64` and
   `darwin-x86_64`) and `SHA256SUMS-desktop`, and attaches everything to the
-  tag's release, a draft included. A re-run replaces its own files.
+  tag's release, a draft included. A re-run replaces its own files. Without
+  a macOS build it does so for Linux and Windows alone;
+- publishes a stable release whose notes are finished, and checks that
+  `latest.json` can be downloaded (`scripts/finish-release.sh`).
 
 So a release candidate carries packages to test by hand but reaches no
 installed app, and a stable release reaches them once it is published. Run

@@ -42,9 +42,9 @@ async function withFamily(page: Page, label: string, body: (familyId: string) =>
 test("today's birthday at the top of the page can be edited and deleted", async ({ page }) => {
   test.setTimeout(90_000);
   await withFamily(page, "bday", async (familyId) => {
-    // Born today, eight years ago: the top card, with nothing in the list for it.
+    // Born today by the family's clock, eight years ago: the top card, with nothing in the list for it.
     psql(
-      `INSERT INTO birthdays (family_id, name, date) VALUES ('${familyId}', 'Mira', (CURRENT_DATE - INTERVAL '8 years')::date)`,
+      `INSERT INTO birthdays (family_id, name, date) VALUES ('${familyId}', 'Mira', (public.family_today('${familyId}') - INTERVAL '8 years')::date)`,
     );
     await gotoAfterJoin(page, "/birthdays");
 

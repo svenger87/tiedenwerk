@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { PullFailure, UpdateStatus } from "@/lib/update-status";
+import type { BackupFailure, PullFailure, UpdateStatus } from "@/lib/update-status";
 
 /** What the last automatic update did (RFC-023 §4.11.4); null when there is no record. */
 export function useUpdateStatus() {
@@ -42,6 +42,21 @@ export function useUpdatePull() {
       if (!r.ok) return null;
       const body = (await r.json()) as { pull?: PullFailure | null };
       return body.pull ?? null;
+    },
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+}
+
+/** An update waits because its backup failed (update_backup); null otherwise. */
+export function useUpdateBackup() {
+  return useQuery({
+    queryKey: ["update-status", "backup"],
+    queryFn: async (): Promise<BackupFailure | null> => {
+      const r = await fetch("/api/update-status");
+      if (!r.ok) return null;
+      const body = (await r.json()) as { backup?: BackupFailure | null };
+      return body.backup ?? null;
     },
     staleTime: 5 * 60 * 1000,
     retry: 1,

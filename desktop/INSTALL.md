@@ -116,8 +116,9 @@ Settings → Devices). No script, no token.
 - **The server is away:** the dashboard stays as it was, with a notice that
   it reconnects; it does, by itself.
 - **The app crashes or the page hangs:** it starts again by itself within a
-  few seconds. After three crashes in five minutes it stops trying and shows
-  a message with **Restart**.
+  few seconds. After three crashes in five minutes it shows a message with
+  **Restart** instead; a wall screen also starts again by itself after ten
+  minutes, then twenty, up to an hour.
 - **A bug report:** open the app menu and tap **Copy log**: it copies the
   app's last 200 log lines, without passwords, PINs or full web addresses,
   ready to paste. The log itself is in

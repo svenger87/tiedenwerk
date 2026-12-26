@@ -1,9 +1,8 @@
 // IndexedDB Operations for Offline Queue
-// Provides persistent storage for offline operations and local items
+// Provides persistent storage for offline operations and cached lists
 
 import {
   OfflineQueueOperation,
-  LocalShoppingItem,
   CachedData,
   OFFLINE_DB_NAME,
   OFFLINE_DB_VERSION,
@@ -11,6 +10,7 @@ import {
   METADATA_KEYS,
   QueueStats,
 } from "@/types/offline";
+import { shownItemId } from "@/lib/shopping-sync";
 
 // Open or create the offline database
 export function openOfflineDB(): Promise<IDBDatabase> {
@@ -83,8 +83,8 @@ export async function addToQueue(
   });
 }
 
-// Get all pending operations for a family, ordered by timestamp
-export async function getQueuedOperations(
+/** Everything in a family's queue, whatever its status, oldest first. */
+export async function getAllOperations(
   familyId: string
 ): Promise<OfflineQueueOperation[]> {
   const db = await openOfflineDB();
@@ -96,7 +96,6 @@ export async function getQueuedOperations(
 
     request.onsuccess = () => {
       const operations = (request.result as OfflineQueueOperation[])
-        .filter((op) => op.status !== "syncing") // Exclude currently syncing
         .sort((a, b) => a.timestamp - b.timestamp); // FIFO order
       resolve(operations);
     };
@@ -115,7 +114,39 @@ export function drainableOperations(
   operations: OfflineQueueOperation[],
   { retryFailed }: { retryFailed: boolean }
 ): OfflineQueueOperation[] {
-  return operations.filter((op) => op.status === "pending" || (retryFailed && op.status === "failed"));
+  // An item the server refused to add is not there to be changed, and a
+  // change being sent right now must not be overtaken by a later one.
+  const waiting = new Set(
+    operations
+      .filter((op) => op.status === "syncing" || (!retryFailed && op.status === "failed" && op.type === "create"))
+      .map(shownItemId)
+  );
+  return operations.filter(
+    (op) => (op.status === "pending" || (retryFailed && op.status === "failed")) && !waiting.has(shownItemId(op))
+  );
+}
+
+/**
+ * What is left of the older, failed changes to an item once a newer change to
+ * it has arrived. Left as they are, they would lie over the server's row
+ * again, and Retry would write the old value over the newer one. A failed
+ * edit keeps only the fields the newer one did not set; after a delete, or
+ * when a delete is what had failed, nothing is left to try again.
+ */
+export function supersededBy(
+  arrived: Pick<OfflineQueueOperation, "id" | "type" | "timestamp" | "data">,
+  operations: readonly OfflineQueueOperation[]
+): { dropped: string[]; trimmed: { id: string; data: OfflineQueueOperation["data"] }[] } {
+  const dropped: string[] = [];
+  const trimmed: { id: string; data: OfflineQueueOperation["data"] }[] = [];
+  for (const op of operations) {
+    if (op.status !== "failed" || op.timestamp >= arrived.timestamp || shownItemId(op) !== shownItemId(arrived)) continue;
+    const fields = Object.entries(op.data.payload);
+    const left = fields.filter(([field]) => !(field in arrived.data.payload));
+    if (arrived.type === "delete" || op.type === "delete" || left.length === 0) dropped.push(op.id);
+    else if (left.length < fields.length) trimmed.push({ id: op.id, data: { ...op.data, payload: Object.fromEntries(left) } });
+  }
+  return { dropped, trimmed };
 }
 
 // Get pending operations that need to be synced
@@ -123,22 +154,21 @@ export async function getPendingOperations(
   familyId: string,
   { retryFailed = false }: { retryFailed?: boolean } = {}
 ): Promise<OfflineQueueOperation[]> {
-  const all = await getQueuedOperations(familyId);
+  const all = await getAllOperations(familyId);
   return drainableOperations(all, { retryFailed });
 }
 
 /**
- * How long a row may stay "syncing" before it counts as abandoned. A drain
- * marks each row just before sending it, so a live one is minutes younger
- * than this; the margin is for a second tab draining the same queue.
+ * How long a row may stay "syncing" before it counts as abandoned. A row is
+ * marked just before it is sent, and sending is given up after 15 s at most
+ * (use-offline-queue.ts).
  */
-export const STALE_SYNCING_MS = 2 * 60_000;
+export const STALE_SYNCING_MS = 30_000;
 
 /**
  * Rows marked "syncing" by a page that is gone: reloaded or closed mid-drain.
- * Every read skips syncing rows and no count includes them, so such a row was
- * never sent and never shown again. A row from before `syncStartedAt` existed
- * has no stamp and is stale by definition.
+ * Whether they arrived is not known; sending them again does no harm. A row
+ * from before `syncStartedAt` existed has no stamp and is stale by definition.
  */
 export function staleSyncingIds(operations: OfflineQueueOperation[], now: number): string[] {
   return operations
@@ -214,156 +244,12 @@ export async function removeFromQueue(id: string): Promise<void> {
   });
 }
 
-// Remove all queued operations tied to a local (never-synced) item id.
-// A "create" op keys off data.localId; an "update" queued against the same
-// item before it synced keys off data.serverId holding that same local_
-// string (see useOfflineUpdateShoppingItem, which always writes the target
-// id into serverId regardless of whether it's a real server id yet). Both
-// must be purged so a deleted local item leaves no trace to resurrect on sync.
-export async function removeQueueOperationsForLocalId(
-  localId: string
-): Promise<void> {
-  const db = await openOfflineDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(OFFLINE_STORES.QUEUE, "readwrite");
-    const store = tx.objectStore(OFFLINE_STORES.QUEUE);
-    const request = store.openCursor();
-
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      const op = cursor.value as OfflineQueueOperation;
-      if (op.data.localId === localId || op.data.serverId === localId) {
-        cursor.delete();
-      }
-      cursor.continue();
-    };
-    request.onerror = () => reject(request.error);
-
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-// Get queue statistics
-export async function getQueueStats(familyId: string): Promise<QueueStats> {
-  const operations = await getQueuedOperations(familyId);
-
-  const pending = operations.filter((op) => op.status === "pending");
-  const failed = operations.filter((op) => op.status === "failed");
-
+/** What the banner counts. A row being sent right now is neither. */
+export function queueStatsOf(operations: readonly OfflineQueueOperation[]): QueueStats {
   return {
-    pendingCount: pending.length,
-    failedCount: failed.length,
-    oldestPending: pending.length > 0 ? pending[0].timestamp : undefined,
+    pendingCount: operations.filter((op) => op.status === "pending").length,
+    failedCount: operations.filter((op) => op.status === "failed").length,
   };
-}
-
-// ==================
-// LOCAL ITEMS (OPTIMISTIC CREATES)
-// ==================
-
-interface LocalItemRecord {
-  localId: string;
-  table: string;
-  familyId: string;
-  data: LocalShoppingItem;
-  createdAt: number;
-}
-
-// Save a local item (before it's synced to server)
-export async function saveLocalItem(
-  localId: string,
-  table: string,
-  familyId: string,
-  data: LocalShoppingItem
-): Promise<void> {
-  const db = await openOfflineDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(OFFLINE_STORES.LOCAL_ITEMS, "readwrite");
-    const store = tx.objectStore(OFFLINE_STORES.LOCAL_ITEMS);
-    const record: LocalItemRecord = {
-      localId,
-      table,
-      familyId,
-      data,
-      createdAt: Date.now(),
-    };
-    const request = store.put(record);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-    tx.oncomplete = () => db.close();
-  });
-}
-
-// Get all local items for a table and family
-export async function getLocalItems(
-  table: string,
-  familyId: string
-): Promise<LocalShoppingItem[]> {
-  const db = await openOfflineDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(OFFLINE_STORES.LOCAL_ITEMS, "readonly");
-    const store = tx.objectStore(OFFLINE_STORES.LOCAL_ITEMS);
-    const index = store.index("by-family");
-    const request = index.getAll(familyId);
-
-    request.onsuccess = () => {
-      const records = (request.result as LocalItemRecord[]).filter(
-        (r) => r.table === table
-      );
-      resolve(records.map((r) => r.data));
-    };
-    request.onerror = () => reject(request.error);
-    tx.oncomplete = () => db.close();
-  });
-}
-
-// Remove a local item (after successful sync assigns server ID)
-export async function removeLocalItem(localId: string): Promise<void> {
-  const db = await openOfflineDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(OFFLINE_STORES.LOCAL_ITEMS, "readwrite");
-    const store = tx.objectStore(OFFLINE_STORES.LOCAL_ITEMS);
-    const request = store.delete(localId);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-    tx.oncomplete = () => db.close();
-  });
-}
-
-// Update a local item's data
-export async function updateLocalItem(
-  localId: string,
-  updates: Partial<LocalShoppingItem>
-): Promise<void> {
-  const db = await openOfflineDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(OFFLINE_STORES.LOCAL_ITEMS, "readwrite");
-    const store = tx.objectStore(OFFLINE_STORES.LOCAL_ITEMS);
-    const getRequest = store.get(localId);
-
-    getRequest.onsuccess = () => {
-      if (!getRequest.result) {
-        // Item not found - might already be synced
-        resolve();
-        return;
-      }
-      const record = getRequest.result as LocalItemRecord;
-      record.data = { ...record.data, ...updates };
-      const putRequest = store.put(record);
-      putRequest.onerror = () => reject(putRequest.error);
-    };
-    getRequest.onerror = () => reject(getRequest.error);
-
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-  });
 }
 
 // ==================
@@ -432,7 +318,7 @@ export function mergeOperations(
 
   // Group by item (serverId or localId)
   for (const op of operations) {
-    const key = op.data.serverId || op.data.localId || op.id;
+    const key = shownItemId(op);
     if (!itemOperations.has(key)) {
       itemOperations.set(key, []);
     }
@@ -463,7 +349,7 @@ export function mergeOperations(
     if (deleteOp) {
       // If item was created then deleted locally, remove both
       const createOp = ops.find((op) => op.type === "create");
-      if (createOp) {
+      if (createOp && !createOp.attempted) {
         // Nothing to send — the item never reached the server. The rows do
         // still need clearing, which is what discarded is for.
         discarded.push(...sourceIds);
@@ -486,6 +372,7 @@ export function mergeOperations(
       merged.push({
         ...createOp,
         data: { ...createOp.data, payload: mergedPayload },
+        laterChanges: Object.assign({}, ...updates.map((update) => update.data.payload)),
         timestamp: ops[ops.length - 1].timestamp, // Use latest timestamp
         mergedFrom: sourceIds,
       });

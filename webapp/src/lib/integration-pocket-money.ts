@@ -49,7 +49,8 @@ export interface PocketMoneyAccountView {
   currency: string;
   balance: number;
   lifetime_saved: number;
-  allowance: { amount: number; every_days: number } | null;
+  /** `month_day`: paid monthly on that day instead of every `every_days` days. */
+  allowance: { amount: number; every_days: number; month_day?: number } | null;
   goals: PocketMoneyGoal[];
 }
 
@@ -63,7 +64,7 @@ export async function listPocketMoney(familyId: string): Promise<PocketMoneyAcco
   const [people, accounts, goals] = await Promise.all([
     db().from("people").select("id, name, is_child").eq("family_id", familyId).is("deleted_at", null),
     db().from("pocket_money_accounts")
-      .select("id, person_id, currency, balance_cents, lifetime_saved_cents, weekly_allowance_cents, allowance_interval_days")
+      .select("id, person_id, currency, balance_cents, lifetime_saved_cents, weekly_allowance_cents, allowance_interval_days, allowance_month_day")
       .eq("family_id", familyId)
       .order("created_at", { ascending: true }),
     db().from("pocket_money_goals")
@@ -88,6 +89,7 @@ export async function listPocketMoney(familyId: string): Promise<PocketMoneyAcco
   return ((accounts.data ?? []) as {
     id: string; person_id: string; currency: string | null; balance_cents: number | null;
     lifetime_saved_cents: number | null; weekly_allowance_cents: number | null; allowance_interval_days: number | null;
+    allowance_month_day?: number | null;
   }[])
     .filter((a) => children.has(a.person_id))
     .map((a) => {
@@ -99,7 +101,11 @@ export async function listPocketMoney(familyId: string): Promise<PocketMoneyAcco
         currency: a.currency ?? "EUR",
         balance: balanceCents / 100,
         lifetime_saved: (a.lifetime_saved_cents ?? 0) / 100,
-        allowance: allowanceCents > 0 ? { amount: allowanceCents / 100, every_days: a.allowance_interval_days ?? 7 } : null,
+        allowance: allowanceCents <= 0
+          ? null
+          : a.allowance_month_day
+            ? { amount: allowanceCents / 100, every_days: 30, month_day: a.allowance_month_day }
+            : { amount: allowanceCents / 100, every_days: a.allowance_interval_days ?? 7 },
         goals: goalRows
           .filter((g) => g.account_id === a.id)
           .sort((x, y) => Number(y.is_primary) - Number(x.is_primary))

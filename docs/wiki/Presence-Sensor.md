@@ -22,7 +22,7 @@ Place the sensor pointing at the area in front of the kiosk display, with line-o
 
 ## Software (Windows, without the app)
 
-The Windows path uses the `presence-sensor.py` script from the repo's `hardware/` folder. It opens the FTDI port, reads LD2410 reports, POSTs presence to `/api/presence`, and controls Windows display power via `SendMessage(SC_MONITORPOWER)`.
+The Windows path uses the repo's `kiosk/presence-sensor-windows.py`, copied to the kiosk as `C:\presence-sensor.py`. It opens the FTDI port, reads LD2410 reports, POSTs presence to `/api/presence`, and controls Windows display power via `SendMessage(SC_MONITORPOWER)`.
 
 ### Install Python deps
 
@@ -116,7 +116,8 @@ This is what the [Kiosk-Windows-11-Mele-4C](Kiosk-Windows-11-Mele-4C) reference 
 
 ## Software (Linux, without the app)
 
-Use the repo's `kiosk/presence-sensor.py` on a GNOME/Mutter kiosk. It reads the
+Use the repo's `kiosk/presence-sensor-linux.py`, copied to the kiosk as
+`presence-sensor.py`, on a GNOME/Mutter kiosk. It reads the
 sensor at `/dev/ttyUSB0` and controls display power through Mutter's D-Bus
 interface. Install `aio-ld2410` and `aiohttp` in the Python environment used
 by the service. On another desktop, adapt its `set_display_power()` function
@@ -223,4 +224,4 @@ The script writes to `C:\presence-sensor.log` (Windows) or wherever you configur
 
 - [Kiosk-Windows-11-Mele-4C](Kiosk-Windows-11-Mele-4C) — full reference deployment
 - [Architecture](Architecture#database-schema) — `devices.has_presence_sensor` flag, presence state on the realtime feed
-- [`presence-sensor.py`](https://github.com/svenger87/tiedenwerk/blob/main/hardware/presence-sensor.py) — the script itself
+- The scripts: [Windows](https://github.com/svenger87/tiedenwerk/blob/main/kiosk/presence-sensor-windows.py) and [Linux](https://github.com/svenger87/tiedenwerk/blob/main/kiosk/presence-sensor-linux.py)

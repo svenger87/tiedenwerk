@@ -137,6 +137,7 @@ for p in 39411 39412 39413 39414 39421 39422 39423 39424; do
 done
 grep -qE "[:.]8555\$" < <(ss -lnu 2>/dev/null | awk '{print $4}') && { red "8555/udp is in use (compose.yml's go2rtc needs it)"; exit 1; }
 for sn in 10.245.0.0/24 10.246.0.0/24; do
+  # shellcheck disable=SC2046  # one argument per network
   if grep -q "$sn" < <(docker network inspect $(docker network ls -q) -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null); then red "subnet $sn is taken"; exit 1; fi
 done
 git -C "$REPO_ROOT" cat-file -e "$LEGACY_REF^{commit}" 2>/dev/null || { red "no $LEGACY_REF here (git fetch --tags)"; exit 1; }

@@ -383,22 +383,39 @@ function ensureCollectionUrl(calendarUrl: string): string {
 /**
  * Replace an existing calendar object.
  *
- * CalDAV has no partial update — a PUT replaces the whole resource, so
- * callers must serialize the complete VEVENT, not a delta. `etag` becomes
- * an `If-Match` precondition: if the event changed on a phone since our
- * last sync, the server answers 412 and we surface a conflict rather than
- * silently discarding that change.
+ * CalDAV has no partial update — a PUT replaces the whole resource, so the
+ * object is read first and `revise` gets it as the server holds it, alarms
+ * and guests included (`patchCaldavCalendarObject`). `etag`, from our last
+ * sync, becomes an `If-Match` precondition: if the event changed on a phone
+ * since, the server answers 412 and we surface a conflict rather than
+ * silently discarding that change. Without one, the ETag of the object just
+ * read guards the time between the two requests.
  */
 export async function updateCaldavEvent(
   client: DAVClient,
   calendar: CaldavCalendarAddress,
   href: string,
-  iCalString: string,
+  revise: (current: string) => string,
   etag: string | null,
 ): Promise<CaldavWriteResult> {
   const url = assertOnCalendarServer(href, calendar);
+  const read = await (client.fetchOverride ?? fetch)(url, {
+    ...client.fetchOptions,
+    headers: { ...client.authHeaders, Accept: "text/calendar" },
+  });
+  // Deleted on another device since the last sync.
+  if (read.status === 404 || read.status === 410) throw new CaldavConflictError("update");
+  await assertOk(read, "read before update");
+  const readEtag = etagFromResponse(read);
+
   const response = await client.updateCalendarObject({
-    calendarObject: { url, data: iCalString, etag: etag ?? undefined },
+    calendarObject: {
+      url,
+      data: revise(await read.text()),
+      // If-Match never matches a weak ETag (RFC 9110 §13.1.1), so a weak one
+      // from a compressing proxy is no guard, only a refusal.
+      etag: etag ?? (readEtag?.startsWith("W/") ? undefined : readEtag ?? undefined),
+    },
   });
 
   await assertOk(response, "update");

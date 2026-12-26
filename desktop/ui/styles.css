@@ -27,6 +27,7 @@ body.offline #offline-panel { margin-top: 28px; }
 .offline-title { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
 .offline-address { margin: 0 0 10px; font-size: 14px; overflow-wrap: anywhere; }
 .offline-description { margin: 0 0 18px; color: #4b605d; font-size: 14px; line-height: 1.5; }
+.offline-reason { margin: 0 0 18px; color: #6a7a75; font-size: 13px; line-height: 1.5; }
 #change-server { min-height: 42px; }
 #identity-panel[hidden] { display: none; }
 body.offline #identity-panel { margin-top: 28px; }

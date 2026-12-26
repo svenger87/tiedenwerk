@@ -35,7 +35,9 @@ test.describe("the file", () => {
     // The look (Step 3) builds on the style and sorts after it on purpose.
     const LOOK = "migrations/073_pocket_money_avatar_style_look.sql";
     expect(files.indexOf(LOOK)).toBeGreaterThan(at);
-    const touching = files.filter((f) => f !== FILE && f !== LOOK && /pocket_money_accounts/.test(readFileSync(join(DIR, f), "utf8")));
+    // Adds the allowance's own columns, nothing about the avatar.
+    const ALLOWANCE = "migrations/134_allowance_pay_days.sql";
+    const touching = files.filter((f) => f !== FILE && f !== LOOK && f !== ALLOWANCE && /pocket_money_accounts/.test(readFileSync(join(DIR, f), "utf8")));
     for (const other of touching.filter((f) => /ALTER TABLE (public\.)?pocket_money_accounts/.test(readFileSync(join(DIR, f), "utf8")))) {
       expect(files.indexOf(other), `${other} must sort before ${FILE}`).toBeLessThan(at);
     }

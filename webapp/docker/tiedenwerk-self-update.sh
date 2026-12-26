@@ -583,9 +583,61 @@ config_source() {
   return 0
 }
 
+# Free space left on the backup folder's disk on top of the backup itself, in
+# MB: the live database is usually on the same one and stops without any.
+BACKUP_RESERVE_MB=256
+
 # One dump + one archive (+ the config archive where there is a config
-# folder), all verified, or a non-zero exit.
+# folder), all verified, or a non-zero exit and nothing of this attempt left
+# behind: an attempt that fails is repeated, and each one used to leave its
+# copy of the uploaded files.
 take_backup() {
+  BACKUP_OWN=""
+  BACKUP_FAIL=failed
+  BACKUP_NEED_MB=0
+  BACKUP_FREE_MB=0
+  if make_backup; then
+    clear_backup_failure
+    return 0
+  fi
+  if [ -n "$BACKUP_OWN" ]; then
+    # Exactly the names this attempt wrote, never a pattern: earlier backups
+    # and anything else in the folder stay.
+    # shellcheck disable=SC2086
+    if docker run --rm --user 0:0 --entrypoint sh -v "$backup_dir":/out "$helper_image" \
+         -c 'cd /out && rm -f -- "$@"' sh $BACKUP_OWN >>"$LOG_FILE" 2>&1; then
+      log "backup: removed the files of this attempt"
+    else
+      log "WARN: could not remove the files of this attempt from $backup_dir: $BACKUP_OWN"
+    fi
+  fi
+  return 1
+}
+
+# Whether $backup_dir has room for the uploaded files' archive (photos do not
+# compress) and a dump of $1 KB; says so and returns 1 when not. What cannot
+# be measured is no reason to refuse.
+backup_fits() {
+  # Read as root, like the archive itself.
+  bf_out="$(docker run --rm --user 0:0 --entrypoint sh -v "$storage_mount" -v "$backup_dir":/out:ro "$tar_image" \
+    -c 'du -sk /data/storage | cut -f1; df -Pk /out | tail -n 1' 2>>"$LOG_FILE" || true)"
+  bf_files="$(printf '%s\n' "$bf_out" | sed -n 1p)"
+  # From the right: a share's name in the first column may hold spaces.
+  bf_free="$(printf '%s\n' "$bf_out" | awk 'NR == 2 && NF >= 6 { print $(NF - 2) }')"
+  case "$bf_files:$bf_free" in
+    :* | *: | *[!0-9:]*)
+      log "backup: could not measure the free space in $backup_dir; going on"
+      return 0 ;;
+  esac
+  BACKUP_NEED_MB=$(( (bf_files + $1) / 1024 + 1 + BACKUP_RESERVE_MB ))
+  BACKUP_FREE_MB=$(( bf_free / 1024 ))
+  [ "$BACKUP_FREE_MB" -lt "$BACKUP_NEED_MB" ] || return 0
+  BACKUP_FAIL=space
+  log "ERROR: no room for the backup: $backup_dir has $BACKUP_FREE_MB MB free, and the uploaded files and the dump need about $BACKUP_NEED_MB MB ($BACKUP_RESERVE_MB MB of it left free for the database) — refusing to upgrade. Free some space, or set TIEDENWERK_BACKUP_DIR to a folder on another disk"
+  return 1
+}
+
+make_backup() {
   stamp="$(date -u +%Y%m%d-%H%M%S)"
   # The all-in-one image takes its own dump (see aio_backup).
   if [ -n "$AIO" ]; then
@@ -649,8 +701,16 @@ take_backup() {
 
   tar_image="$helper_image"
 
+  # What a run that was killed left half-written goes first (one run at a
+  # time, so nobody is writing it): it can be as large as the uploaded files,
+  # and with it there the room measured below might never be enough.
   docker run --rm -v "$backup_dir":/out "$helper_image" \
-    sh -c 'mkdir -p /out' >>"$LOG_FILE" 2>&1 || {
+    sh -c 'mkdir -p /out || exit 1
+      for f in /out/.pre-upgrade-*.partial; do
+        [ -e "$f" ] || continue
+        rm -f "$f" && echo "backup: removed ${f##*/}, left by a run that was cut short"
+      done
+      exit 0' >>"$LOG_FILE" 2>&1 || {
       log "ERROR: cannot create $backup_dir"
       return 1
     }
@@ -687,10 +747,21 @@ take_backup() {
     return 1
   fi
 
+  if ! backup_fits "$(( $(wc -c < "$tmp_sql") / 1024 ))"; then
+    rm -f "$tmp_sql"
+    return 1
+  fi
+
+  # Under names that are no backup's until everything below has been checked:
+  # a run that is killed leaves .partial files, which the next one removes.
+  dump_part=".pre-upgrade-$stamp.sql.gz.partial"
+  files_part=".pre-upgrade-$stamp-storage.tar.gz.partial"
+
   # Streamed into a container that has the backup directory mounted, because
   # this one does not.
+  BACKUP_OWN="$dump_part"
   if ! gzip -c "$tmp_sql" | docker run --rm -i -v "$backup_dir":/out "$helper_image" \
-       sh -c "umask 077; cat > /out/pre-upgrade-$stamp.sql.gz" 2>>"$LOG_FILE"; then
+       sh -c "umask 077; cat > /out/$dump_part" 2>>"$LOG_FILE"; then
     log "ERROR: could not write the dump to $backup_dir"
     rm -f "$tmp_sql"
     return 1
@@ -703,8 +774,9 @@ take_backup() {
   # pictures, vehicle images. --user 0:0 because both the source directory and
   # the backup directory belong to root on the host. --entrypoint: the
   # database image's own would start Postgres.
+  BACKUP_OWN="$BACKUP_OWN $files_part"
   if ! docker run --rm --user 0:0 --entrypoint sh -v "$storage_mount" -v "$backup_dir":/out "$tar_image" \
-       -c "umask 077; tar -czf /out/pre-upgrade-$stamp-storage.tar.gz -C /data storage" >>"$LOG_FILE" 2>&1; then
+       -c "umask 077; tar -czf /out/$files_part -C /data storage" >>"$LOG_FILE" 2>&1; then
     log "ERROR: could not archive the storage directory — refusing to upgrade"
     return 1
   fi
@@ -714,7 +786,7 @@ take_backup() {
   # would come back empty. And `grep -c` exits non-zero when it counts zero, so
   # the `|| true` keeps that from looking like a failed command.
   files="$(docker run --rm --user 0:0 --entrypoint sh -v "$backup_dir":/out:ro "$tar_image" \
-    -c "tar -tzf /out/pre-upgrade-$stamp-storage.tar.gz | grep -vc '/\$' || true" 2>/dev/null)"
+    -c "tar -tzf /out/$files_part | grep -vc '/\$' || true" 2>/dev/null)"
   [ -n "$files" ] || files=0
   log "backup: pre-upgrade-$stamp-storage.tar.gz ($files file(s))"
 
@@ -731,6 +803,7 @@ take_backup() {
   # --- the config folder, where there is one (see CONFIG_ARCHIVE_SH) ---
   config_src="$(config_source "$data_dir" "$tar_image")"
   if [ -n "$config_src" ]; then
+    BACKUP_OWN="$BACKUP_OWN .pre-upgrade-$stamp-config.tar.gz.partial pre-upgrade-$stamp-config.tar.gz"
     # --tmpfs: the verification extracts the secrets once more; into memory,
     # not into a container layer on disk.
     if ! config_out="$(docker run --rm --user 0:0 --entrypoint sh --tmpfs /tmp:rw,mode=0700 -v "$config_src":/config:ro -v "$backup_dir":/out "$tar_image" \
@@ -747,6 +820,15 @@ take_backup() {
     if [ "$config_files" = 0 ]; then
       log "WARN: the config folder $config_src holds no files; the backup has no secrets to restore"
     fi
+  fi
+
+  # All checked: under their own names, the dump last (the prune goes by it).
+  BACKUP_OWN="$BACKUP_OWN pre-upgrade-$stamp-storage.tar.gz pre-upgrade-$stamp.sql.gz"
+  if ! docker run --rm --user 0:0 --entrypoint sh -v "$backup_dir":/out "$helper_image" \
+       -c 'cd /out && mv "$1" "$2" && mv "$3" "$4"' sh \
+       "$files_part" "pre-upgrade-$stamp-storage.tar.gz" "$dump_part" "pre-upgrade-$stamp.sql.gz" >>"$LOG_FILE" 2>&1; then
+    log "ERROR: could not rename the verified backup into place in $backup_dir — refusing to upgrade"
+    return 1
   fi
 
   # Keep the last few, and never prune to empty.
@@ -821,7 +903,7 @@ recreate_scheduler_if_webapp_changed() {
 # Compose version computing it: 2.29 stopped hashing depends_on, 5.0
 # serialises bind mounts differently, and 5.4 stores another image digest in
 # com.docker.compose.image, which it compares too. This script runs the
-# Compose installed in the webhook image (2.27, Alpine 3.20); `./start.sh up` and any
+# Compose installed in the webhook image (2.40, Alpine 3.23); `./start.sh up` and any
 # `docker compose` typed on the host run the host's. So every switch from one
 # to the other found each service with a depends_on or a bind mount "changed"
 # and recreated it -- the database, PostgREST and go2rtc among them -- on runs
@@ -928,7 +1010,7 @@ services_to_recreate() {
         continue
       fi
       if [ "$ref" != "$want_ref" ]; then
-        why=image-reference
+        why="image-reference"
       elif [ -z "$wanted" ]; then
         echo "skip $svc image-not-on-disk"
         continue
@@ -955,6 +1037,8 @@ services_to_recreate() {
 #   baseline <UTC>                 the first tick has run (see "The tick")
 #   failures <n>                   ticks in a row that could not reach the registry
 #   backoff_until <epoch seconds>  no tick before then
+#   backup_failures <n>            ticks in a row whose backup did not work
+#   backup_notice 1                Settings shows that (update_backup)
 #   held <image id> <reference> <UTC>   rolled back once; not applied again
 #   previous <service> <image id> <reference>   what ran before the last recreate
 #   recreating <svc,svc...>        a recreate began and its run has not yet seen it
@@ -1071,6 +1155,52 @@ record_pull_failure() {
   # From the folder the stack's relative -f paths are read from (the git
   # step runs at the checkout's root).
   ( in_stack_dir; STATUS_KEY=update_pull write_status "$rpf_rec" "git could not $( [ "$1" = pull ] && echo pull || echo fetch ) ($1: $(printf '%s' "$2" | tr '\n' ' '))" )
+}
+
+# The backup before an update did not work, for Settings
+# (instance_settings.update_backup), under its own key like the git step's:
+# until now the update just did not arrive, and only the log said why.
+record_backup_failure() {
+  rbf_log="$(host_log_path)"
+  [ -z "$UPDATER" ] || rbf_log="$(updater_log_location)"
+  rbf_retries=false
+  [ "$MODE" != tick ] || rbf_retries=true
+  rbf_rec="{\"status\":\"backup_failed\",\"kind\":$(json_str "$BACKUP_FAIL"),\"at\":$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)"),\"need_mb\":$BACKUP_NEED_MB,\"free_mb\":$BACKUP_FREE_MB,\"retries\":$rbf_retries,\"dir\":$(json_str "${backup_dir:-}"),\"log_file\":$(json_str "$rbf_log")}"
+  STATUS_KEY=update_backup
+  write_status "$rbf_rec" "update waiting: the backup before it did not work ($BACKUP_FAIL)"
+  STATUS_KEY=""
+  state_set backup_notice 1 || true
+}
+
+# The record above, once a backup got through or no update is waiting.
+clear_backup_failure() {
+  [ -n "$(state_get backup_notice)$(state_get backup_failures)" ] || return 0
+  cbf_db="$(db_container)"
+  # Kept, mark and all, when the database could not be asked: next time.
+  if [ -n "$cbf_db" ] && docker exec "$cbf_db" psql -U supabase_admin -d postgres -tAq -v ON_ERROR_STOP=1 \
+       -c "DELETE FROM public.instance_settings WHERE key = 'update_backup'" >/dev/null 2>&1; then
+    state_set backup_notice ""
+    log "status for Settings: the earlier backup failure is cleared"
+  fi
+  state_set backup_failures ""
+}
+
+# Whether every service runs what is on disk for it, in the definition the
+# files have now: after a failed backup, that the household made the update by
+# hand (`./start.sh up`). A service that cannot be judged says no. For a git
+# install's tick, which reads the stopped run's hash file and leaves it.
+update_applied() {
+  [ -n "$(stack_services)" ] || return 1
+  ua_file="$GIT_DIR_ABS/tiedenwerk-update-hashes"
+  # In a subshell: the run's own HASHES_* stay as they are.
+  ua_left="$(
+    HASHES_BEFORE="$(grep -E '^[^ ]+ [0-9a-f]{64}$' "$ua_file" 2>/dev/null || true)"
+    HASHES_SINCE="$(awk '$1 == "written" { print $2; exit }' "$ua_file" 2>/dev/null || true)"
+    HASHES_NOW=""
+    [ -z "$HASHES_BEFORE" ] || HASHES_NOW="$(config_hashes)"
+    services_to_recreate "$(stack_services | grep -vE "$NEVER_RECREATE" || true)"
+  )"
+  ! printf '%s\n' "$ua_left" | grep -qE '^(recreate|skip) '
 }
 
 # What Settings shows instead of git's message when redact cannot read where
@@ -1777,22 +1907,23 @@ ensure_tick_loop() {
 tick_allowed() {
   until_ts="$(state_get backoff_until)"
   if [ -n "$until_ts" ] && [ "$(date +%s)" -lt "$until_ts" ]; then
-    log "tick: backing off after $(state_get failures) failed tick(s); next try after $(date -u -d "@$until_ts" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo "$until_ts")"
+    log "tick: backing off after $({ state_get failures; state_get backup_failures; } | head -n1) failed tick(s); next try after $(date -u -d "@$until_ts" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo "$until_ts")"
     return 1
   fi
   return 0
 }
 
 # $1: why. The next tick waits 30 minutes, then twice as long each time, up
-# to 6 hours.
+# to 6 hours. $2: the counter, `failures` unless said: a backup that does not
+# work has its own, because the pull before it got through and cleared that.
 tick_backoff() {
-  n="$(state_get failures)"
+  n="$(state_get "${2:-failures}")"
   n=$(( ${n:-0} + 1 ))
   wait_s="$TICK_INTERVAL"
   i=1
   while [ "$i" -lt "$n" ] && [ "$wait_s" -lt 21600 ]; do wait_s=$((wait_s * 2)); i=$((i + 1)); done
   [ "$wait_s" -le 21600 ] || wait_s=21600
-  state_set failures "$n"
+  state_set "${2:-failures}" "$n"
   # A minute short of the wait, so the jittered tick that lands on it runs.
   state_set backoff_until "$(( $(date +%s) + wait_s - 60 ))"
   log "tick skipped: $1; nothing was changed. Next try in $((wait_s / 60)) minutes (failure $n in a row)"
@@ -4160,6 +4291,13 @@ if [ "$MODE" = tick ]; then
     state_set failures ""
     state_set backoff_until ""
   fi
+  # The update whose backup did not work was made by hand, or withdrawn. A git
+  # install's tick asks no registry, so it goes by what is on disk.
+  if [ -n "$UPDATER" ]; then
+    if [ -n "$REGISTRY_ASKED" ] && [ -z "$PULL_SVCS" ]; then clear_backup_failure; fi
+  elif [ -n "$(state_get backup_notice)" ] && update_applied; then
+    clear_backup_failure
+  fi
   if [ -z "$PULL_SVCS" ] && [ -z "$INTERRUPTED" ]; then
     log "=== tick: nothing to do ==="
     exit 0
@@ -4412,10 +4550,13 @@ if [ -n "$RECREATE" ] || { [ "$IMAGES_BEFORE" != "$IMAGES_AFTER" ] && [ -n "$NEW
   log "new image(s) or changed services (${RECREATE:-none}) — taking a backup before recreating anything"
   if ! take_backup; then
     log "=== self-update ABORTED: no verified backup, nothing was recreated ==="
+    record_backup_failure
+    [ "$MODE" != tick ] || tick_backoff "the backup did not work" backup_failures
     exit 1
   fi
 else
   log "no image changed; skipping the pre-upgrade backup"
+  clear_backup_failure
 fi
 
 # 3c. Containers of services a release retired (1.15: kong, auth, realtime,

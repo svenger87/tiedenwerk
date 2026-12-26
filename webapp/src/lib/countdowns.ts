@@ -19,9 +19,8 @@
  * write the new array `WHERE updated_at = <what was read>`, and if that
  * matched no row somebody else wrote in between: read again and redo the
  * change on their version, up to MAX_COUNTDOWN_RETRIES more times, then
- * give up with 409. The widget's own save (PUT /api/settings) is a plain
- * upsert and takes no part in this; a widget holding a stale list can still
- * overwrite an assistant's change, as it can overwrite another screen's.
+ * give up with 409. The widget adds and removes the same way, one entry at a
+ * time, through /api/countdowns.
  *
  * Every database function makes its own admin client unless handed one, and
  * scopes every statement by `family_id` itself (the client bypasses RLS);
@@ -32,13 +31,12 @@
 import { createAdminClient } from "@/lib/db/server";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { invalidRequest, isUuid, type TaskDb } from "@/lib/integration-tasks";
-import { COUNTDOWN_ICONS, DEFAULT_COUNTDOWN_ICON } from "@/lib/countdown-icons";
+import { COUNTDOWN_ICONS, DEFAULT_COUNTDOWN_ICON, MAX_COUNTDOWN_TITLE } from "@/lib/countdown-icons";
 import { asJson } from "@/lib/db/json";
 
 export type CountdownDb = TaskDb;
-export { isUuid, COUNTDOWN_ICONS, DEFAULT_COUNTDOWN_ICON };
+export { isUuid, COUNTDOWN_ICONS, DEFAULT_COUNTDOWN_ICON, MAX_COUNTDOWN_TITLE };
 
-export const MAX_COUNTDOWN_TITLE = 60;
 /** Further attempts after a write lost to a concurrent one, before 409. */
 export const MAX_COUNTDOWN_RETRIES = 3;
 
@@ -93,8 +91,8 @@ export function describeCountdown(entry: Entry, today: string): CountdownView | 
 }
 
 /**
- * The countdowns the widget shows: today's and later ones (the widget hides
- * a passed date and drops it at its next save), the soonest first.
+ * The countdowns the widget shows: today's and later ones (a passed date is
+ * hidden, and dropped when the widget adds the next one), the soonest first.
  */
 export function visibleCountdowns(value: unknown, today: string): CountdownView[] {
   return entriesOf(value)
@@ -191,14 +189,21 @@ export async function listCountdowns(familyId: string, today: string, db: Countd
   return visibleCountdowns(row?.value, today);
 }
 
-/** POST /countdowns once the key and idempotency are dealt with. Throws on a database error. */
+/**
+ * POST /countdowns once the key and idempotency are dealt with. Throws on a
+ * database error. `dropPassed` is the widget's tidying: entries whose day has
+ * passed leave the list with this write.
+ */
 export async function addCountdown(
-  familyId: string, body: Record<string, unknown>, today: string, db: CountdownDb = createAdminClient(),
+  familyId: string, body: Record<string, unknown>, today: string, db: CountdownDb = createAdminClient(), dropPassed = false,
 ): Promise<Result> {
   const parsed = parseCountdown(body, today);
   if (!parsed.ok) return invalidRequest(parsed.error);
   const entry = parsed.value;
-  const outcome = await changeCountdowns(familyId, (entries) => [...entries, entry as unknown as Entry], db);
+  const outcome = await changeCountdowns(familyId, (entries) => [
+    ...(dropPassed ? entries.filter((e) => !(typeof e.date === "string" && e.date < today)) : entries),
+    entry as unknown as Entry,
+  ], db);
   if ("status" in outcome) return outcome;
   return { status: 201, response: { countdown: describeCountdown(entry as unknown as Entry, today) } };
 }
@@ -211,6 +216,13 @@ export async function addCountdown(
 export async function deleteCountdown(familyId: string, id: string, db: CountdownDb = createAdminClient()): Promise<Result> {
   const notFound: Result = { status: 404, response: { error: "no such countdown", code: "not_found" } };
   if (!isUuid(id)) return notFound;
+  return removeCountdown(familyId, id, db);
+}
+
+/** The same for the widget's own button, which holds whatever id the entry was stored with. */
+export async function removeCountdown(familyId: string, id: unknown, db: CountdownDb = createAdminClient()): Promise<Result> {
+  const notFound: Result = { status: 404, response: { error: "no such countdown", code: "not_found" } };
+  if (typeof id !== "string" || !id) return notFound;
   const outcome = await changeCountdowns(familyId, (entries) => {
     const kept = entries.filter((e) => e.id !== id);
     return kept.length === entries.length ? notFound : kept;
