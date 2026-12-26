@@ -28,7 +28,8 @@ export default function SetupPinPage() {
   const { data: state } = useSetupState();
   const digits = useRef<PinDigitsHandle>(null);
   const [first, setFirst] = useState<string | null>(null);
-  const [mismatch, setMismatch] = useState(false);
+  // The last attempt set nothing: the two entries differed, or saving failed.
+  const [problem, setProblem] = useState<"mismatch" | "saveError" | null>(null);
   // Continue was pressed with the digits typed only once: nothing is set yet.
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -41,13 +42,13 @@ export default function SetupPinPage() {
     setUnconfirmed(false);
     if (first === null) {
       setFirst(pin);
-      setMismatch(false);
+      setProblem(null);
       digits.current?.reset();
       return;
     }
     if (pin !== first) {
       setFirst(null);
-      setMismatch(true);
+      setProblem("mismatch");
       digits.current?.reset();
       return;
     }
@@ -68,16 +69,18 @@ export default function SetupPinPage() {
       console.error("setup/pin: save failed:", err);
       toast.error(t("saveError"));
       setFirst(null);
+      setProblem("saveError");
       digits.current?.reset();
     } finally {
       setSaving(false);
     }
   };
 
-  // Typed once is not set. Going on from here looked like a PIN had been
-  // chosen while Settings stayed open; Skip is the way on without one.
+  // Typed once is not set, nor is a PIN that was mistyped or not saved. Going
+  // on from here looked like a PIN had been chosen while Settings stayed open;
+  // Skip is the way on without one.
   const onContinue = () => {
-    if (first === null || saved || alreadySet) return;
+    if (saved || alreadySet || (first === null && problem === null)) return;
     setUnconfirmed(true);
     digits.current?.reset();
     throw new Error("PIN not confirmed");
@@ -110,8 +113,8 @@ export default function SetupPinPage() {
           ) : (
             <div className="flex flex-col items-center gap-4 py-2">
               <p className="text-sm text-center" aria-live="polite" data-testid="setup-pin-prompt">
-                {mismatch ? (
-                  <span className="text-destructive">{t("mismatch")}</span>
+                {problem ? (
+                  <span className="text-destructive">{t(problem)}</span>
                 ) : first === null ? (
                   t("enter")
                 ) : unconfirmed ? (

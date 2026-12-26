@@ -32,7 +32,7 @@ test.describe("the route", () => {
     sys: { sunrise: 1, sunset: 2 }, name: "Hamburg", timezone: 0,
   };
 
-  async function updatedAt(headers: Record<string, string>) {
+  async function reading(headers: Record<string, string>) {
     const real = globalThis.fetch;
     const key = process.env.OPENWEATHERMAP_API_KEY;
     process.env.OPENWEATHERMAP_API_KEY = "weather-age-test-key";
@@ -40,7 +40,7 @@ test.describe("the route", () => {
       stubSessionAnswer(input, init) ?? json(CURRENT, headers)) as typeof fetch;
     try {
       const res = await weatherGet(new NextRequest("https://kb.example.com/api/weather?city=Hamburg&lang=en&units=metric", { headers: { cookie: stubSessionCookie } }));
-      return (await res.json()).updatedAt;
+      return (await res.json()) as { updatedAt: number; ageMs: number };
     } finally {
       globalThis.fetch = real;
       if (key === undefined) delete process.env.OPENWEATHERMAP_API_KEY; else process.env.OPENWEATHERMAP_API_KEY = key;
@@ -48,11 +48,17 @@ test.describe("the route", () => {
   }
 
   test("says when the provider answered: a cached copy keeps the Date it came with", async () => {
-    expect(await updatedAt({ date: "Wed, 23 Dec 2026 07:05:00 GMT" })).toBe(Date.UTC(2026, 11, 23, 7, 5));
+    expect((await reading({ date: "Wed, 23 Dec 2026 07:05:00 GMT" })).updatedAt).toBe(Date.UTC(2026, 11, 23, 7, 5));
   });
 
   test("without a Date header, when the reading was taken", async () => {
-    expect(await updatedAt({})).toBe(1_700_000_000_000);
+    expect((await reading({})).updatedAt).toBe(1_700_000_000_000);
+  });
+
+  test("and how old that is by the server's clock, never less than nothing", async () => {
+    const { ageMs } = await reading({ date: new Date(Date.now() - 30 * MIN).toUTCString() });
+    expect(Math.abs(ageMs - 30 * MIN)).toBeLessThan(10_000);
+    expect((await reading({ date: new Date(Date.now() + 5 * MIN).toUTCString() })).ageMs).toBe(0);
   });
 });
 
@@ -86,10 +92,13 @@ test.describe("on screen", () => {
   let dom: DomRender;
   let client: QueryClient;
   let ageMs: number;
+  /** How far this screen's clock is ahead of the server's. */
+  let fastBy: number;
 
   const day = (i: number) => new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10);
   test.beforeEach(async () => {
     ageMs = 5 * MIN;
+    fastBy = 0;
     useFamilyStore.setState({ family: { id: "fam-weather", name: "Test" } as Family });
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
@@ -102,7 +111,7 @@ test.describe("on screen", () => {
       if (url.includes("/api/weather")) {
         return json({
           temp: 14, feelsLike: 13, condition: "Snow", conditionMain: "Snow", conditionIcon: "13d", humidity: 80, windSpeed: 5, location: "Hamburg",
-          high: 16, low: 9, visibility: 10, sunrise: "07:41", sunset: "16:22", timezoneOffset: 0, units: "metric", updatedAt: Date.now() - ageMs,
+          high: 16, low: 9, visibility: 10, sunrise: "07:41", sunset: "16:22", timezoneOffset: 0, units: "metric", updatedAt: Date.now() - fastBy - ageMs, ageMs,
         });
       }
       if (url.includes("weather_effects")) return json([{ value: { enabled: true } }]);
@@ -155,9 +164,23 @@ test.describe("on screen", () => {
     for (const m of marks) expect(m).toMatch(/As of .*\d{1,2}:\d{2}/);
   });
 
-  for (const [label, age, effects] of [["fresh", 5 * MIN, ["snow"]], ["hours old", 3 * 60 * MIN, []]] as const) {
+  for (const fast of [3 * 60 * MIN, -3 * 60 * MIN]) {
+    test(`a screen whose clock is ${fast > 0 ? "ahead" : "behind"} by hours still tells fresh from old`, async () => {
+      fastBy = fast;
+      await bothHomes();
+      await until(() => all("weather-today-range").length === 2);
+      expect(all("weather-stale")).toEqual([]);
+      ageMs = 50 * MIN;
+      await client.refetchQueries({ queryKey: ["weather"] });
+      await until(() => all("weather-stale").length === 2);
+      expect(all("weather-stale")).toHaveLength(2);
+    });
+  }
+
+  for (const [label, age, fast, effects] of [["fresh", 5 * MIN, 0, ["snow"]], ["fresh, on a screen hours ahead", 5 * MIN, 3 * 60 * MIN, ["snow"]], ["hours old", 3 * 60 * MIN, 0, []]] as const) {
     test(`snow in a reading that is ${label}: ${effects.length ? "it falls" : "nothing falls"}`, async () => {
       ageMs = age;
+      fastBy = fast;
       const { WeatherEffects } = require("../src/components/weather-effects") as typeof import("../src/components/weather-effects");
       await mount(createElement(WeatherEffects));
       await until(() => client.getQueriesData({ queryKey: ["weather"] }).some(([, d]) => d) && useFloorWeather.getState().home.effects.length > 0 === effects.length > 0);

@@ -2,9 +2,9 @@
 
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { format } from "date-fns";
 import type { BackupFailure } from "@/lib/update-status";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 /**
  * The top of Settings when an automatic update waits because the backup it
@@ -15,6 +15,7 @@ import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 export function UpdateBackupNotice({ failure }: { failure: BackupFailure | null | undefined }) {
   const t = useTranslations("settings.updateStatus");
   const dateLocale = useDateFnsLocale();
+  const { formatDateTime } = useTimeFormat();
   if (!failure) return null;
 
   const at = new Date(failure.at);
@@ -38,7 +39,7 @@ export function UpdateBackupNotice({ failure }: { failure: BackupFailure | null 
               ? t("backupSpaceBody", { need: gb(failure.needMb, Math.ceil), free: gb(failure.freeMb, Math.floor) })
               : t("backupFailedBody")}{" "}
             {failure.retries ? t("backupRetries") : t("backupNextUpdate")}
-            {Number.isNaN(at.getTime()) ? "" : ` ${t("pullAt", { time: format(at, "PPp", { locale: dateLocale }) })}`}
+            {Number.isNaN(at.getTime()) ? "" : ` ${t("pullAt", { time: formatDateTime(at) })}`}
           </p>
           {failure.dir && <p className="break-words text-xs text-muted-foreground">{t("backupFolder", { folder: failure.dir })}</p>}
           {failure.logFile && <p className="text-xs text-muted-foreground">{t("detailsLog", { log: failure.logFile })}</p>}

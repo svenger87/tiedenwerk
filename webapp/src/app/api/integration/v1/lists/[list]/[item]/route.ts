@@ -154,7 +154,8 @@ export async function PATCH(
           // and renaming a done one ticked it again for today. Sent alone it
           // still is one: a chore may be done before it is due.
           const editsMore = ["summary", "due", ...TASK_ONLY_FIELDS].some((field) => field in body);
-          const unchanged = editsMore && toListItem(def, task, { now, timeZone }).status === status;
+          // The task as stored, not under the repetition this patch gives it.
+          const unchanged = editsMore && toListItem(def, taskRow, { now, timeZone }).status === status;
           if (!unchanged) {
             const result = completionUpdate(task, status, now, timeZone);
             if (!result.ok) {

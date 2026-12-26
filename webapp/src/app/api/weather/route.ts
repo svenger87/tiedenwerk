@@ -69,6 +69,9 @@ export async function GET(request: NextRequest) {
     // null when the key or the provider will not give it.
     const airQuality = data.coord ? await fetchAirQuality(data.coord, apiKey) : null;
 
+    // When the provider gave this reading.
+    const updatedAt = answeredAt ?? (typeof data.dt === "number" ? data.dt * 1000 : undefined);
+
     // Transform to our format
     const weather = {
       temp: Math.round(data.main.temp),
@@ -104,7 +107,9 @@ export async function GET(request: NextRequest) {
       // When the provider gave this reading, epoch milliseconds: the copy the
       // server holds outlives a provider that stopped answering, and the
       // screen has to be able to tell (lib/weather-age.ts).
-      updatedAt: answeredAt ?? (typeof data.dt === "number" ? data.dt * 1000 : undefined),
+      updatedAt,
+      // The same as an age, by this server's clock: the screen's may be wrong.
+      ageMs: updatedAt === undefined ? undefined : Math.max(0, Date.now() - updatedAt),
     };
 
     return NextResponse.json(weather);

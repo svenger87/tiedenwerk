@@ -189,6 +189,8 @@ export async function changeArrived(queryClient: QueryClient, op: OfflineQueueOp
   try {
     const older = supersededBy(op, (await getAllOperations(op.familyId)).filter(({ id }) => !ids.includes(id)));
     for (const { id, data } of older.trimmed) await updateQueueOperation(id, { data });
+    // On screen too, before the newer change goes: else the old value shows until the next read.
+    if (older.trimmed.length > 0) await refreshQueue(op.familyId);
     dropped = older.dropped;
   } catch (error) {
     console.error("Failed to clear older changes from the offline queue:", error);

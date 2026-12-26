@@ -244,6 +244,21 @@ test.describe("event reminders at the time each device chose", () => {
     expect(sent()).toEqual(["phone: Zahnarzt / Beginnt um 19:45"]);
     expect(tables.scheduled_notifications[0].body).toBe("Beginnt um 19:45");
   });
+
+  // The language alone says 12 hours for "en"; the screens go by the setting, 24 until it is changed.
+  for (const [theme, time] of [[null, "18:42"], [{ use24Hour: true }, "18:42"], [{ use24Hour: false }, "06:42 PM"]] as const) {
+    test(`an English family's clock setting ${JSON.stringify(theme)}: the push says ${time}`, async () => {
+      zone("UTC");
+      language("en-US");
+      if (theme) tables.settings.push({ family_id: FAMILY, key: "theme", value: theme });
+      device("phone", { default_event_reminder_minutes: 15 });
+      event("Dentist", "2026-12-05T18:42:00+00:00");
+      await runFrom("2026-12-05T18:25:00Z", 5);
+      const plain = (s: string) => s.replace(/\s/g, " ");
+      expect(sent().map(plain)).toEqual([`phone: Dentist / Starts at ${time}`]);
+      expect(plain(tables.scheduled_notifications[0].body)).toBe(`Starts at ${time}`);
+    });
+  }
 });
 
 test.describe("a read that fails", () => {
