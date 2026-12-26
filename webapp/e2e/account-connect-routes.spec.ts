@@ -196,6 +196,24 @@ test.describe("CalDAV discovery", () => {
     expect(requests).toBe(0);
   });
 
+  test("digits in the address are not read as the server's answer", async () => {
+    // Ports below 1024: nothing on a test machine listens on 401 or 404.
+    for (const [server_url, reason] of [
+      ["http://127.0.0.1:401/", "refused"],
+      ["http://127.0.0.1:404/", "refused"],
+      ["http://cloud401.e2e.invalid/", "dns"],
+      ["http://cloud404.e2e.invalid/", "dns"],
+    ]) {
+      const res = await call(caldavDiscover, { ...connect(), server_url });
+      expect([res.body.ok, res.body.reason], `${server_url}: ${res.text}`).toEqual([false, reason]);
+    }
+  });
+
+  test("https:// to a server that only speaks http is not called a certificate problem", async () => {
+    const res = await call(caldavDiscover, { ...connect(), server_url: `${base.replace("http:", "https:")}/` });
+    expect([res.body.ok, res.body.reason], res.text).toEqual([false, "unknown"]);
+  });
+
   test("another family, a missing field or no session is refused before the server is asked", async () => {
     expect((await call(caldavDiscover, { ...connect(), family_id: OTHER_FAMILY })).status).toBe(401);
     expect((await call(caldavDiscover, connect(), null)).status).toBe(401);
