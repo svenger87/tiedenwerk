@@ -1769,7 +1769,7 @@
       "quotesLanguageDescription": "The languages of the quotes on the screensaver card. Tick the languages to draw from; with several ticked, the quotes take turns across them, so consecutive quotes come in different languages. Every language the board speaks has a quote bank",
       "quotesLanguageHint": "None ticked is Automatic: the quotes follow the board's language.",
       "showPhotoInfoLabel": "Photo information",
-      "showPhotoInfoDescription": "Under each photo, the day it was taken and the place, where the source knows them, and its caption",
+      "showPhotoInfoDescription": "Under each photo, the day it was taken and the place, where the source knows them, and its caption. To find the place name for your own photos and iCloud photos, their positions (rounded to about 100 m) are sent to map services outside your home: Photon by komoot and OpenStreetMap’s Nominatim, unless this server uses its own. Switched off, nothing is sent.",
       "weatherEffectsLabel": "Weather effects",
       "weatherEffectsDescription": "Snow, rain, frost and more over the photos, as on Home. Which effects and when are set under <link>Weather</link>.",
       "birthdayCountLabel": "Number of birthdays",
@@ -2496,6 +2496,7 @@
       "albumAuto": "Automatic (monthly album)",
       "albumPhotosCount": "{count} photos",
       "currentMonthAlbumHint": "Current month album: {name} ({count} photos)",
+      "noMonthAlbumHint": "No album for this month found, so the screensaver shows no Immich photos. Name one “{wallpaper}” or “{month}”, or pick an album here.",
       "albumsRefreshButton": "Refresh albums",
       "immichDisconnectButton": "Disconnect",
       "immichDisconnectDialogTitle": "Disconnect Immich?",
@@ -2513,6 +2514,12 @@
       "showKey": "Show key",
       "hideKey": "Hide key",
       "immichConnectionFailed": "Connection failed",
+      "immichError": {
+        "wrong_key": "Immich does not accept this API key. Copy it again, or create a new one in Immich.",
+        "no_permission": "This API key may not read albums. Create one in Immich with the permissions to read albums and photos (album.read, asset.read, asset.view, asset.download).",
+        "not_immich": "No Immich answers at this address. Check it: with http:// or https://, without /api.",
+        "unreachable": "Tiedenwerk’s server cannot reach Immich right now. Check the address and that Immich is running."
+      },
       "immichConnectionSuccess": "Connection successful!",
       "immichConnecting": "Connecting…",
       "immichConnectSubmit": "Connect",
@@ -2604,6 +2611,7 @@
       },
       "sourceIcloudLabel": "iCloud Shared Album",
       "sourceIcloudSuffix": "from your iPhone",
+      "positionNotice": "If a photo carries the position where it was taken, that position (rounded to about 100 m) is sent to map services outside your home, Photon by komoot and OpenStreetMap’s Nominatim (unless this server uses its own), to get the place name. The photo itself is not sent. To switch this off: <link>Settings → Screensaver → Photo information</link>.",
       "upload": {
         "heading": "Your own photos",
         "description": "Upload pictures directly — no server, no account, no API key.",

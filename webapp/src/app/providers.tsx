@@ -39,6 +39,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { isSafetyBannerSkipPath, isScreensaverSkipPath } from "@/lib/constants";
 import { previewLayoutOf, screensaverAllowed, SCREENSAVER_PREVIEW_EVENT, wakesScreen, type PreviewLayout } from "@/lib/screensaver-gate";
+import { cookingHeld, subscribeCookingHold } from "@/lib/cooking-hold";
 import { slideshowHeld, subscribeSlideshowHold } from "@/lib/slideshow-hold";
 import { promptShownOn } from "@/lib/home/action-prompt";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
@@ -190,9 +191,11 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // phone is somebody's own screen, and pulling it back mid-read is hostile.
   // Paused while an assistant request waits, so a panel never walks away
   // from somebody typing the PIN.
-  // Nor from a Diashow somebody started (lib/slideshow-hold.ts).
+  // Nor from a Diashow somebody started (lib/slideshow-hold.ts), nor from a
+  // recipe somebody is cooking from (lib/cooking-hold.ts).
   const slideshow = useSyncExternalStore(subscribeSlideshowHold, slideshowHeld, () => false);
-  useReturnToDashboard({ enabled: (device?.is_kiosk ?? false) && pendingAssistantActions === 0 && !slideshow });
+  const cooking = useSyncExternalStore(subscribeCookingHold, cookingHeld, () => false);
+  useReturnToDashboard({ enabled: (device?.is_kiosk ?? false) && pendingAssistantActions === 0 && !slideshow && !cooking });
 
   const skipScreensaver = isScreensaverSkipPath(pathname);
 
@@ -270,6 +273,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     safetyAlert: safety.alerts.length > 0,
     safetyAllClear: !!allClear,
     slideshow,
+    cooking,
   });
   useEffect(() => {
     if (showScreensaver) {
