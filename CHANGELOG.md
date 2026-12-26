@@ -8,6 +8,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A guide for connecting your own programs.** The wiki has a new page, *Integration API*: how to make a token, what each permission allows, three examples to copy (read the day, add a shopping item, follow what happens), what to do about errors, and a list of every call.
 - **Open an appointment from Home.** Tap a time or an all-day entry to see its calendar details. Both the built-in board and custom layouts keep today’s timed plans first. Wide screens now have buttons to reach menu items that would otherwise be off screen.
 - **A direct start for the public demo.** Visitors can explore the sample household with one tap and see how to set up their own board. The shortcut appears only on a server configured as a demo. The sample children now have saving goals, completed tasks and points they can spend on family rewards.
 
@@ -129,6 +130,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Integration API: a repeated request adds one thing, not two.** When the answer to an "add" got lost and the program asked again with the same `Idempotency-Key` while the first request was still running, or while the database was slow, an appointment, shopping item, task, recipe, meal, message, birthday, countdown, timer or reward request could be made twice. The key is now taken before anything is written. If Tiedenwerk can't check the key, it answers `503` and writes nothing. If a request broke off while writing, the same key answers `409` for up to a day instead of writing again; look on the board and use a new key if the entry is missing. Assistants can send an `idempotency_key` with the tools that add or do something, so their retry is safe too.
+- **Integration API: a slow database no longer replays old events.** `GET /info` gave `0` as the place to start when it could not read the event log, and `GET /events` looked as if nothing had happened. Both now answer `503`, which means "try again".
+- **The Integration API's description lists every error a call can answer,** so a program built from it can tell "try again" from "this token is no longer valid".
 - **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
 - **Cameras survive a hiccup.** When the camera list or its stored passwords can't be read, adding or changing a camera is refused with a message instead of removing the other cameras or their passwords. A failed load no longer looks like "no cameras".
 - **Countdowns are added and removed one at a time.** Adding one while the list had not loaded removed all the others, and two screens adding at the same moment lost one. The card also says when the countdowns could not be loaded.
