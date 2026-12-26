@@ -174,6 +174,37 @@ test.describe("a burst of change events is one refetch per list", () => {
     client.clear();
   });
 
+  test("a read cancelled by an optimistic update is not started again before the write is through", async () => {
+    const client = new QueryClient();
+    const key = ["events", "fam"];
+    const batch = invalidationBatch(client, { delayMs: 10, maxWaitMs: 50 });
+    const { server, off, shown } = list(client, 100);
+    await wait(150);
+
+    server.value = 2;
+    batch.invalidateQueries({ queryKey: key });
+    await wait(40); // the read of 2 is under way
+    batch.invalidateQueries({ queryKey: key });
+    await wait(30); // and noted as too early
+    expect(server.reads).toBe(2);
+
+    // What useReorderCatalogue and the game switches do.
+    await client.cancelQueries({ queryKey: key });
+    expect(client.getQueryState(key)?.isInvalidated, "stale until somebody writes or reads it").toBe(true);
+    client.setQueryData(key, 3);
+    const seen = new Set<unknown>();
+    const stop = client.getQueryCache().subscribe(() => seen.add(shown()));
+    await wait(300); // the write is slower than a read
+    expect(server.reads, "no read before the write is through").toBe(2);
+    server.value = 3;
+    await client.invalidateQueries({ queryKey: key });
+    expect(server.reads).toBe(3);
+    expect([...seen], "the old state never came back").toEqual([3]);
+    stop();
+    off();
+    client.clear();
+  });
+
   test("the hook invalidates through the batch only", () => {
     const src = readFileSync("src/hooks/use-realtime.ts", "utf8");
     expect(src).not.toContain("queryClient.invalidateQueries(");

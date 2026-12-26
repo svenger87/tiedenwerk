@@ -19,7 +19,10 @@ import type { InvalidateQueryFilters, Query, QueryClient } from "@tanstack/react
  * database before the change it is now being told about, and its success would
  * mark the list as fresh. So a query that is fetching when its invalidation
  * goes out is invalidated once more when that fetch is over: at most one
- * request at a time, and the last one started after the last change.
+ * request at a time, and the last one started after the last change. A fetch
+ * that was cancelled is not followed up: whoever cancelled it (an optimistic
+ * update) is about to write, and reading before that write is through would
+ * put the old state back on screen. The list is only marked stale.
  *
  * Only `invalidateQueries` goes through here. Anything that has to read the
  * cache at the moment of the event (a creature cheering for a ticked task)
@@ -45,13 +48,20 @@ export function invalidationBatch(
   let stopWatching: (() => void) | null = null;
 
   const watch = () => {
-    stopWatching ??= client.getQueryCache().subscribe(({ type, query }) => {
+    stopWatching ??= client.getQueryCache().subscribe((event) => {
+      const { query } = event;
+      if (event.type !== "updated" && event.type !== "removed") return;
       if (!readTooEarly.has(query)) return;
-      if (type !== "removed" && query.state.fetchStatus !== "idle") return;
+      if (event.type === "updated" && query.state.fetchStatus !== "idle") return;
       const refetchType = readTooEarly.get(query);
       readTooEarly.delete(query);
       if (readTooEarly.size === 0) unwatch();
-      if (type === "removed") return;
+      if (event.type === "removed") return;
+      if (event.action.type !== "success" && event.action.type !== "error") {
+        // Cancelled.
+        query.invalidate();
+        return;
+      }
       // Not from inside the finishing fetch's own notification.
       const before = disposals;
       setTimeout(() => {
