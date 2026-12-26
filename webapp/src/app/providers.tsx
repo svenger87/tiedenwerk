@@ -22,6 +22,7 @@ import { Screensaver } from "@/components/screensaver";
 import { useLayoutDefaults, useLayouts, useOwnDeviceLayout } from "@/hooks/use-layouts";
 import { AppQueryClient } from "@/lib/app-query-client";
 import { AuthGuard } from "@/components/auth-guard";
+import { RestoreReportDialog } from "@/components/restore-report-dialog";
 import { clearUnlock, isSettingsPath } from "@/lib/pin-session";
 import { PWAProvider } from "@/components/pwa-provider";
 import { KioskProvider } from "@/components/kiosk-provider";
@@ -333,6 +334,7 @@ export function Providers({ children }: { children: ReactNode }) {
             mobileOffset={{ bottom: "var(--toast-bottom)" }}
           />
           <WhatsNewNotice />
+          <RestoreReportDialog />
           <SettingsUnlockReaper />
           <StorageMigration>
             <AuthGuard>
