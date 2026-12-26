@@ -93,15 +93,15 @@ From 1.50 `./start.sh` reads `.env` the way Compose does, and both lines work. N
 
 **With a copy** (`.env.keep`, `.env.before-fix`, a backup): copy it back to `webapp/docker/.env` and `./start.sh up`.
 
-**Without one,** a new `.env` has new passwords, and the existing database refuses them (`kinboard-db-init` keeps waiting, then *password authentication failed for user "supabase_admin"*). Your data is fine. Plain `./setup.sh` stops here and says so; `--new-passwords` makes the new `.env` anyway. Then give the database its new password before starting the rest:
+**Without one,** a new `.env` has new passwords, and the existing database refuses them (`tiedenwerk-db-init` keeps waiting, then *password authentication failed for user "supabase_admin"*). Your data is fine. Plain `./setup.sh` stops here and says so; `--new-passwords` makes the new `.env` anyway. Then give the database its new password before starting the rest:
 
 ```bash
 cd /path/to/tiedenwerk && ./setup.sh --new-passwords    # your install folder: tiedenwerk, or kinboard for an install from before the rename
 cd webapp/docker
 docker compose -f docker-compose.yml up -d db
-until docker exec kinboard-db pg_isready -q; do sleep 2; done
+until docker exec tiedenwerk-db pg_isready -q; do sleep 2; done
 P=$(grep -E '^POSTGRES_PASSWORD=' .env | tail -n1 | cut -d= -f2- | tr -d '"')
-docker exec -i kinboard-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -v pw="$P" <<'SQL'
+docker exec -i tiedenwerk-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -v pw="$P" <<'SQL'
 ALTER ROLE supabase_admin WITH PASSWORD :'pw';
 ALTER ROLE postgres WITH PASSWORD :'pw';
 ALTER ROLE authenticator WITH PASSWORD :'pw';
