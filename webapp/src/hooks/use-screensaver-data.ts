@@ -20,10 +20,11 @@ import { entryListDay, HOLIDAY_COLOR, keyToDate } from "@/lib/holiday-entries";
 import { toLocalDateKey } from "@/lib/local-date";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { aspectOf } from "@/lib/photo-fit";
+import { weatherExpired } from "@/lib/weather-age";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
 import { photoTakenDateLabel } from "@/lib/photo-info";
-import { PhotoBlobCache, PhotoRotation, type LoadedPhoto, type PhotoLoader } from "@/lib/screensaver-photo-cache";
+import { fetchPhotoBlob, firstPhotoThatLoads, PhotoBlobCache, PhotoRotation, type LoadedPhoto, type PhotoLoader } from "@/lib/screensaver-photo-cache";
 import type { ScreensaverPhoto } from "@/hooks/use-photo-source";
 import { eventLocalRange } from "@/lib/all-day";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
@@ -89,6 +90,11 @@ async function decodeBlobImage(
         resolve();
         return;
       }
+      // Already failed: its error event is past and would never be heard.
+      if (img.complete) {
+        reject(new Error("image failed to load"));
+        return;
+      }
       img.onload = () => resolve();
       img.onerror = () => reject(new Error("image failed to load"));
     });
@@ -122,9 +128,8 @@ async function decodeBlobImage(
  * goes away.
  */
 const loadPhotoBlob: PhotoLoader = async (url, signal) => {
-  const response = await fetch(url, { signal });
-  if (!response.ok) return null;
-  const blob = await response.blob();
+  const blob = await fetchPhotoBlob(url, signal);
+  if (!blob) return null;
   const blobUrl = URL.createObjectURL(blob);
   const decoded = await decodeBlobImage(blobUrl);
   if (!decoded || signal.aborted) {
@@ -217,7 +222,12 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
   // Weather chip (renders nothing when unconfigured)
   // `weather` is null when the server has no weather service (no API key);
   // a location it cannot resolve is an error, with no data.
-  const { data: weather, isError: weatherFailed } = useWeather();
+  // A reading hours old is no reading: the screensaver has no room to say
+  // from when it is, and across a room 14° is read as now.
+  const { data: latestWeather, isError: weatherError } = useWeather();
+  const weatherTooOld = weatherExpired(latestWeather, instant.getTime());
+  const weather = weatherTooOld ? undefined : latestWeather;
+  const weatherFailed = weatherError || weatherTooOld;
 
   // The energy card's rows, read off the energy model from the family's one
   // poll, as the energy page and Home read them (units, sign, the grid from
@@ -334,19 +344,15 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
     [photoList],
   );
 
-  // Initialize: load the first photo of a freshly dealt bag
+  // Initialize: load the first photo of a freshly dealt bag, and the next
+  // one when it fails. Nothing else here would try again: the rotation only
+  // starts once a photo is on screen.
   useEffect(() => {
     if (!cache || photoList.length === 0 || current) return;
-    let alive = true;
-    const photo = photoById(rotation.next(photoIds, null));
-    if (photo) {
-      void cache.ensure(photo).then((loaded) => {
-        if (alive && loaded) setCurrent(loaded);
-      });
-    }
-    return () => {
-      alive = false;
-    };
+    return firstPhotoThatLoads(async () => {
+      const photo = photoById(rotation.next(photoIds, null));
+      return photo ? cache.ensure(photo) : null;
+    }, setCurrent);
   }, [cache, photoList, photoIds, current, rotation, photoById]);
 
   // Rotate photos at configured interval — preload fully before switching

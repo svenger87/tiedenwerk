@@ -147,6 +147,14 @@ export function useHomeAssistantConnectionCheck(enabled: boolean) {
   });
 }
 
+/**
+ * Whether the last check found a saved Home Assistant that does not answer.
+ * An error is a check that got no answer at all: not known to be well either.
+ */
+export function isHaUnreachable(check: { data?: HAConnectionState; isError: boolean }): boolean {
+  return check.isError || check.data === "unreachable";
+}
+
 // Hook to test Home Assistant connection before saving
 export function useTestHomeAssistantConnection() {
   return useMutation({
@@ -363,19 +371,11 @@ export function useCreateDashboard() {
   return useMutation({
     mutationFn: async (dashboard: Omit<Dashboard, "id" | "position" | "created_at" | "cards">) => {
       const statusResponse = await fetch(`/api/settings?family_id=${family?.id}&key=${SETTINGS_KEYS.homeAssistant}`);
-      let settings: HomeAssistantSettings = {
-        url: "",
-        access_token: "",
-        dashboards: [],
-      };
-
-      if (statusResponse.ok) {
-        const data = await statusResponse.json();
-        if (data.value) {
-          settings = data.value;
-          if (!settings.dashboards) settings.dashboards = [];
-        }
-      }
+      // Not "no dashboards yet": the new one would replace the others.
+      if (!statusResponse.ok) throw new Error("Failed to get settings");
+      const data = await statusResponse.json();
+      const settings: HomeAssistantSettings = data.value ?? { url: "", access_token: "", dashboards: [] };
+      if (!settings.dashboards) settings.dashboards = [];
 
       const newDashboard: Dashboard = {
         ...dashboard,

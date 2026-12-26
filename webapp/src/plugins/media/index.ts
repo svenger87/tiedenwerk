@@ -1,7 +1,6 @@
 import { Music } from "lucide-react";
 import type { SurfacePlugin } from "../types";
 import { useMediaPlayersCount } from "@/hooks/use-media-players";
-import { MediaPlayerWidget } from "@/components/widgets/media-player-widget";
 
 export const mediaPlugin: SurfacePlugin = {
   id: "media",
@@ -12,7 +11,7 @@ export const mediaPlugin: SurfacePlugin = {
     titleKey: "settingsTitle",
     descriptionKey: "settingsDescription",
   },
-  dashboardWidget: MediaPlayerWidget,
+  hasDashboardWidget: true,
   isNavVisible: (ctx) => {
     if (ctx.ownDataLoading) return "loading";
     return (ctx.ownDataCount ?? 0) > 0;

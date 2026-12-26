@@ -289,6 +289,7 @@ test("a backup made before the series were exported restores, its events let go 
   const { status, json } = await restore(old);
   expect(status, JSON.stringify(json)).toBe(200);
   expect(json.warnings).toContainEqual(expect.stringContaining(`events: ${source.occurrences} occurrence(s)`));
+  expect(json.notices).toContainEqual({ kind: "single_events", count: source.occurrences });
 
   expect(await rows("event_series", "family_id", json.family_id)).toHaveLength(0);
   const calendars = await rows("calendars", "family_id", json.family_id, "id");
@@ -353,6 +354,7 @@ test("a restore not signed in to a family that still exists here leaves its phot
   const { status, json } = await restore(backup);
   expect(status, JSON.stringify(json)).toBe(200);
   expect(json.warnings).toEqual([expect.stringContaining("photos: skipped 2 photo(s)")]);
+  expect(json.notices, "for the restore page: the kind and the real number").toEqual([{ kind: "photos_sign_in", count: 2 }]);
   expect(await rows("family_photos", "family_id", json.family_id)).toHaveLength(0);
   expect(await rows("rooms", "family_id", json.family_id)).toHaveLength(1);
 });
@@ -382,6 +384,21 @@ test("a backup naming a family that is not on this server takes no files from th
     await removeObjects("family-photos", leftovers);
     await rmdir(join(ROOT!, "family-photos", gone)).catch(() => {});
   }
+});
+
+test("a backup with two timetable rows for one day restores them as one, with every lesson", async () => {
+  // As an install could hold before migration 132 allowed one row per day.
+  const old = structuredClone(backup);
+  const person_id = old.data.people[0].id;
+  const day = (created_at: string, period: number, subject: string) => ({
+    id: crypto.randomUUID(), family_id: old.family.id, person_id, day_of_week: 1, created_at,
+    time_slots: [{ period, start: "08:00", end: "08:45", subject }],
+  });
+  old.data.schedules = [day("2026-12-01T00:00:00Z", 1, "Deutsch"), day("2026-12-02T00:00:00Z", 2, "Sport")];
+  const { status, json } = await restore(old);
+  expect(status, JSON.stringify(json)).toBe(200);
+  const restored = await rows("schedules", "family_id", json.family_id, "day_of_week, time_slots");
+  expect(restored.map((r) => [r.day_of_week, r.time_slots.map((l: any) => l.subject)])).toEqual([[1, ["Deutsch", "Sport"]]]);
 });
 
 test("a backup made before these tables were exported restores without them", async () => {

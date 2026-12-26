@@ -53,7 +53,7 @@ The default is 8 periods, 45 min each, with German-school-style breaks:
 8. 14:50–15:35
 ```
 
-Edit these via the **gear icon** in the page header → **Edit period grid**. Each period has start + end time. Add / remove rows as your school's bell schedule requires.
+Edit these via the **gear icon** in the page header → **Edit period grid**. Each period has start + end time. Add / remove rows as your school's bell schedule requires. A child at a school that rings at other times can have their own; the others keep the family's.
 
 ### 2. Subjects
 
@@ -85,7 +85,7 @@ Tap an empty cell → "Add lesson" dialog.
 
 - **Morning routine**: kids glance at the kiosk while eating breakfast → "okay, today is Math first period in Room A12"
 - **Friday-night-prep**: parent + kid review next week's schedule together, pre-pack anything weird
-- **Substitute schedule**: when school sends a one-off "no Math today, German instead" note, edit the cell directly. Reverts to the regular schedule by default the next week.
+- **Substitute schedule**: when school sends a one-off "no Math today, German instead" note, edit the cell directly, and change it back afterwards. The timetable is one regular week: an edit stays until you change it again.
 
 ## Persistence
 
@@ -101,7 +101,6 @@ Real-time published, so editing on a phone propagates to the kitchen wall in ~1 
 - **Multi-week / rotating schedules** (A/B weeks). Workaround: edit the whole week each Sunday for the next week.
 - **Substitute / cancellation tracking.** Edit cells directly when changes happen; no historical record.
 - **Homework tracking per subject.** Use [Tasks](Tasks) tagged with the subject name as a workaround.
-- **Multiple schools per family with different period grids.** One grid for the whole family.
 
 ## Related
 

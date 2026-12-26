@@ -115,6 +115,75 @@ export class PhotoBlobCache<P extends PhotoLike = PhotoLike> {
   }
 }
 
+/** Until a photo's server has begun to answer: a NAS may have to spin up first. */
+export const PHOTO_ANSWER_MS = 20_000;
+/** Until the photo is there once it has: a 25 MB original over slow Wi-Fi takes a while. */
+export const PHOTO_DOWNLOAD_MS = 60_000;
+
+/**
+ * A photo's bytes, or null when it cannot be had. A server that accepts the
+ * request and never answers, or stops halfway, counts as a failure: without
+ * a limit the screensaver waited on that one photo for good.
+ *
+ * Timers rather than AbortSignal.any/timeout, which an older wall tablet lacks.
+ */
+export async function fetchPhotoBlob(
+  url: string,
+  signal: AbortSignal,
+  { answerMs = PHOTO_ANSWER_MS, downloadMs = PHOTO_DOWNLOAD_MS } = {},
+): Promise<Blob | null> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  signal.addEventListener("abort", abort);
+  let timer = setTimeout(abort, answerMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!response.ok) {
+      // Nobody reads the error page: let the connection go.
+      void response.body?.cancel().catch(() => {});
+      return null;
+    }
+    timer = setTimeout(abort, downloadMs);
+    return await response.blob();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/** The wait before trying another photo when none is on screen yet: 1 s, doubling to a minute. */
+export function firstPhotoRetryMs(failures: number): number {
+  return Math.min(60_000, 1000 * 2 ** Math.min(failures, 6));
+}
+
+/**
+ * The first photo that loads, asking `attempt` for one after another until
+ * then. `cancel` ends it (the screensaver closed, or the list changed).
+ */
+export function firstPhotoThatLoads<P extends PhotoLike>(
+  attempt: () => Promise<LoadedPhoto<P> | null>,
+  show: (loaded: LoadedPhoto<P>) => void,
+  retryMs: (failures: number) => number = firstPhotoRetryMs,
+): () => void {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = async (failures: number) => {
+    const loaded = await attempt();
+    if (cancelled) return;
+    if (loaded) show(loaded);
+    else timer = setTimeout(() => void run(failures + 1), retryMs(failures));
+  };
+  void run(0);
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+}
+
 /**
  * The order photos are shown in: a shuffle bag over the ids.
  *

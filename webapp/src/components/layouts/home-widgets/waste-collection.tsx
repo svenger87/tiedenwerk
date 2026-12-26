@@ -4,14 +4,14 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
 import { useHomeDataContext } from "@/components/layouts/home-data-context";
-import { WASTE_PRESENTATION, useWasteDayLabel, useWasteLabels, wasteCollections } from "@/components/widgets/waste-collection-widget";
+import { useHasWasteCalendar, useWasteDayLabel, useWasteLabels, wasteCollections, wastePresentation, type WasteCollection } from "@/components/widgets/waste-collection-widget";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { personText, personTint } from "@/lib/person-color";
 import { HOME_ROW, HomeEmptyLine, HomeList } from "./list-shared";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard } from "./frame";
 
-type Entry = ReturnType<typeof wasteCollections>[number];
+type Entry = WasteCollection;
 
 const keyOf = (e: Entry) => e.id;
 
@@ -26,10 +26,12 @@ export function WasteCollectionHomeWidget({ editing }: HomeWidgetProps) {
   const { events, eventsError, today, zone } = useHomeDataContext();
   const labels = useWasteLabels();
   const dayLabel = useWasteDayLabel();
-  const entries = useMemo(() => wasteCollections(events, today, zone), [events, today, zone]);
+  const hasWasteCalendar = useHasWasteCalendar();
+  const entries = useMemo(() => wasteCollections(events, today, zone, hasWasteCalendar), [events, today, zone, hasWasteCalendar]);
 
   const renderItem = (e: Entry) => {
-    const presentation = WASTE_PRESENTATION[e.wasteType.id];
+    const presentation = wastePresentation(e.type);
+    const label = e.type ? labels[e.type] : e.title;
     const Icon = presentation.icon;
     const urgent = e.daysUntil <= 1;
     const when = dayLabel(e.date, e.daysUntil);
@@ -38,13 +40,13 @@ export function WasteCollectionHomeWidget({ editing }: HomeWidgetProps) {
         <div
           className={HOME_ROW}
           style={urgent ? { borderLeft: `4px solid ${presentation.color}` } : undefined}
-          aria-label={t("itemAria", { label: labels[e.wasteType.id], when })}
+          aria-label={t("itemAria", { label, when })}
         >
           <span className="shrink-0 rounded-[0.4em] p-[0.35em]" style={{ backgroundColor: personTint(presentation.color, 84), color: personText(presentation.color) }}>
             <Icon className="size-[0.9em]" strokeWidth={1.75} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="break-words home-body font-medium leading-snug">{labels[e.wasteType.id]}</p>
+            <p className="break-words home-body font-medium leading-snug">{label}</p>
             <p className="home-meta tabular-nums text-muted-foreground">
               {when}
               {e.date.getHours() > 0 && ` ${formatTime(e.date)}`}

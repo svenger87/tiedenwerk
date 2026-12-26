@@ -53,10 +53,16 @@ export async function GET(request: NextRequest) {
     // Ask for more than we need when shuffling, so "random" draws from the
     // album rather than from whichever page the server returned first.
     const requestedCount = random ? Math.max(limit * 4, 200) : limit;
-    const { items, containers, totalMatches } = await browse(settings.control_url, objectId, {
-      startingIndex: offset,
-      requestedCount,
-    });
+    let page = await browse(settings.control_url, objectId, { startingIndex: offset, requestedCount });
+    // A larger folder: draw from a stretch of it that starts anywhere, or
+    // nothing past the first few hundred files would ever be shown.
+    if (random && page.totalMatches > requestedCount) {
+      const start = Math.floor(Math.random() * (page.totalMatches - requestedCount + 1));
+      const stretch = await browse(settings.control_url, objectId, { startingIndex: start, requestedCount }).catch(() => page);
+      // A stretch of subfolders alone has no photos; the first page may.
+      if (stretch.items.length > 0) page = stretch;
+    }
+    const { items, containers, totalMatches } = page;
 
     const ordered = random ? shuffle(items) : items;
     // The photo is named by the id its own server gave it, not by an address.

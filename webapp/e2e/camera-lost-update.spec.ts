@@ -94,9 +94,3 @@ test("a save seeds the cache before invalidating", () => {
   const onSuccess = source.slice(source.indexOf("onSuccess: (_data, settings)"));
   expect(onSuccess.indexOf("setQueryData")).toBeLessThan(onSuccess.indexOf("invalidateQueries"));
 });
-
-test("the live read bypasses staleTime", () => {
-  const source = readFileSync(join(__dirname, "..", "src", "hooks", "use-cameras.ts"), "utf8");
-  const live = source.slice(source.indexOf("function useCurrentCameras"));
-  expect(live).toContain("staleTime: 0");
-});

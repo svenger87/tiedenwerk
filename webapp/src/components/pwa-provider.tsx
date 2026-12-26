@@ -78,12 +78,14 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isUpdateAvailable || !isIdle || hasAppliedRef.current) return;
 
-    /** True when there is nothing more to do (applied, or in the cooldown); false to look again later. */
+    /** True when there is nothing more to do; false to look again later (work in progress, or in the cooldown). */
     const tryApply = () => {
       if (hasUnsavedWork(document)) return false;
       try {
         const lastAttempt = Number(localStorage.getItem(AUTO_UPDATE_MARKER_KEY) ?? 0);
-        if (Date.now() - lastAttempt < AUTO_UPDATE_COOLDOWN_MS) return true;
+        // Again later, not never: a second deploy within the half hour finds a
+        // wall screen idle, and it stays idle, so nothing else would ask again.
+        if (Date.now() - lastAttempt < AUTO_UPDATE_COOLDOWN_MS) return false;
         localStorage.setItem(AUTO_UPDATE_MARKER_KEY, String(Date.now()));
       } catch {
         // Without persistent storage we cannot cap a reload loop. The

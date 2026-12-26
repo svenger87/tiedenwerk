@@ -215,7 +215,7 @@ EOF
 
 When you're ready to mount a touchscreen, see:
 
-- **[Wall-Screen](Wall-Screen)**: install the [desktop app](Desktop-App) on the wall PC (Windows or Linux), connect, switch on kiosk mode
+- **[Wall-Screen](Wall-Screen)**: install the [desktop app](Desktop-App) on the wall PC (Windows or Linux), connect, switch on *This is the wall screen*
 - without the app, in a browser: [Windows 11](Kiosk-Windows-11-Mele-4C), [Linux](Kiosk-Linux-Guidance)
 
 ## Next

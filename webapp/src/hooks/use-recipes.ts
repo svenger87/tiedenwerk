@@ -208,10 +208,12 @@ export function useRecipe(recipeId: string | null) {
         )
         .eq("id", recipeId)
         .eq("family_id", requireFamilyId(family))
-        .single();
+        // A recipe that is gone is an answer (null), not an error: on an error
+        // the last copy stays on screen.
+        .maybeSingle();
 
       if (error) throw error;
-      return data as RecipeWithIngredients;
+      return data as RecipeWithIngredients | null;
     },
     enabled: !!family?.id && !!recipeId,
   });
@@ -532,6 +534,8 @@ export interface ParsedRecipe {
     unit: string | null;
     notes: string | null;
     category: string | null;
+    /** The heading it stood under on the page ("Für den Teig"). */
+    group_name: string | null;
     sort_order: number;
   }[];
 }
@@ -587,6 +591,7 @@ export function useSaveParsedRecipe() {
                 unit: ing.unit,
                 notes: ing.notes,
                 category: ing.category,
+                group_name: ing.group_name,
                 sort_order: ing.sort_order,
               })),
             );

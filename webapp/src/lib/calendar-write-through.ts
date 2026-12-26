@@ -1,4 +1,4 @@
-import { google, type calendar_v3 } from "googleapis";
+import type { calendar_v3 } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { getGoogleOAuth2Client } from "@/lib/google-calendar-auth";
 import { getCaldavCredentials } from "@/lib/caldav-credentials";
@@ -15,9 +15,11 @@ import {
   caldavUidFromExternalId,
   isRecurrenceInstance,
   newCaldavUid,
+  patchCaldavCalendarObject,
 } from "@/lib/caldav-serialize";
 
 import { calendarWriteMode, type WritableCalendar } from "@/lib/calendar-write-mode";
+import { createGoogleEvent, linkGoogleEvent } from "@/lib/google-event-create";
 
 export { calendarWriteMode, type WritableCalendar };
 
@@ -75,25 +77,18 @@ export async function syncCreatedCalendarEvent(
       const db = createAdminClient();
       const auth = await getGoogleOAuth2Client(familyId);
       if (!auth) return { provider: "google", synced: false, reason: "google_not_connected" };
+      const { google } = await import("@/lib/google-apis");
       const client = google.calendar({ version: "v3", auth: auth.oauth2Client });
-      const { data } = await client.events.insert({
-        calendarId: calendar.google_calendar_id!,
-        requestBody: {
-          summary: event.title,
-          description: event.description ?? undefined,
-          location: event.location ?? undefined,
-          start: event.all_day ? { date: allDayDates?.start } : { dateTime: event.start_at },
-          end: event.all_day ? { date: allDayDates?.endExclusive } : { dateTime: event.end_at },
-          ...(event.person_id ? { extendedProperties: googlePersonProperty(event.person_id) } : {}),
-        },
+      const googleEventId = await createGoogleEvent(client.events, calendar.google_calendar_id!, event.id, {
+        summary: event.title,
+        description: event.description ?? undefined,
+        location: event.location ?? undefined,
+        start: event.all_day ? { date: allDayDates?.start } : { dateTime: event.start_at },
+        end: event.all_day ? { date: allDayDates?.endExclusive } : { dateTime: event.end_at },
+        ...(event.person_id ? { extendedProperties: googlePersonProperty(event.person_id) } : {}),
       });
-      if (!data.id) return { provider: "google", synced: false, reason: "provider_no_id" };
-      const { error } = await db
-        .from("events")
-        .update({ google_event_id: data.id })
-        .eq("id", event.id)
-        .eq("calendar_id", calendar.id);
-      if (error) throw error;
+      if (!googleEventId) return { provider: "google", synced: false, reason: "provider_no_id" };
+      await linkGoogleEvent(db, { id: event.id, calendar_id: calendar.id }, googleEventId);
       return { provider: "google", synced: true };
     }
 
@@ -137,7 +132,8 @@ export interface GoogleEventsApi {
 
 /** The two calls an edit or delete makes on a CalDAV server. */
 export interface CaldavEventsApi {
-  update(href: string, iCalString: string, etag: string | null): Promise<{ etag: string | null }>;
+  /** `revise` gets the object as the server holds it and returns it with the edit in it. */
+  update(href: string, revise: (current: string) => string, etag: string | null): Promise<{ etag: string | null }>;
   delete(href: string, etag: string | null): Promise<void>;
   create(calendarUrl: string, uid: string, iCalString: string): Promise<{ href: string; etag: string | null }>;
 }
@@ -164,6 +160,7 @@ export const defaultWriteThroughDeps: WriteThroughDeps = {
   async googleEvents(familyId) {
     const auth = await getGoogleOAuth2Client(familyId);
     if (!auth) return null;
+    const { google } = await import("@/lib/google-apis");
     const events = google.calendar({ version: "v3", auth: auth.oauth2Client }).events;
     return {
       patch: (params) => events.patch(params),
@@ -180,7 +177,7 @@ export const defaultWriteThroughDeps: WriteThroughDeps = {
       password: credentials.password,
     });
     return {
-      update: (href, iCalString, etag) => updateCaldavEvent(client, address, href, iCalString, etag),
+      update: (href, revise, etag) => updateCaldavEvent(client, address, href, revise, etag),
       delete: (href, etag) => deleteCaldavEvent(client, address, href, etag),
       create: (calendarUrl, uid, iCalString) => createCaldavEvent(client, calendarUrl, uid, iCalString),
     };
@@ -235,8 +232,8 @@ export function providerAlreadyDeleted(error: unknown): boolean {
  * all-day event's dates are sent only when `allDayDates` says the edit
  * touched them, as `date` with Google's **exclusive** end.
  *
- * CalDAV: a PUT of the whole resource built from the row — CalDAV has no
- * partial update — guarded by the stored ETag, exactly as
+ * CalDAV: a PUT of the whole resource, because CalDAV has no partial update:
+ * the server's own object with the changed properties replaced, guarded by the stored ETag, exactly as
  * `/api/caldav/events` PATCH does. One occurrence of a repeating event is
  * refused: the series is one calendar object, and Tiedenwerk has nowhere to
  * keep an override.
@@ -289,8 +286,11 @@ export async function syncUpdatedCalendarEvent(
     }
     const api = await deps.caldavEvents(familyId, calendar);
     if (!api) return { provider: "caldav", synced: false, reason: "caldav_not_connected" };
-    const iCalString = buildCaldavCalendarObject(event, uid, timeZone);
-    const { etag } = await api.update(event.caldav_href, iCalString, event.caldav_etag);
+    const { etag } = await api.update(
+      event.caldav_href,
+      (current) => patchCaldavCalendarObject(current, event, uid, timeZone),
+      event.caldav_etag,
+    );
     await deps.saveCaldavEtag(event, etag);
     return { provider: "caldav", synced: true };
   } catch (error) {

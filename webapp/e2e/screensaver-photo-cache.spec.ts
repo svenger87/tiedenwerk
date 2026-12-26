@@ -183,7 +183,7 @@ test("iCloud and uploaded photo lists are refetched on a timer, inside the hour 
   // staleTime alone refetches nothing on a screen nobody touches.
   for (const file of ["use-icloud.ts", "use-family-photos.ts"]) {
     const src = readFileSync(join(__dirname, "../src/hooks", file), "utf8");
-    const interval = /refetchInterval:\s*(\d+)\s*\*\s*60\s*\*\s*1000/.exec(src);
+    const interval = /refetchInterval:\s*(?:photoRefetchInterval\()?(\d+)\s*\*\s*60\s*\*\s*1000/.exec(src);
     expect(interval, file).not.toBeNull();
     expect(Number(interval![1]), file).toBeLessThan(60);
   }

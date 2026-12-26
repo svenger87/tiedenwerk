@@ -474,7 +474,7 @@ test.describe("nothing a build could bake in", () => {
     // Next replaces `process.env.NEXT_PUBLIC_X` at build time, server code
     // included (main built with a fake anon key served it over the runtime
     // one, PR #546). Read such values through a parameter, as legacyKongAnonKey
-    // and push-sender's getVapidConfig do.
+    // and lib/vapid.ts's getVapidConfig do.
     expect(inlinableReads(SRC)).toEqual([]);
   });
 

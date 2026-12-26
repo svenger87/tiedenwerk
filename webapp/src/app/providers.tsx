@@ -1,9 +1,9 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useState, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
 import { useTranslations } from "next-intl";
 import { AnimatePresence } from "framer-motion";
 import { useRealtimeSync, useIdleTimeout } from "@/hooks";
@@ -14,17 +14,19 @@ import { usePresence } from "@/hooks/use-presence";
 import { useTimerAlarms } from "@/hooks/use-timers";
 import { useTakeoverMessage } from "@/hooks/use-messages";
 import { useCameraTakeover } from "@/hooks/use-camera-takeover";
-import { CameraTakeover } from "@/components/camera-takeover";
 import { useCameras } from "@/hooks/use-cameras";
 import { takeoverCamera } from "@/lib/camera-takeover";
 import { useFamilyStore } from "@/stores/family-store";
-import { Screensaver } from "@/components/screensaver";
+import { AssistantActionPrompt, CameraTakeover, OnDemandPreload, Screensaver, useScreensaverReady } from "@/components/on-demand";
 import { useLayoutDefaults, useLayouts, useOwnDeviceLayout } from "@/hooks/use-layouts";
+import { AppQueryClient } from "@/lib/app-query-client";
 import { AuthGuard } from "@/components/auth-guard";
+import { RestoreReportDialog } from "@/components/restore-report-dialog";
 import { clearUnlock, isSettingsPath } from "@/lib/pin-session";
 import { PWAProvider } from "@/components/pwa-provider";
 import { KioskProvider } from "@/components/kiosk-provider";
 import { MotionProvider } from "@/components/motion-provider";
+import { useOfflineQueueAutoSync } from "@/hooks/use-offline-queue";
 import { TimerAlarm } from "@/components/timer-alarm";
 import { ThemeSettingsProvider } from "@/components/theme-settings-provider";
 import { usePathname } from "next/navigation";
@@ -36,11 +38,11 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { isSafetyBannerSkipPath, isScreensaverSkipPath } from "@/lib/constants";
 import { previewLayoutOf, screensaverAllowed, SCREENSAVER_PREVIEW_EVENT, wakesScreen, type PreviewLayout } from "@/lib/screensaver-gate";
+import { cookingHeld, subscribeCookingHold } from "@/lib/cooking-hold";
 import { slideshowHeld, subscribeSlideshowHold } from "@/lib/slideshow-hold";
 import { promptShownOn } from "@/lib/home/action-prompt";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
 import { useAssistantActionNotices } from "@/stores/assistant-action-notices";
-import { AssistantActionPrompt } from "@/components/assistant-action-prompt";
 import { DesktopBridgeProvider } from "@/components/desktop-bridge-provider";
 import { SafetyBanner, SafetyUnwatchedOnScreensaver } from "@/components/home-assistant/safety-banner";
 import { useSafetyAlerts, useSafetyAllClear } from "@/hooks/use-safety-alerts";
@@ -187,9 +189,11 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   // phone is somebody's own screen, and pulling it back mid-read is hostile.
   // Paused while an assistant request waits, so a panel never walks away
   // from somebody typing the PIN.
-  // Nor from a Diashow somebody started (lib/slideshow-hold.ts).
+  // Nor from a Diashow somebody started (lib/slideshow-hold.ts), nor from a
+  // recipe somebody is cooking from (lib/cooking-hold.ts).
   const slideshow = useSyncExternalStore(subscribeSlideshowHold, slideshowHeld, () => false);
-  useReturnToDashboard({ enabled: (device?.is_kiosk ?? false) && pendingAssistantActions === 0 && !slideshow });
+  const cooking = useSyncExternalStore(subscribeCookingHold, cookingHeld, () => false);
+  useReturnToDashboard({ enabled: (device?.is_kiosk ?? false) && pendingAssistantActions === 0 && !slideshow && !cooking });
 
   const skipScreensaver = isScreensaverSkipPath(pathname);
 
@@ -255,7 +259,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
 
   // Hide nav bars during screensaver to save GPU (backdrop-blur is expensive on ARM)
   // And an assistant request waiting for a person must not sit under it either.
-  const showScreensaver = !!preview || screensaverAllowed({
+  const wantScreensaver = !!preview || screensaverAllowed({
     isIdle,
     skipPath: skipScreensaver,
     handheld: suppressForViewport,
@@ -267,7 +271,10 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
     safetyAlert: safety.alerts.length > 0,
     safetyAllClear: !!allClear,
     slideshow,
+    cooking,
   });
+  // Its code comes after the first load (components/on-demand.tsx).
+  const showScreensaver = useScreensaverReady(wantScreensaver);
   useEffect(() => {
     if (showScreensaver) {
       document.documentElement.setAttribute("data-screensaver", "true");
@@ -280,6 +287,7 @@ function ScreensaverProvider({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      <OnDemandPreload />
       {device && screensaverTimeout > 0 && <LayoutQueriesWarm />}
       {promptShownOn(pathname, !!device) && <AssistantActionPrompt />}
       {shownTakeover && shownCamera && (
@@ -306,19 +314,18 @@ function SafetyBannerSlot() {
   return isSafetyBannerSkipPath(pathname) ? null : <SafetyBanner />;
 }
 
+/** Sends shopping changes made offline, on whatever page the app opens. */
+function OfflineQueueSync() {
+  useOfflineQueueAutoSync();
+  return null;
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   const common = useTranslations("common");
   const [queryClient] = useState(
     () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 60 * 1000, // 1 minute
-            gcTime: 5 * 60 * 1000, // Garbage collect after 5 min
-            refetchOnWindowFocus: true,
-          },
-        },
-      })
+      // One toast however many saves were refused.
+      new AppQueryClient(() => toast.error(common("settingsNotReadToast"), { id: "setting-not-read" }))
   );
 
   return (
@@ -340,6 +347,7 @@ export function Providers({ children }: { children: ReactNode }) {
             mobileOffset={{ bottom: "var(--toast-bottom)" }}
           />
           <WhatsNewNotice />
+          <RestoreReportDialog />
           <SettingsUnlockReaper />
           <StorageMigration>
             <AuthGuard>
@@ -356,6 +364,7 @@ export function Providers({ children }: { children: ReactNode }) {
                           <ShellChrome />
                           <RealtimeStatusPill />
                           <TimerAlarm />
+                          <OfflineQueueSync />
                           <KeyboardShortcutsDialog />
                         </ScreensaverProvider>
                       </ErrorBoundary>
