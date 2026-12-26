@@ -571,14 +571,17 @@ export async function GET(request: NextRequest) {
           title: string; start_at: string; end_at: string;
           all_day: boolean | null; starts_on: string | null; ends_on: string | null;
         }[];
-        const upcoming = rows.map((row) => ({
-          title: row.title,
+        const upcoming = rows.map((row) => {
           // The same matcher the widget uses, so the board and the sensor
           // cannot disagree about whether Thursday is paper day.
-          type: detectWasteType(row.title)?.id ?? null,
-          types: detectWasteTypes(row.title),
-          date: allDayDays(row, zone)?.first ?? familyDateKey(new Date(row.start_at), zone),
-        })).sort((a, b) => a.date.localeCompare(b.date));
+          const types = detectWasteTypes(row.title);
+          return {
+            title: row.title,
+            type: detectWasteType(row.title)?.id ?? types[0] ?? null,
+            types,
+            date: allDayDays(row, zone)?.first ?? familyDateKey(new Date(row.start_at), zone),
+          };
+        }).sort((a, b) => a.date.localeCompare(b.date));
 
         const next = upcoming[0];
         if (next) {
