@@ -189,6 +189,9 @@ export type RtspLiveTracker = ReturnType<typeof trackRtspLive>;
  * page. Every one of those now schedules the next attempt: soon at first, then
  * every 30 seconds, with the stills on screen in between. Waking the page or
  * coming back online tries again at once.
+ *
+ * Not covered: an MJPEG stream that ends while it plays. The browser fires no
+ * error on the <img> for that, so nothing here hears of it.
  */
 
 /** The waits before the next attempt after one, two, three... failures in a row; the last repeats. */
