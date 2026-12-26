@@ -140,7 +140,8 @@ test.describe("kinboard-updater, published beside the webapp (RFC-023 §4.11.3)"
 
   test("its own job, gated like the webapp's build", () => {
     expect(job, "an updater job").toBeTruthy();
-    expect(job.needs).toEqual(workflow.jobs.build.needs);
+    // Plus the tag check: this job writes its tags itself, the build only digests.
+    expect(job.needs).toEqual(["changes", "tag-ready"]);
     expect(job.if).toBe(workflow.jobs.build.if);
     expect(workflow.jobs.release.needs, "the release's compose.yml names its image").toContain("updater");
   });
@@ -222,7 +223,7 @@ test.describe("kinboard-webhook, published for the Diun overlay (#539)", () => {
 
   test("its own job, gated like the webapp's build", () => {
     expect(job, "a webhook job").toBeTruthy();
-    expect(job.needs).toEqual(workflow.jobs.build.needs);
+    expect(job.needs).toEqual(["changes", "tag-ready"]);
     expect(job.if).toBe(workflow.jobs.build.if);
   });
 
@@ -527,7 +528,7 @@ test.describe("release notes from the changelog", () => {
     expect(job.if).toContain("github.ref_type == 'tag'");
     expect(job.if).not.toContain("contains(github.ref_name, '-')");
     const run = job.steps.map((s) => s.run ?? "").join("\n");
-    expect(run).toContain('scripts/publish-release.sh "${{ github.ref_name }}"');
+    expect(run).toContain('scripts/publish-release.sh "$TAG"');
     expect(run).not.toContain("gh release create");
   });
 
@@ -597,6 +598,26 @@ echo "unexpected gh $*" >&2; exit 9
     expect(log).not.toContain("--draft");
     expect(log).not.toContain("--prerelease");
     expect(log).toContain("NOTES\n## Upgrading\n\nRun it.\n");
+  });
+
+  test("stable with notes still marked as a draft: a GitHub draft with them, never published", () => {
+    for (const handwritten of [
+      "# Tiedenwerk 1.18.0 (draft)\n\nSome of it.\n",
+      "# Tiedenwerk 1.18.0 (Draft)\n",
+      "# Tiedenwerk 1.18.0\n\n<!--\n  Draft, not finished.\n-->\n\nSome of it.\n",
+      // One of the two marks left behind is enough.
+      "# Tiedenwerk 1.18.0\n\n<!-- Draft started 2026-12-02; the rest\n     is added later. -->\n\nSome of it.\n",
+    ]) {
+      const log = publish("v1.18.0", { handwritten });
+      expect(log, handwritten).toMatch(/^ARGS release create v1\.18\.0 .*--draft --notes-file /m);
+      expect(log).toContain(`NOTES\n${handwritten}`);
+    }
+  });
+
+  test("finished notes that only talk about drafts are published", () => {
+    const log = publish("v1.18.0", { handwritten: "# Tiedenwerk 1.18.0\n\nA message (draft) is kept. <!-- redrafted -->\n" });
+    expect(log).toContain("ARGS release create v1.18.0 ");
+    expect(log).not.toContain("--draft");
   });
 
   test("stable without it: a draft with the changelog section, to be edited by hand", () => {
@@ -814,7 +835,7 @@ test.describe("kinboard-aio, the all-in-one image (RFC-024 §4.5, phase 5)", () 
   });
 
   test("merged, annotated and checked like the others", () => {
-    expect(merge.needs).toEqual(["changes", "aio-build"]);
+    expect(merge.needs).toEqual(["changes", "tag-ready", "aio-build"]);
     const create = merge.steps.find((s) => s.run?.includes("imagetools create"));
     expect(create?.run).toContain("$REGISTRY/$AIO_IMAGE_NAME@sha256:$digest");
     expect(create?.run).toContain(".annotations[]");
@@ -828,7 +849,7 @@ test.describe("kinboard-aio, the all-in-one image (RFC-024 §4.5, phase 5)", () 
   test("`latest` from stable tags only, `next`, `main`, sha and version tags, but no `X` or `X.Y`", () => {
     const tags = workflow.env.AIO_IMAGE_TAGS;
     expect(tags).toContain("type=raw,value=next,");
-    expect(tags).toContain("type=ref,event=branch");
+    expect(tags).toContain("type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}");
     expect(tags).toContain("type=semver,pattern={{version}}");
     // The webapp's own stable condition, word for word: never on a tag with a prerelease part.
     const latest = tags.split("\n").filter((l) => l.includes("latest"));

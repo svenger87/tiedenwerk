@@ -224,7 +224,10 @@ if [ -z "$RIG_TAG" ]; then
   # The image's copy of the base schema (RFC-023 §4.2), which a one-file
   # install's db-init applies, must be the very file this stack bind-mounts
   # into its db: one schema, two readers.
-  image="$(compose INSTALL_COMPOSE config --images webapp 2>/dev/null | head -n1)"
+  # Read from the service itself: `config --images webapp` also lists the
+  # images of what webapp depends on, in no fixed order.
+  image="$(compose INSTALL_COMPOSE config --format json 2>/dev/null | jq -r '.services.webapp.image // empty')"
+  [ -n "$image" ] || { red "cannot read the webapp service's image from the compose files"; exit 1; }
   if ! docker run --rm --entrypoint cat "$image" /app/initdb/init.sql | cmp -s - "$DOCKER_DIR/init.sql"; then
     red "the image's /app/initdb/init.sql is not byte-for-byte webapp/docker/init.sql ($image)"; exit 1
   fi

@@ -174,6 +174,11 @@ rehearse() {  # rehearse <store> <compose file the store runs> <data root to mov
     fail "$store: compose up failed"; tail -n 15 "$WORK/$store.up.log" | sed 's/^/     /'; diag; return
   fi
   local web; web="$(cname webapp)"
+  if [ -n "${RIG_IMAGE:-}" ]; then
+    local running; running="$(docker inspect -f '{{.Config.Image}}' "$web" 2>/dev/null)"
+    [ "$running" = "$RIG_IMAGE" ] && pass "$store: the webapp runs $RIG_IMAGE" \
+      || { fail "$store: the webapp runs ${running:-nothing}, not $RIG_IMAGE"; return; }
+  fi
   local i state
   for ((i = 0; i < 300; i += 5)); do
     state="$(docker inspect -f '{{.State.Health.Status}}' "$web" 2>/dev/null)"
@@ -267,7 +272,11 @@ for store in "${STORES[@]}"; do
       # stack; until then the household (and this rig) set the release's tags.
       app_tag="$(meta s.meta.release.app_tag)"; pg_tag="$(meta s.meta.release.postgres_tag)"
       set -- $tags
-      rehearse portainer "$REPO_ROOT/dist/portainer/compose.yml" "" "$1=$app_tag" "$2=$pg_tag" ;;
+      # This file names its image through variables, which the swap in
+      # rehearse() cannot match: RIG_IMAGE goes in through them instead.
+      app_env=("$1=$app_tag")
+      [ -z "${RIG_IMAGE:-}" ] || app_env=("TIEDENWERK_IMAGE=${RIG_IMAGE%:*}" "$1=${RIG_IMAGE##*:}")
+      rehearse portainer "$REPO_ROOT/dist/portainer/compose.yml" "" "${app_env[@]}" "$2=$pg_tag" ;;
     truenas)
       step "rendering with TrueNAS's renderer (validate-upstream.sh truenas)"
       if TRUENAS_RENDER_OUT="$WORK/truenas.rendered.yml" "$STORES_DIR/validate-upstream.sh" truenas >"$WORK/truenas.validate.log" 2>&1 \

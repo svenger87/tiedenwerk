@@ -106,6 +106,7 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+    user: "1000:0"
     depends_on:
       db:
         condition: service_healthy

@@ -298,6 +298,7 @@ export async function PATCH(request: NextRequest) {
     const client = await connect(ctx);
     const { etag } = await updateCaldavEvent(
       client,
+      ctx,
       row.caldav_href,
       iCalString,
       row.caldav_etag,
@@ -364,7 +365,7 @@ export async function DELETE(request: NextRequest) {
 
   try {
     const client = await connect(ctx);
-    await deleteCaldavEvent(client, row.caldav_href, row.caldav_etag);
+    await deleteCaldavEvent(client, ctx, row.caldav_href, row.caldav_etag);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err, "delete");

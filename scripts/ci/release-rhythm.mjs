@@ -310,6 +310,7 @@ export function renderIssue({ date, headsUp, stable, rc, rcDate, ageDays, change
     out.push("### Checklist", "");
     out.push(`- [ ] \`${rc.tag}\` has run on the household for at least ${MIN_HOUSEHOLD_DAYS} days without a problem`);
     out.push(`- [ ] The stable tag goes on the same code that ran there (only the version and changelog change)`);
+    out.push(`- [ ] The [rigs](https://github.com/${repo}/actions/workflows/rigs.yml) are green on that code`);
     for (const s of steps) out.push(`- [ ] [${s.title.replace(/`/g, "")}](${blob("RELEASE.md")}#${s.anchor})`);
     out.push("");
   }

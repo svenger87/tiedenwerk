@@ -4,7 +4,8 @@
 # GHCR. Every container, volume, image and folder it makes is named kbaup-*.
 #
 #   base      an all-in-one container on BASE_IMAGE (default: the published
-#             kinboard-aio:main, which has no app.kinboard.aio label yet), with
+#             kinboard-aio:main) with its app.kinboard.aio label emptied, as on
+#             an image published before the updater knew the all-in-one, with
 #             a household in it: a family created and joined through the API,
 #             seed-demo.sql and the move rig's fill-every-table.sql (a row in
 #             every table), a file in the uploads; Unraid's labels on it, and
@@ -147,10 +148,14 @@ checksums() { apsql "$1" <"$RIG_DIR/migration-aio/table-checksums.sql"; }
 checksums_but() { checksums "$1" | awk -v t="$2" '$1 == t { print $1, $2; next } { print }'; }
 # same_tables <label> <before> <after>: every table equal, but for
 # public.instance_settings, where the updater writes its status record for
-# Settings (that is the point of it). Prints the tables that differ.
+# Settings (that is the point of it). The server's identity key is made by the
+# webapp the first time it is asked, seconds after a start: with none before,
+# one may appear at any moment; one that is there must stay the same. Prints
+# the tables that differ.
 same_tables() {
-  local d
-  d="$(diff <(grep -v '^public\.instance_settings ' <<<"$2") <(grep -v '^public\.instance_settings ' <<<"$3") | grep '^[<>]' || true)"
+  local d skip='^public\.instance_settings '
+  grep -qE '^(tiedenwerk|kinboard)\.server_identity 0 ' <<<"$2" && skip+='|^(tiedenwerk|kinboard)\.server_identity '
+  d="$(diff <(grep -vE "$skip" <<<"$2") <(grep -vE "$skip" <<<"$3") | grep '^[<>]' || true)"
   if [ -z "$d" ]; then pass "$1"; else fail "$1"; sed 's/^/     /' <<<"$d" | head -20; fi
 }
 files_sum() { (cd "$WORK/data/storage/files" && find . -type f -print0 | sort -z | xargs -0 sha256sum) 2>/dev/null; }
@@ -204,14 +209,15 @@ aio_build() {  # aio_build <tag> [build args...]
   "${SLOT[@]}" docker build -q --build-arg APP_IMAGE="$APP_IMAGE" --build-arg BUILD_REVISION="$rev" "$@" \
     -f "$IMAGE_DIR/aio/Dockerfile" -t "$tag" "$IMAGE_DIR/aio" >/dev/null
 }
-derive() {  # derive <tag> <from> <RUN line>
-  printf 'FROM %s\nRUN %s\n' "$2" "$3" | docker build -q -t "$1" - >/dev/null
+derive() {  # derive <tag> <from> <RUN line> [LABEL line]
+  printf 'FROM %s\nRUN %s\n%s\n' "$2" "$3" "${4:+LABEL $4}" | docker build -q -t "$1" - >/dev/null
 }
 MIG='ALTER TABLE public.families ADD COLUMN IF NOT EXISTS kbaup_note text; UPDATE public.families SET kbaup_note = $$migrated$$ WHERE kbaup_note IS NULL;'
 # The household's image, built here FROM the published one so that all of it
 # is on this machine and can be pushed (a pulled multi-platform image has only
-# this platform's layers).
-derive kbaup-aio:v0 "$BASE_IMAGE" "true" || { red "v0 build failed"; exit 1; }
+# this platform's layers). Without the updater's label: a published image has
+# carried it since 1.18.0-rc.1, and a label can be emptied but not removed.
+derive kbaup-aio:v0 "$BASE_IMAGE" "true" 'app.kinboard.aio=""' || { red "v0 build failed"; exit 1; }
 aio_build kbaup-aio:v1 || { red "all-in-one build failed"; exit 1; }
 derive kbaup-aio:v2 kbaup-aio:v1 "printf '%s\n' '$MIG' > /app/migrations/990_kbaup_note.sql" || { red "v2 build failed"; exit 1; }
 derive kbaup-aio:v3 kbaup-aio:v2 "echo 'SELECT 1/0;' > /app/migrations/991_kbaup_fails.sql" || { red "v3 build failed"; exit 1; }
@@ -222,8 +228,8 @@ if want pg18; then
   aio_build kbaup-aio:pg18base --build-arg PG_MAJOR=18 --build-arg PG_PREVIOUS_MAJORS=17 || { red "the 18-over-17 build failed"; exit 1; }
   derive kbaup-aio:pg18 kbaup-aio:pg18base "printf '%s\n' '$MIG' > /app/migrations/990_kbaup_note.sql" || { red "pg18 build failed"; exit 1; }
 fi
-check "the newer image carries app.kinboard.aio=1; the published base does not" \
-  bash -c "[ \"\$(docker image inspect -f '{{index .Config.Labels \"app.kinboard.aio\"}}' kbaup-aio:v1)\" = 1 ] && [ \"\$(docker image inspect -f '{{index .Config.Labels \"app.kinboard.aio\"}}' '$BASE_IMAGE')\" != 1 ]"
+check "the newer image carries app.kinboard.aio=1; the household's does not" \
+  bash -c "[ \"\$(docker image inspect -f '{{index .Config.Labels \"app.kinboard.aio\"}}' kbaup-aio:v1)\" = 1 ] && [ \"\$(docker image inspect -f '{{index .Config.Labels \"app.kinboard.aio\"}}' kbaup-aio:v0)\" != 1 ]"
 
 docker run -d --name kbaup-registry -p "127.0.0.1:$P_REG:5000" registry:2 >/dev/null || { red "registry did not start"; exit 1; }
 for i in $(seq 1 20); do curl -sf "http://$REG/v2/" >/dev/null && break; sleep 1; done

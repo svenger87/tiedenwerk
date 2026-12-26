@@ -1367,7 +1367,7 @@
     "deleteFamilyConfirm": "Delete forever",
     "deleteFamilyFailed": "Could not delete the family. Please try again.",
     "dataCardTitle": "Data & backup",
-    "dataCardDescription": "Download everything your family has stored — events, recipes, lists, notes, photos and the other pictures you uploaded, and more — as one .zip file. Credentials are never included. To restore one, open Tiedenwerk on a new device and choose “Restore from a backup”.",
+    "dataCardDescription": "Download everything your family has stored — events, recipes, lists, notes, photos and the other pictures you uploaded, and more — as one .zip file. Stored passwords and access keys are left out, but an address you pasted, for example a camera's, is included with any password in it. To restore one, open Tiedenwerk on a new device and choose “Restore from a backup”.",
     "exportButton": "Download backup",
     "exportStarted": "Your backup is downloading. Your browser shows its progress; a large photo library takes a while.",
     "feedTitle": "Calendar feed (ICS)",
@@ -1973,7 +1973,7 @@
       "notConnectedTitle": "Connect to Bring!",
       "notConnectedDescription": "Connect your Bring! account to sync your shopping lists and shop together.",
       "infoHeading": "Note",
-      "infoDescription": "Bring! is a free service. Your credentials are encrypted on the server so background sync can run."
+      "infoDescription": "Bring! is a free service. Your sign-in is stored on the server so background sync can run."
     },
     "devices": {
       "title": "Devices",
@@ -3279,13 +3279,13 @@
       "runNow": "Back up now",
       "download": "Download the newest ({size})",
       "downloadNone": "No backup to download yet",
-      "private": "Each backup holds every family's data and the keys that sign their logins. Keep them private.",
+      "private": "Each backup holds every family's data, the stored passwords and access keys (Home Assistant, Google, cameras and more) in readable form, and the keys that sign the families' logins. Keep them private.",
       "saveTitle": "Change the automatic backups?",
       "saveBody": "Enter the settings PIN to save.",
       "runTitle": "Back up now?",
       "runBody": "Tiedenwerk keeps running while it backs up. Enter the settings PIN to start.",
       "downloadTitle": "Download the newest backup?",
-      "downloadBody": "The file holds every family's data and the keys that sign their logins. Store it somewhere only you can read. Enter the settings PIN to download.",
+      "downloadBody": "The file holds every family's data, the stored passwords and access keys (Home Assistant, Google, cameras and more) in readable form, and the keys that sign the families' logins. Store it somewhere only you can read. Enter the settings PIN to download.",
       "pinLabel": "Settings PIN",
       "cancel": "Cancel",
       "confirm": "Continue",

@@ -75,6 +75,30 @@ export function assertCaldavUrl(raw: string): string {
   return trimmed;
 }
 
+/** The two addresses of a CalDAV calendar row; only the server writes them (migration 131). */
+export interface CaldavCalendarAddress {
+  caldavUrl: string;
+  serverUrl: string;
+}
+
+/**
+ * The address of a calendar object to write to, when it is on the calendar's
+ * own server; otherwise this throws, before anything is sent.
+ *
+ * An event is written only to its own calendar's server: its address must
+ * share its origin with one of the calendar's two addresses. Only the origin
+ * is compared: servers differ in how they escape a path, and an event moved
+ * to another calendar keeps the href it had.
+ */
+export function assertOnCalendarServer(href: string, calendar: CaldavCalendarAddress): string {
+  const target = new URL(href, calendar.caldavUrl);
+  const known = [calendar.caldavUrl, calendar.serverUrl].map((u) => new URL(u).origin);
+  if (!/^https?:$/.test(target.protocol) || !known.includes(target.origin)) {
+    throw new Error("The event's address is not on its calendar's server");
+  }
+  return target.href;
+}
+
 /**
  * Log in and run principal/calendar-home discovery.
  *
@@ -367,12 +391,14 @@ function ensureCollectionUrl(calendarUrl: string): string {
  */
 export async function updateCaldavEvent(
   client: DAVClient,
+  calendar: CaldavCalendarAddress,
   href: string,
   iCalString: string,
   etag: string | null,
 ): Promise<CaldavWriteResult> {
+  const url = assertOnCalendarServer(href, calendar);
   const response = await client.updateCalendarObject({
-    calendarObject: { url: href, data: iCalString, etag: etag ?? undefined },
+    calendarObject: { url, data: iCalString, etag: etag ?? undefined },
   });
 
   await assertOk(response, "update");
@@ -382,11 +408,13 @@ export async function updateCaldavEvent(
 /** Delete a calendar object, guarded by If-Match for the same reason as update. */
 export async function deleteCaldavEvent(
   client: DAVClient,
+  calendar: CaldavCalendarAddress,
   href: string,
   etag: string | null,
 ): Promise<void> {
+  const url = assertOnCalendarServer(href, calendar);
   const response = await client.deleteCalendarObject({
-    calendarObject: { url: href, etag: etag ?? undefined },
+    calendarObject: { url, etag: etag ?? undefined },
   });
 
   // A resource that's already gone is the desired end state, not an error.

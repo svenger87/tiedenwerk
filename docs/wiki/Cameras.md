@@ -44,7 +44,7 @@ rtsp://user:pass@192.168.1.100:554/stream1
 
 Paste the URL and that is the whole setup — Tiedenwerk hands it to go2rtc, which connects to the camera and returns frames. You do not need an entry in `go2rtc.yaml` for this; that file is for the named streams described under WebRTC below.
 
-Credentials can go either in the URL, as above, or in the **Authentication** fields, in which case Tiedenwerk puts them into the URL before passing it on. If the URL already carries them, the fields are left alone — so a password containing `@` or `%` that you have already percent-encoded is not re-encoded.
+Credentials can go either in the URL, as above, or in the **Authentication** fields, in which case Tiedenwerk puts them into the URL before passing it on. Prefer the fields: a password in the URL can be read by every screen of the family and is in the [family backup](Security-and-Threat-Model#integration-credentials), one in the fields is not. If the URL already carries them, the fields are left alone — so a password containing `@` or `%` that you have already percent-encoded is not re-encoded.
 
 **Snapshot URL is optional for RTSP.** It used to be effectively required, because an empty one fell back to the RTSP URL and nothing could open it. Leave it blank unless your camera publishes an HTTP still image you would rather use.
 

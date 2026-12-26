@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # hotfix/X.Y.Z too: a patch release may be tagged there, and docker.yml
+    # publishes a tag only when this workflow passed for its commit.
+    branches: [main, "hotfix/**"]
   pull_request:
     branches: [main]
 
@@ -377,6 +379,57 @@ jobs:
         env:
           SMOKE_TIMEOUT: "600"
         run: scripts/ci/aio-smoke.sh linux/arm64
+
+  # compose.yml on arm64 (a Raspberry Pi): started from the file alone, the way
+  # a new household does, until the webapp is healthy and a family is created.
+  # An image can differ per architecture in more than its binary: PostgREST's
+  # user 1000 is in group 0 on amd64 and in group 1000 on arm64, where it could
+  # not read its secrets. On main's published webapp image with this checkout's
+  # init step on top, so it needs no webapp build. The full rig is amd64, weekly
+  # (rigs.yml).
+  one-file-arm64-decide:
+    name: One-file install, arm64 (decide)
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          guarded="compose.yml webapp/image/tiedenwerk-init.mjs webapp/image/image-env.mjs webapp/image/secrets-store.mjs
+                   scripts/rigs/test-one-file.sh .github/workflows/ci.yml"
+          if [ -z "$BASE" ] || [[ "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "no usable base: run"; exit 0
+          fi
+          run=false
+          while IFS= read -r f; do
+            for p in $guarded; do case "$f" in "$p"*) run=true; echo "guarded: $f" ;; esac; done
+          done < <(git diff --name-only "$BASE" "$GITHUB_SHA")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  one-file-arm64:
+    name: One-file install (arm64 start)
+    needs: one-file-arm64-decide
+    if: needs.one-file-arm64-decide.outputs.run == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Main's image with this checkout's init step
+        run: |
+          printf '%s\n' 'FROM ghcr.io/svenger87/tiedenwerk:main' \
+            'COPY image-env.mjs tiedenwerk-init.mjs secrets-store.mjs /app/' \
+            | docker build --pull -t one-file-arm64:ci -f - webapp/image
+      - name: Start compose.yml
+        env:
+          KINBOARD_RIG: "1"
+          RIG_IMAGE: one-file-arm64:ci
+          RIG_PHASES: fresh
+        run: scripts/rigs/test-one-file.sh
 
   aio:
     name: All-in-one image
