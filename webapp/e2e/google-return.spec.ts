@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { google } from "googleapis";
+import { google } from "../src/lib/google-apis";
 import { NextRequest } from "next/server";
 import { STUB_FAMILY_ID, stubSessionAnswer, stubSessionCookie, withStubSession } from "./helpers/stub-session";
 import { GET as authRoute } from "../src/app/api/google/auth/route";
@@ -23,6 +23,8 @@ const realClient = { getToken: client.getToken, request: client.request };
 let saved: { key?: string; value?: Record<string, unknown> }[] = [];
 /** The family's stored google_calendar setting. */
 let stored: Record<string, unknown> | null = null;
+/** Whether the family has a settings PIN; this session has not entered it. */
+let pinSet = false;
 
 test.beforeAll(() => {
   for (const [k, v] of Object.entries(ENV)) {
@@ -39,6 +41,7 @@ test.afterAll(() => {
 test.beforeEach(() => {
   saved = [];
   stored = null;
+  pinSet = false;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const method = (init?.method ?? "GET").toUpperCase();
@@ -48,6 +51,9 @@ test.beforeEach(() => {
         return Response.json(rows);
       }
       saved.push(JSON.parse(String(init?.body)));
+    }
+    if (url.pathname.endsWith("/integration_secrets") && method === "GET" && url.searchParams.get("key") === "eq.settings_pin") {
+      return Response.json(pinSet ? [{ value: { pin: "4711" } }] : []);
     }
     const answer = stubSessionAnswer(input, init);
     if (answer) return answer;
@@ -88,11 +94,21 @@ test("cancelled at Google: back in the wizard too", async () => {
   expect(await backTo({ error: "access_denied", state })).toBe("/setup/calendar?error=access_denied");
 });
 
-test("started in Settings: back in Settings, and automatic sync stays the family's choice", async () => {
+test("a PIN not entered on this device: refused before and after Google, back where it started", async () => {
+  const state = await stateFor("&from=setup");
+  pinSet = true;
+  const start = async (from: string) =>
+    (await authRoute(get(`/api/google/auth?family_id=${STUB_FAMILY_ID}${from}`))).headers.get("location");
+  expect(await start("&from=setup")).toBe("http://localhost:3000/setup/calendar?error=pin_required");
+  expect(await start("")).toBe("http://localhost:3000/settings/google?error=pin_required");
+  expect(await backTo({ code: "c", state })).toBe("/setup/calendar?error=pin_required");
+  expect(savedGoogle()).toBeUndefined();
+});
+
+test("started in Settings: back in Settings, and a first connection keeps itself up to date there too", async () => {
   const state = await stateFor("");
   expect(await backTo({ code: "c", state })).toBe("/settings/google?success=true");
-  expect(savedGoogle()).toBeTruthy();
-  expect(savedGoogle()).not.toHaveProperty("auto_sync");
+  expect(savedGoogle()).toMatchObject({ auto_sync: true });
 });
 
 test("automatic sync switched off before stays off when reconnecting from the wizard", async () => {

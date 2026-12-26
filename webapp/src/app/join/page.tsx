@@ -38,6 +38,8 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { BrandLogo } from "@/components/brand-logo";
 import { joinFailureMessageKey } from "@/lib/sign-in-failures";
 import { projectLinks } from "@/lib/project-links";
+import { restoreLines } from "@/lib/backup/restore-report";
+import { useRestoreReport } from "@/stores/restore-report";
 
 interface RecognizedDevice {
   device: {
@@ -295,7 +297,7 @@ export default function JoinPage() {
         family_id: string;
         join_code: string;
         name: string;
-        warnings: string[];
+        notices?: unknown;
       };
 
       await joinFamily.mutateAsync({
@@ -306,9 +308,8 @@ export default function JoinPage() {
       // Best-effort, same as handleCreate — never blocks or fails the flow.
       postLocale(locale, result.family_id).catch(() => {});
 
-      if (result.warnings.length > 0) {
-        toast(t("restoreWarnings", { count: result.warnings.length }));
-      }
+      // Over the page that comes next: joining leaves this one at once.
+      useRestoreReport.getState().show(restoreLines(result.notices));
       router.push(safeNextPath(searchParams.get("next")));
     } catch (err) {
       console.error("join: restore from backup failed:", err);

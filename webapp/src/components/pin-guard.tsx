@@ -182,6 +182,21 @@ export function PinGuard({ children, cancelHref = "/" }: PinGuardProps) {
     return () => window.removeEventListener(RELOCK_EVENT, relock);
   }, [queryClient, family?.id, t]);
 
+  /*
+    The same refusal, arriving as a page load: signing in at Google comes back
+    to /settings/google?error=pin_required. It is handled here and not on the
+    page, because the page mounts only once the PIN has been entered, and would
+    then throw away the unlock just given. After the listener above, so that
+    it hears this.
+  */
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("error") !== "pin_required") return;
+    url.searchParams.delete("error");
+    window.history.replaceState({}, "", url);
+    relockSettings();
+  }, []);
+
   // Open only on a positive answer that no PIN is configured, or an unlock.
   const open = (statusKnown && !pinIsSet) || unlocked;
   // The family whose settings this screen has shown: from then on a lock

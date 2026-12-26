@@ -160,14 +160,10 @@ test("the route resolves every request-supplied id through the ownership helpers
   const eventLookups = source.split("loadOwnedEvent(db, family_id, event_id)").length - 1;
   expect(eventLookups).toBeGreaterThanOrEqual(3); // POST's write-back, PATCH, DELETE
 
-  // The only remaining raw `.eq("id", event_id)` is POST's write-back
-  // *update*, which the line above proves runs behind a prior
-  // loadOwnedEvent(...) ownership check in the same handler — it is not a
-  // second, unguarded lookup. Pin that down directly: the write-back must
-  // be inside the `if (owned)` branch that check returns.
-  const writeBack = source.slice(source.indexOf("Update local event with google_event_id"));
-  expect(writeBack.indexOf("loadOwnedEvent(db, family_id, event_id)")).toBeLessThan(
-    writeBack.indexOf('.eq("id", event_id)'),
-  );
-  expect(writeBack.slice(0, writeBack.indexOf('.eq("id", event_id)'))).toContain("if (owned)");
+  // POST's write-back is linkGoogleEvent, which writes to the row it is
+  // handed: it must be handed the one the ownership check returned, never the
+  // request's own id, and the route must write to `events` in no other way.
+  expect(source).toContain("if (owned) await linkGoogleEvent(db, owned, googleEventId);");
+  expect(source).not.toContain('.eq("id", event_id)');
+  expect(source).not.toMatch(/\.update\(/);
 });

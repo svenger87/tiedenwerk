@@ -7,3 +7,6 @@
 export const COUNTDOWN_ICONS = ["🎉", "🎄", "🎂", "🏖️", "🎒", "🚗", "⭐"] as const;
 export type CountdownIcon = (typeof COUNTDOWN_ICONS)[number];
 export const DEFAULT_COUNTDOWN_ICON: CountdownIcon = COUNTDOWN_ICONS[0];
+
+/** The longest title a countdown can have, for the widget's field and the server's check. */
+export const MAX_COUNTDOWN_TITLE = 60;

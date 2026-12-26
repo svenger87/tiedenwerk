@@ -42,7 +42,8 @@ export default function GamesSettingsPage() {
     const next = withGameShown(hidden, id, shown);
     const before = queryClient.getQueryData(key);
     await queryClient.cancelQueries({ queryKey: key });
-    queryClient.setQueryData(key, next);
+    // Not over a list that was never read: it would count as read (lib/setting-read.ts).
+    if (before !== undefined) queryClient.setQueryData(key, next);
     update.mutate(
       { key: SETTINGS_KEYS.hiddenGames, value: next },
       {

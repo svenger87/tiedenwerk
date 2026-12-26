@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,6 +26,7 @@ import { useFamilyStore } from "@/stores/family-store";
 import { GoogleCalendarPicker } from "@/components/setup/google-calendar-picker";
 import { GoogleRedirectHint } from "@/components/settings/google-redirect-hint";
 import { GoogleClientCard } from "@/components/settings/install-key-cards";
+import { PinNotEnteredError, useSettingsPinRetry } from "@/components/settings/settings-pin-retry";
 import { icsTestReasonKey } from "@/lib/ics-failure";
 
 interface TestResult {
@@ -88,28 +89,45 @@ export default function SetupCalendarPage() {
     } catch {
       /* storage unavailable: nothing was kept */
     }
-    const error = searchParams.get("error");
-    if (error) {
-      toast.error(tGoogle("errorToastTitle"), { description: tGoogle("errorToastDescriptionPrefix", { error }) });
-    }
-    if (error || searchParams.get("success")) window.history.replaceState({}, "", "/setup/calendar");
-  }, [searchParams, tGoogle]);
+  }, []);
 
-  const connectGoogle = () => {
+  const connectGoogle = useCallback(() => {
     if (!family?.id) return;
     keepFeedDraft(name, url);
     window.location.href = getGoogleAuthUrl(family.id, "setup");
-  };
+  }, [family, name, url]);
+
+  // The wizard has no PIN screen of its own. In a family that has a PIN
+  // already, it is asked for over the step and the connection starts again.
+  const { withSettingsPin, pinPrompt } = useSettingsPinRetry();
+
+  useEffect(() => {
+    const error = searchParams.get("error");
+    if (error === "pin_required") {
+      let asked = false;
+      withSettingsPin(async () => {
+        if (asked) return connectGoogle();
+        asked = true;
+        throw new Error("pin_required");
+      }).catch((err) => {
+        if (!(err instanceof PinNotEnteredError)) throw err;
+      });
+    } else if (error) {
+      toast.error(tGoogle("errorToastTitle"), { description: tGoogle("errorToastDescriptionPrefix", { error }) });
+    }
+    if (error || searchParams.get("success")) window.history.replaceState({}, "", "/setup/calendar");
+  }, [searchParams, tGoogle, withSettingsPin, connectGoogle]);
 
   const toggleGoogle = async (id: string) => {
     const enabled = enabledDraft.value;
     const next = enabled.includes(id) ? enabled.filter((c) => c !== id) : [...enabled, id];
     enabledDraft.set(next);
     try {
-      await updateEnabled.mutateAsync(next);
+      await withSettingsPin(() => updateEnabled.mutateAsync(next));
       enabledDraft.settle();
-    } catch {
+    } catch (err) {
       enabledDraft.reset();
+      if (err instanceof PinNotEnteredError) return;
       toast.error(tGoogle("errorToastTitle"), { description: tGoogle("toggleFailedToast") });
     }
   };
@@ -286,6 +304,7 @@ export default function SetupCalendarPage() {
         </div>
       </CardContent></Card>
 
+      {pinPrompt}
       <WizardStepFooter
         step="calendar"
         onNextClick={handleNext}

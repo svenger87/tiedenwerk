@@ -13,7 +13,7 @@ import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityTile, RunChip } from "@/components/home-assistant/entity-tile";
 import { RoomStatus } from "@/components/home-assistant/room-status";
 import { FavouritesRow, ScenesRow } from "@/components/home-assistant/room-shortcuts";
-import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
+import { EntityDetailSheet } from "@/components/on-demand";
 import { hasEntity, type CatalogueEntityRow } from "@/lib/ha/room-rows";
 import { CarsLine, useConfiguredCars } from "@/plugins/vehicles/components/cars-line";
 import { EnergyLine, useEnergyConfigured } from "@/plugins/energy/components/energy-line";

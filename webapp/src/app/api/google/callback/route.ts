@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { googleRedirectUri } from "@/lib/google-redirect";
 import { decodeGoogleState, googleReturnPath } from "@/lib/google-return";
 import { publicOrigin } from "@/lib/oauth/origin";
@@ -38,6 +39,15 @@ export async function GET(request: NextRequest) {
   const stateData = decodeGoogleState(state);
   const from = stateData?.from ?? null;
   const returnPath = googleReturnPath(from);
+
+  // Connecting an account needs the settings PIN, as disconnecting it does
+  // (DELETE /api/settings).
+  const locked = await requireSettingsUnlock(auth.session);
+  if (locked) {
+    return NextResponse.redirect(
+      new URL(`${returnPath}?error=pin_required`, publicOrigin(request.headers, request.nextUrl.origin))
+    );
+  }
 
   // Handle OAuth errors
   if (error) {
@@ -138,10 +148,6 @@ export async function GET(request: NextRequest) {
       // "contacts.readonly" here before it calls the People API at all.
       scopes: typeof tokens.scope === "string" ? tokens.scope.split(/\s+/).filter(Boolean) : [],
     });
-
-    // Connected in the wizard: the calendars ticked there keep themselves up
-    // to date, unless the family has decided about that before.
-    if (from === "setup" && typeof googleSettings.auto_sync !== "boolean") googleSettings.auto_sync = true;
 
     // Split tokens into the secrets table; everything else stays in settings.
     const { publicValue, secretValue } = splitSecrets("google_calendar", googleSettings);

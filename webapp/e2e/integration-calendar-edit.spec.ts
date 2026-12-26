@@ -179,6 +179,13 @@ function row(overrides: Partial<StoredCalendarEvent> = {}): StoredCalendarEvent 
   };
 }
 
+/** The CalDAV server's copy, with a reminder set on a phone. */
+const ON_SERVER = [
+  "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//phone//EN", "BEGIN:VEVENT", "UID:abc@kinboard", "DTSTAMP:20260101T000000Z",
+  "DTSTART:20261003T070000Z", "DTEND:20261003T080000Z", "SUMMARY:Swimmin", "LOCATION:Pool",
+  "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT1H", "END:VALARM", "END:VEVENT", "END:VCALENDAR", "",
+].join("\r\n");
+
 function fakes(opts: { googleFails?: unknown; caldavFails?: unknown; googleMissing?: boolean; caldavMissing?: boolean } = {}) {
   const google: { patch: unknown[]; delete: unknown[] } = { patch: [], delete: [] };
   const caldav: { update: unknown[][]; delete: unknown[][]; create: unknown[][] } = { update: [], delete: [], create: [] };
@@ -189,7 +196,7 @@ function fakes(opts: { googleFails?: unknown; caldavFails?: unknown; googleMissi
     async delete(params) { google.delete.push(params); if (opts.googleFails) throw opts.googleFails; },
   };
   const caldavApi: CaldavEventsApi = {
-    async update(href, ical, etag) { caldav.update.push([href, ical, etag]); if (opts.caldavFails) throw opts.caldavFails; return { etag: "\"new\"" }; },
+    async update(href, revise, etag) { caldav.update.push([href, revise(ON_SERVER), etag]); if (opts.caldavFails) throw opts.caldavFails; return { etag: "\"new\"" }; },
     async delete(href, etag) { caldav.delete.push([href, etag]); if (opts.caldavFails) throw opts.caldavFails; },
     async create(calendarUrl, uid, ical) {
       caldav.create.push([calendarUrl, uid, ical]);
@@ -290,7 +297,7 @@ test.describe("syncDeletedCalendarEvent: Google", () => {
 test.describe("CalDAV write-through", () => {
   const linked = { google_event_id: "caldav:abc@kinboard", caldav_href: "https://dav.example.com/cal/family/abc.ics", caldav_etag: "\"old\"" };
 
-  test("an update replaces the whole resource with the stored ETag and saves the new one", async () => {
+  test("an update changes the server's object, with the stored ETag, and saves the new one", async () => {
     const f = fakes();
     const sync = await syncUpdatedCalendarEvent("fam", CALDAV_CAL, row(linked), undefined, BERLIN, f.deps);
     expect(sync).toEqual({ provider: "caldav", synced: true });
@@ -300,6 +307,7 @@ test.describe("CalDAV write-through", () => {
     expect(etag).toBe("\"old\"");
     expect(ical).toContain("UID:abc@kinboard");
     expect(ical).toContain("SUMMARY:Swimming");
+    expect(ical).toContain("TRIGGER:-PT1H");
     expect(f.etags).toEqual([["ev-1", "cal-1", "\"new\""]]);
   });
 

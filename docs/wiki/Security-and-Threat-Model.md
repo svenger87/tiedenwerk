@@ -14,7 +14,7 @@ There are **no user accounts**. There is **no password protection on data access
 **The database enforces the family boundary.** The browser talks to the database API (PostgREST) directly, so row-level security is on for every family-scoped table, and every policy reads the caller's family from a `family_id` claim on the request's token:
 
 - **The anon key in the browser bundle reads nothing.** It is public by design and carries no family. This was not always so: until 2026-08 RLS was off, and on 2026-08-04 an unauthenticated request from outside the network read a family's join code straight from the API. `migrations/049_row_level_security.sql` closed that.
-- **A joined device gets a family-scoped token** from `/api/session/token`, exchanged for the HttpOnly device-session cookie. It lasts an hour and is refreshed automatically. Knowing a `family_id` is not enough: the token is signed with the stack's JWT secret, which never leaves the server.
+- **A joined device gets a family-scoped token** from `/api/session/token`, exchanged for the HttpOnly device-session cookie. It lasts an hour and is refreshed automatically. Removing a device in Settings, or rotating the join code, ends the tokens those devices hold at once; the server keeps that list in memory, so if it restarts within the hour, a token it had ended counts again until it runs out. Knowing a `family_id` is not enough: the token is signed with the stack's JWT secret, which never leaves the server.
 - **Within a family, the rules that matter are enforced by the server, not trusted to the screen.** The browser can't write pocket money, points, rewards, creatures, settings, or create and delete families: those tables are read-only for it, and the change goes through an API route that checks the settings PIN and the other rules. No browser role can `TRUNCATE` a table.
 - **The service-role key bypasses all of this** and is held only by the Next.js server process. API routes and cron jobs establish the family from the device session first and filter on it themselves.
 
@@ -60,7 +60,7 @@ For the typical home deployment:
 ### Recommended
 
 - **Limit the Postgres port to localhost.** The default `docker-compose.yml` exposes 5432 to the host network so you can `psql` for ops. If you don't need that, change `"5432:5432"` to `"127.0.0.1:5432:5432"`.
-- **Rotate the family join code occasionally.** Settings → the join-code card has a "Rotate" action, plus an opt-in expiry (never / 1 hour / 24 hours / 7 days) — expired codes are rejected at join time.
+- **Rotate the family join code occasionally, and after removing a device you no longer have.** Settings → the join-code card has a "Rotate" action, which also signs every other device out, plus an opt-in expiry (never / 1 hour / 24 hours / 7 days) — expired codes are rejected at join time.
 
 ### Nice-to-have
 
@@ -175,6 +175,8 @@ restart, restore, then remove it again and restart.
 Settings → **Settings PIN** sets a 4-digit code that's required to enter `/settings/*`. It's a "keep curious kids out" feature, not a real auth boundary — there's no per-user identity behind it, just a shared 4-digit code for the whole family.
 
 As of v1.4.0, the PIN is checked and stored **server-side**: the value lives in `integration_secrets` (not the `settings` table every screen of the family can read) and verification happens in `/api/pin`, limited to 5 failed attempts per minute and 20 per hour for the whole family, whichever device they come from. The PIN is stored unencrypted, like the credentials beside it. Before v1.4.0 the PIN was compared client-side against a plaintext value any device on the network could read via PostgREST — that's fixed now; existing PINs migrated automatically on upgrade.
+
+Connecting, changing or removing the accounts behind Settings (Google, CalDAV, Bring!, Home Assistant and the rest) and creating or showing the calendar feed link are refused by the server until the PIN has been entered on that device. Without a PIN set, nothing is asked.
 
 Entering the PIN opens Settings on that screen only. It locks again when you leave Settings for another page, after 10 minutes without a tap, a key or the mouse wheel, or when the tab is closed; moving between settings pages does not ask again. When it locks over an open page, the PIN screen covers that page and what you had typed is still there after the PIN. A [wall screen](People-and-Devices#wall-screen-toggle) does not get that far: after the same 10 minutes without a touch it goes back to Home, which leaves Settings and locks it, and a form that was not saved is lost. The server keeps its own record for that device: it runs out 15 minutes after the PIN was entered or Settings was last used, only a record that is still running can be extended, and changing the PIN ends it on every other device. The routes that change protected settings check that record rather than what the browser says. If it runs out while a page is still open, the next such change brings the PIN screen back.
 

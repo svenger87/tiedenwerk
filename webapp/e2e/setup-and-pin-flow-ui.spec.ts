@@ -286,6 +286,34 @@ test("Google in the wizard: goes out from the step, and its calendars are ticked
   await expect.poll(() => synced).toBe(1);
 });
 
+test("Google in the wizard of a family with a PIN: asked for there, then the connection goes on", async ({ page }) => {
+  const asked = await stubPin(page);
+  await page.route("**/api/google/configured", (r) =>
+    r.fulfill({ json: { configured: true, redirectUri: "https://home.example/api/google/callback", redirectFixed: false, redirectAccepted: true } }),
+  );
+  let starts = 0;
+  await page.route("**/api/google/auth?*", (r) => {
+    starts++;
+    const answer = asked.verify === 0 ? "error=pin_required" : "error=access_denied";
+    return r.fulfill({ contentType: "text/html", body: `<script>location.replace("/setup/calendar?${answer}")</script>` });
+  });
+
+  await gotoAfterJoin(page, "/setup/calendar");
+  await expect(page.getByTestId("setup-google")).toBeVisible({ timeout: 60_000 });
+  await page.locator("#setup-cal-name").fill("School");
+  await page.getByTestId("setup-google").getByRole("button", { name: "Connect" }).click();
+
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 60_000 });
+  await expect(page).toHaveURL(/\/setup\/calendar$/);
+  await shot(page, "google-pin");
+  await pinBoxes(page).first().focus();
+  await typePin(page);
+  await expect.poll(() => starts, { timeout: 60_000 }).toBe(2);
+  expect(asked.verify).toBe(1);
+  await expect(page.locator("#setup-cal-name")).toHaveValue("School", { timeout: 60_000 });
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+
 test("joining: the wall screen is chosen there, and the focus stays in the form", async ({ browser, page }) => {
   const context = await browser.newContext({ serviceWorkers: "block", locale: "en-US", baseURL: new URL(page.url()).origin });
   const visitor = await context.newPage();

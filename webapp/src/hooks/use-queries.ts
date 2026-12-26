@@ -41,6 +41,7 @@ import { RequestError } from "@/lib/user-error";
 import { overlapFilter } from "@/lib/all-day";
 import { familyDayKeyOf } from "@/lib/family-wall-time";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { requireSettingRead } from "@/lib/setting-read";
 import { isValidTimeZone } from "@/lib/integration-event-input";
 
 // ===================
@@ -999,6 +1000,8 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  // A route behind the settings PIN: the PIN screen comes back up.
+  if (await isPinRequired(response)) relockSettings();
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) {
     throw new RequestError(data.error ?? `Request failed: ${response.status}`, { status: response.status });
@@ -1085,6 +1088,7 @@ export function useUpdateCaldavCalendar() {
           ...updates,
         }),
       });
+      if (await isPinRequired(response)) relockSettings();
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? `Update failed: ${response.status}`);
       return data;
@@ -1109,6 +1113,7 @@ export function useDeleteCaldavCalendar() {
           calendar_id: calendarId,
         }),
       });
+      if (await isPinRequired(response)) relockSettings();
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? `Delete failed: ${response.status}`);
       return data;
@@ -1528,8 +1533,10 @@ export function useUpdateEvent() {
         return updatedEvent;
       }
 
-      // Push update to Google Calendar (non-blocking)
-      if (updatedEvent.google_event_id) {
+      // Push update to Google Calendar (non-blocking). Also for an event of a
+      // Google calendar that has no id there yet: its first push failed, and
+      // the route creates it now.
+      if (updatedEvent.google_event_id || calendar?.google_calendar_id) {
         try {
           const response = await fetch("/api/google/events", {
             method: "PATCH",
@@ -2585,12 +2592,18 @@ export function useSetting<T>(
   });
 }
 
+/**
+ * Saves a whole settings value. Refused while the value this screen reads has
+ * never loaded (lib/setting-read.ts). `ownRead` is for a caller that has just
+ * read the stored value itself, or deliberately resets it.
+ */
 export function useUpdateSetting<T>() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async ({ key, value }: { key: string; value: T }) => {
+    mutationFn: async ({ key, value, ownRead }: { key: string; value: T; ownRead?: boolean }) => {
+      if (!ownRead) requireSettingRead(queryClient, queryKeys.settings(requireFamilyId(family), key));
       const res = await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
