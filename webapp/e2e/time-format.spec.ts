@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { clockLocaleFor } from "@/hooks/use-time-format";
+import { clockLocaleFor } from "@/lib/clock-locale";
 
 /**
  * The 12/24-hour switch has now been ignored twice.

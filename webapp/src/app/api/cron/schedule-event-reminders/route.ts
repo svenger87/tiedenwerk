@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
 
     // process-notifications words the push itself again; the stored body was
     // German for everyone ("Beginnt um …") and is now the family's.
-    const { locale, intlLocale } = await getFamilyFormat(familyId, db);
+    const { locale, clockLocale } = await getFamilyFormat(familyId, db);
     const t = getPushTranslator(locale);
     const timeZone = await familyTimeZone(familyId, db);
 
@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
           new Date(event.start_at).getTime() - reminderMinutes * 60 * 1000
         );
 
-        const timeStr = formatEventTime(event.start_at, intlLocale, timeZone);
+        const timeStr = formatEventTime(event.start_at, clockLocale, timeZone);
 
         const { error: insertError } = await db
           .from("scheduled_notifications")
