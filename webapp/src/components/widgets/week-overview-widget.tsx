@@ -339,9 +339,9 @@ export function WeekOverviewWidget({ className }: WeekOverviewWidgetProps) {
               <li
                 key={h.id}
                 data-holiday={h.kind}
-                className="flex min-w-0 items-baseline gap-1.5 text-xs text-amber-400"
+                className="flex min-w-0 items-baseline gap-1.5 text-xs text-warning-strong"
               >
-                <span className="shrink-0 tabular-nums text-amber-400/80">{holidayDayLabel(h)}</span>
+                <span className="shrink-0 tabular-nums text-warning-strong">{holidayDayLabel(h)}</span>
                 <span className="min-w-0 break-words font-medium">
                   {h.emoji ? `${h.emoji} ${h.title}` : h.title}
                 </span>

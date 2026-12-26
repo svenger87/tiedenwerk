@@ -28,6 +28,9 @@ import { bucketStarts, dayStartIso, rangeStart, shapeSeries, type SeriesBucket, 
 // Connection & Status Hooks
 // ============================================================================
 
+/** How often a failed read of the Home Assistant settings is tried again. */
+const STATUS_RETRY_MS = 60_000;
+
 // Hook to get Home Assistant connection status and settings
 export function useHomeAssistantStatus() {
   const { family } = useFamilyStore();
@@ -85,6 +88,10 @@ export function useHomeAssistantStatus() {
     },
     enabled: !!family?.id,
     retry: false,
+    // The states poll and the safety alerts wait for this answer, and a wall
+    // screen gets no focus or navigation to ask again: one failed read would
+    // switch them off until the live connection reopens.
+    refetchInterval: (query) => (query.state.status === "error" ? STATUS_RETRY_MS : false),
     staleTime: 30000,
   });
 }
@@ -138,6 +145,14 @@ export function useHomeAssistantConnectionCheck(enabled: boolean) {
     retry: false,
     staleTime: 60000,
   });
+}
+
+/**
+ * Whether the last check found a saved Home Assistant that does not answer.
+ * An error is a check that got no answer at all: not known to be well either.
+ */
+export function isHaUnreachable(check: { data?: HAConnectionState; isError: boolean }): boolean {
+  return check.isError || check.data === "unreachable";
 }
 
 // Hook to test Home Assistant connection before saving
@@ -356,19 +371,11 @@ export function useCreateDashboard() {
   return useMutation({
     mutationFn: async (dashboard: Omit<Dashboard, "id" | "position" | "created_at" | "cards">) => {
       const statusResponse = await fetch(`/api/settings?family_id=${family?.id}&key=${SETTINGS_KEYS.homeAssistant}`);
-      let settings: HomeAssistantSettings = {
-        url: "",
-        access_token: "",
-        dashboards: [],
-      };
-
-      if (statusResponse.ok) {
-        const data = await statusResponse.json();
-        if (data.value) {
-          settings = data.value;
-          if (!settings.dashboards) settings.dashboards = [];
-        }
-      }
+      // Not "no dashboards yet": the new one would replace the others.
+      if (!statusResponse.ok) throw new Error("Failed to get settings");
+      const data = await statusResponse.json();
+      const settings: HomeAssistantSettings = data.value ?? { url: "", access_token: "", dashboards: [] };
+      if (!settings.dashboards) settings.dashboards = [];
 
       const newDashboard: Dashboard = {
         ...dashboard,

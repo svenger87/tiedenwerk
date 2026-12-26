@@ -81,9 +81,9 @@ function HomeTodayStripFace({ editing, now }: HomeWidgetProps & { now: ClockNow 
           {t("loadFailed")}
         </span>
       ) : eventsLoading ? (
-        <span className="home-body italic text-muted-foreground/70">{t("loading")}</span>
+        <span className="home-body italic text-muted-foreground">{t("loading")}</span>
       ) : pills.length === 0 ? (
-        <span className="home-body italic text-muted-foreground/70">{t("emptyState")}</span>
+        <span className="home-body italic text-muted-foreground">{t("emptyState")}</span>
       ) : (
         <>
           {pills.slice(0, n).map((p) => (

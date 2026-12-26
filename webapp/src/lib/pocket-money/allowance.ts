@@ -4,55 +4,88 @@
  * This exists because "the biweekly drop isn't happening" was reported
  * as a bug when the cron was in fact paying perfectly on schedule — the
  * app simply never showed when the next one was due, so ten quiet days
- * were indistinguishable from a broken job. `last_allowance_at` was
- * stored and never rendered anywhere.
+ * were indistinguishable from a broken job.
  *
  * The prediction must match `/api/cron/process-allowance` exactly, or it
- * replaces one confusion with a worse one — so both use allowanceDue
- * below: the cron asks it about now, the prediction about each coming
- * day. It pays when BOTH hold:
+ * replaces one confusion with a worse one — so both read the same rule
+ * below: the cron asks allowanceDue about today, the screens and the
+ * forecast ask nextAllowanceDay.
  *
- *   1. today's UTC day-of-week equals `allowance_day_of_week`, and
- *   2. enough has passed since the last payment:
- *      - paid last on that same weekday: at least (interval - 1) days
- *        — the -1 absorbs an hour of cron jitter without letting a
- *        fortnightly allowance land weekly;
- *      - paid last on another weekday (a parent moved the pay day):
- *        more than half the interval, in calendar days — 4 for weekly,
- *        8 for fortnightly, 15 for every four weeks. Moving the day must
- *        neither pay a second time within days (a fortnightly allowance
- *        paid on Monday was paid again on Tuesday when the day moved
- *        there) nor make a child wait a whole extra interval. A new day
- *        that comes sooner than that waits for its next occurrence.
+ * Everything here is a calendar day (`YYYY-MM-DD`) on the family's clock,
+ * never a moment. A pay day is a chosen weekday, every 7, 14 or 28 days, or
+ * a day of the month (the month's last day when it is shorter). The next one
+ * is counted from the pay day the last payment was FOR
+ * (`last_allowance_due`), not from when it was made: a late payment moves
+ * nothing, and a changed time zone repeats nothing. It is the first pay day
+ * that is far enough from the last:
  *
- * Condition 1 is why this can't just add `interval` days: an interval
- * that isn't a multiple of 7 drifts off the configured weekday, and the
- * cron will wait for that weekday to come round again.
+ *   - paid last for a day of this same schedule: at least (interval - 1)
+ *     days, which an interval that isn't a multiple of 7 rounds up to the
+ *     weekday;
+ *   - paid last for another day (a parent moved the pay day): more than half
+ *     the interval — 4 days for weekly, 8 for fortnightly, 15 for every four
+ *     weeks, 16 for monthly. Moving the day must neither pay a second time
+ *     within days nor make a child wait a whole extra interval. A new day
+ *     that comes sooner than that waits for its next occurrence;
+ *   - and never before `allowance_since`, the day the schedule was last
+ *     changed, switched on, or the child restored from the recycle bin
+ *     (docker/migrations/134_allowance_pay_days.sql): days before that were
+ *     not missed.
+ *
+ * A pay day that passed unpaid (the server was off) is paid on the next run.
+ * When several did, one payment is made, for the latest of them.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { addDays } from "@/lib/local-date";
 
-export interface NextAllowanceArgs {
-  /** ISO timestamp of the last payment; null for an account never paid. */
-  lastAllowanceAt: string | null;
-  /** Cadence in days: 7 weekly, 14 fortnightly, 28 every four weeks. */
+export interface AllowanceSchedule {
+  /** The pay day the last payment was for; null for an account never paid. */
+  lastDue: string | null;
+  /** Pay days before this one do not count as missed; null: before today. */
+  since: string | null;
+  /** Cadence in days: 7 weekly, 14 fortnightly, 28 every four weeks. Not used with a monthDay. */
   intervalDays: number;
-  /** UTC day of week the cron pays on (0 = Sunday, matching getUTCDay). */
+  /** 0 = Sunday, matching getUTCDay. Not used with a monthDay. */
   dayOfWeek: number;
-  /** Injectable for tests; defaults to now. */
-  now?: Date;
+  /** Paid monthly on this day, 1 to 31; null for the weekday cadence. */
+  monthDay: number | null;
 }
 
-export interface AllowanceDueArgs {
-  /** ISO timestamp of the last payment; null for an account never paid. */
-  lastAllowanceAt: string | null;
-  /** Cadence in days: 7 weekly, 14 fortnightly, 28 every four weeks. */
-  intervalDays: number;
-  /** UTC day of week the cron pays on (0 = Sunday, matching getUTCDay). */
-  dayOfWeek: number;
-  /** The moment asked about. */
-  now: Date;
+/** An account's schedule columns, as the table has them. */
+export interface AllowanceColumns {
+  allowance_day_of_week: number;
+  allowance_interval_days?: number | null;
+  allowance_month_day?: number | null;
+  allowance_since?: string | null;
+  last_allowance_due?: string | null;
+  last_allowance_at?: string | null;
 }
+
+/**
+ * A stored date or moment as its calendar day (UTC), or null when it names
+ * none this app could have written: a restored backup can hold any date
+ * PostgreSQL knows, `infinity` and the year 9999 among them, and the sums
+ * below need a real day. Unreadable counts as not there.
+ */
+function storedDay(value: string | null | undefined): string | null {
+  if (!value || !/^(19|2\d)\d\d-\d\d-\d\d/.test(value)) return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString().slice(0, 10);
+}
+
+export function allowanceSchedule(account: AllowanceColumns): AllowanceSchedule {
+  return {
+    // Without a stored pay day: the day it was paid, which was the pay day by UTC.
+    lastDue: storedDay(account.last_allowance_due) ?? storedDay(account.last_allowance_at),
+    since: storedDay(account.allowance_since),
+    intervalDays: account.allowance_interval_days ?? 7,
+    dayOfWeek: account.allowance_day_of_week,
+    monthDay: account.allowance_month_day ?? null,
+  };
+}
+
+/** Monthly, for the moved-day wait. */
+const MONTH_DAYS = 30;
 
 /**
  * Calendar days since the last payment a moved pay day waits for: more
@@ -62,64 +95,78 @@ export function movedDayWaitDays(intervalDays: number): number {
   return Math.floor(Math.max(1, Math.floor(intervalDays)) / 2) + 1;
 }
 
-/** True when the cron pays this allowance at `now` (the rule above). */
-export function allowanceDue({ lastAllowanceAt, intervalDays, dayOfWeek, now }: AllowanceDueArgs): boolean {
-  if (now.getUTCDay() !== dayOfWeek) return false;
-  if (!lastAllowanceAt) return true;
-  const last = new Date(lastAllowanceAt);
-  if (Number.isNaN(last.getTime())) return true;
-  const interval = Math.max(1, Math.floor(intervalDays));
-  if (last.getUTCDay() === dayOfWeek) {
-    return now.getTime() - last.getTime() >= (interval - 1) * DAY_MS;
+const weekdayOf = (day: string): number => new Date(`${day}T12:00:00Z`).getUTCDay();
+
+/** `monthDay` in `day`'s month moved by `months`, or that month's last day when it is shorter. */
+function dayInMonth(day: string, months: number, monthDay: number): string {
+  const [y, m] = day.split("-").map(Number);
+  const length = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(monthDay, length))).toISOString().slice(0, 10);
+}
+
+/** The schedule's first day on or after `from`. */
+function payDayFrom(s: AllowanceSchedule, from: string): string {
+  if (s.monthDay !== null) {
+    const day = dayInMonth(from, 0, s.monthDay);
+    return day >= from ? day : dayInMonth(from, 1, s.monthDay);
   }
-  const days = Math.round((startOfUtcDay(now).getTime() - startOfUtcDay(last).getTime()) / DAY_MS);
-  return days >= movedDayWaitDays(interval);
+  return addDays(from, (s.dayOfWeek - weekdayOf(from) + 7) % 7);
+}
+
+/** The first pay day after one paid for `last`. */
+function payDayAfter(s: AllowanceSchedule, last: string): string {
+  // Monthly dates lie 28 days or more apart, so the moved-day wait never
+  // skips one of the schedule's own.
+  if (s.monthDay !== null) return payDayFrom(s, addDays(last, movedDayWaitDays(MONTH_DAYS)));
+  const interval = Math.max(1, Math.floor(s.intervalDays));
+  const wait = weekdayOf(last) === s.dayOfWeek ? Math.max(1, interval - 1) : movedDayWaitDays(interval);
+  return payDayFrom(s, addDays(last, wait));
+}
+
+function validSchedule(s: AllowanceSchedule): boolean {
+  if (s.monthDay !== null) return Number.isInteger(s.monthDay) && s.monthDay >= 1 && s.monthDay <= 31;
+  return Number.isInteger(s.dayOfWeek) && s.dayOfWeek >= 0 && s.dayOfWeek <= 6 && Number.isFinite(s.intervalDays);
+}
+
+/** The first pay day still open, which may have passed. */
+function openPayDay(s: AllowanceSchedule, today: string): string {
+  const since = s.since ?? today;
+  if (!s.lastDue) return payDayFrom(s, since);
+  const next = payDayAfter(s, s.lastDue);
+  return next >= since ? next : payDayFrom(s, since);
 }
 
 /**
- * The next payment date, or null when the account has no allowance
- * configured. Returned at UTC midnight of the paying day — the cron runs
- * hourly and pays on its first tick of a day allowanceDue says yes to, so
- * the date is meaningful but the time of day is not.
+ * The pay day to pay for on `today`, or null when none is open: today's, or
+ * the latest one missed. Earlier missed ones are let go.
  */
-export function nextAllowanceDate({
-  lastAllowanceAt,
-  intervalDays,
-  dayOfWeek,
-  now = new Date(),
-}: NextAllowanceArgs): Date | null {
-  const interval = Math.max(1, Math.floor(intervalDays));
-  if (!Number.isFinite(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return null;
-
-  // The first day from today on which the cron would pay, asked at that
-  // day's last moment: the cron fires hourly, so a day whose last run
-  // passes pays that day. Never the past: an overdue allowance (the
-  // container was down, say) is due at the next opportunity, not the one
-  // it missed. The interval plus a week holds the answer.
-  const todayUtc = startOfUtcDay(now);
-  for (let i = 0; i <= interval + 7; i++) {
-    const day = new Date(todayUtc.getTime() + i * DAY_MS);
-    const endOfDay = new Date(day.getTime() + DAY_MS - 1);
-    if (allowanceDue({ lastAllowanceAt, intervalDays: interval, dayOfWeek, now: endOfDay })) return day;
-  }
-  return null;
-}
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
+export function allowanceDue(s: AllowanceSchedule, today: string): string | null {
+  if (!validSchedule(s)) return null;
+  let due = openPayDay(s, today);
+  if (due > today) return null;
+  for (let next = payDayAfter(s, due); next <= today; next = payDayAfter(s, next)) due = next;
+  return due;
 }
 
 /**
- * Whole days from today until the next allowance. 0 means today.
- *
- * Both sides are floored to UTC midnight, so this counts calendar days
- * rather than 24-hour blocks — "in 1 day" should mean tomorrow, not
- * some time in the next 48 hours.
+ * The day the next payment is made, `YYYY-MM-DD`, or null for a schedule that
+ * names no day. Never the past: a missed pay day is paid on the next run, so
+ * today.
  */
-export function daysUntil(target: Date, now: Date = new Date()): number {
-  const today = startOfUtcDay(now).getTime();
-  const then = startOfUtcDay(target).getTime();
-  return Math.max(0, Math.round((then - today) / DAY_MS));
+export function nextAllowanceDay(s: AllowanceSchedule, today: string): string | null {
+  if (!validSchedule(s)) return null;
+  const next = openPayDay(s, today);
+  return next > today ? next : today;
+}
+
+/** Whole days from `today` until `day`. 0 means today. */
+export function daysUntil(day: string, today: string): number {
+  return Math.max(0, Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000));
+}
+
+/** A pay day as a screen writes it: "Sat, 26 Dec". A calendar day, so no zone may move it. */
+export function formatPayDay(day: string, locale: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, {
+    weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
+  });
 }

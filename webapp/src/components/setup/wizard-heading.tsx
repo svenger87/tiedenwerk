@@ -1,4 +1,7 @@
+"use client";
+
 import type { LucideIcon } from "lucide-react";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 export function WizardHeading({
   icon: Icon,
@@ -9,6 +12,7 @@ export function WizardHeading({
   title: string;
   description: string;
 }) {
+  usePageTitle(title);
   return (
     <header className="mb-5 space-y-3 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-3">

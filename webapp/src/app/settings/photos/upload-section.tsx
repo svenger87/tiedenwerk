@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Clock,
 } from "lucide-react";
+import { PhotoPositionNotice } from "@/components/photo-position-notice";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -180,6 +181,10 @@ export function UploadSection() {
         />
       </div>
 
+      <div className="mt-3">
+        <PhotoPositionNotice />
+      </div>
+
       {snapshot.items.length + snapshot.ignored > 0 && (
         <UploadProgress
           snapshot={snapshot}
@@ -274,9 +279,9 @@ const STATUS_ICON = {
 const STATUS_TONE = {
   queued: "text-muted-foreground",
   uploading: "text-primary",
-  done: "text-emerald-600 dark:text-emerald-400",
+  done: "text-success-strong",
   duplicate: "text-muted-foreground",
-  rejected: "text-amber-600 dark:text-amber-400",
+  rejected: "text-warning-strong",
   failed: "text-destructive",
 } as const;
 

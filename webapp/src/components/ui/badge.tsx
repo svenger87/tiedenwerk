@@ -16,7 +16,7 @@ const badgeVariants = cva(
           "border-transparent bg-destructive text-destructive-foreground elev-sm hover:bg-destructive/80",
         outline: "text-foreground",
         success:
-          "rounded-full border-transparent bg-success/[0.14] text-success",
+          "rounded-full border-transparent bg-success/[0.14] text-success-strong",
         warning:
           "rounded-full border-transparent bg-warning/[0.16] text-warning-strong",
         error:

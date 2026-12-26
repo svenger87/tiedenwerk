@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { PRIVATE_BUCKETS, isBucket, isPublicBucket, objectFile } from "@/lib/files/store";
 
 /**
@@ -19,8 +20,14 @@ import { PRIVATE_BUCKETS, isBucket, isPublicBucket, objectFile } from "@/lib/fil
 
 export const DOCUMENT_NAME = "tiedenwerk-backup.json";
 
-/** A backup document is held in memory, as the JSON restore always held it. */
-export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+/**
+ * The largest backup document inside an archive. It is held in memory, a few
+ * times over while it is restored, so it stays well below what a small server
+ * has. The export measures against it too: what downloads can be restored.
+ */
+export const MAX_DOCUMENT_BYTES = 100 * 1024 * 1024;
+/** The largest plain .json backup: Next buffers at most 26 MB of a request's body for proxy.ts. */
+export const MAX_JSON_BYTES = 25 * 1024 * 1024;
 /** One uploaded file: a photo is at most 25 MB when uploaded, re-encoded a little either way. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const MAX_ENTRIES = 200_000;
@@ -40,6 +47,17 @@ export function ownStorageObject(familyId: string, object: { table?: unknown; bu
   if (!path.startsWith(`${familyId}/`) || !objectFile(bucket, path, "/backup-check")) return false;
   if ((PRIVATE_BUCKETS as readonly string[]).includes(bucket)) return table === "family_photos";
   return isPublicBucket(bucket) && table !== "family_photos";
+}
+
+/** An export's answer when its document is larger than a restore accepts. `instead` says what to do. */
+export function documentTooLarge(limit: number, instead: string): NextResponse {
+  return NextResponse.json(
+    {
+      error: "backup_too_large",
+      message: `This family's data is larger than the ${limit / (1024 * 1024)} MB a restore accepts, so this backup could not be restored. ${instead}`,
+    },
+    { status: 413, headers: { "Cache-Control": "no-store" } },
+  );
 }
 
 export function fileEntryName(bucket: string, key: string): string {

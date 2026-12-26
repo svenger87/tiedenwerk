@@ -13,6 +13,7 @@ import {
   storedThreshold,
   type WeatherEffectsSettings,
 } from "../src/lib/weather-effects";
+import { WEATHER_POLL_MS } from "../src/lib/weather-age";
 import { codeOnly } from "./source-helpers";
 
 /**
@@ -139,7 +140,8 @@ test("a wall display follows by itself: the clock re-picks the slot, and the wea
   expect(overlay).toContain("useSetting<unknown>(SETTINGS_KEYS.weatherEffects, DEFAULT_WEATHER_EFFECTS, { refetchInterval: 60_000 })");
   const hook = codeOnly(read("src/hooks/use-weather.ts"));
   // As often as the server's copies change (lib/weather-provider.ts): 10 and 30 minutes.
-  expect(hook).toContain("refetchInterval: 10 * 60 * 1000,");
+  expect(hook).toContain("refetchInterval: (query) => weatherPollMs(query.state.data, Date.now()),");
+  expect(WEATHER_POLL_MS).toBe(10 * 60_000);
   expect(hook).toContain("refetchInterval: 30 * 60 * 1000,");
   const provider = codeOnly(read("src/lib/weather-provider.ts"));
   expect(provider).toMatch(/weather: 600,[\s\S]*?forecast: 1800,/);

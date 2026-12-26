@@ -240,7 +240,7 @@ const keyOf = (dayN: number): string => new Date(dayN * 86_400_000).toISOString(
  * day it was last done only when neither is known. It used to be "30 days
  * after the last tick", which crept a day or two each month and disagreed
  * with every tracked task. Mirrored for the points in
- * migrations/117_todo_points_once_per_due.sql.
+ * migrations/133_todo_points_per_due_day.sql.
  */
 export function monthlyAnchorKey(todo: RecurringFields, timeZone?: string | null): string | null {
   if (todo.due_date && /^\d{4}-\d{2}-\d{2}/.test(todo.due_date)) return todo.due_date.slice(0, 10);

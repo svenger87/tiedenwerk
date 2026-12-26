@@ -124,6 +124,39 @@ test("a yield without a number is no servings, not 4", async () => {
   expect(await (await importUrl("https://rezepte.example/blech")).json()).toMatchObject({ servings: 12 });
 });
 
+test("a page that is not UTF-8 keeps its umlauts", async () => {
+  const page = (head: string) =>
+    `<html><head>${head}<script type="application/ld+json">{"@type":"Recipe","name":"Käsespätzle","recipeIngredient":"200 g Käse"}</script></head></html>`;
+  const latin1 = (text: string) => Buffer.from(text, "latin1");
+  const cases: [name: string, body: () => BodyInit, type: string][] = [
+    ["header", () => latin1(page("")), "text/html; charset=ISO-8859-1"],
+    ["meta", () => latin1(page('<meta charset="iso-8859-1">')), "text/html"],
+    ["http-equiv", () => latin1(page('<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">')), "text/html"],
+    ["unknown name, then meta", () => latin1(page("<meta charset=latin1>")), "text/html; charset=nonsense"],
+    ["utf-8, said nowhere", () => page(""), "text/html"],
+    // Longer than what is looked at for the <meta>, and cut inside a letter.
+    [
+      "utf-8 in pieces",
+      () => {
+        const bytes = new TextEncoder().encode(page(`<!-- ${"ä".repeat(5000)} -->`));
+        return new ReadableStream<Uint8Array>({
+          start(c) {
+            for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7));
+            c.close();
+          },
+        });
+      },
+      "text/html; charset=utf-8",
+    ],
+  ];
+  for (const [name, body, type] of cases) {
+    pages.set("https://rezepte.example/spaetzle", () => new Response(body(), { status: 200, headers: { "content-type": type } }));
+    const res = await importUrl("https://rezepte.example/spaetzle");
+    expect(res.status, name).toBe(200);
+    expect(await res.json(), name).toMatchObject({ title: "Käsespätzle", ingredients: [{ name: "Käse", quantity: 200, unit: "g", group_name: null }] });
+  }
+});
+
 test("the Chefkoch search leaves an unknown difficulty unknown", async () => {
   pages.set(
     "https://api.chefkoch.de/v2/search-gateway/recipes?query=Suppe&limit=20&offset=0&orderBy=1",

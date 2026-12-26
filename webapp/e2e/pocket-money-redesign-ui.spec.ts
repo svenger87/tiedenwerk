@@ -17,7 +17,10 @@ import { psql, psqlRow, sqlText } from "./helpers/assistant-connect";
  *     unlocks nothing else; the route refuses a decision with no PIN;
  *   - a parent's booking with "Wofür?" lands in the history with its note
  *     and is undone from its toast; after the window the server refuses;
- *   - a cleared allowance field saves nothing, "7,50" saves 750.
+ *   - a cleared allowance field saves nothing, "7,50" saves 750, and a monthly
+ *     allowance is saved with its day of the month;
+ *   - a child whose creature grows with points sees their money under it,
+ *     before the points and the rewards.
  *
  * A throwaway family `claude-pmr-*` with a PIN, removed afterwards. Needs
  * FAMILY_CODE (a running stack and server, PLAYWRIGHT_BASE_URL).
@@ -244,6 +247,52 @@ test("Settings: a cleared allowance saves nothing; 7,50 saves 750", async ({ pag
   await rate.press("ArrowRight");
   await expect.poll(() => one(`SELECT apr_bps FROM pocket_money_accounts WHERE id = ${sqlText(accountId)}`)).toBe("300");
   await expect(rate).toHaveAttribute("aria-valuenow", "3");
+});
+
+test("Settings: a monthly allowance is saved with its day, and the next date is that day", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, "/settings/pocket-money", "monthly");
+  await typePin(page, PIN, false);
+  const card = page.getByTestId("pocket-money-account").filter({ hasText: "Lena" });
+  const stored = () => one(`SELECT coalesce(allowance_month_day::text, '-') || ' ' || allowance_day_of_week || ' ' || allowance_interval_days FROM pocket_money_accounts WHERE id = ${sqlText(accountId)}`);
+  const pick = async (label: string, option: string) => {
+    await card.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await expect(card.getByTestId("allowance-amount")).toBeVisible({ timeout: 90_000 });
+  await pick("Taschengeld alle", "Monatlich");
+  await pick("Taschengeld-Tag", "am 31.");
+  await expect(card.getByText("In kürzeren Monaten wird am letzten Tag ausgezahlt.")).toBeVisible();
+  await card.getByTestId("allowance-save").click();
+  await expect.poll(stored, { timeout: 30_000 }).toBe("31 6 7");
+  await expect(card.getByText(/jeden Monat/)).toBeVisible();
+  const [y, m] = one(`SELECT to_char(family_today(${sqlText(famId)}), 'YYYY-MM')`).split("-").map(Number);
+  await expect(card.getByText(new RegExp(`nächste \\S+ ${new Date(y, m, 0).getDate()}\\. `))).toBeVisible();
+
+  await pick("Taschengeld alle", "Wöchentlich");
+  await card.getByTestId("allowance-save").click();
+  await expect.poll(stored, { timeout: 30_000 }).toBe("- 6 7");
+  for (const allowance_month_day of [0, 32, 1.5, "1"]) {
+    const r = await page.request.patch(`/api/pocket-money/accounts/${accountId}`, { data: { family_id: famId, allowance_month_day } });
+    expect(r.status(), String(allowance_month_day)).toBe(400);
+  }
+});
+
+test("a creature that grows with points: the money is right under it, above the rewards", async ({ page }) => {
+  test.setTimeout(120_000);
+  psql(`INSERT INTO creatures (family_id, person_id, grows_with) VALUES ('${famId}', '${kidId}', 'points')`);
+  psql(`UPDATE pocket_money_accounts SET balance_cents = 2480 WHERE id = ${sqlText(accountId)}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `/pocket-money?child=${kidId}`, "points");
+  const money = page.getByText(/^24,80\s€$/).first();
+  await expect(money).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId("next-allowance")).toHaveCount(1);
+  const rewards = page.getByTestId("rewards-panel");
+  await expect(rewards).toBeVisible({ timeout: 30_000 });
+  const top = async (l: typeof money) => (await l.boundingBox())!.y;
+  expect(await top(money)).toBeLessThan(await top(rewards));
+  expect(await top(money)).toBeLessThan(844);
+  psql(`DELETE FROM creatures WHERE person_id = ${sqlText(kidId)}`);
 });
 
 test("two waiting requests for one goal: the first Ja buys it, the second is refused and books nothing", async ({ page }) => {

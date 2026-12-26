@@ -20,6 +20,7 @@ const PIN_PROTECTED_FIELDS = [
   "weekly_allowance_cents",
   "allowance_day_of_week",
   "allowance_interval_days",
+  "allowance_month_day",
   "max_balance_eligible_cents",
   "interest_committed_day_of_week",
 ] as const;
@@ -99,6 +100,13 @@ export async function PATCH(
     return NextResponse.json({ error: "weekly_allowance_cents must be whole cents from 0 to 99999999" }, { status: 400 });
   }
 
+  if (
+    body.allowance_month_day !== undefined && body.allowance_month_day !== null &&
+    !(Number.isInteger(body.allowance_month_day) && body.allowance_month_day >= 1 && body.allowance_month_day <= 31)
+  ) {
+    return NextResponse.json({ error: "allowance_month_day must be a day from 1 to 31, or null" }, { status: 400 });
+  }
+
   if (PIN_PROTECTED_FIELDS.some((field) => body[field] !== undefined)) {
     const locked = await requireSettingsUnlock(auth.session);
     if (locked) return locked;
@@ -112,6 +120,7 @@ export async function PATCH(
   if (body.weekly_allowance_cents !== undefined) update.weekly_allowance_cents = body.weekly_allowance_cents;
   if (body.allowance_day_of_week !== undefined) update.allowance_day_of_week = body.allowance_day_of_week;
   if (body.allowance_interval_days !== undefined) update.allowance_interval_days = body.allowance_interval_days;
+  if (body.allowance_month_day !== undefined) update.allowance_month_day = body.allowance_month_day;
   if (body.max_balance_eligible_cents !== undefined) update.max_balance_eligible_cents = body.max_balance_eligible_cents;
   if (body.interest_committed_day_of_week !== undefined) update.interest_committed_day_of_week = body.interest_committed_day_of_week;
   if (Object.keys(update).length === 0) {

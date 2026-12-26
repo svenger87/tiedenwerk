@@ -23,7 +23,7 @@ import {
   useDecideWithdrawalRequest,
   usePeople,
 } from "@/hooks";
-import { nextAllowanceDate, daysUntil } from "@/lib/pocket-money/allowance";
+import { allowanceSchedule, nextAllowanceDay, daysUntil, formatPayDay } from "@/lib/pocket-money/allowance";
 import { formatCents } from "@/lib/pocket-money/format";
 import { BalanceForecast } from "@/components/pocket-money/balance-forecast";
 import { AmountDialog } from "@/components/pocket-money/amount-dialog";
@@ -37,6 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useFamilyTime } from "@/hooks/use-family-time";
 import { formatNumber } from "@/i18n/format-number";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import type { PocketMoneyAccount } from "@/types/database";
@@ -252,8 +253,10 @@ export default function PocketMoneySettingsPage() {
 /** The allowance as being edited: the amount as typed, the cadence and the day. */
 interface AllowanceDraft {
   amount: string;
-  interval: number;
+  /** Days between pay days, or "month". */
+  interval: number | "month";
   day: number;
+  monthDay: number;
 }
 
 function AccountCard({
@@ -279,10 +282,11 @@ function AccountCard({
   // from 7,50 € to nothing, page audit 2026-12-11).
   const stored: AllowanceDraft = {
     amount: formatAmountForInput(acct.weekly_allowance_cents, intlLocale),
-    interval: acct.allowance_interval_days ?? 7,
+    interval: acct.allowance_month_day ? "month" : acct.allowance_interval_days ?? 7,
     day: acct.allowance_day_of_week,
+    monthDay: acct.allowance_month_day ?? 1,
   };
-  const storedKey = `${acct.weekly_allowance_cents}|${stored.interval}|${stored.day}`;
+  const storedKey = `${acct.weekly_allowance_cents}|${stored.interval}|${stored.day}|${stored.monthDay}`;
   const [draft, setDraft] = useState<AllowanceDraft>(stored);
   const [draftFor, setDraftFor] = useState(storedKey);
   // Saved elsewhere meanwhile (another screen): start from what is stored now.
@@ -295,7 +299,7 @@ function AccountCard({
     !parsedAllowance.ok ||
     parsedAllowance.cents !== acct.weekly_allowance_cents ||
     draft.interval !== stored.interval ||
-    draft.day !== stored.day;
+    (draft.interval === "month" ? draft.monthDay !== stored.monthDay : draft.day !== stored.day);
 
   const saveAllowance = () => {
     if (!parsedAllowance.ok) return;
@@ -304,8 +308,9 @@ function AccountCard({
         id: acct.id,
         update: {
           weekly_allowance_cents: parsedAllowance.cents,
-          allowance_interval_days: draft.interval,
-          allowance_day_of_week: draft.day,
+          ...(draft.interval === "month"
+            ? { allowance_month_day: draft.monthDay }
+            : { allowance_month_day: null, allowance_interval_days: draft.interval, allowance_day_of_week: draft.day }),
         },
       })
       .then(() => toast.success(t("saved")))
@@ -362,13 +367,11 @@ function AccountCard({
     });
   };
 
+  const { zone, todayKey } = useFamilyTime();
+  const today = todayKey();
   const next =
     acct.weekly_allowance_cents > 0
-      ? nextAllowanceDate({
-          lastAllowanceAt: acct.last_allowance_at,
-          intervalDays: acct.allowance_interval_days ?? 7,
-          dayOfWeek: acct.allowance_day_of_week,
-        })
+      ? nextAllowanceDay(allowanceSchedule(acct), today)
       : null;
   const symbol = currencySymbol(acct.currency, intlLocale);
   const amountId = `allowance-${acct.id}`;
@@ -383,10 +386,12 @@ function AccountCard({
           </p>
           <p className="text-sm text-muted-foreground">
             {t("aprSummaryLabel", { pct: formatNumber(acct.apr_bps / 100, intlLocale, 1) })} ·{" "}
-            {t("allowancePerInterval", {
-              amount: formatCents(acct.weekly_allowance_cents, acct.currency, intlLocale),
-              days: acct.allowance_interval_days ?? 7,
-            })}
+            {acct.allowance_month_day
+              ? t("allowancePerMonth", { amount: formatCents(acct.weekly_allowance_cents, acct.currency, intlLocale) })
+              : t("allowancePerInterval", {
+                  amount: formatCents(acct.weekly_allowance_cents, acct.currency, intlLocale),
+                  days: acct.allowance_interval_days ?? 7,
+                })}
           </p>
           {/* The schedule is only trustworthy if you can see when it next
               fires: a fortnightly allowance working perfectly looks like a
@@ -397,14 +402,14 @@ function AccountCard({
               {/* One run of text, so a narrow card wraps it as a sentence rather than in two columns. */}
               <span className="min-w-0">
                 {t("nextAllowanceSummary", {
-                  date: next.toLocaleDateString(intlLocale, { weekday: "short", day: "numeric", month: "short" }),
-                  days: daysUntil(next),
+                  date: formatPayDay(next, intlLocale),
+                  days: daysUntil(next, today),
                 })}
                 {acct.last_allowance_at && (
                   <span className="opacity-70">
                     {" · "}
                     {t("lastAllowanceSummary", {
-                      date: new Date(acct.last_allowance_at).toLocaleDateString(intlLocale, { day: "numeric", month: "short" }),
+                      date: new Date(acct.last_allowance_at).toLocaleDateString(intlLocale, { day: "numeric", month: "short", timeZone: zone }),
                     })}
                   </span>
                 )}
@@ -459,7 +464,7 @@ function AccountCard({
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${amountId}-interval`}>{t("allowanceIntervalLabel")}</Label>
-            <Select value={String(draft.interval)} onValueChange={(v) => setDraft((d) => ({ ...d, interval: Number(v) }))}>
+            <Select value={String(draft.interval)} onValueChange={(v) => setDraft((d) => ({ ...d, interval: v === "month" ? "month" : Number(v) }))}>
               <SelectTrigger id={`${amountId}-interval`} className="min-h-11 w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -469,25 +474,38 @@ function AccountCard({
                     {t(opt.labelKey)}
                   </SelectItem>
                 ))}
+                <SelectItem value="month">{t("intervalMonthly")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${amountId}-day`}>{t("allowanceDayLabel")}</Label>
-            <Select value={String(draft.day)} onValueChange={(v) => setDraft((d) => ({ ...d, day: Number(v) }))}>
+            <Select
+              value={String(draft.interval === "month" ? draft.monthDay : draft.day)}
+              onValueChange={(v) => setDraft((d) => (d.interval === "month" ? { ...d, monthDay: Number(v) } : { ...d, day: Number(v) }))}
+            >
               <SelectTrigger id={`${amountId}-day`} className="min-h-11 w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {days.map((d, i) => (
-                  <SelectItem key={i} value={String(i)}>
-                    {d}
-                  </SelectItem>
-                ))}
+                {draft.interval === "month"
+                  ? Array.from({ length: 31 }, (_, i) => (
+                      <SelectItem key={i + 1} value={String(i + 1)}>
+                        {t("monthDayOption", { day: i + 1 })}
+                      </SelectItem>
+                    ))
+                  : days.map((d, i) => (
+                      <SelectItem key={i} value={String(i)}>
+                        {d}
+                      </SelectItem>
+                    ))}
               </SelectContent>
             </Select>
           </div>
         </div>
+        {draft.interval === "month" && draft.monthDay > 28 && (
+          <p className="text-sm text-muted-foreground">{t("monthDayShortHint")}</p>
+        )}
         <Button
           className="min-h-11"
           disabled={!dirty || !parsedAllowance.ok || update.isPending}
@@ -521,19 +539,11 @@ function AccountCard({
                 .catch(() => toast.error(t("errorGeneric")))
             }
           />
-          {acct.apr_bps > 2000 && <p className="text-sm text-amber-600 dark:text-amber-400">{t("aprHighWarning")}</p>}
+          {acct.apr_bps > 2000 && <p className="text-sm text-warning-strong">{t("aprHighWarning")}</p>}
         </div>
       </div>
 
-      <BalanceForecast
-        balanceCents={acct.balance_cents}
-        pendingInterestCents={acct.pending_interest_cents}
-        maxBalanceEligibleCents={acct.max_balance_eligible_cents}
-        aprBps={acct.apr_bps}
-        weeklyAllowanceCents={acct.weekly_allowance_cents}
-        allowanceIntervalDays={acct.allowance_interval_days ?? 7}
-        currency={acct.currency}
-      />
+      <BalanceForecast account={acct} />
 
       <AmountDialog
         open={booking !== null}

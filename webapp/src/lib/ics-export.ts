@@ -131,7 +131,7 @@ export function allDayEndExclusiveDate(endAt: string, timeZone: string): string 
 // continuation line, so continuation chunks get a 74-octet content budget.
 // Iterates by Unicode code point (not UTF-16 code unit) so a surrogate
 // pair is never split across a fold boundary.
-function foldLine(line: string): string {
+export function foldLine(line: string): string {
   if (Buffer.byteLength(line, "utf8") <= MAX_OCTETS) return line;
 
   const chunks: string[] = [];

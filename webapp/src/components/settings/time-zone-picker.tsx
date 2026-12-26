@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,7 @@ interface TimeZonePickerProps {
  */
 export function TimeZonePicker({ value, serverZone, onPick, disabled }: TimeZonePickerProps) {
   const t = useTranslations("settings.language");
-  const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => new Date());
@@ -112,7 +112,7 @@ export function TimeZonePicker({ value, serverZone, onPick, disabled }: TimeZone
           <span className="max-w-full whitespace-normal [overflow-wrap:anywhere]">{value ? zoneLabel(value) : automaticLabel}</span>
           {currentOption && (
             <span className="whitespace-normal text-xs font-normal text-muted-foreground tabular-nums">
-              {`${currentOption.offset} · ${timeIn(currentOption.zone, intlLocale, now)}`}
+              {`${currentOption.offset} · ${timeIn(currentOption.zone, clockLocale, now)}`}
             </span>
           )}
         </span>

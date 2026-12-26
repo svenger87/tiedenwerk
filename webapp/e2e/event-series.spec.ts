@@ -311,15 +311,14 @@ test("the calendar page: a repeat in both dialogs, a series for a repeating even
   // Add and Save wait while a series is written.
   expect(page).toContain("const seriesBusy = createSeries.isPending || updateSeries.isPending || deleteSeries.isPending;");
   expect(page).toContain("disabled={!newEvent.title.trim() || !newEvent.calendar_id || createEvent.isPending || seriesBusy}");
-  expect(page).toContain("disabled={!editForm.title.trim() || updateEvent.isPending || seriesBusy}");
+  expect(page).toContain("disabled={!editForm.title.trim() || editBusy}");
+  expect(page).toContain("const editBusy = updateEvent.isPending || createEvent.isPending || deleteEvent.isPending || seriesBusy;");
   expect(page).toMatch(/kind: "edit",\s*run: async \(scope\) => \{\s*if \(scope === "this"\) await updateEvent\.mutateAsync/);
   expect(page).toMatch(/kind: "delete",\s*run: async \(scope\) => \{\s*if \(scope === "this"\) return deleteOneEvent\(event\);/);
   expect(page).toContain('await deleteSeries.mutateAsync({ series_id: seriesId, from: scope === "following" ? event.id : undefined });');
   expect(page).toContain("{repeatSummary(selectedEvent.recurrence_rule)}");
   // A single event given a repeat becomes the first of a series.
-  expect(page).toMatch(/await createSeries\.mutateAsync\(\{\s*calendar_id: event\.calendar_id,[\s\S]*?await deleteEvent\.mutateAsync\(event\.id\);/);
-  // ...keeping its description, which the dialog has no field for.
-  expect(page).toMatch(/calendar_id: event\.calendar_id,\s*\.\.\.change,[\s\S]{0,120}description: event\.description \?\? null,/);
+  expect(page).toMatch(/rule\s*\? await createSeries\s*\.mutateAsync\(\{ \.\.\.made, rule: formatRepeatRule\(rule\)[\s\S]*?await deleteEvent\.mutateAsync\(event\.id\);/);
 });
 
 test("every repeat string is there in every language, with the same placeholders", () => {

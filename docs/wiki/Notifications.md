@@ -37,11 +37,11 @@ Per-device, in **Settings → Notifications**:
 - **Shopping list — reminders** ("you have 12 items still to buy")
 - **Tasks — new tasks** ("Mom assigned a task to you")
 - **Tasks — daily reminder** (8:00 AM digest of today's pending tasks)
-- **Calendar reminders** — a heads-up before an upcoming event
+- **Calendar reminders** — a heads-up 5, 15, 30 or 60 minutes before an event (15 unless you change it). Each device is reminded at the time chosen on it
 - **Birthday reminders** — see [Birthday reminders](#birthday-reminders) below
 - **Reward requests** — on a parent's phone, "Mia would like 🎮 An hour of Minecraft (50 ⭐)", opening the requests in Settings → Creatures & rewards; on a child's own device, the answer to their request. See [Creatures & rewards](Creatures-and-Rewards#asking-from-home-assistant-or-an-assistant)
 
-Plus **Quiet hours** — a daily window during which no push is delivered (you still get the badge in-app the next morning).
+Plus **Quiet hours** — a daily window during which no push is delivered, from the start time up to the end time: with 22:00 to 07:00, a push at 07:00 comes through (you still get the badge in-app the next morning).
 
 ## Birthday reminders
 
