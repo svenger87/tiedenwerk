@@ -595,11 +595,11 @@ script of your own that checks a dump for `CREATE SCHEMA auth` rejects every
 good dump of such an install. Check for Tiedenwerk's own tables instead:
 
 ```bash
-docker exec -i kinboard-db pg_restore -l < /backups/kinboard-$(date +%F).pgdump | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public '
+docker exec -i tiedenwerk-db pg_restore -l < /backups/tiedenwerk-$(date +%F).pgdump | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public '
 # a healthy dump lists about 63; a failed one, none
 ```
 
-A database folder belongs to the image that created it. `kinboard-postgres`
+A database folder belongs to the image that created it. `tiedenwerk-postgres`
 refuses a folder written by `supabase/postgres` (another PostgreSQL version,
 built against another C library, whose text indexes would be silently out of
 order) and says so in the database container's log, changing nothing.
@@ -659,15 +659,15 @@ Tiedenwerk has 18 scheduled jobs: calendar syncs, reminders and notifications, p
 
 | | Git install (`webapp/docker/docker-compose.yml`) | One-file install (`compose.yml`) |
 |---|---|---|
-| Runs the jobs | the `kinboard-cron` container (ofelia), which calls into the webapp | the webapp itself (`TIEDENWERK_SCHEDULER=internal`, set in the file) |
+| Runs the jobs | the `tiedenwerk-cron` container (ofelia), which calls into the webapp | the webapp itself (`TIEDENWERK_SCHEDULER=internal`, set in the file) |
 | Where the job list comes from | labels on the webapp container, read when `cron` starts | the image |
 | After an update | `cron` has to be recreated after the webapp (above) | nothing: a new image is a new job list |
 | Docker socket | `cron` has it | no container has it |
-| Its log | `docker logs kinboard-cron` | `docker logs kinboard-webapp 2>&1 \| grep internal-scheduler` |
+| Its log | `docker logs tiedenwerk-cron` | `docker logs tiedenwerk-webapp 2>&1 \| grep internal-scheduler` |
 
 Both run the jobs at the same times: the fixed-time ones (`todo-reminders` at 08:00, `birthday-reminders` at 07:00) in UTC, whatever `TZ` says. The internal scheduler never starts a job while its previous run is still going, and after the server was down it does not make up the runs it missed; a job that fails is logged and runs again at its next time.
 
-**Never set `TIEDENWERK_SCHEDULER=internal` in a git install while `kinboard-cron` runs**: every job would run twice, and every reminder arrive twice.
+**Never set `TIEDENWERK_SCHEDULER=internal` in a git install while `tiedenwerk-cron` runs**: every job would run twice, and every reminder arrive twice.
 
 Schema changes ship as numbered files in `webapp/docker/migrations/` (`NNN_topic.sql`). **You do not normally need to run them**: the webapp container applies every migration it has not applied before when it starts, records it (with a checksum) in `tiedenwerk.schema_migrations`, and refuses to start rather than serve against a half-applied schema. Pulling a new image and restarting is enough.
 
@@ -680,17 +680,17 @@ cd webapp/docker
 
 ### Still the old version after updating
 
-Settings still shows the old version after the update. In almost every case the update did run, just not where the running containers come from. Three commands tell you which case you are in:
+Settings still shows the old version after the update. In almost every case the update did run, just not where the running containers come from. Three commands tell you which case you are in (an install from before the rename has `kinboard-webapp` instead of `tiedenwerk-webapp`; the first command shows which):
 
 ```bash
-docker ps --format '{{.Names}}  {{.Image}}' | grep kinboard
-docker inspect kinboard-webapp --format '{{.Config.Image}}'
-docker inspect kinboard-webapp --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}  {{ index .Config.Labels "com.docker.compose.project.config_files" }}'
+docker ps --format '{{.Names}}  {{.Image}}' | grep -E 'tiedenwerk|kinboard'
+docker inspect tiedenwerk-webapp --format '{{.Config.Image}}'
+docker inspect tiedenwerk-webapp --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}  {{ index .Config.Labels "com.docker.compose.project.config_files" }}'
 ```
 
 | What they show | What it means | What to do |
 |---|---|---|
-| `kinboard-webapp` with a bare image id (such as `9ce8c0e45da6`) instead of `ghcr.io/svenger87/tiedenwerk:…` | The new image was pulled, but the container still runs the old one: nothing recreated it | Up again in the place it came from (next row). From the git folder: `cd webapp/docker && docker compose up -d --force-recreate webapp`, then `docker compose up -d --no-deps --force-recreate cron`, with your `-f` files |
+| `tiedenwerk-webapp` with a bare image id (such as `9ce8c0e45da6`) instead of `ghcr.io/svenger87/tiedenwerk:…` | The new image was pulled, but the container still runs the old one: nothing recreated it | Up again in the place it came from (next row). From the git folder: `cd webapp/docker && docker compose up -d --force-recreate webapp`, then `docker compose up -d --no-deps --force-recreate cron`, with your `-f` files |
 | The folder in the third line is not the one you updated, or the file is not the one you think (an OpenMediaVault, Portainer, Dockge or Unraid folder, say) | The containers were started from somewhere else, and `git pull` or `./start.sh` in another folder doesn't touch them | Update where they come from: in a Compose UI, Pull, then Up there ([Compose UIs](Compose-UIs)). A git folder next to it is a second, unused copy |
 | The second line ends in a version (`:1.16.0`) or a `sha-…` tag | The tag is pinned, and a pinned tag never moves | Set `TIEDENWERK_TAG=latest` (in `.env`, or your tool's variables), or remove it, then Up |
 | `.env` in `webapp/docker` has `PROJECT_NAME=kbupg` (or `kbinstall`, `kbbak`), or `kbupg-…` containers run | A developer test (`test-upgrade.sh` before 1.50) rewrote `.env` to point at its own throwaway copy. Your data is untouched, but `docker compose` and `./start.sh` there act on the test copy, and a fresh start would come up empty | Remove the test copy: `docker compose -p kbupg down -v --remove-orphans` (only the test's containers go). Put your own values back into `.env`; from 1.50 `./start.sh up` stops on such an `.env` and lists the lines. Then update as usual |
@@ -699,7 +699,7 @@ docker inspect kinboard-webapp --format '{{ index .Config.Labels "com.docker.com
 To check the result, read the version off the running container:
 
 ```bash
-docker inspect kinboard-webapp --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
+docker inspect tiedenwerk-webapp --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
 ```
 
 A Tiedenwerk on another machine updates the same way, on that machine: the published image, pulled there by the steps above or by the auto-update below. Don't build an image from a working copy and copy it across: Next.js bakes the `NEXT_PUBLIC_*` values of a `webapp/.env.local` into the page at build time, and such a page loads and then never gets past "Loading…". To build from source on purpose, use `docker-compose.build.yml` from a clean checkout.

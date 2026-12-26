@@ -29,12 +29,12 @@ is missing from one of them fails in a way nothing catches at build time:
 | --- | --- | --- |
 | the plugin to exist at all | `webapp/src/plugins/registry.ts` | Nothing happens anywhere |
 | a **nav entry** | `NAV_ITEMS` in `webapp/src/lib/constants.ts` | The entry never appears. `useVisibleNavItems` *filters* `NAV_ITEMS` — it never appends plugin entries — so an href that isn't there can't be shown, whatever your predicate returns |
-| a **name on `/settings/plugins`** | `settings.plugins.label.<id>` + `.description.<id>` in `webapp/messages/{en,de,fr}.json` | The switch is labelled **`label.<id>`** — next-intl renders a missing key as the key |
-| a **settings entry** | the list in `webapp/src/app/settings/page.tsx` | Your settings page exists but nothing links to it |
+| a **name on `/settings/plugins`** | `settings.plugins.label.<id>` + `.description.<id>` in `webapp/messages/{en,de,fr,zh}.json` | The switch is labelled **`label.<id>`** — next-intl renders a missing key as the key |
+| a **settings entry** | `webapp/src/lib/settings-search/registry.ts`: a `page({ …, menu: true, visibility: { plugin: "<id>" } })` and its name in `SETTINGS_ENTRIES` | Neither the settings menu nor the settings search knows your page. `webapp/e2e/settings-search.spec.ts` fails |
 | a **dashboard widget** | a key in `webapp/src/types/widgets.ts`, a row in `WIDGET_CONFIGS` (`webapp/src/app/settings/widgets/page.tsx`) with its copy, and a render line in `webapp/src/app/page.tsx` | A widget nobody can switch on |
 
 `webapp/e2e/plugin-registry-i18n.spec.ts` checks the nav, the plugins-page copy
-and the widget switch for every registered plugin, in all three languages. It
+and the widget switch for every registered plugin, in every language. It
 reads the same registry the app does, so your plugin is covered without
 touching the test. Every one of those rows was a real defect in the Photos
 plugin before that test existed.
@@ -44,15 +44,14 @@ plugin before that test existed.
 Three fields on `SurfacePlugin` are declared but consumed by nothing today:
 
 - **`settingsItem`** — *required* by the interface, so you must write it and it
-  must type-check, but no component reads it. The settings landing page keeps
-  its own hand-written list (row four of the table above).
+  must type-check, but no component reads it. The settings menu and search are
+  drawn from `webapp/src/lib/settings-search/registry.ts` (row four of the
+  table above).
 - **`i18nNamespace`** — also required, also unread. Your namespace works
   because your own components call `useTranslations("<namespace>")`, not
   because the manifest declares it.
-- **`dashboardWidget`** — optional. Its only reader,
-  `webapp/src/plugins/render-dashboard-widgets.tsx`, is itself never called
-  (`// Wired up in Task 10` on the type is the honest state of it); the
-  dashboard renders widgets by hand in `app/page.tsx`.
+- **`dashboardWidget`** — optional. The dashboard renders widgets by hand in
+  `webapp/src/app/page.tsx`; only the test above reads this field.
 
 Write them to match the shipped plugins — the type demands two of them and
 consistency is worth something if they are ever wired up — but do not expect
@@ -70,12 +69,12 @@ correct-looking manifest produced no settings link.
 | `webapp/src/plugins/registry.ts` | One import + one array entry | Yes |
 | `webapp/src/app/<id>/page.tsx` | The feature page (`/<id>`) | Yes |
 | `webapp/src/lib/constants.ts` | `NAV_ITEMS` entry + the icon import | Yes, for a nav entry |
-| `webapp/messages/{en,de,fr}.json` | `nav.<id>`, `settings.plugins.label.<id>`, `settings.plugins.description.<id>`, plus your own namespace | Yes |
+| `webapp/messages/{en,de,fr,zh}.json` | `nav.<id>`, `settings.plugins.label.<id>`, `settings.plugins.description.<id>`, plus your own namespace | Yes |
 | `webapp/src/app/settings/<id>/page.tsx` | The settings flow | If it needs configuring |
-| `webapp/src/app/settings/page.tsx` | The link to that settings page | If it needs configuring |
+| `webapp/src/lib/settings-search/registry.ts` | That page's entry in the settings menu and search | If it needs configuring |
 | `webapp/src/components/widgets/<id>-widget.tsx` + the widget trio above | Dashboard widget | Optional |
 | `webapp/src/plugins/<id>/drivers/` | Multi-vendor surfaces only | Optional |
-| `webapp/docker/migration_<id>.sql` | Only if you need your own tables | Rare |
+| `webapp/docker/migrations/NNN_<topic>.sql` | Only if you need your own tables; `NNN` is the next free number | Rare |
 
 Per-family config lives in the `settings` table under a key your plugin owns —
 no migration, no `families` column, no `/api/plugins/*`.
@@ -151,8 +150,9 @@ is set up reads as broken.
 
 ### 5. Settings, if it needs any
 
-A page under `webapp/src/app/settings/<id>/`, and a link to it from the list in
-`webapp/src/app/settings/page.tsx`. Read and write config with the shared
+A page under `webapp/src/app/settings/<id>/`, and an entry for it in
+`webapp/src/lib/settings-search/registry.ts`: both the settings menu and the
+search are drawn from that list. Read and write config with the shared
 `useSetting` / `useUpdateSetting` hooks
 (`webapp/src/hooks/use-queries.ts`) — don't invent a second
 persistence path, and don't give a setting its own query cache. Both are the
@@ -165,20 +165,25 @@ honours a change once and then ignores it.
 Handled for you: `/settings/plugins` writes a per-family `enabled_plugins`
 blob. Gate your page, widget and any cron-driven work on
 `useIsPluginEnabled("<id>")` (`webapp/src/hooks/use-enabled-plugins.ts`).
-Plugins are **enabled by default** — a missing key means on — so a new plugin
-appears for existing families without a migration.
+Plugins are **enabled by default** — a missing key means the manifest's
+default, and that is on — so a new plugin appears for existing families without
+a migration. A plugin that is an extra rather than part of the board's job sets
+`defaultEnabled: false` in its manifest, as Games and Videos do: it stays out of
+sight until a family switches it on. Pass the same default when you gate on it,
+`useIsPluginEnabled("<id>", false)`; the hook can't read the manifest. A family's
+saved choice always wins over the default.
 
 ### 7. i18n
 
 Your own namespace for the feature's copy, plus the three shared keys:
 `nav.<id>`, `settings.plugins.label.<id>`, `settings.plugins.description.<id>`.
 
-What CI enforces, exactly: `en` is the source of truth and `de` must be in full
-parity with it — a key you add to `en` and forget in `de` fails the build. `fr`
-may be partial; missing French keys fall back to English at runtime, so they are
-reported as coverage rather than failing. A key present in any locale but
-absent from `en` is always an error, and an empty string is an error anywhere.
-Add all three anyway — `fr` falling back is a safety net, not a plan.
+What CI enforces, exactly: `en` is the source of truth, and `de`, `fr` and `zh`
+must each have every key it has — one you add to `en` and forget in any of them
+fails the build. So do a key that is absent from `en`, an empty string, and a
+message whose placeholders differ from the English one. `npm run i18n:check` in
+`webapp/` runs the same check. (Only a language marked `community` in
+`webapp/src/i18n/locales.ts` may be partial; none of the four is.)
 
 ### 8. Dashboard widget (optional)
 
@@ -243,11 +248,10 @@ Robot-Vacuums plugin is not a Vehicles driver.
 
 ## Registered plugins
 
-`registry.ts` registers six surface plugins: **Vehicles**, **Energy**,
-**Cameras**, **Stonks**, **Pocket Money** and **Photos**. Energy and Cameras
-predated the plugin system and were migrated onto the contract once it
-stabilised; Photos was the first written against it from scratch — the
-abstraction is validated across six concrete surfaces. See
+`registry.ts` registers ten surface plugins: **Vehicles**, **Energy**,
+**Cameras**, **Stonks**, **Pocket Money**, **Photos**, **Media**, **Games**,
+**Videos** and **Notes**. Energy, Cameras and Notes existed before they were
+plugins and were moved onto the contract later. See
 [Plugin-Directory](Plugin-Directory) for what each one does.
 
 ---
@@ -258,11 +262,16 @@ abstraction is validated across six concrete surfaces. See
 - `npm run lint` is clean — the CI gate.
 - `npx playwright test e2e/plugin-registry-i18n.spec.ts` passes: your plugin
   has a nav entry, a name, a description and — if it ships a widget — a switch.
-- EN ↔ DE key parity holds, no empty strings anywhere, and nothing exists in a locale that `en` doesn't have.
+- `npm run i18n:check` passes: `en`, `de`, `fr` and `zh` have the same keys, none of them empty.
 - The page and widget have graceful empty, unconfigured and disabled states.
 - A `CHANGELOG.md` `[Unreleased]` entry describes the new surface.
-- If you added tables, the migration is `webapp/docker/migration_<id>.sql`,
-  idempotent (`IF NOT EXISTS`), and sorts after anything it depends on.
+- If you added a settings page, `npx playwright test e2e/settings-search.spec.ts`
+  passes.
+- Your plugin has a row in [Plugin-Directory](Plugin-Directory).
+- If you added tables, the migration is `webapp/docker/migrations/NNN_<topic>.sql`
+  with the next free number, additive and idempotent (`IF NOT EXISTS`). A file
+  anywhere else never runs. See
+  [Adding a migration](https://github.com/svenger87/tiedenwerk/blob/main/CONTRIBUTING.md#adding-a-migration).
 
 ## Related
 
