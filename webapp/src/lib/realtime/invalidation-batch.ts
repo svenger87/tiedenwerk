@@ -1,4 +1,4 @@
-import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
+import type { InvalidateQueryFilters, Query, QueryClient } from "@tanstack/react-query";
 
 /**
  * Change events, turned into as few refetches as they mean.
@@ -13,7 +13,16 @@ import type { InvalidateQueryFilters, QueryClient } from "@tanstack/react-query"
  * Here each key is invalidated once per burst: the first event starts a short
  * wait, events for the same key during it add nothing, and the batch goes out
  * when the burst pauses — or after `maxWaitMs` at the latest, so a steady
- * stream still shows its changes. A refetch already running is left to finish.
+ * stream still shows its changes.
+ *
+ * A refetch already running is left to finish, but it may have read the
+ * database before the change it is now being told about, and its success would
+ * mark the list as fresh. So a query that is fetching when its invalidation
+ * goes out is invalidated once more when that fetch is over: at most one
+ * request at a time, and the last one started after the last change. A fetch
+ * that was cancelled is not followed up: whoever cancelled it (an optimistic
+ * update) is about to write, and reading before that write is through would
+ * put the old state back on screen. The list is only marked stale.
  *
  * Only `invalidateQueries` goes through here. Anything that has to read the
  * cache at the moment of the event (a creature cheering for a ticked task)
@@ -33,12 +42,52 @@ export function invalidationBatch(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let firstAt = 0;
 
+  /** Fetching while a change was announced, with how to refetch them once they are done. */
+  const readTooEarly = new Map<Query, InvalidateQueryFilters["refetchType"]>();
+  let disposals = 0;
+  let stopWatching: (() => void) | null = null;
+
+  const watch = () => {
+    stopWatching ??= client.getQueryCache().subscribe((event) => {
+      const { query } = event;
+      if (event.type !== "updated" && event.type !== "removed") return;
+      if (!readTooEarly.has(query)) return;
+      if (event.type === "updated" && query.state.fetchStatus !== "idle") return;
+      const refetchType = readTooEarly.get(query);
+      readTooEarly.delete(query);
+      if (readTooEarly.size === 0) unwatch();
+      if (event.type === "removed") return;
+      if (event.action.type !== "success" && event.action.type !== "error") {
+        // Cancelled.
+        query.invalidate();
+        return;
+      }
+      // Not from inside the finishing fetch's own notification.
+      const before = disposals;
+      setTimeout(() => {
+        if (before === disposals) invalidate({ queryKey: query.queryKey, exact: true, refetchType });
+      }, 0);
+    });
+  };
+  const unwatch = () => {
+    stopWatching?.();
+    stopWatching = null;
+  };
+
+  const invalidate = (filters: InvalidateQueryFilters) => {
+    for (const query of client.getQueryCache().findAll({ ...filters, fetchStatus: "fetching" })) {
+      readTooEarly.set(query, filters.refetchType);
+    }
+    if (readTooEarly.size > 0) watch();
+    void client.invalidateQueries(filters, { cancelRefetch: false });
+  };
+
   const flush = () => {
     timer = null;
     firstAt = 0;
     const batch = [...pending.values()];
     pending.clear();
-    for (const filters of batch) void client.invalidateQueries(filters, { cancelRefetch: false });
+    for (const filters of batch) invalidate(filters);
   };
 
   return {
@@ -48,7 +97,7 @@ export function invalidationBatch(
       if (filters.predicate) {
         if (timer) clearTimeout(timer);
         flush();
-        void client.invalidateQueries(filters, { cancelRefetch: false });
+        invalidate(filters);
         return;
       }
       const { queryKey, exact, type, refetchType } = filters;
@@ -63,6 +112,9 @@ export function invalidationBatch(
       if (timer) clearTimeout(timer);
       timer = null;
       pending.clear();
+      disposals += 1;
+      readTooEarly.clear();
+      unwatch();
     },
   };
 }

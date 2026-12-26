@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 import { PageHeader } from "@/components/page-header";
 import { useUpdateSetting } from "@/hooks";
 import { useNewsSources, useNewsProviders, useCustomFeeds } from "@/hooks/use-news";
@@ -44,8 +45,10 @@ export default function NewsSettingsPage() {
   const t = useTranslations("settings.news");
   const tCommon = useTranslations("common");
   const { data: providers, isLoading: providersLoading } = useNewsProviders();
-  const { data: savedSources } = useNewsSources();
-  const { data: savedFeeds } = useCustomFeeds();
+  const sourcesQuery = useNewsSources();
+  const feedsQuery = useCustomFeeds();
+  const { data: savedSources } = sourcesQuery;
+  const { data: savedFeeds } = feedsQuery;
   const updateSources = useUpdateSetting<string[]>();
   const updateFeeds = useUpdateSetting<CustomFeed[]>();
 
@@ -200,6 +203,7 @@ export default function NewsSettingsPage() {
           subtitle={t("subtitle")}
         />
 
+        <SettingsLoadGate queries={[sourcesQuery, feedsQuery]}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -450,6 +454,7 @@ export default function NewsSettingsPage() {
             {t("changesAutosave")} · {tCommon("seeOnDashboardOrNewsPage")}
           </p>
         </motion.div>
+        </SettingsLoadGate>
       </div>
     </main>
   );

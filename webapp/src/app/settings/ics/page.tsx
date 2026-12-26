@@ -542,6 +542,7 @@ export default function IcsSettingsPage() {
                   onCheckedChange={(v) => setForm((f) => ({ ...f, is_holidays: v }))}
                 />
               </div>
+              <p className="text-xs text-muted-foreground">{t("isHolidaysHint")}</p>
               <div className="flex items-center justify-between gap-4">
                 <Label htmlFor="ics-waste" className="font-normal">
                   {t("isWasteLabel")}

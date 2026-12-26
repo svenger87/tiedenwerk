@@ -510,6 +510,12 @@ event loop that stops answering for thirty seconds does the same (in a
 window a native dialog may hold it, and someone is there). The app ends
 itself without `abort`, which on Windows can show a crash report dialog.
 
+Since 2026-12-26 a wall screen doesn't wait for a tap after the three
+crashes: nobody may come by for days, and what broke it (a driver or WebView
+update) is often over by itself. It shows the message with a countdown and
+starts again after ten minutes, then twenty, forty and at most sixty; a run of
+five minutes starts the pauses over. In a window it still waits for someone.
+
 ### 7.6 The touch keyboard
 
 Windows' touch keyboard has to appear when a field is tapped, as it does

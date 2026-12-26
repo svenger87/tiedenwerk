@@ -36,6 +36,7 @@ import type { LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 import { PageHeader } from "@/components/page-header";
 import { useSetting, useUpdateSetting, usePeople, useSchedules } from "@/hooks";
 import { timetabledChildren } from "@/lib/timetabled-children";
@@ -89,33 +90,37 @@ export default function WidgetSettingsPage() {
   const t = useTranslations("settings.widgets");
   const [homeLayout, setHomeLayout] = useHomeLayout();
   const [savedOrder, saveOrder] = useWidgetOrder();
-  const { data: taskDisplay } = useSetting<{ large: boolean }>(SETTINGS_KEYS.taskDisplay, { large: false });
+  const taskDisplayQuery = useSetting<{ large: boolean }>(SETTINGS_KEYS.taskDisplay, { large: false });
+  const { data: taskDisplay } = taskDisplayQuery;
   const updateTaskDisplay = useUpdateSetting<{ large: boolean }>();
   const orderedConfigs = mergeWidgetOrder(WIDGET_CONFIGS.map((widget) => widget.key), savedOrder)
     .map((key) => WIDGET_CONFIGS.find((widget) => widget.key === key)!);
 
-  const { data: visibility, isLoading } = useSetting<WidgetVisibility>(
+  const visibilityQuery = useSetting<WidgetVisibility>(
     "widget_visibility",
     DEFAULT_WIDGET_VISIBILITY
   );
+  const { data: visibility, isLoading } = visibilityQuery;
   const updateSetting = useUpdateSetting<WidgetVisibility>();
 
   // ── Stundenplan: one card per child (discussion #264) ──
   // Its own settings row, not another key in `widget_visibility` — that blob
   // is one boolean per widget and `enabledCount` below counts it against
   // `WIDGET_CONFIGS.length`.
-  const { data: scheduleWidget } = useSetting<ScheduleWidgetSettings>(
+  const scheduleWidgetQuery = useSetting<ScheduleWidgetSettings>(
     SETTINGS_KEYS.scheduleWidget,
     DEFAULT_SCHEDULE_WIDGET_SETTINGS,
   );
+  const { data: scheduleWidget } = scheduleWidgetQuery;
   const updateScheduleWidget = useUpdateSetting<ScheduleWidgetSettings>();
   const perChild = scheduleWidget?.perChild ?? DEFAULT_SCHEDULE_WIDGET_SETTINGS.perChild;
 
   // The pocket-money widget's layout and its recent-activity list.
-  const { data: pocketMoneyWidget } = useSetting<PocketMoneyWidgetSettings>(
+  const pocketMoneyWidgetQuery = useSetting<PocketMoneyWidgetSettings>(
     SETTINGS_KEYS.pocketMoneyWidget,
     DEFAULT_POCKET_MONEY_WIDGET_SETTINGS,
   );
+  const { data: pocketMoneyWidget } = pocketMoneyWidgetQuery;
   const updatePocketMoneyWidget = useUpdateSetting<PocketMoneyWidgetSettings>();
   const pmMode = pocketMoneyWidget?.displayMode ?? DEFAULT_POCKET_MONEY_WIDGET_SETTINGS.displayMode;
   const pmRecent =
@@ -164,7 +169,7 @@ export default function WidgetSettingsPage() {
             </div>
           }
           title={t("title")}
-          subtitle={t("subtitleCount", { count: enabledCount, total: WIDGET_CONFIGS.length })}
+          subtitle={visibility && t("subtitleCount", { count: enabledCount, total: WIDGET_CONFIGS.length })}
           className="mb-2"
         />
 
@@ -189,6 +194,7 @@ export default function WidgetSettingsPage() {
 
         {/* Widget Cards */}
         <p className="mb-3 text-sm text-muted-foreground">{t("reorderHint")}</p>
+        <SettingsLoadGate queries={[visibilityQuery, scheduleWidgetQuery, pocketMoneyWidgetQuery, taskDisplayQuery]}>
         <Reorder.Group axis="y" values={orderedConfigs.map((widget) => widget.key)} onReorder={saveOrder} className="flex flex-col gap-3">
           {orderedConfigs.map((widget) => {
             const enabled = merged[widget.key];
@@ -357,6 +363,7 @@ export default function WidgetSettingsPage() {
             );
           })}
         </Reorder.Group>
+        </SettingsLoadGate>
       </div>
     </main>
   );

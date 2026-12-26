@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Clock,
 } from "lucide-react";
+import { PhotoPositionNotice } from "@/components/photo-position-notice";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -178,6 +179,10 @@ export function UploadSection() {
           data-testid="photo-folder-input"
           onChange={(event) => fromInput(event.currentTarget)}
         />
+      </div>
+
+      <div className="mt-3">
+        <PhotoPositionNotice />
       </div>
 
       {snapshot.items.length + snapshot.ignored > 0 && (

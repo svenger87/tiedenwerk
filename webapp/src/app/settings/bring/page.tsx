@@ -75,7 +75,8 @@ export default function BringSettingsPage() {
       setLoginDialogOpen(false);
       setEmail("");
       setPassword("");
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === "pin_required") return;
       setLoginError(t("loginFailed"));
     }
   };

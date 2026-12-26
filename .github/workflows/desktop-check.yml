@@ -3,16 +3,17 @@ name: Desktop app check
 # The desktop app (desktop/, Tauri) is built only when a release is cut
 # (desktop.yml), so a change to its Rust code merged without ever being
 # compiled. This compiles it and runs its unit tests on every pull request
-# that touches desktop/, on the Ubuntu the Linux release build uses, with
-# the same system packages. No bundle, no signing, no secrets.
+# that touches desktop/, on the Ubuntu and the Windows the release builds use,
+# and drives the built app through desktop/dev/test-shell.sh. No bundle, no
+# signing, no secrets: the signing key exists only in desktop.yml.
 
 on:
   pull_request:
     branches: [main]
-    paths: ["desktop/**", ".github/workflows/desktop-check.yml"]
+    paths: ["desktop/**", "webapp/image/announce.mjs", ".github/workflows/desktop-check.yml"]
   push:
     branches: [main]
-    paths: ["desktop/**", ".github/workflows/desktop-check.yml"]
+    paths: ["desktop/**", "webapp/image/announce.mjs", ".github/workflows/desktop-check.yml"]
 
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
     name: Desktop app compiles and its tests pass (Linux)
     # As desktop.yml's Linux build: the oldest supported Ubuntu.
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: desktop/src-tauri
@@ -48,5 +49,50 @@ jobs:
         run: cargo check --locked --all-targets
       # The tests are plain functions (frame parsing, display policy, the
       # lock); none opens a window, so no display is needed.
+      - name: cargo test
+        run: cargo test --locked
+      # The real app against disposable servers in a virtual display: Connect,
+      # the bridge, the PIN, the watchdog, recovery. A debug build writes the
+      # trace the script reads. `cage` is a wall screen, `plain` a window.
+      - name: What the shell test needs
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            dbus dbus-x11 imagemagick python3-cryptography x11-utils xclip xdotool xfwm4 xvfb
+          cargo build --locked
+      - name: The app as a wall screen
+        working-directory: .
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots/cage"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+            bash desktop/dev/test-shell.sh cage "$RUNNER_TEMP/shots/cage"
+      - name: The app in a window
+        working-directory: .
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots/plain"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+            bash desktop/dev/test-shell.sh plain "$RUNNER_TEMP/shots/plain"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shell-test-screens
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows:
+    name: Desktop app compiles and its tests pass (Windows)
+    # As desktop.yml's Windows build. The keyboard hook, the display's power
+    # and the toasts are compiled and tested only here.
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
       - name: cargo test
         run: cargo test --locked

@@ -10,7 +10,8 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ReactingCreature } from "@/components/pocket-money/creature-reaction";
 import { useCreatureMood } from "@/hooks/use-creature-mood";
-import { nextAllowanceDate, daysUntil } from "@/lib/pocket-money/allowance";
+import { useFamilyTime } from "@/hooks/use-family-time";
+import { allowanceSchedule, nextAllowanceDay, daysUntil } from "@/lib/pocket-money/allowance";
 import {
   usePocketMoneyAccounts,
   usePocketMoneyAccountTransactions,
@@ -305,26 +306,23 @@ export function usePocketMoneyValue(child: Child) {
   });
   const pointsMode = !account || (Boolean(creature) && stage.mode === "points");
   const primary = goals.find((g) => g.is_primary && g.status === "active");
+  const today = useFamilyTime().todayKey();
   const nextAllowance =
     account && account.weekly_allowance_cents > 0
-      ? nextAllowanceDate({
-          lastAllowanceAt: account.last_allowance_at,
-          intervalDays: account.allowance_interval_days ?? 7,
-          dayOfWeek: account.allowance_day_of_week,
-        })
+      ? nextAllowanceDay(allowanceSchedule(account), today)
       : null;
   const progress =
     account && primary && primary.target_amount_cents > 0
       ? Math.max(0, Math.min(100, Math.floor((account.balance_cents * 100) / primary.target_amount_cents)))
       : 0;
 
-  return { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, ownedFor, festive, mood };
+  return { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, nextAllowanceInDays: nextAllowance ? daysUntil(nextAllowance, today) : 0, ownedFor, festive, mood };
 }
 
 function PocketMoneyWidgetTab({ child, recentCount }: { child: Child; recentCount: number }) {
   const t = useTranslations("pocketMoney");
   const intlLocale = useIntlLocale();
-  const { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, ownedFor, festive, mood } =
+  const { personId, account, creature, stage, pointsMode, points, primary, progress, nextAllowance, nextAllowanceInDays, ownedFor, festive, mood } =
     usePocketMoneyValue(child);
 
   return (
@@ -379,7 +377,7 @@ function PocketMoneyWidgetTab({ child, recentCount }: { child: Child; recentCoun
               <p className="text-3xs text-muted-foreground truncate">
                 {t("nextAllowanceShort", {
                   amount: formatCents(account.weekly_allowance_cents, account.currency, intlLocale),
-                  days: daysUntil(nextAllowance),
+                  days: nextAllowanceInDays,
                 })}
               </p>
             )

@@ -40,6 +40,7 @@ fn connect_state(app: AppHandle) -> serde_json::Value {
         "saved": server::read(&app, server::SERVER_FILE),
         "identityProblem": shell::state(&app).identity_problem.lock().unwrap().clone(),
         "crashed": crashed,
+        "triesAgainIn": watchdog::tries_again_in(),
     })
 }
 

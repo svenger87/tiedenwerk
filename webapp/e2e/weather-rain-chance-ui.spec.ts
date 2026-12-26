@@ -28,7 +28,7 @@ function stubWeather(page: Page, chances: (number | null)[]) {
   const forecast = {
     location: "Stubtown", coords: { lat: 0, lon: 0 }, timezone: 0, units: "metric", hourly: [],
     daily: chances.map((chance, i) => ({
-      date: `2026-10-${String(7 + i).padStart(2, "0")}`, dayName: i === 0 ? "Today" : `Day ${i}`,
+      date: new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10), dayName: i === 0 ? "Today" : `Day ${i}`,
       tempMax: 16 - i, tempMin: 9 - i, condition: "Clouds", conditionMain: "Clouds", conditionIcon: "04d",
       humidity: 60, windSpeed: 3, precipProbability: chance, rainAmount: 0, snowAmount: 0,
     })),

@@ -25,13 +25,14 @@ import { SettingsEntryContent } from "@/components/settings/settings-entry-conte
 import { useRealtimeStatusStore } from "@/stores/realtime-status-store";
 import { usePushServerConfigured } from "@/hooks/use-push-notifications";
 import { useFamilyStore } from "@/stores/family-store";
-import { useKeyboardShortcuts, useSwipeNavigation, useIsOnline, useDeleteDevice, useHomeAssistantStatus, useHomeAssistantConnectionCheck, useGoogleCalendarStatus, useBringSettings, useImmichStatus, isImmichConnected, useUnsplashStatus, useDlnaStatus, useIcloudStatus, useRegenerateJoinCode, useRenameFamily, useCalendars
+import { useKeyboardShortcuts, useSwipeNavigation, useIsOnline, useDeleteDevice, useHomeAssistantStatus, useHomeAssistantConnectionCheck, isHaUnreachable, useGoogleCalendarStatus, useBringSettings, useImmichStatus, isImmichConnected, useUnsplashStatus, useDlnaStatus, useIcloudStatus, useRegenerateJoinCode, useRenameFamily, useCalendars
 } from "@/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVersionCheck } from "@/hooks/use-version-check";
-import { useUpdateHold, useUpdatePull, useUpdateStatus } from "@/hooks/use-update-status";
+import { useUpdateBackup, useUpdateHold, useUpdatePull, useUpdateStatus } from "@/hooks/use-update-status";
 import { UpdateStatusNotice } from "@/components/settings/update-status-notice";
 import { UpdatePullNotice } from "@/components/settings/update-pull-notice";
+import { UpdateBackupNotice } from "@/components/settings/update-backup-notice";
 import { usePushReset } from "@/hooks/use-push-reset";
 import { PushResetNotice } from "@/components/settings/push-reset-notice";
 import { useComposeRevision } from "@/hooks/use-compose-revision";
@@ -117,6 +118,7 @@ export default function SettingsPage() {
   const { data: version } = useVersionCheck();
   const { data: updateStatus } = useUpdateStatus();
   const { data: updatePull } = useUpdatePull();
+  const { data: updateBackup } = useUpdateBackup();
   const { data: updateHold } = useUpdateHold();
   const { data: pushReset } = usePushReset(!!family);
   const { data: composeRevision } = useComposeRevision();
@@ -134,8 +136,9 @@ export default function SettingsPage() {
     !!version?.current && bundleVersion !== "—" && bundleVersion !== version.current;
   const { data: haStatus } = useHomeAssistantStatus();
   const haConnected = !!haStatus?.url && !!haStatus?.access_token;
-  const { data: haConn } = useHomeAssistantConnectionCheck(haConnected);
-  const haNeedsReauth = haConnected && haConn === "unauthorized";
+  const haCheck = useHomeAssistantConnectionCheck(haConnected);
+  const haNeedsReauth = haConnected && haCheck.data === "unauthorized";
+  const haUnreachable = haConnected && isHaUnreachable(haCheck);
   const { data: googleStatus } = useGoogleCalendarStatus();
   const googleConnected = !!googleStatus?.access_token;
   const googleNeedsReauth = googleConnected && !!googleStatus?.needs_reauth;
@@ -218,22 +221,38 @@ export default function SettingsPage() {
     };
   }, [family?.id]);
 
-  const handleFeedGenerate = async () => {
+  // "show" fetches the link in use, "enable" does too and makes one only when
+  // there is none (the status above may not have loaded), "rotate" replaces
+  // it, "off" ends it. All behind the settings PIN on the server.
+  const handleFeed = async (action: "show" | "enable" | "rotate" | "off") => {
     if (!family?.id || feedLoading) return;
     setFeedLoading(true);
     try {
-      const res = await fetch("/api/calendar/feed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ family_id: family.id }),
-      });
+      const request = (method: "POST" | "DELETE", show?: true) =>
+        fetch("/api/calendar/feed", {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ family_id: family.id, show }),
+        });
+      let res =
+        action === "off" ? await request("DELETE") : await request("POST", action === "rotate" ? undefined : true);
+      if (action === "enable" && res.status === 404) res = await request("POST");
+      if (await isPinRequired(res)) {
+        relockSettings();
+        return;
+      }
+      if (action === "show" && res.status === 404) {
+        // Switched off on another screen in the meantime.
+        setFeedEnabled(false);
+        return;
+      }
       if (!res.ok) throw new Error(`Feed request failed: ${res.status}`);
       const data = await res.json();
-      setFeedUrl(data.url);
-      setFeedEnabled(true);
+      setFeedUrl(action === "off" ? null : data.url);
+      setFeedEnabled(action !== "off");
     } catch (err) {
       console.error("settings: calendar feed failed:", err);
-      toast.error(t("feedFailed"));
+      toast.error(t(action === "off" ? "feedOffFailed" : action === "show" ? "feedShowFailed" : "feedFailed"));
     } finally {
       setFeedLoading(false);
     }
@@ -253,12 +272,20 @@ export default function SettingsPage() {
   // streamed straight to the browser's own download, which shows its
   // progress: a photo library is gigabytes, and a fetch would hold all of it
   // in memory first. The button stays busy for a moment so it isn't pressed
-  // twice while the download starts.
-  const handleExport = () => {
+  // twice while the download starts. Asked first (HEAD) whether it would
+  // work: of a download that is refused the browser shows no reason.
+  const handleExport = async () => {
     if (!family?.id || isExporting) return;
     setIsExporting(true);
+    const href = `/api/export/archive?family_id=${encodeURIComponent(family.id)}`;
+    const status = await fetch(href, { method: "HEAD" }).then((r) => r.status, () => 0);
+    if (status !== 200) {
+      toast.error(t(status === 413 ? "exportTooLarge" : "exportFailed"), { duration: 20_000 });
+      setIsExporting(false);
+      return;
+    }
     const a = document.createElement("a");
-    a.href = `/api/export/archive?family_id=${encodeURIComponent(family.id)}`;
+    a.href = href;
     a.download = `tiedenwerk-backup-${format(new Date(), "yyyy-MM-dd")}.zip`;
     document.body.appendChild(a);
     a.click();
@@ -272,12 +299,19 @@ export default function SettingsPage() {
   );
   const integrationStatus = (
     connected: boolean,
-    needsReauth: boolean
+    needsReauth: boolean,
+    unreachable = false
   ): { node: React.ReactNode; right: React.ReactNode } => {
     if (needsReauth) {
       return {
         node: <span className="text-destructive font-medium">{t("statusError")}</span>,
         right: statusDot("bg-destructive"),
+      };
+    }
+    if (connected && unreachable) {
+      return {
+        node: <span className="text-warning font-medium">{t("statusUnreachable")}</span>,
+        right: statusDot("bg-warning"),
       };
     }
     if (connected) {
@@ -446,11 +480,11 @@ export default function SettingsPage() {
   const calendarNeedsReauth =
     googleNeedsReauth || (calendarRows ?? []).some((c) => !!c.caldav_last_error);
 
-  const integrationStatusByHref: Record<string, { connected: boolean; needsReauth: boolean }> = {
+  const integrationStatusByHref: Record<string, { connected: boolean; needsReauth: boolean; unreachable?: boolean }> = {
     "/settings/calendar": { connected: calendarConnected, needsReauth: calendarNeedsReauth },
     "/settings/bring": { connected: bringConnected, needsReauth: false },
     "/settings/photos": { connected: photosConnected, needsReauth: false },
-    "/settings/homeassistant": { connected: haConnected, needsReauth: haNeedsReauth },
+    "/settings/homeassistant": { connected: haConnected, needsReauth: haNeedsReauth, unreachable: haUnreachable },
   };
 
   // A page's link in its category, from the registry: the same rule (and
@@ -470,7 +504,7 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {items.map((item) => {
           const status = integrationStatusByHref[item.href];
-          const connection = status && integrationStatus(status.connected, status.needsReauth);
+          const connection = status && integrationStatus(status.connected, status.needsReauth, status.unreachable);
           return (
             <Link key={item.id} href={item.href} className="settings-entry">
               <SettingsEntryContent
@@ -619,18 +653,49 @@ export default function SettingsPage() {
           the benign "download a backup" button 12px above it — same
           variant, same width, no warning until after the click (audit
           KB-64). The consequence now precedes the control, and the
-          control reads as destructive. Enabling for the first time is
-          not destructive, so only the rotate case changes. */}
-      {(feedEnabled || feedUrl) && <p className="mt-3 text-xs text-muted-foreground">{t("feedHint")}</p>}
+          control reads as destructive, and asks once more. Enabling for
+          the first time is not destructive, and neither is showing the
+          link again for a second phone. */}
+      {feedEnabled && <p className="mt-3 text-xs text-muted-foreground">{t("feedHint")}</p>}
 
-      <Button
-        variant={feedEnabled || feedUrl ? "destructive" : "outline"}
-        className="mt-3 w-full"
-        onClick={handleFeedGenerate}
-        disabled={feedLoading || !family?.id}
-      >
-        {feedEnabled || feedUrl ? t("feedRotate") : t("feedEnable")}
-      </Button>
+      {feedEnabled ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!feedUrl && (
+            <Button variant="outline" className="flex-1" onClick={() => handleFeed("show")} disabled={feedLoading}>
+              {t("feedShow")}
+            </Button>
+          )}
+          <ConfirmDestructive
+            title={t("feedRotateConfirmTitle")}
+            description={t("feedRotateConfirmDescription")}
+            confirmLabel={t("feedRotate")}
+            onConfirm={() => handleFeed("rotate")}
+          >
+            <Button variant="destructive" className="flex-1" disabled={feedLoading}>
+              {t("feedRotate")}
+            </Button>
+          </ConfirmDestructive>
+          <ConfirmDestructive
+            title={t("feedOffConfirmTitle")}
+            description={t("feedOffConfirmDescription")}
+            confirmLabel={t("feedOff")}
+            onConfirm={() => handleFeed("off")}
+          >
+            <Button variant="outline" className="flex-1" disabled={feedLoading}>
+              {t("feedOff")}
+            </Button>
+          </ConfirmDestructive>
+        </div>
+      ) : (
+        <Button
+          variant="outline"
+          className="mt-3 w-full"
+          onClick={() => handleFeed("enable")}
+          disabled={feedLoading || !family?.id}
+        >
+          {t("feedEnable")}
+        </Button>
+      )}
     </Card>
   );
 
@@ -825,7 +890,7 @@ export default function SettingsPage() {
         />
       )}
       {(() => {
-        const ha = integrationStatus(haConnected, haNeedsReauth);
+        const ha = integrationStatus(haConnected, haNeedsReauth, haUnreachable);
         const google = integrationStatus(googleConnected, googleNeedsReauth);
         const bring = integrationStatus(bringConnected, false);
         const photos = integrationStatus(photosConnected, false);
@@ -861,6 +926,7 @@ export default function SettingsPage() {
     updateHold?.status === "held_compose" ||
     !!oldDatabase ||
     !!updatePull ||
+    !!updateBackup ||
     showsRollbackNotice(updateStatus);
 
   const categories: SettingsCategoryItem[] = [
@@ -965,6 +1031,7 @@ export default function SettingsPage() {
           {/* An automatic update that did not start and was rolled back (RFC-023 §4.11.4). */}
           <UpdateStatusNotice status={updateStatus} />
           <UpdatePullNotice failure={updatePull} />
+          <UpdateBackupNotice failure={updateBackup} />
           <ScheduledBackupNotice status={scheduledBackup} />
           {/* The server's push key changed: devices that need push turned on again (RFC-023 §6.4). */}
           <PushResetNotice devices={pushReset} currentDeviceId={device?.id} />

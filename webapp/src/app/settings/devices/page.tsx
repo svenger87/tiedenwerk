@@ -46,6 +46,8 @@ import { useCreatureBedtime } from "@/hooks/use-creature-mood";
 import { DeviceDisplayPolicy } from "@/components/settings/device-display-policy";
 import { DesktopAppControls } from "@/components/settings/desktop-app-controls";
 import { copyText } from "@/lib/clipboard";
+import { useVersionCheck } from "@/hooks/use-version-check";
+import { desktopAppVersion, missedDesktopRelease } from "@/lib/desktop-app-version";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
 function getDeviceType(userAgent: string | null): string {
@@ -95,6 +97,7 @@ export default function DevicesSettingsPage() {
   const { data: layoutDefaults } = useLayoutDefaults();
   const { settings: screensaverSettings } = useScreensaverSettings();
   const bedtime = useCreatureBedtime();
+  const { data: release } = useVersionCheck();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -201,6 +204,7 @@ export default function DevicesSettingsPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
         >
+          <p id="wall-screen-hint" className="mb-3 px-1 text-sm text-muted-foreground">{t("wallScreenHint")}</p>
           <Card className="divide-y divide-border/50">
             {error ? (
               <div className="p-8 text-center">
@@ -236,6 +240,8 @@ export default function DevicesSettingsPage() {
                 const isCurrentDevice = currentDevice?.id === device.id;
                 const isEditing = editingId === device.id;
                 const deviceIsOnline = isOnline(device.last_seen);
+                const appVersion = desktopAppVersion(device.user_agent);
+                const missed = appVersion && missedDesktopRelease(appVersion, release?.latest);
 
                 return (
                   <motion.div
@@ -342,6 +348,14 @@ export default function DevicesSettingsPage() {
                               })}
                             </p>
                           )}
+                          {/* Runs in the desktop app: its version, and the release it lacks. */}
+                          {appVersion && (
+                            <p className="mt-0.5 text-xs text-muted-foreground" data-testid="device-app-version">
+                              {missed
+                                ? t("desktopAppMissed", { version: appVersion, latest: missed })
+                                : t("desktopApp", { version: appVersion })}
+                            </p>
+                          )}
                           {/* Device ID (shown when presence sensor is enabled) */}
                           {device.has_presence_sensor && (
                             <div className="flex items-center gap-1.5 mt-1">
@@ -406,26 +420,18 @@ export default function DevicesSettingsPage() {
                       </SelectContent>
                     </Select>
 
-                    {/* Kiosk Toggle */}
+                    {/* Wall screen (devices.is_kiosk) */}
                     {!isEditing && (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <div className="flex min-h-11 items-center gap-2">
-                              <span className="text-sm">{t("kioskBadge")}</span>
-                              <Switch
-                                aria-label={t("kioskToggleAria", { name: device.name })}
-                                checked={device.is_kiosk ?? false}
-                                onCheckedChange={(checked) => handleToggleKiosk(device.id, checked)}
-                                disabled={setKiosk.isPending}
-                              />
-                            </div>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>{device.is_kiosk ? t("kioskTooltipDisable") : t("kioskTooltipEnable")}</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+                      <div className="flex min-h-11 items-center gap-2">
+                        <span className="text-sm">{t("kioskBadge")}</span>
+                        <Switch
+                          aria-label={t("kioskToggleAria", { name: device.name })}
+                          aria-describedby="wall-screen-hint"
+                          checked={device.is_kiosk ?? false}
+                          onCheckedChange={(checked) => handleToggleKiosk(device.id, checked)}
+                          disabled={setKiosk.isPending}
+                        />
+                      </div>
                     )}
 
                     {/* Presence Sensor Toggle (only shown for kiosk devices) */}

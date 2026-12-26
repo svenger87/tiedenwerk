@@ -29,6 +29,8 @@ export default function SetupPinPage() {
   const digits = useRef<PinDigitsHandle>(null);
   const [first, setFirst] = useState<string | null>(null);
   const [mismatch, setMismatch] = useState(false);
+  // Continue was pressed with the digits typed only once: nothing is set yet.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -36,6 +38,7 @@ export default function SetupPinPage() {
 
   const onComplete = async (pin: string) => {
     if (!family?.id || saving) return;
+    setUnconfirmed(false);
     if (first === null) {
       setFirst(pin);
       setMismatch(false);
@@ -71,6 +74,15 @@ export default function SetupPinPage() {
     }
   };
 
+  // Typed once is not set. Going on from here looked like a PIN had been
+  // chosen while Settings stayed open; Skip is the way on without one.
+  const onContinue = () => {
+    if (first === null || saved || alreadySet) return;
+    setUnconfirmed(true);
+    digits.current?.reset();
+    throw new Error("PIN not confirmed");
+  };
+
   return (
     <>
       <WizardProgress current="pin" />
@@ -102,6 +114,8 @@ export default function SetupPinPage() {
                   <span className="text-destructive">{t("mismatch")}</span>
                 ) : first === null ? (
                   t("enter")
+                ) : unconfirmed ? (
+                  <span className="text-destructive">{t("unconfirmed")}</span>
                 ) : (
                   t("confirm")
                 )}
@@ -118,7 +132,7 @@ export default function SetupPinPage() {
           )}
         </CardContent>
       </Card>
-      <WizardStepFooter step="pin" disabled={saving} />
+      <WizardStepFooter step="pin" onNextClick={onContinue} disabled={saving} />
     </>
   );
 }

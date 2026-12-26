@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withIntegrationAuth } from "@/lib/integration-route";
-import { readEventsAfter, currentEventCursor } from "@/lib/integration-store";
+import { readEventsAfter, currentEventCursor, newestEventId, settledEvents } from "@/lib/integration-store";
+import { logApiError } from "@/lib/api-error";
 import { eventTypeFor, parseEventNames } from "@/lib/event-names";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,14 @@ export function parseLimit(raw: string | null): number {
  * *returned*, not the current head: if the page was truncated by `limit`,
  * sending back the head would silently skip everything in between.
  *
+ * An event is handed out a few seconds after it happened (settledEvents), so
+ * one still being committed is not skipped.
+ *
+ * An `after` beyond the newest event there is means the log went back, because
+ * a backup was restored, or that everything up to it has expired. Echoed back
+ * it would silence every event until the ids caught up, so the answer carries
+ * `reset: true` and the newest id as `cursor`.
+ *
  * Omitting `after` deliberately returns the oldest retained events rather than
  * the newest. A consumer that has never connected should call /info first and
  * start from the head; one that asks for everything is asking to catch up, and
@@ -70,19 +79,40 @@ export async function GET(request: NextRequest) {
     }
 
     const stored = await readEventsAfter(context.familyId, after.value, limit);
-    const events = stored.map((e) => ({ ...e, event_type: eventTypeFor(e.event_type, names.value) }));
+    const settled = settledEvents(stored, new Date());
+    const held = settled.length < stored.length;
+    const events = settled.map((e) => ({ ...e, event_type: eventTypeFor(e.event_type, names.value) }));
 
-    const cursor =
-      events.length > 0
-        ? events[events.length - 1].id
-        : (after.value ?? (await currentEventCursor(context.familyId)));
+    let cursor: number;
+    let reset = false;
+    if (events.length > 0) {
+      cursor = events[events.length - 1].id;
+    } else if (after.value === null) {
+      // Everything there is was held back: start before it, not after it.
+      cursor = held ? 0 : await currentEventCursor(context.familyId);
+    } else {
+      cursor = after.value;
+      if (!held) {
+        try {
+          const newest = await newestEventId(context.familyId);
+          if (newest < after.value) {
+            cursor = newest;
+            reset = true;
+          }
+        } catch (err) {
+          // Not known, so not claimed: the cursor stays where it is.
+          await logApiError("integration/events/newest", err);
+        }
+      }
+    }
 
     return NextResponse.json({
       events,
       cursor,
+      reset,
       // Tells a catching-up consumer to come back immediately rather than
       // waiting for the next poll interval.
-      has_more: events.length === limit,
+      has_more: !held && events.length === limit,
     });
   });
 }

@@ -48,12 +48,12 @@ import { RewardsPanel } from "@/components/pocket-money/rewards-panel";
 import { pointsStageWrites } from "@/lib/pocket-money/points";
 import { creatureStage } from "@/lib/creatures/stage";
 import { AmountDialog } from "@/components/pocket-money/amount-dialog";
-import { nextAllowanceDate, daysUntil } from "@/lib/pocket-money/allowance";
+import { allowanceSchedule, nextAllowanceDay, daysUntil, formatPayDay } from "@/lib/pocket-money/allowance";
 import { formatCents } from "@/lib/pocket-money/format";
 import { useFestivalLook } from "@/hooks/use-festival";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
-import { useFamilyTimeZone } from "@/hooks/use-family-time";
+import { useFamilyTime } from "@/hooks/use-family-time";
 import {
   createInFlightGuard,
   pickAccount,
@@ -69,7 +69,7 @@ export default function PocketMoneyPage() {
   const router = useRouter();
   const accountsQuery = usePocketMoneyAccounts();
   const { data: accounts = [], isPending } = accountsQuery;
-  const timeZone = useFamilyTimeZone();
+  const familyTime = useFamilyTime();
   const { data: people = [] } = usePeople();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
@@ -197,7 +197,7 @@ export default function PocketMoneyPage() {
 
   // Today's interest for the "+ N heute" tag, by the family's day (it was
   // UTC: yesterday's interest counted as today's until 01:00 in Berlin).
-  const todayInterestCents = interestToday(transactions, new Date(), timeZone);
+  const todayInterestCents = interestToday(transactions, new Date(), familyTime.zone);
 
   // Stage + high-water mark: the balance's in money mode, the points' in
   // points mode (avatarStage).
@@ -210,11 +210,7 @@ export default function PocketMoneyPage() {
   // reported as broken — ten quiet days look identical to a dead cron.
   const nextAllowance =
     active && active.weekly_allowance_cents > 0
-      ? nextAllowanceDate({
-          lastAllowanceAt: active.last_allowance_at,
-          intervalDays: active.allowance_interval_days ?? 7,
-          dayOfWeek: active.allowance_day_of_week,
-        })
+      ? nextAllowanceDay(allowanceSchedule(active), familyTime.todayKey())
       : null;
 
   // Ask a parent to release money for a goal. Previously inline on the
@@ -371,18 +367,14 @@ export default function PocketMoneyPage() {
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="next-allowance">
             <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
             {(() => {
-              const days = daysUntil(nextAllowance);
+              const days = daysUntil(nextAllowance, familyTime.todayKey());
               const amount = formatCents(active.weekly_allowance_cents, active.currency, intlLocale);
               if (days === 0) return t("nextAllowanceToday", { amount });
               if (days === 1) return t("nextAllowanceTomorrow", { amount });
               return t("nextAllowanceInDays", {
                 amount,
                 days,
-                date: nextAllowance.toLocaleDateString(intlLocale, {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                }),
+                date: formatPayDay(nextAllowance, intlLocale),
               });
             })()}
           </p>
@@ -513,7 +505,10 @@ export default function PocketMoneyPage() {
           </button>
           )}
         </div>
-        {!pointsMode && moneySummary}
+        {/* The money right here for every child who has some: under the points
+            and the rewards it was a screen and a half down a phone, on the
+            page named after it. */}
+        {usesMoney && moneySummary}
       </div>
 
       {pointsMode && points && (
@@ -523,10 +518,7 @@ export default function PocketMoneyPage() {
       {usesMoney && (
       <>
       {pointsMode && (
-        <div className="flex flex-col items-center gap-1 border-t border-border pt-6">
-          <h2 className="text-lg font-semibold">{t("moneyHeading")}</h2>
-          {moneySummary}
-        </div>
+        <h2 className="border-t border-border pt-6 text-center text-lg font-semibold">{t("moneyHeading")}</h2>
       )}
 
       {/* The child's requests, where the nav badge brings a parent: Ja /

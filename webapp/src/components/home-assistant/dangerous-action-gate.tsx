@@ -35,6 +35,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useCallService } from "@/hooks";
 import { dangerousAction, type DangerousAction } from "@/lib/ha-dangerous-actions";
 import { expectedStateOf } from "@/lib/ha/domains";
+import { serviceNeedsCode } from "@/lib/ha/code-needed";
 import { controlFailedCopy } from "@/lib/ha/service-error";
 import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";
 
@@ -107,13 +108,19 @@ export function useDangerousActionRunner(defaults?: {
     call: HAServiceCall | HAServiceCallMany;
     via?: () => Promise<unknown>;
     name: string;
+    attributes?: Record<string, unknown>;
     settle: (fired: boolean) => void;
   } | null>(null);
   const [pending, setPending] = useState<{ action: DangerousAction; name: string } | null>(null);
 
   /** Run it for real, say so when Home Assistant refuses, report which it was. */
   const fire = useCallback(
-    async (call: HAServiceCall | HAServiceCallMany, via?: () => Promise<unknown>): Promise<boolean> => {
+    async (
+      call: HAServiceCall | HAServiceCallMany,
+      via: (() => Promise<unknown>) | undefined,
+      name: string,
+      attributes: Record<string, unknown> | undefined,
+    ): Promise<boolean> => {
       try {
         await (via ? via() : callService(call));
         return true;
@@ -121,8 +128,9 @@ export function useDangerousActionRunner(defaults?: {
         // One id for every refusal: a room's All off sends the lights and the
         // switches as two calls, and two refusals are one toast, not a stack.
         // A refusal the server explained says why: a car whose control is off
-        // (and which), or a command no screen may send.
-        const copy = controlFailedCopy(error);
+        // (and which), or a command no screen may send. So does a lock or an
+        // alarm panel that asks for a code, which is never sent from here.
+        const copy = controlFailedCopy(error, serviceNeedsCode(call.domain, call.service, attributes) ? name : undefined);
         toast.error(t(copy.key, copy.values), { id: CONTROL_FAILED_TOAST_ID });
         return false;
       }
@@ -140,11 +148,12 @@ export function useDangerousActionRunner(defaults?: {
   const run = useCallback<RunAction>(
     (call, via, displayName, callAttributes) => {
       const action = dangerousAction(call, callAttributes ?? mountAttributes);
+      const attributes = callAttributes ?? mountAttributes;
       const name =
         displayName || fallbackName || (typeof call.entity_id === "string" ? call.entity_id : "");
-      if (!action) return fire(call, via);
+      if (!action) return fire(call, via, name, attributes);
       return new Promise<boolean>((settle) => {
-        asked.current = { action, call, via, name, settle };
+        asked.current = { action, call, via, name, attributes, settle };
         setPending({ action, name });
       });
     },
@@ -175,7 +184,7 @@ export function useDangerousActionRunner(defaults?: {
       confirmLabel={t(pending.action.confirmLabelKey)}
       onConfirm={() => {
         const record = take();
-        if (record) void fire(record.call, record.via).then(record.settle);
+        if (record) void fire(record.call, record.via, record.name, record.attributes).then(record.settle);
       }}
     />
   ) : null;
