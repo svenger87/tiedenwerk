@@ -668,6 +668,7 @@ export default function CaldavSettingsPage() {
                     }
                   />
                 </div>
+                <p className="text-xs text-muted-foreground">{t("isHolidaysHint")}</p>
                 <div className="flex items-center justify-between gap-4">
                   <Label htmlFor="caldav-waste" className="font-normal">
                     {t("isWasteLabel")}

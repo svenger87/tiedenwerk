@@ -30,6 +30,22 @@ const status = (day: string, over: Partial<SchoolBreakInputs> = {}) =>
   schoolDayStatusOn(day, schoolBreaks(inputs(over), addDays(day, -1), addDays(day, 1)));
 
 test.describe("one day", () => {
+  test("Halloween or Mother's Day on a holiday calendar is a school day; a holiday or a break there is not", () => {
+    // Friday 30 October 2026, noon UTC as the feeds store it.
+    const on = (title: string, last = "2026-10-30") =>
+      status("2026-10-30", {
+        region: null,
+        holidayCalendarDays: holidayCalendarBreaks(
+          [{ title, all_day: true, start_at: "2026-10-30T12:00:00Z", end_at: `${last}T12:00:00Z`, starts_on: "2026-10-30", ends_on: last }],
+          TZ,
+        ),
+      }).school_day;
+    for (const title of ["Halloween", " halloween ", "Valentinstag", "Father\u2019s Day", "Fête des Mères"]) expect(on(title), title).toBe(true);
+    for (const title of ["Reformationstag", "Pädagogischer Tag", "Halloween-Ferien", "Rosenmontag"]) expect(on(title), title).toBe(false);
+    // More than a day is a break, whatever it is called.
+    expect(on("Halloween", "2026-11-02")).toBe(false);
+  });
+
   test("a weekday public holiday in the family's region is no school day, and named", () => {
     // Friday 1 May 2026, Labour Day.
     expect(status("2026-05-01")).toEqual({

@@ -17,6 +17,7 @@ import {
   dropOldRedemptionAccount,
   personForOldRedemptions,
 } from "@/lib/creatures/backup";
+import { mergeScheduleDays } from "@/lib/schedule-day";
 import { remapIdsInJson } from "@/lib/backup/remap-json";
 import { PHOTO_BUCKET, diskFileAccess, linkPhotoFile, restoredPhotoKey, type DiskFileAccess } from "@/lib/backup/photo-files";
 import { MAX_DOCUMENT_BYTES, MAX_JSON_BYTES } from "@/lib/backup/archive";
@@ -807,6 +808,7 @@ export async function POST(request: NextRequest) {
       const transformed = transformRow(row, tableSpec);
       if (transformed) rowsToInsert.push(transformed);
     }
+    if (tableSpec.table === "schedules") rowsToInsert.splice(0, rowsToInsert.length, ...mergeScheduleDays(rowsToInsert));
     if (tableSpec.table === "family_photos") {
       const carried = await carryPhotoFiles(rowsToInsert);
       if ("error" in carried) {

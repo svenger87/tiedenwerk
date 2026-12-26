@@ -2701,8 +2701,8 @@
       "primaryBadge": "Primär",
       "personLabel": "Person",
       "personFamily": "Familie",
-      "holidaysTooltip": "Feiertags-Kalender",
-      "markHolidaysTooltip": "Als Feiertags-Kalender markieren",
+      "holidaysTooltip": "Feiertags-Kalender: seine Tage zählen als schulfrei",
+      "markHolidaysTooltip": "Als Feiertags-Kalender markieren: seine Tage zählen als schulfrei",
       "wasteTooltip": "Abfuhr-Kalender (im Kalender ausgeblendet)",
       "markWasteTooltip": "Als Abfuhr-Kalender markieren",
       "mappingHeading": "Personen-Zuordnung",
@@ -3148,6 +3148,7 @@
       "peopleHeading": "Personenzuordnung",
       "peopleDescription": "Termine werden nach der Person eingefärbt, zu der sie gehören. Ein Name im Titel zählt automatisch; die für alle Kalenderquellen gemeinsamen Zuordnungsregeln verfeinern es.",
       "isHolidaysLabel": "Feiertagskalender",
+      "isHolidaysHint": "Seine Tage zählen als schulfrei. Bekannte Anlässe wie Halloween oder Muttertag nicht.",
       "isWasteLabel": "Müllabfuhr-Kalender",
       "testButton": "Feed testen",
       "testingLabel": "Teste…",
@@ -3648,6 +3649,7 @@
       "personLabel": "Person zuordnen (optional)",
       "personPlaceholder": "Keine bestimmte Person",
       "isHolidaysLabel": "Ferienkalender",
+      "isHolidaysHint": "Seine Tage zählen als schulfrei. Bekannte Anlässe wie Halloween oder Muttertag nicht.",
       "isWasteLabel": "Abfallkalender",
       "rotatePasswordLabel": "Passwort ersetzen",
       "rotatePasswordPlaceholder": "Leer lassen, um das aktuelle zu behalten",
@@ -4497,12 +4499,14 @@
     "caldavToast": {
       "pushFailed": "Termin gespeichert, aber nicht an den CalDAV-Server gesendet",
       "updateFailed": "Änderung gespeichert, aber nicht an den CalDAV-Server gesendet",
-      "deleteFailed": "Termin konnte auf dem CalDAV-Server nicht gelöscht werden"
+      "deleteFailed": "Termin konnte auf dem CalDAV-Server nicht gelöscht werden",
+      "moveFailed": "Termin nicht verschoben: Der CalDAV-Server hat ihn nicht angenommen"
     },
     "googleToast": {
       "pushFailed": "Termin gespeichert, aber nicht an Google Kalender gesendet",
       "updateFailed": "Änderung gespeichert, aber nicht an Google Kalender gesendet",
-      "deleteFailed": "Termin konnte in Google Kalender nicht gelöscht werden"
+      "deleteFailed": "Termin konnte in Google Kalender nicht gelöscht werden",
+      "moveFailed": "Termin nicht verschoben: Google Kalender hat ihn nicht angenommen"
     },
     "title": "Kalender",
     "newEventButton": "Neuer Termin",
@@ -4514,12 +4518,15 @@
     "fieldAllDay": "Ganztägig",
     "fieldLocation": "Ort (optional)",
     "fieldLocationPlaceholder": "Adresse suchen…",
+    "fieldNotes": "Notizen (optional)",
+    "fieldNotesPlaceholder": "Versichertenkarte mitnehmen…",
     "fieldPerson": "Person (optional)",
     "fieldPersonPlaceholder": "Person auswählen…",
     "fieldPersonNone": "Keine Person",
     "autoAssignedHint": "Automatisch zugeordnet basierend auf Titel",
     "fieldCalendar": "Kalender",
     "fieldCalendarPlaceholder": "Kalender auswählen…",
+    "calendarFixedForSeries": "{calendar}. Ein wiederkehrender Termin bleibt in seinem Kalender.",
     "defaultBadge": "Standard",
     "noCalendarsHint": "Keine Kalender vorhanden. Lege einen lokalen Kalender an oder verbinde einen unter Einstellungen → Kalender.",
     "noCalendarsBannerTitle": "Noch keine Kalender",
@@ -4582,6 +4589,7 @@
       "biweekly": "Alle 2 Wochen",
       "monthly": "Monatlich",
       "yearly": "Jährlich",
+      "interval": "Eigener Abstand",
       "custom": "Eigene Tage"
     },
     "repeatLocalOnly": "Wiederholungen gibt es für Tiedenwerks eigene Kalender. Bei einem Google- oder CalDAV-Kalender richtest du sie dort ein.",
@@ -4589,6 +4597,21 @@
     "repeatEndsNever": "Nie",
     "repeatClearEnd": "Enddatum entfernen",
     "repeatPickDay": "Wähle mindestens einen Tag für die Wiederholung.",
+    "repeatEvery": "Wie oft",
+    "repeatUnitLabel": "Einheit",
+    "repeatBadInterval": "Gib für die Wiederholung eine ganze Zahl von 1 bis 99 ein.",
+    "repeatUnit": {
+      "daily": "Tage",
+      "weekly": "Wochen",
+      "monthly": "Monate",
+      "yearly": "Jahre"
+    },
+    "repeatSummaryEvery": {
+      "daily": "Wiederholt sich alle {count} Tage",
+      "weekly": "Wiederholt sich alle {count} Wochen",
+      "monthly": "Wiederholt sich alle {count} Monate",
+      "yearly": "Wiederholt sich alle {count} Jahre"
+    },
     "repeatSummary": {
       "daily": "Wiederholt sich täglich",
       "weekly": "Wiederholt sich wöchentlich",

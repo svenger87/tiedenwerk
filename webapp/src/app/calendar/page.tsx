@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -53,10 +54,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useIntlLocale, useDateFnsLocale } from "@/hooks/use-intl-locale";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
+import { BOTTOM_SHEET, SHEET_ACTIONS, SHEET_HEADING } from "@/components/ui/sheet-placement";
 import { MonthView, WeekView } from "@/components/calendar";
 import { DayPanel } from "@/components/calendar/day-list";
 import { EventDetail } from "@/components/calendar/event-detail";
+import { CalendarSelect } from "@/components/calendar/calendar-select";
 import { EventFormFields } from "@/components/calendar/event-form-fields";
 import { WallAgenda } from "@/components/calendar/wall-agenda";
 import { ErrorState } from "@/components/error-state";
@@ -147,6 +149,7 @@ type SeriesScope = "this" | "following" | "all";
 interface AddForm {
   title: string;
   location: string;
+  description: string;
   calendar_id: string;
   person_id: string | null;
   repeat: RepeatValue;
@@ -157,6 +160,8 @@ interface AddForm {
 interface EditForm {
   title: string;
   location: string;
+  description: string;
+  calendar_id: string;
   person_id: string | null;
   repeat: RepeatValue;
   times: EventFormTimes;
@@ -171,6 +176,14 @@ const SEARCH_PAGE = 20;
   from the bottom on a phone, a centred dialog everywhere else.
 */
 const SHEET = `sm:max-w-lg max-h-[min(88vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET} max-sm:pb-[calc(1rem+var(--modal-safe-bottom,env(safe-area-inset-bottom,0px)))]`;
+
+/*
+  The two forms: the fields scroll between a heading and a footer that stay.
+  Save used to be the last thing in the scrolling part, and on a phone, a
+  tablet and a laptop the form opened with it out of sight below the edge.
+*/
+const FORM_SHEET = `flex flex-col gap-0 overflow-hidden p-0 sm:max-w-lg max-h-[min(88vh,calc(100dvh-2rem-var(--safety-banner-offset,0px)))] ${BOTTOM_SHEET}`;
+const FORM_FIELDS = "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 pt-2 sm:px-6";
 
 function CalendarSkeleton({ view = "month" }: { view?: "month" | "week" }) {
   if (view === "week") {
@@ -511,6 +524,8 @@ export default function CalendarPage() {
   // While a series is being written, Add and Save wait: a second tap on a slow
   // screen would otherwise write it twice.
   const seriesBusy = createSeries.isPending || updateSeries.isPending || deleteSeries.isPending;
+  // A move or a new repeat makes one event and deletes another.
+  const editBusy = updateEvent.isPending || createEvent.isPending || deleteEvent.isPending || seriesBusy;
   const repeatSummary = useRepeatSummary();
   // Repeats are for Tiedenwerk's own calendars: lib/event-series.ts makes their occurrences.
   const repeatableCalendar = (calendarId: string | undefined) => {
@@ -577,6 +592,7 @@ export default function CalendarPage() {
     setNewEvent({
       title: "",
       location: "",
+      description: "",
       calendar_id: calendarId,
       person_id: null,
       repeat: NO_REPEAT,
@@ -751,6 +767,10 @@ export default function CalendarPage() {
     return problem !== null;
   };
 
+  // A repeat that is missing its days, or its number, says which.
+  const repeatProblem = (repeat: RepeatValue) =>
+    toast.error(repeat.choice === "interval" ? t("repeatBadInterval") : t("repeatPickDay"));
+
   const handleAddEvent = async () => {
     if (!newEvent || !newEvent.title.trim() || !newEvent.calendar_id) return;
     if (formProblem(newEvent.times)) return;
@@ -764,7 +784,7 @@ export default function CalendarPage() {
     const repeats = repeatableCalendar(newEvent.calendar_id) && newEvent.repeat.choice !== "never";
     const rule = repeats ? ruleFromRepeatValue(newEvent.repeat) : null;
     if (repeats && !rule) {
-      toast.error(t("repeatPickDay"));
+      repeatProblem(newEvent.repeat);
       return;
     }
 
@@ -777,6 +797,7 @@ export default function CalendarPage() {
           end_at: times.end_at,
           all_day: times.all_day,
           location: newEvent.location || null,
+          description: newEvent.description.trim() || null,
           person_id: newEvent.person_id || null,
           rule: formatRepeatRule(rule),
           // A series repeats on the family's clock, as its first event was typed.
@@ -793,6 +814,7 @@ export default function CalendarPage() {
           // timestamps from them in the family's zone.
           ...(times.starts_on && times.ends_on ? { starts_on: times.starts_on, ends_on: times.ends_on } : {}),
           location: newEvent.location || undefined,
+          description: newEvent.description.trim() || undefined,
           person_id: newEvent.person_id || null,
         });
       }
@@ -815,11 +837,16 @@ export default function CalendarPage() {
       location: editForm.location || null,
       ...eventTimesForSave(editForm.times, familyTime.fromWall),
       person_id: editForm.person_id,
+      // Sent only when it was edited: a synced calendar's notes can hold
+      // formatting this field would otherwise write back changed.
+      ...(editForm.description !== (selectedEvent.description ?? "")
+        ? { description: editForm.description.trim() || null }
+        : {}),
     };
-    const repeatable = repeatableCalendar(selectedEvent.calendar_id);
+    const repeatable = repeatableCalendar(editForm.calendar_id);
     const rule = repeatable ? ruleFromRepeatValue(editForm.repeat) : null;
     if (repeatable && editForm.repeat.choice !== "never" && !rule) {
-      toast.error(t("repeatPickDay"));
+      repeatProblem(editForm.repeat);
       return;
     }
     const event = selectedEvent;
@@ -855,17 +882,36 @@ export default function CalendarPage() {
             },
           });
         }
-      } else if (rule && event.calendar_id) {
-        // A single event that now repeats becomes the first of a series.
-        await createSeries.mutateAsync({
-          calendar_id: event.calendar_id,
+      } else if (editForm.calendar_id && (rule || editForm.calendar_id !== event.calendar_id)) {
+        // A single event that now repeats becomes the first of a series, and
+        // one given another calendar moves there: made anew, then the old one
+        // is deleted, each through its own calendar's service.
+        const made = {
           ...change,
-          // The form has no description field; the event's own goes along.
-          description: event.description ?? null,
-          rule: formatRepeatRule(rule),
-          time_zone: familyZone ?? deviceTimeZone(),
-        });
-        await deleteEvent.mutateAsync(event.id);
+          calendar_id: editForm.calendar_id,
+          description: editForm.description.trim() || null,
+        };
+        const undo = rule
+          ? await createSeries
+              .mutateAsync({ ...made, rule: formatRepeatRule(rule), time_zone: familyZone ?? deviceTimeZone() })
+              .then(({ series_id }) => () => deleteSeries.mutateAsync({ series_id }))
+          : await createEvent
+              .mutateAsync({
+                ...made,
+                mustReachProvider: true,
+                location: made.location ?? undefined,
+                description: made.description ?? undefined,
+                starts_on: made.starts_on ?? undefined,
+                ends_on: made.ends_on ?? undefined,
+              })
+              .then(({ id }) => () => deleteEvent.mutateAsync(id));
+        try {
+          await deleteEvent.mutateAsync(event.id);
+        } catch (error) {
+          // The old one stayed (its calendar refused): not two of them.
+          await undo();
+          throw error;
+        }
         finish();
       } else {
         await updateEvent.mutateAsync({ id: event.id, ...change });
@@ -1332,12 +1378,13 @@ export default function CalendarPage() {
 
           {/* Add sheet */}
           <Dialog open={addDialogOpen} onOpenChange={(open) => !open && setNewEvent(null)}>
-            <DialogContent className={SHEET} data-add-sheet>
-              <DialogHeader>
+            <DialogContent className={FORM_SHEET} data-add-sheet>
+              <DialogHeader className={SHEET_HEADING}>
                 <DialogTitle className="text-left">{t("addDialogTitle")}</DialogTitle>
               </DialogHeader>
               {newEvent && (
-                <div className="flex flex-col gap-4 pt-2">
+                <>
+                <div className={FORM_FIELDS} data-form-fields>
                   {/* Title */}
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="title">{t("fieldTitle")}</Label>
@@ -1414,41 +1461,15 @@ export default function CalendarPage() {
 
                   {/* Calendar: only those that take a new event. */}
                   <div className="flex flex-col gap-2">
-                    <Label>{t("fieldCalendar")}</Label>
-                    <Select
+                    <Label htmlFor="calendar">{t("fieldCalendar")}</Label>
+                    <CalendarSelect
+                      id="calendar"
                       value={newEvent.calendar_id}
-                      onValueChange={(value) => setNewEvent((prev) => (prev ? { ...prev, calendar_id: value } : prev))}
-                    >
-                      <SelectTrigger className="h-11" data-calendar-select>
-                        <SelectValue placeholder={t("fieldCalendarPlaceholder")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {writableCalendars.map((calendar) => {
-                          const calendarPerson = calendar.person_id
-                            ? people?.find((p) => p.id === calendar.person_id)
-                            : null;
-                          return (
-                            <SelectItem key={calendar.id} value={calendar.id}>
-                              <div className="flex items-center gap-2">
-                                <div
-                                  className="size-3 rounded-full"
-                                  style={{ backgroundColor: calendar.color || "#3b82f6" }}
-                                />
-                                {calendar.name}
-                                {calendarPerson && (
-                                  <span className="text-xs text-muted-foreground">
-                                    ({calendarPerson.name})
-                                  </span>
-                                )}
-                                {calendar.id === defaultCalendarId && (
-                                  <Badge variant="outline" className="text-xs ml-1">{t("defaultBadge")}</Badge>
-                                )}
-                              </div>
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
+                      onChange={(value) => setNewEvent((prev) => (prev ? { ...prev, calendar_id: value } : prev))}
+                      calendars={writableCalendars}
+                      people={people ?? []}
+                      defaultCalendarId={defaultCalendarId}
+                    />
                     {writableCalendars.length === 0 && (
                       <p className="text-xs text-muted-foreground">
                         {t("noCalendarsHint")}
@@ -1467,9 +1488,24 @@ export default function CalendarPage() {
                     )}
                   </div>
 
-                  {/* Submit */}
+                  {/* Notes */}
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="description">{t("fieldNotes")}</Label>
+                    <Textarea
+                      id="description"
+                      rows={3}
+                      maxLength={5000}
+                      placeholder={t("fieldNotesPlaceholder")}
+                      value={newEvent.description}
+                      onChange={(e) => setNewEvent((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
+                    />
+                  </div>
+                </div>
+                <div className={SHEET_ACTIONS}>
+                  <Button variant="outline" onClick={() => setNewEvent(null)}>
+                    {tCommon("cancel")}
+                  </Button>
                   <Button
-                    className="h-11 w-full"
                     onClick={handleAddEvent}
                     disabled={!newEvent.title.trim() || !newEvent.calendar_id || createEvent.isPending || seriesBusy}
                   >
@@ -1483,18 +1519,20 @@ export default function CalendarPage() {
                     )}
                   </Button>
                 </div>
+                </>
               )}
             </DialogContent>
           </Dialog>
 
           {/* Edit sheet */}
           <Dialog open={editMode} onOpenChange={(open) => !open && setEditForm(null)}>
-            <DialogContent className={SHEET} data-edit-sheet>
-              <DialogHeader>
+            <DialogContent className={FORM_SHEET} data-edit-sheet>
+              <DialogHeader className={SHEET_HEADING}>
                 <DialogTitle className="text-left">{t("editDialogTitle")}</DialogTitle>
               </DialogHeader>
               {editForm && (
-                <div className="flex flex-col gap-4 pt-2">
+                <>
+                <div className={FORM_FIELDS} data-form-fields>
                   {/* Title */}
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="edit-title">{t("fieldTitle")}</Label>
@@ -1520,7 +1558,7 @@ export default function CalendarPage() {
                       value={editForm.repeat}
                       onChange={(repeat) => setEditForm((prev) => (prev ? { ...prev, repeat } : prev))}
                       startDate={editForm.times.startDate}
-                      disabled={!repeatableCalendar(selectedEvent.calendar_id)}
+                      disabled={!repeatableCalendar(editForm.calendar_id)}
                     />
                   )}
 
@@ -1563,27 +1601,56 @@ export default function CalendarPage() {
                     </Select>
                   </div>
 
-                  {/* Submit */}
-                  <div className="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:basis-28 [&>button]:whitespace-normal">
-                    <Button variant="outline" className="flex-1" onClick={() => setEditForm(null)}>
-                      {tCommon("cancel")}
-                    </Button>
-                    <Button
-                      className="h-11 flex-1"
-                      disabled={!editForm.title.trim() || updateEvent.isPending || seriesBusy}
-                      onClick={() => void handleSaveEdit()}
-                    >
-                      {updateEvent.isPending || seriesBusy ? (
-                        <>
-                          <Loader2 className="size-4 mr-2 animate-spin" />
-                          {t("saving")}
-                        </>
+                  {/* Calendar: another one moves the event there. */}
+                  {selectedEvent && writableCalendars.some((c) => c.id === selectedEvent.calendar_id) && (
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="edit-calendar">{t("fieldCalendar")}</Label>
+                      {selectedEvent.series_id ? (
+                        <p className="text-sm text-muted-foreground">
+                          {t("calendarFixedForSeries", { calendar: selectedEvent.calendar_name ?? "" })}
+                        </p>
                       ) : (
-                        tCommon("save")
+                        <CalendarSelect
+                          id="edit-calendar"
+                          value={editForm.calendar_id}
+                          onChange={(value) => setEditForm((prev) => (prev ? { ...prev, calendar_id: value } : prev))}
+                          calendars={writableCalendars}
+                          people={people ?? []}
+                          defaultCalendarId={defaultCalendarId}
+                        />
                       )}
-                    </Button>
+                    </div>
+                  )}
+
+                  {/* Notes */}
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="edit-description">{t("fieldNotes")}</Label>
+                    <Textarea
+                      id="edit-description"
+                      rows={3}
+                      maxLength={5000}
+                      placeholder={t("fieldNotesPlaceholder")}
+                      value={editForm.description}
+                      onChange={(e) => setEditForm((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
+                    />
                   </div>
                 </div>
+                <div className={SHEET_ACTIONS}>
+                  <Button variant="outline" onClick={() => setEditForm(null)}>
+                    {tCommon("cancel")}
+                  </Button>
+                  <Button disabled={!editForm.title.trim() || editBusy} onClick={() => void handleSaveEdit()}>
+                    {editBusy ? (
+                      <>
+                        <Loader2 className="size-4 mr-2 animate-spin" />
+                        {t("saving")}
+                      </>
+                    ) : (
+                      tCommon("save")
+                    )}
+                  </Button>
+                </div>
+                </>
               )}
             </DialogContent>
           </Dialog>
@@ -1622,6 +1689,8 @@ export default function CalendarPage() {
                             setEditForm({
                               title: selectedEvent.title,
                               location: selectedEvent.location || "",
+                              description: selectedEvent.description ?? "",
+                              calendar_id: selectedEvent.calendar_id ?? "",
                               person_id: selectedEvent.person_id || null,
                               repeat: repeatValueFromRule(selectedEvent.recurrence_rule),
                               // "HH:mm" on the 24-hour clock whatever the family's
