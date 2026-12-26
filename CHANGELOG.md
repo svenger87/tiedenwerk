@@ -123,6 +123,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Notes page (/notes) redesigned.** The notes stand in a plain grid that reads in rows, newest first, with no tilt: the note on the wall first, then the other pinned notes, then the rest. Writing, drawing and editing happen in one note sheet (a bottom sheet on a phone, a centred dialog on a wider screen) with "Von" for drawings too, "An die Wand heften" and Delete; a tap on a card opens it, so the cards lose their small buttons. The one note Home and the screensaver show is marked "An der Wand", and every change that moves the wall says so in its toast. Typed notes are pale paper in light mode and the theme's card with a coloured top edge in dark mode, instead of a muddy tint. A drawn note spans the whole row, on every screen; the row before it may end short, so the board still reads newest first. The kitchen's portrait wall screen gets two columns at the app's normal type size. Search also finds a note by who wrote it. Both Notes widgets on Home use the board's order, show who wrote a note, mark the wall's note and the other pinned ones, show a drawing across the widget, and open the same sheet. Saving an edit writes only what was changed in the sheet, so a sheet left open on a phone no longer puts a note back on the wall that the kitchen took down meanwhile. Switching a new note between Write and Draw asks before what is written or drawn is dropped.
 
+- **Eight database indexes that another index already covers are dropped,** so a calendar sync or a changed setting writes a little less. Nothing to do on your side.
+- **The old addresses for rewards under `/api/pocket-money/` are gone.** They were kept for screens still running a version from before 1.13; nothing current uses them.
+- **The presence-sensor scripts are both in `kiosk/` now,** as `presence-sensor-windows.py` and `presence-sensor-linux.py`. A copy already on your kiosk keeps working. The notification tester moved to `scripts/dev/`.
+
 ### Fixed
 
 - **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
@@ -372,6 +376,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Connecting Google during setup comes back to the setup.** You choose the calendars right there, a feed you had started to type is kept, and automatic synchronization is on from the start.
 - **"Add person" starts empty.** Closing "Edit person" with X or Esc left that person's name, birthday and colour in the form for the next one.
 - **The keyboard stays where you were.** Closing any dialog returns to the button that opened it, and after a wrong family code or a PIN that could not be checked you can type again straight away.
+
+- **Timers and the doorbell camera stay on time when a wall screen's clock is corrected.** The page compared its clock with the server once, when it loaded. A Raspberry Pi that loads the page before it has set its clock then counted timers wrongly until somebody reloaded it. It now compares again every hour, when the clock is set, and after a failed try.
+- **An update that has to re-run database files no longer undoes choices the family made since.** Four older files (devices from the first catalogue, the first car, the move to the Tiedenwerk palette, the handwritten note) are applied once and never again. No released version ran into this. Released migrations are now also checked in CI: they can't be edited any more.
+- **Hints and sign-ins that ended no longer stay in the database and every backup for good.** The nightly clean-up removes a resolved hint after 90 days and a sign-in 30 days after it ended. Messages, timers and the task history are not touched.
 
 ### Security
 

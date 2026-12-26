@@ -2050,7 +2050,7 @@
       "presenceHelpStep1Heading": "1. Matériel",
       "presenceHelpStep1Body": "Connectez un <bold>capteur radar LD2410</bold> au PC de l'écran mural avec un adaptateur USB-série.",
       "presenceHelpStep2Heading": "2. Logiciel",
-      "presenceHelpStep2Body": "Avec l'application de bureau Tiedenwerk, rien à installer : elle trouve le capteur et le signale pour cet appareil d'elle-même. Un kiosque navigateur sans l'application a besoin du script de présence : créez un jeton sous <bold>Jeton du capteur de présence</bold> sur cette page (ou utilisez <code>PRESENCE_SENSOR_TOKEN</code> du <code>.env</code> du serveur), donnez cette valeur à <code>TIEDENWERK_PRESENCE_TOKEN</code> sur le kiosque et lancez <code>hardware/presence-sensor.py</code> sous Windows ou <code>kiosk/presence-sensor.py</code> sous Linux.",
+      "presenceHelpStep2Body": "Avec l'application de bureau Tiedenwerk, rien à installer : elle trouve le capteur et le signale pour cet appareil d'elle-même. Un kiosque navigateur sans l'application a besoin du script de présence : créez un jeton sous <bold>Jeton du capteur de présence</bold> sur cette page (ou utilisez <code>PRESENCE_SENSOR_TOKEN</code> du <code>.env</code> du serveur), donnez cette valeur à <code>TIEDENWERK_PRESENCE_TOKEN</code> sur le kiosque et lancez <code>kiosk/presence-sensor-windows.py</code> sous Windows ou <code>kiosk/presence-sensor-linux.py</code> sous Linux.",
       "presenceHelpStep3Heading": "3. L'activer",
       "presenceHelpStep3Body": "Activez le capteur de présence pour l'écran mural (bascule avec l'icône radar). Le script d'un kiosque navigateur a aussi besoin de l'ID de l'appareil comme premier argument ; l'application, non.",
       "presenceHelpStep4Heading": "4. Test",

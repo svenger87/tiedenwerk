@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -199,6 +199,16 @@ test("the desktop app must speak every registry language, with English's placeho
   const noChinese = check(undefined, { desktop: (src) => src.replace(/\n {4}zh: \{/, "\n    zz: {") });
   expect(noChinese.code).toBe(1);
   expect(noChinese.out).toContain("desktop/ui/i18n.js zh: the registry lists this language, the desktop app has no strings for it");
+});
+
+test("a repository file a text names is there", () => {
+  // <code>kiosk/some-script.py</code>: a script that moves takes its path in every language with it.
+  for (const code of ["en", "de", "fr", "zh"]) {
+    const text = readFileSync(join(WEBAPP, "messages", `${code}.json`), "utf8");
+    const paths = [...text.matchAll(/<code>((?:[\w.-]+\/)+[\w.-]+\.(?:py|sh|mjs|js|yml|sql|txt|md))<\/code>/g)].map((m) => m[1]);
+    expect(paths.length, `${code}: no path found, the pattern no longer matches`).toBeGreaterThan(0);
+    expect(paths.filter((p) => !existsSync(join(WEBAPP, "..", p))), code).toEqual([]);
+  }
 });
 
 test("i18n:missing lists what a language lacks, with the English text", () => {

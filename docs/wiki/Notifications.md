@@ -225,7 +225,7 @@ Per-device quiet window. Quiet-hours-mode suppresses push delivery during the wi
 
 In `Settings → Notifications`, click **Send test** when subscribed. The webapp posts a test message via `/api/notifications/test` and you should get a "Test notification" pop on the device within ~5 seconds.
 
-There's also a stand-alone Tkinter GUI in `tools/notification-tester.py` for end-to-end debugging. It connects to your Tiedenwerk URL, lists subscribed devices, lets you fire arbitrary push payloads. Useful when developing new notification types.
+There's also a stand-alone Tkinter GUI in `scripts/dev/notification-tester.py` for end-to-end debugging. It connects to your Tiedenwerk URL, lists subscribed devices, lets you fire arbitrary push payloads. Useful when developing new notification types.
 
 ## Disabling notifications globally
 
