@@ -56,6 +56,33 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|_| "internal".to_owned())
 }
 
+/// Why a request got no answer: `certificate` when this computer doesn't trust
+/// the server's certificate, else `unreachable`.
+fn send_error(error: reqwest::Error) -> String {
+    if untrusted_certificate(&error) { "certificate" } else { "unreachable" }.to_owned()
+}
+
+fn untrusted_certificate(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut next = Some(error);
+    while let Some(cause) = next {
+        if matches!(cause.downcast_ref(), Some(rustls::Error::InvalidCertificate(_))) {
+            return true;
+        }
+        // An io::Error's source() skips the error it wraps (often another one).
+        next = match cause.downcast_ref::<std::io::Error>().and_then(|e| e.get_ref()) {
+            Some(wrapped) => Some(wrapped),
+            None => cause.source(),
+        };
+    }
+    false
+}
+
+/// An answer from something in front of the server (a proxy) that says the
+/// server is away or busy, not what it is.
+fn not_now(status: reqwest::StatusCode) -> bool {
+    status.is_server_error() || status.as_u16() == 429
+}
+
 /// An answer is a few hundred bytes; read no more than 64 KB of whatever
 /// answers at the address.
 async fn read_capped(mut response: reqwest::Response) -> Result<Vec<u8>, String> {
@@ -82,9 +109,9 @@ pub(crate) async fn probe(url: &Url) -> Result<String, String> {
         .get(health_url)
         .send()
         .await
-        .map_err(|_| "unreachable".to_owned())?;
+        .map_err(send_error)?;
     if !response.status().is_success() {
-        return Err(if response.status().as_u16() == 503 {
+        return Err(if not_now(response.status()) {
             "not-ready".to_owned()
         } else {
             "not-tiedenwerk".to_owned()
@@ -132,10 +159,17 @@ pub(crate) struct Proven {
 
 /// Asks the server to sign a fresh challenge with its identity key
 /// (RFC-025 §4) and checks the signature. Ok carries the key (base64url).
-/// Errors: `unreachable` (try again later), `no-identity` (the server has no
-/// key: too old, or not Tiedenwerk), `identity-invalid` (a wrong signature).
+/// Errors: `identity-invalid` (a wrong signature) says another machine is
+/// answering. Every other one says nothing about whose server it is:
+/// `unreachable`, `certificate`, `not-ready` (a proxy's 502 and the like) and
+/// `no-identity` (some other answer: no key there, or a proxy's own page).
 pub(crate) async fn identity(url: &Url) -> Result<String, String> {
     identity_proven(url).await.map(|proven| proven.key)
+}
+
+/// Whether an error of `identity` proves that another machine answers.
+pub(crate) fn is_another_server(error: &str) -> bool {
+    error == "identity-invalid"
 }
 
 /// `identity`, with the server's own address list (RFC-025 §3.5).
@@ -153,11 +187,12 @@ pub(crate) async fn identity_proven(url: &Url) -> Result<Proven, String> {
         .get(ask)
         .send()
         .await
-        .map_err(|_| "unreachable".to_owned())?;
-    match response.status().as_u16() {
-        200 => {}
-        503 => return Err("unreachable".to_owned()),
-        _ => return Err("no-identity".to_owned()),
+        .map_err(send_error)?;
+    if not_now(response.status()) {
+        return Err("not-ready".to_owned());
+    }
+    if response.status().as_u16() != 200 {
+        return Err("no-identity".to_owned());
     }
     let body = read_capped(response).await.map_err(|e| {
         if e == "unreachable" { e } else { "no-identity".to_owned() }
@@ -290,6 +325,21 @@ pub(crate) fn file(app: &AppHandle, name: &str) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join(name))
 }
 
+/// Whether this PC was last a wall screen, read without the app: the
+/// supervisor (watchdog.rs) has none. The folder is `app_config_dir`'s.
+pub(crate) fn was_wall_screen() -> bool {
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let config = if cfg!(windows) {
+        var("APPDATA")
+    } else {
+        var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|home| home.join(".config")))
+    };
+    crate::shell::kiosk_supported()
+        && config
+            .and_then(|dir| fs::read_to_string(dir.join("de.tiedenwerk.desktop").join(MODE_FILE)).ok())
+            .is_some_and(|mode| mode.trim() == "kiosk")
+}
+
 pub(crate) fn read(app: &AppHandle, name: &str) -> Option<String> {
     fs::read_to_string(file(app, name)?)
         .ok()
@@ -405,6 +455,72 @@ mod tests {
         assert!(parse_known(None, "K").is_empty());
         assert!(parse_known(Some(""), "K").is_empty());
         assert_eq!(parse_known(Some("K\nfile:///etc/passwd\nnas.lan:3001"), "K").len(), 1);
+    }
+
+    /// A server that gives every request the same answer.
+    fn answering(status: &str, body: &str) -> Url {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let answer = format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let _ = stream.read(&mut [0u8; 4096]);
+                let _ = stream.write_all(answer.as_bytes());
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_proxy_without_its_server_is_a_server_not_ready_yet() {
+        let probed = |status: &str| {
+            tauri::async_runtime::block_on(probe(&answering(status, "<h1>proxy</h1>"))).unwrap_err()
+        };
+        for status in ["429 Too Many", "500 Error", "502 Bad Gateway", "503 Away", "504 Timeout"] {
+            assert_eq!(probed(status), "not-ready", "{status}");
+        }
+        assert_eq!(probed("404 Not Found"), "not-tiedenwerk");
+        assert_eq!(probed("200 OK"), "not-tiedenwerk");
+    }
+
+    #[test]
+    fn only_a_wrong_signature_proves_another_server() {
+        let asked = |status: &str, body: &str| {
+            tauri::async_runtime::block_on(identity(&answering(status, body))).unwrap_err()
+        };
+        for status in ["302 Found", "404 Not Found", "429 Too Many", "500 Error", "502 Bad Gateway", "503 Away"] {
+            let error = asked(status, "<h1>proxy</h1>");
+            assert!(!is_another_server(&error), "{status}: {error}");
+        }
+        let error = asked("200 OK", "<h1>starting</h1>");
+        assert!(!is_another_server(&error), "a page instead of the answer: {error}");
+
+        // A key, and a signature over something else than our challenge.
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        use ed25519_dalek::Signer;
+        let (signing, key) = signer(3);
+        let body = serde_json::json!({
+            "version": 1,
+            "key": URL_SAFE_NO_PAD.encode(key.to_bytes()),
+            "signature": URL_SAFE_NO_PAD.encode(signing.sign(b"another challenge").to_bytes()),
+        });
+        assert!(is_another_server(&asked("200 OK", &body.to_string())));
+    }
+
+    #[test]
+    fn a_certificate_this_computer_does_not_trust_has_its_own_error() {
+        let refused = std::io::Error::other(rustls::Error::InvalidCertificate(
+            rustls::CertificateError::UnknownIssuer,
+        ));
+        // Wrapped twice, as the connector hands it on.
+        assert!(untrusted_certificate(&std::io::Error::other(refused)));
+        assert!(!untrusted_certificate(&std::io::Error::other(rustls::Error::HandshakeNotComplete)));
+        assert!(!untrusted_certificate(&std::io::Error::from(std::io::ErrorKind::ConnectionRefused)));
     }
 
     #[test]

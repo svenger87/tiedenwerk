@@ -17,7 +17,7 @@ pass=0
 
 cleanup() {
   kill "${app_pid:-}" "${mock_pid:-}" "${wm_pid:-}" "${radar_pid:-}" "${announce_pid:-}" "${mock2_pid:-}" "${mock3_pid:-}" \
-    "${mock4_pid:-}" "${mock5_pid:-}" "${impostor_pid:-}" "${a_pid:-}" "${b_pid:-}" 2>/dev/null || true
+    "${mock4_pid:-}" "${mock5_pid:-}" "${impostor_pid:-}" "${a_pid:-}" "${b_pid:-}" "${tls_pid:-}" 2>/dev/null || true
   pkill -f "/${binary##*/}$" 2>/dev/null || true
   rm -rf "$tmp"
 }
@@ -102,7 +102,7 @@ python3 desktop/dev/radar-sim.py "$tmp/radar" "$tmp/radar-present" 2>/dev/null &
 radar_pid=$!
 # $app_pid is the watchdog's supervisor; the app is its child.
 launch() {
-  HOME=$tmp/home XDG_CONFIG_HOME=$tmp/config TIEDENWERK_TEST_TRACE=$trace XDG_CURRENT_DESKTOP=$desktop_env \
+  HOME=$tmp/home XDG_CONFIG_HOME=${config:-$tmp/config} TIEDENWERK_TEST_TRACE=$trace XDG_CURRENT_DESKTOP=$desktop_env \
     TIEDENWERK_RADAR_PORT=$tmp/radar \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 "$binary" >>"$tmp/app.log" 2>&1 &
   app_pid=$!
@@ -138,7 +138,7 @@ grep -q '^online:true' "$reports" || fail "the page thinks it is offline ($(grep
 ok "the page sees the network (navigator.onLine)"
 
 grep -q '^setup-command:denied' "$reports" || fail "the server page reached a setup command"
-grep -q '^hello:.*:mode,zoom,reload,display,layout,exit,presence,notify$' "$reports" || fail "hello: $(grep '^hello' "$reports")"
+grep -q '^hello:.*:mode,zoom,reload,display,layout,exit,presence,notify,alert$' "$reports" || fail "hello: $(grep '^hello' "$reports")"
 grep -q '^disconnect-api:undefined' "$reports" || fail "the bridge still offers disconnect"
 ok "bridge: hello answers, setup commands refused, nothing beyond the RFC's list"
 
@@ -263,6 +263,39 @@ rm "$tmp/mock/down"
 wait_for "$trace" '"online"' 25 || fail "did not notice the server again"
 wait_for "$reports" '^GET /' 10 $((loads + 1)) || fail "did not reload after the outage"
 ok "an outage shows the notice inside the window; recovery reloads and hides it"
+
+# Something in front of the server answers the key check with its own error
+# while a page loads (a proxy during a server update): no other server, so the
+# dashboard stays and is checked again until the server itself answers.
+echo 502 >"$tmp/mock/identity-off"
+unverified=$(count "$trace" '"page-unverified"')
+notices=$(count "$trace" '"kind":"reconnect"')
+send blank
+wait_for "$trace" '"page-unverified"' 15 $((unverified + 1)) || fail "the page load was not checked while a proxy answered"
+echo 404 >"$tmp/mock/identity-off"
+wait_for "$trace" '"kind":"reconnect"' 45 $((notices + 1)) || fail "no reconnect notice while the key could not be checked"
+if grep -q '"identity-lost"' "$trace"; then fail "a proxy's error page passed for another server"; fi
+verified=$(count "$trace" '"page-verified"')
+rm "$tmp/mock/identity-off"
+wait_for "$trace" '"page-reloaded"' 15 || fail "the page loaded meanwhile was kept"
+wait_for "$trace" '"page-verified"' 15 $((verified + 1)) || fail "the page was not verified once the server answered"
+wait_for "$trace" '"event":"online"' 25 2 || fail "the notice stayed"
+sleep 1
+ok "a proxy's error on the key check: the dashboard waits, reloads and is verified; no other-server alarm"
+
+# No answer at all to the first check, and the key a moment later: that proves
+# who is there now, not who sent the page on show, so it is loaded again too.
+echo drop >"$tmp/mock/identity-off"
+unverified=$(count "$trace" '"page-unverified"')
+reloaded=$(count "$trace" '"page-reloaded"')
+verified=$(count "$trace" '"page-verified"')
+send blank
+wait_for "$trace" '"page-unverified"' 15 $((unverified + 1)) || fail "the page load was not checked while nothing answered"
+rm "$tmp/mock/identity-off"
+wait_for "$trace" '"page-reloaded"' 10 $((reloaded + 1)) || fail "a page was trusted by a later check than its first"
+wait_for "$trace" '"page-verified"' 15 $((verified + 1)) || fail "the page was not verified after the reload"
+sleep 1
+ok "no answer to the key check at first: the page is loaded again before it is trusted"
 
 send kiosk
 if [[ $session == cage ]]; then
@@ -418,7 +451,7 @@ if [[ $session == cage ]]; then
   ok "on a wall screen quitting and the menu ask for the PIN; a wrong one is refused, the right one kept as a hash"
 
   touch "$tmp/mock/down"
-  wait_for "$trace" '"offline"' 30 2 || fail "the outage went unnoticed"
+  wait_for "$trace" '"event":"offline"' 30 3 || fail "the outage went unnoticed"
   xdotool windowactivate --sync "$main" key ctrl+comma
   wait_for "$trace" '"then":"menu"' 5 2 || fail "no PIN prompt while the server is away"
   sleep 0.5; tap_pin 4711
@@ -426,7 +459,7 @@ if [[ $session == cage ]]; then
   wait_for "$trace" '"unlocked"' 5 2 || fail "no unlock while the server is away"
   sleep 0.5; close_menu
   rm "$tmp/mock/down"
-  wait_for "$trace" '"online"' 30 2 || fail "did not come back"
+  wait_for "$trace" '"event":"online"' 30 3 || fail "did not come back"
   ok "while the server is away the kept PIN still works"
 
   # Leave fullscreen (PIN), then F11: the wall screen itself comes back,
@@ -588,7 +621,25 @@ for ((n = 0; n < 20; n++)); do kill -0 "$child" 2>/dev/null || break; sleep 0.25
 kill -0 "$child" 2>/dev/null && fail "the app outlived its supervisor"
 ok "the app ends with its supervisor"
 
-# Three crashes in five minutes: the next start waits with a message.
+# A proxy that is up before its server answers 404 or 502: the saved server
+# is tried again until it is there, without anyone at the screen.
+echo 404 >"$tmp/mock4/down"
+failed=$(count "$trace" '"not-tiedenwerk"')
+connected=$(count "$trace" '"connected"')
+launch
+wait_for "$trace" '"not-tiedenwerk"' 40 $((failed + 2)) || fail "Connect stopped trying after a proxy's 404"
+shot proxy-404
+echo 502 >"$tmp/mock4/down"
+sleep 12
+rm "$tmp/mock4/down"
+wait_for "$trace" '"connected"' 30 $((connected + 1)) || fail "Connect did not come back after the proxy's errors"
+ok "the saved server behind a proxy that answers 404 and 502 first: tried until it is there"
+kill "$app_pid"
+for ((n = 0; n < 20; n++)); do pgrep -f "/${binary##*/}$" >/dev/null || break; sleep 0.25; done
+
+# Three crashes in five minutes: the next start waits with a message; on a
+# wall screen only for a while (ten minutes; shorter here).
+export TIEDENWERK_TEST_CRASH_PAUSE=8
 launch
 for ((n = 1; n <= 3; n++)); do
   for ((w = 0; w < 40; w++)); do child=$(app_child); [[ -n $child ]] && break; sleep 0.25; done
@@ -600,10 +651,46 @@ wait_for "$trace" '"crash-waiting"' 20 || fail "three crashes did not bring the 
 sleep 2; shot crashed
 setup=$(xdotool search --onlyvisible --name '^Tiedenwerk$' | head -1)
 [[ -n $setup ]] || fail "no window with the message"
-xdotool windowactivate --sync "$setup" key Return
-wait_for "$trace" '"restart"' 10 || fail "Restart did not restart"
 connected=$(count "$trace" '"connected"')
-wait_for "$trace" '"connected"' 30 $((connected + 1)) || fail "the app did not connect after Restart"
-ok "three crashes in five minutes: a message with Restart, which starts it again"
+if [[ $session == cage ]]; then
+  wait_for "$trace" '"crash-retry"' 15 || fail "the wall screen did not try again by itself"
+  wait_for "$trace" '"connected"' 30 $((connected + 1)) || fail "the wall screen did not connect after its pause"
+  kill -0 "$app_pid" || fail "the supervisor ended with the pause"
+  ok "three crashes in five minutes on a wall screen: a message, then it starts again by itself"
+else
+  sleep 10
+  ! grep -q '"crash-retry"' "$trace" || fail "a window restarted by itself"
+  xdotool windowactivate --sync "$setup" key Return
+  wait_for "$trace" '"restart"' 10 || fail "Restart did not restart"
+  wait_for "$trace" '"connected"' 30 $((connected + 1)) || fail "the app did not connect after Restart"
+  ok "three crashes in five minutes: a message with Restart, which starts it again"
+fi
+pkill -f "/${binary##*/}$"
+for ((n = 0; n < 20; n++)); do pgrep -f "/${binary##*/}$" >/dev/null || break; sleep 0.25; done
+
+# A home server with its own certificate authority: refused with its own
+# reason until this computer trusts it (SSL_CERT_FILE stands in for the
+# system's store).
+mkdir -p "$tmp/mock6" "$tmp/tls-config/de.tiedenwerk.desktop"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Home CA" \
+  -keyout "$tmp/ca.key" -out "$tmp/ca.pem" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj "/CN=home" -keyout "$tmp/leaf.key" -out "$tmp/leaf.csr" 2>/dev/null
+openssl x509 -req -in "$tmp/leaf.csr" -CA "$tmp/ca.pem" -CAkey "$tmp/ca.key" -CAcreateserial -days 2 \
+  -extfile <(printf 'subjectAltName=IP:127.0.0.6\nbasicConstraints=CA:FALSE\n') -out "$tmp/leaf.pem" 2>/dev/null
+cat "$tmp/leaf.pem" "$tmp/leaf.key" >"$tmp/tls.pem"
+TIEDENWERK_MOCK_STATE=$tmp/mock6 TIEDENWERK_MOCK_HOST=127.0.0.6 TIEDENWERK_MOCK_TLS=$tmp/tls.pem \
+  python3 desktop/dev/mock-server.py 2>"$tmp/mock6.log" &
+tls_pid=$!
+printf 'https://127.0.0.6:8766/' >"$tmp/tls-config/de.tiedenwerk.desktop/server-url"
+config=$tmp/tls-config
+launch
+wait_for "$trace" '"error":"certificate"' 20 || fail "an untrusted certificate was not named: $(grep connect-failed "$trace" | tail -1)"
+sleep 1; shot certificate
+if grep -q '"connected".*127\.0\.0\.6\|127\.0\.0\.6.*"connected"' "$trace"; then fail "connected without trusting the certificate"; fi
+kill "$app_pid"
+for ((n = 0; n < 20; n++)); do pgrep -f "/${binary##*/}$" >/dev/null || break; sleep 0.25; done
+SSL_CERT_FILE=$tmp/ca.pem launch
+wait_for "$trace" '127\.0\.0\.6.*"connected"' 20 || fail "a certificate this computer trusts was refused: $(tail -1 "$trace")"
+ok "a private certificate: refused by name until this computer trusts its authority, then accepted"
 pkill -f "/${binary##*/}$"
 echo "$pass checks passed ($session)"

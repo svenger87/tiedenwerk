@@ -69,6 +69,9 @@ pub(crate) struct Shell {
     pub left_at: Mutex<Option<std::time::Instant>>,
     /// The server stopped answering; the reconnect notice is due.
     pub offline: AtomicBool,
+    /// It answers, but for minutes now without proving whose it is: the
+    /// reconnect notice says so.
+    pub unproven: AtomicBool,
     pub overlay: Mutex<Overlay>,
     pub server: Mutex<Option<Url>>,
     pub notice_reply: Mutex<Option<oneshot::Sender<bool>>>,
@@ -482,6 +485,7 @@ fn overlay_view(app: &AppHandle) -> serde_json::Value {
     json!({
         "overlay": overlay,
         "server": server,
+        "unproven": state(app).unproven.load(Ordering::SeqCst),
         "version": crate::version(),
         "kiosk": is_kiosk(app),
         "autostart": crate::autostart::is_enabled(app),
@@ -527,7 +531,9 @@ pub(crate) fn layout(app: &AppHandle) {
             return;
         }
         Overlay::Reconnect => {
-            let (x, _, cw, ch) = card(560.0, 176.0);
+            // A longer sentence while the server can't prove whose it is.
+            let unproven = state(app).unproven.load(Ordering::SeqCst);
+            let (x, _, cw, ch) = card(560.0, if unproven { 216.0 } else { 176.0 });
             (x, (h - ch - 32.0).max(0.0), cw, ch)
         }
         // Room for the strict-links row only on a wall screen.
@@ -934,8 +940,8 @@ fn close_dashboard(app: &AppHandle, js: &str) {
     }
 }
 
-/// The server answered with another key, a wrong signature or none at all:
-/// another machine is answering at the address. Nothing it serves may keep
+/// The server answered with another key or a wrong signature: another machine
+/// is answering at the address. Nothing it serves may keep
 /// the bridge; Connect says so and lets someone here decide (RFC-025 §4).
 pub(crate) fn identity_lost(app: &AppHandle, why: &str) {
     trace("identity-lost", json!({ "why": why }));
@@ -949,46 +955,71 @@ pub(crate) fn identity_lost(app: &AppHandle, why: &str) {
     });
 }
 
-/// Checks the server's key against the kept one. `Ok(true)` it matches,
-/// `Ok(false)` the server can't be reached now; `Err` is a lost identity.
+/// What a check of the server's key found, short of another server.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Identity {
+    /// The kept key.
+    Proven,
+    /// Something answered, but not with a key: a proxy whose server is away.
+    Unproven,
+    /// No answer.
+    Away,
+}
+
+/// Checks the server's key against the kept one. `Err` proves another server.
 /// The server's own address list (RFC-025 §3.5) is kept from every answer
 /// that proves the pinned key.
-pub(crate) async fn verify_identity(app: &AppHandle, url: &Url) -> Result<bool, String> {
+pub(crate) async fn verify_identity(app: &AppHandle, url: &Url) -> Result<Identity, String> {
     match server::identity_proven(url).await {
         Ok(proven) => match server::pin_state(app, url, &proven.key) {
             server::Pin::Same => {
                 if let Some(addresses) = &proven.addresses {
                     server::remember_addresses(app, &proven.key, addresses);
                 }
-                Ok(true)
+                Ok(Identity::Proven)
             }
             _ => Err("identity-changed".to_owned()),
         },
-        Err(e) if e == "unreachable" => Ok(false),
-        Err(e) => Err(e),
+        Err(e) if server::is_another_server(&e) => Err(e),
+        Err(e) if e == "unreachable" => Ok(Identity::Away),
+        Err(_) => Ok(Identity::Unproven),
     }
 }
 
 /// Every page load of the dashboard is checked before the bridge answers it:
-/// a page from something else answering at the address must not get it.
+/// a page from something else answering at the address must not get it. Asked
+/// until there is an answer; the bridge stays closed to the page meanwhile.
 fn verify_page_load(app: AppHandle, generation: u64, load: u64) {
     tauri::async_runtime::spawn(async move {
         let Some(url) = state(&app).server.lock().unwrap().clone() else {
             return;
         };
-        for attempt in 0..5 {
-            if current_generation(&app) != generation {
-                return;
-            }
+        let mut attempt = 0;
+        while bridge::is_current_load(&app, generation, load) {
             match verify_identity(&app, &url).await {
-                Ok(true) => {
+                // Only a first check that proves the key speaks for the page on
+                // show. After a proxy's answer, or none, the page may come from
+                // whatever was at the address then. Loaded and checked again.
+                Ok(Identity::Proven) if attempt > 0 => {
+                    trace("page-reloaded", json!({ "load": load }));
+                    if let Some(page) = app.get_webview(PAGE) {
+                        let _ = page.reload();
+                    }
+                    return;
+                }
+                Ok(Identity::Proven) => {
                     bridge::mark_verified(&app, generation, load);
-                crate::watchdog::page_loaded();
+                    crate::watchdog::page_loaded();
                     trace("page-verified", json!({ "load": load }));
                     return;
                 }
-                // Just loaded from it, so it was there a moment ago: try again.
-                Ok(false) => tokio::time::sleep(Duration::from_secs(1 + attempt)).await,
+                Ok(_) => {
+                    if attempt == 0 {
+                        trace("page-unverified", json!({ "load": load }));
+                    }
+                    attempt += 1;
+                    tokio::time::sleep(Duration::from_secs(attempt.min(5))).await;
+                }
                 Err(why) => {
                     if current_generation(&app) == generation {
                         identity_lost(&app, &why);
@@ -997,23 +1028,31 @@ fn verify_page_load(app: AppHandle, generation: u64, load: u64) {
                 }
             }
         }
-        trace("page-unverified", json!({ "load": load }));
     });
 }
+
+/// Failed checks in a row, ten seconds apart, before the notice says that the
+/// server answers without proving whose it is.
+const UNPROVEN_CHECKS: u32 = 12;
 
 fn monitor_connection(app: AppHandle, url: Url, generation: u64) {
     tauri::async_runtime::spawn(async move {
         let mut failed_checks = 0;
         let mut offline = false;
+        let mut unproven_checks = 0;
         loop {
             tokio::time::sleep(Duration::from_secs(10)).await;
             if current_generation(&app) != generation {
                 break;
             }
             let mut reachable = server::probe(&url).await.is_ok();
+            let mut answered = false;
             if reachable {
                 match verify_identity(&app, &url).await {
-                    Ok(answered) => reachable = answered,
+                    Ok(found) => {
+                        reachable = found == Identity::Proven;
+                        answered = found == Identity::Unproven;
+                    }
                     Err(why) => {
                         if current_generation(&app) == generation {
                             identity_lost(&app, &why);
@@ -1024,6 +1063,14 @@ fn monitor_connection(app: AppHandle, url: Url, generation: u64) {
             }
             if current_generation(&app) != generation {
                 break;
+            }
+            unproven_checks = if answered { unproven_checks + 1 } else { 0 };
+            let unproven = unproven_checks >= UNPROVEN_CHECKS;
+            if state(&app).unproven.swap(unproven, Ordering::SeqCst) != unproven {
+                trace("unproven", json!({ "on": unproven }));
+                if *state(&app).overlay.lock().unwrap() == Overlay::Reconnect {
+                    refresh_overlay(&app);
+                }
             }
             if reachable {
                 failed_checks = 0;
@@ -1106,6 +1153,7 @@ pub(crate) fn open_dashboard(app: &AppHandle, url: Url) -> Result<(), String> {
     *state(app).server.lock().unwrap() = Some(url.clone());
     *state(app).overlay.lock().unwrap() = Overlay::Hidden;
     state(app).offline.store(false, Ordering::SeqCst);
+    state(app).unproven.store(false, Ordering::SeqCst);
     state(app).left_fullscreen.store(false, Ordering::SeqCst);
 
     let mut builder = WindowBuilder::new(app, MAIN)

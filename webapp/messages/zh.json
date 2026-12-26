@@ -2017,6 +2017,8 @@
       "screenSize": "屏幕 {screenWidth} × {screenHeight}，{orientation}，{scale}% 缩放：页面为 {viewportWidth} × {viewportHeight}",
       "screenPortrait": "竖屏",
       "screenLandscape": "横屏",
+      "desktopApp": "桌面应用 {version}",
+      "desktopAppMissed": "桌面应用 {version}。版本 {latest} 已发布，此设备尚未安装",
       "copyDeviceIdTooltip": "复制设备 ID",
       "copiedTooltip": "已复制！",
       "kioskTooltipEnable": "启用 kiosk 模式",

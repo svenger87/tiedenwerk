@@ -163,11 +163,19 @@ signature against a key built into the app, so a changed download is
 refused. In a window it asks first. A wall screen doesn't ask: it installs
 in its night time, once nobody has touched it for ten minutes (03:00–05:00
 if it has no night times). A failed update keeps the version you have.
+**Settings → Devices** shows each device's app version, and when a newer
+release is out that it doesn't have yet.
 
 ## When something goes wrong
 
 - **"Can't reach your server"**: the dashboard stays as it was with a calm
   notice, and the app reconnects by itself when the server is back.
+- **"This computer doesn't trust the server's certificate"**: the app
+  trusts what the PC's system trusts. With a certificate authority of your
+  own ([Caddy's `tls internal`](HTTPS#caddy), for instance), install its root
+  certificate on the PC: on Windows under *Trusted Root Certification
+  Authorities*, on Linux with `update-ca-certificates` (one added only to the
+  browser doesn't count). The app keeps trying; no restart needed.
 - **"This isn't the server you connected to"**: see *Your server's
   identity* above. If you really did replace the server (a fresh install, no
   backup restored), accept the new key at this PC. If you didn't, look
@@ -176,8 +184,9 @@ if it has no night times). A failed update keeps the version you have.
   networking or macvlan, or the PC is on another network segment (guest
   Wi-Fi, a separate VLAN). Type the address.
 - **The app crashes or the page hangs**: it starts again by itself within a
-  few seconds. After three crashes in five minutes it stops and shows a
-  message with **Restart**.
+  few seconds. After three crashes in five minutes it shows a message with
+  **Restart** instead; a wall screen also starts again by itself after ten
+  minutes, then twenty, up to an hour.
 - **A bug report**: app menu → **Copy log** copies the app's last 200 log
   lines, without passwords, PINs or full web addresses, ready to paste into
   an issue. The log itself: `%LOCALAPPDATA%\de.tiedenwerk.desktop\logs` on
