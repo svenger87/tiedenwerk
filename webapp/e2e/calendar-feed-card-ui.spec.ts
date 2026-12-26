@@ -115,3 +115,38 @@ test("coming back from Google without the PIN does the same", async ({ page }) =
   await expect(page).toHaveURL(/\/settings\/google$/);
   await expect(page.getByText("Connection failed")).toHaveCount(0);
 });
+
+for (const stillUnlocked of [false, true]) {
+  const state = stillUnlocked ? "still" : "no longer";
+  test(`after Google was refused the PIN is asked once, with Settings ${state} open in the browser`, async ({ page }) => {
+    await open(page, { token: 0 });
+    let checks = 0;
+    await page.route(/\/api\/pin(\?|$)/, (r) => {
+      if (r.request().method() !== "POST") return r.fulfill({ json: { set: true } });
+      checks++;
+      return r.fulfill({ json: { valid: true } });
+    });
+    const cells = page.locator('input[type="password"][inputmode="numeric"]');
+    const enterPin = async () => {
+      await expect(cells).toHaveCount(4, { timeout: 60_000 });
+      for (const i of [0, 1, 2, 3]) await cells.nth(i).fill("1");
+    };
+    if (stillUnlocked) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await enterPin();
+      await expect(page.locator('[data-setting="calendar-feed"]')).toBeVisible();
+      checks = 0;
+    }
+
+    await page.goto("/settings/google?error=pin_required", { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("Enter the settings PIN again").first()).toBeVisible({ timeout: 60_000 });
+    await expect(page).toHaveURL(/\/settings\/google$/);
+    await enterPin();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // Give a second prompt the time to come up.
+    await page.waitForTimeout(1_500);
+    await expect(cells).toHaveCount(0);
+    expect(checks).toBe(1);
+    await expect(page.getByText("Connection failed")).toHaveCount(0);
+  });
+}
