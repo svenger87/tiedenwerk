@@ -1,6 +1,6 @@
 import type { createClient } from "@/lib/db/client";
+import { literalPattern, MAX_QUERY_LENGTH, SEARCH_COLUMNS } from "@/lib/event-text-match";
 import { VISIBLE_CALENDARS } from "@/lib/google-calendar-reconcile";
-import { literalPattern, MAX_QUERY_LENGTH, SEARCH_COLUMNS } from "@/lib/integration-event-search";
 
 /**
  * The calendar's search over every event the family has: what is still to

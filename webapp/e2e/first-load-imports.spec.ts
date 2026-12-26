@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { reach } from "./helpers/import-graph";
 
 /**
@@ -37,6 +39,22 @@ test.describe("what every page imports", () => {
     const { files } = reach("src/app/layout.tsx");
     expect(files).toContain("src/components/home-assistant/safety-banner.tsx");
     expect(files).toContain("src/components/timer-alarm.tsx");
+  });
+
+  test("no page that is browser code imports the server's database client or its secrets", () => {
+    // Turbopack swaps node:crypto for a browser copy without a word, so the build stays green.
+    const root = join(__dirname, "..");
+    const pages = readdirSync(join(root, "src/app"), { recursive: true, encoding: "utf8" })
+      .filter((file) => /(^|\/)page\.tsx$/.test(file))
+      .map((file) => `src/app/${file}`)
+      .filter((file) => /^\s*["']use client["']/.test(readFileSync(join(root, file), "utf8")));
+    expect(pages).toContain("src/app/calendar/page.tsx");
+    for (const page of pages) {
+      const graph = reach(page, { dynamic: true });
+      for (const name of ["src/lib/db/server.ts", "src/lib/env.ts", "node:crypto"]) {
+        expect(graph.chain(name)?.join("\n  > ") ?? null, page).toBeNull();
+      }
+    }
   });
 
   test("the check sees an import that is there", () => {
