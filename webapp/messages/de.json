@@ -4454,12 +4454,14 @@
     "caldavToast": {
       "pushFailed": "Termin gespeichert, aber nicht an den CalDAV-Server gesendet",
       "updateFailed": "Änderung gespeichert, aber nicht an den CalDAV-Server gesendet",
-      "deleteFailed": "Termin konnte auf dem CalDAV-Server nicht gelöscht werden"
+      "deleteFailed": "Termin konnte auf dem CalDAV-Server nicht gelöscht werden",
+      "moveFailed": "Termin nicht verschoben: Der CalDAV-Server hat ihn nicht angenommen"
     },
     "googleToast": {
       "pushFailed": "Termin gespeichert, aber nicht an Google Kalender gesendet",
       "updateFailed": "Änderung gespeichert, aber nicht an Google Kalender gesendet",
-      "deleteFailed": "Termin konnte in Google Kalender nicht gelöscht werden"
+      "deleteFailed": "Termin konnte in Google Kalender nicht gelöscht werden",
+      "moveFailed": "Termin nicht verschoben: Google Kalender hat ihn nicht angenommen"
     },
     "title": "Kalender",
     "newEventButton": "Neuer Termin",

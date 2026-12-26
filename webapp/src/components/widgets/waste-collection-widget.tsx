@@ -21,7 +21,7 @@ import { useTimeFormat } from "@/hooks/use-time-format";
 // Waste bin types: keywords match against calendar event titles, and display
 // labels are resolved
 // per-locale via t("wasteCollectionWidget.types.{id}").
-import { detectWasteTypes, type WasteTypeId } from "@/lib/waste-types";
+import { readWasteTitle, type WasteTypeId } from "@/lib/waste-types";
 import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
 import { useEntrance } from "@/hooks/use-entrance";
@@ -39,14 +39,14 @@ export const WASTE_PRESENTATION: Record<WasteTypeId, { icon: LucideIcon; color: 
   packaging: { icon: Package, color: "#f97316", bgColor: "#f9731615" },
 };
 
-/** An entry on a waste calendar that names no bin the app knows. */
+/** An entry on a waste calendar that goes by its own title. */
 const OTHER_PRESENTATION = WASTE_PRESENTATION.rest;
 
 export interface WasteCollection {
   id: string;
   title: string;
   date: Date;
-  /** Null: the entry names no bin the app knows, so it goes by its own title. */
+  /** Null: the entry names a bin the app does not know, so it goes by its own title. */
   type: WasteTypeId | null;
   daysUntil: number;
 }
@@ -60,8 +60,8 @@ type WasteEvent = Event & { calendar?: { is_waste_collection?: boolean | null } 
  *
  * With a calendar marked as the waste calendar (`hasWasteCalendar`), only its
  * events count, as for the Integration API, and all of them do: one that
- * names no known bin is listed under its own title. Without one, any event
- * whose title names a bin counts.
+ * names no known bin, or another one beside those it knows, is listed under
+ * its own title. Without one, any event whose title names a bin counts.
  */
 export function wasteCollections(
   events: readonly WasteEvent[] | null | undefined,
@@ -75,11 +75,9 @@ export function wasteCollections(
 
   for (const event of events) {
     if (hasWasteCalendar && !event.calendar?.is_waste_collection) continue;
-    const types: (WasteTypeId | null)[] = detectWasteTypes(event.title);
-    if (types.length === 0) {
-      if (!hasWasteCalendar) continue;
-      types.push(null);
-    }
+    const { types: known, other } = readWasteTitle(event.title);
+    const types: (WasteTypeId | null)[] = [...known];
+    if (hasWasteCalendar && (other || known.length === 0)) types.push(null);
 
     // On the family's clock (#700); an all-day collection on its own date.
     const date = eventLocalRange(event, zone).start;

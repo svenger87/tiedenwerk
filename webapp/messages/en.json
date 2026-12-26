@@ -4454,12 +4454,14 @@
     "caldavToast": {
       "pushFailed": "Event saved, but not sent to the CalDAV server",
       "updateFailed": "Change saved, but not sent to the CalDAV server",
-      "deleteFailed": "Could not delete the event on the CalDAV server"
+      "deleteFailed": "Could not delete the event on the CalDAV server",
+      "moveFailed": "Event not moved: the CalDAV server did not accept it"
     },
     "googleToast": {
       "pushFailed": "Event saved, but not sent to Google Calendar",
       "updateFailed": "Change saved, but not sent to Google Calendar",
-      "deleteFailed": "Could not delete the event on Google Calendar"
+      "deleteFailed": "Could not delete the event on Google Calendar",
+      "moveFailed": "Event not moved: Google Calendar did not accept it"
     },
     "title": "Calendar",
     "newEventButton": "New event",

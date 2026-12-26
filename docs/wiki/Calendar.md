@@ -61,7 +61,7 @@ The blue "+ New event" button opens a dialog:
 
 Events show up immediately for everyone in the family. If you picked a Google calendar, the event lands on Google within a few seconds and the next sync round-trip cements it. Edits and deletes also propagate.
 
-Tap any existing event → edit dialog with the same fields. Another **Calendar** moves the event there: it is made in the new calendar and deleted from the old one. A repeating event stays in its calendar. Delete via the trash icon — a confirmation dialog guards it, and an "Undo" toast appears afterward to restore the event exactly as it was.
+Tap any existing event → edit dialog with the same fields. Another **Calendar** moves the event there: it is made in the new calendar and deleted from the old one. If Google or the CalDAV server does not take it, the event stays where it was. A repeating event stays in its calendar. Delete via the trash icon — a confirmation dialog guards it, and an "Undo" toast appears afterward to restore the event exactly as it was.
 
 ## Repeating events
 

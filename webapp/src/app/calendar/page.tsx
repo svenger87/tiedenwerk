@@ -906,6 +906,7 @@ export default function CalendarPage() {
           : await createEvent
               .mutateAsync({
                 ...made,
+                mustReachProvider: true,
                 location: made.location ?? undefined,
                 description: made.description ?? undefined,
                 starts_on: made.starts_on ?? undefined,

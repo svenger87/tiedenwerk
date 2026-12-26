@@ -4454,12 +4454,14 @@
     "caldavToast": {
       "pushFailed": "活动已保存，但未发送到 CalDAV 服务器",
       "updateFailed": "更改已保存，但未发送到 CalDAV 服务器",
-      "deleteFailed": "无法在 CalDAV 服务器上删除活动"
+      "deleteFailed": "无法在 CalDAV 服务器上删除活动",
+      "moveFailed": "活动未移动：CalDAV 服务器未接受该活动"
     },
     "googleToast": {
       "pushFailed": "活动已保存，但未发送到 Google 日历",
       "updateFailed": "更改已保存，但未发送到 Google 日历",
-      "deleteFailed": "无法在 Google 日历上删除活动"
+      "deleteFailed": "无法在 Google 日历上删除活动",
+      "moveFailed": "活动未移动：Google 日历未接受该活动"
     },
     "title": "日历",
     "newEventButton": "新建日程",

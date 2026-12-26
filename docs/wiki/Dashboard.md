@@ -43,7 +43,7 @@ The main dashboard area. Widgets are toggle-able per family in **Settings → Wi
 | **Birthdays** | Closest 3 upcoming birthdays with countdown. Tap → `/birthdays`. See [Birthdays](Birthdays). |
 | **Week overview** | 7-day strip with event/task density per day. |
 | **Meal plan** | Today's planned meals (breakfast / lunch / dinner / snack). See [Recipes](Recipes). |
-| **Waste collection** | Next pickups grouped by waste type. Reads the calendars marked as a "waste pickup" calendar, from any source; an entry there that names no bin the app knows is listed under its own title, and one that names two ("Restmüll und Biotonne") gives a row for each. While no calendar is marked, it looks for bin names in every calendar. |
+| **Waste collection** | Next pickups grouped by waste type. Reads the calendars marked as a "waste pickup" calendar, from any source; an entry there that names no bin the app knows is listed under its own title, one that names two ("Restmüll und Biotonne", "Gelbe und blaue Tonne") gives a row for each, and one that names a known and an unknown bin ("Restmüll und Sperrmüll") gives the known bin and its own title. While no calendar is marked, it looks for bin names in every calendar. |
 | **Tasks** | Open tasks under a *Today* label (due today, overdue, or repeating and open) and an *Upcoming* label (later or undated, by due date), in compact rows that show the whole title. Settings → Widgets → Tasks has *Show larger tasks on Home*. See [Tasks](Tasks). |
 | **Notes** | Latest 3 family notes + "+ new note" pinned to bottom. See [Notes](Notes). |
 | **Vehicles** | Battery, range, and charging status for every configured car, rotating through multiple vehicles every 8 seconds. Ships via the [Vehicles](Vehicles) plugin. |

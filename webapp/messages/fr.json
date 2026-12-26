@@ -4454,12 +4454,14 @@
     "caldavToast": {
       "pushFailed": "Événement enregistré, mais non envoyé au serveur CalDAV",
       "updateFailed": "Modification enregistrée, mais non envoyée au serveur CalDAV",
-      "deleteFailed": "Impossible de supprimer l'événement sur le serveur CalDAV"
+      "deleteFailed": "Impossible de supprimer l'événement sur le serveur CalDAV",
+      "moveFailed": "Événement non déplacé : le serveur CalDAV ne l'a pas accepté"
     },
     "googleToast": {
       "pushFailed": "Événement enregistré, mais non envoyé à Google Agenda",
       "updateFailed": "Modification enregistrée, mais non envoyée à Google Agenda",
-      "deleteFailed": "Impossible de supprimer l'événement dans Google Agenda"
+      "deleteFailed": "Impossible de supprimer l'événement dans Google Agenda",
+      "moveFailed": "Événement non déplacé : Google Agenda ne l'a pas accepté"
     },
     "title": "Calendrier",
     "newEventButton": "Nouvel événement",

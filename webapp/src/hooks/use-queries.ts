@@ -1301,7 +1301,7 @@ export function useCreateEvent() {
   const tGoogle = useTranslations("calendar.googleToast");
 
   return useMutation({
-    mutationFn: async (event: {
+    mutationFn: async ({ mustReachProvider = false, ...event }: {
       calendar_id: string;
       title: string;
       description?: string;
@@ -1313,6 +1313,12 @@ export function useCreateEvent() {
       starts_on?: string;
       ends_on?: string;
       person_id?: string | null;
+      /**
+       * A move to another calendar: the original is deleted next, so an
+       * event its Google or CalDAV calendar did not take is removed again
+       * and the create fails, instead of staying here only.
+       */
+      mustReachProvider?: boolean;
     }) => {
        
       const { data, error } = await db
@@ -1333,12 +1339,28 @@ export function useCreateEvent() {
         event.calendar_id,
       );
       const pushTarget = eventPushTarget(calendar);
+      const takeBack = async (reason: string): Promise<never> => {
+        // A push that failed only on the way back may have reached the
+        // provider; one that never did has nothing to delete there.
+        await fetch(`/api/${pushTarget}/events`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ family_id: requireFamilyId(family), event_id: createdEvent.id }),
+        }).catch(() => undefined);
+        const { error: removeError } = await db.from("events").delete().eq("id", createdEvent.id);
+        queryClient.invalidateQueries({ queryKey: ["events", requireFamilyId(family)] });
+        throw removeError ?? new Error(reason);
+      };
       if (pushTarget === "caldav") {
         const caldavError = await pushToCaldav("POST", {
           family_id: requireFamilyId(family),
           event_id: createdEvent.id,
           calendar_id: event.calendar_id,
         });
+        if (caldavError && mustReachProvider) {
+          toast.error(tCaldav("moveFailed"), { description: caldavError });
+          return takeBack(caldavError);
+        }
         // Deliberately not thrown: the event exists locally and must
         // still appear. The toast tells the user it hasn't reached the
         // server; the next sync will retry nothing, so the repair path
@@ -1348,7 +1370,8 @@ export function useCreateEvent() {
       }
       if (pushTarget === "none") return createdEvent;
 
-      // Push to Google Calendar (non-blocking)
+      // Push to Google Calendar (non-blocking, but for a move)
+      let pushed = false;
       try {
         const response = await fetch("/api/google/events", {
           method: "POST",
@@ -1370,6 +1393,7 @@ export function useCreateEvent() {
           }),
         });
         if (response.ok) {
+          pushed = true;
           const result = await response.json();
           if (result.google_event_id) {
             createdEvent.google_event_id = result.google_event_id;
@@ -1379,11 +1403,15 @@ export function useCreateEvent() {
           // only logged, so an event that never reached the phone looked
           // exactly like one that did.
           console.warn("Failed to push event to Google Calendar");
-          toast.warning(tGoogle("pushFailed"));
+          if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
         }
       } catch (err) {
         console.warn("Error pushing event to Google:", err);
-        toast.warning(tGoogle("pushFailed"));
+        if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
+      }
+      if (mustReachProvider && !pushed) {
+        toast.error(tGoogle("moveFailed"));
+        return takeBack("the event did not reach Google Calendar");
       }
 
       return createdEvent;

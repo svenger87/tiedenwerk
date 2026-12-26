@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { detectWasteType, detectWasteTypes } from "../src/lib/waste-types";
+import { detectWasteType, detectWasteTypes, readWasteTitle } from "../src/lib/waste-types";
 import { wasteCollections } from "../src/components/widgets/waste-collection-widget";
 
 /**
@@ -110,10 +110,41 @@ test.describe("an entry that names two bins", () => {
     expect(detectWasteTypes("Bac gris et bac jaune")).toEqual(["rest", "recyclable"]);
     expect(detectWasteTypes("Rest- und Biomüll")).toEqual(["rest", "bio"]);
     expect(detectWasteTypes("Rest-/Bio-/Papiertonne")).toEqual(["rest", "bio", "paper"]);
+    expect(detectWasteTypes("Haus- und Biomüll")).toEqual(["rest", "bio"]);
+  });
+
+  test("whatever stands between them", () => {
+    for (const title of ["Restmüll u. Biotonne", "Restmüll u.Biotonne", "Restmüll Biotonne", "Restmüll (Biotonne)", "Restmüll | Biotonne", "Restmüll – Biotonne"]) {
+      expect(detectWasteTypes(title), title).toEqual(["rest", "bio"]);
+    }
+    expect(detectWasteTypes("Restmüll - Papier")).toEqual(["rest", "paper"]);
+    expect(detectWasteTypes("General waste - Recycling")).toEqual(["rest", "recyclable"]);
+  });
+
+  test("two colours that share one Tonne, bin or bac", () => {
+    expect(detectWasteTypes("Gelbe und blaue Tonne")).toEqual(["recyclable", "paper"]);
+    expect(detectWasteTypes("Schwarze und Grüne Tonne")).toEqual(["rest", "bio"]);
+    expect(detectWasteTypes("Schwarze, gelbe und blaue Tonnen")).toEqual(["rest", "recyclable", "paper"]);
+    expect(detectWasteTypes("Green and black bin")).toEqual(["bio", "rest"]);
+    expect(detectWasteTypes("Yellow and blue bins")).toEqual(["recyclable", "paper"]);
+    expect(detectWasteTypes("Bac gris et jaune")).toEqual(["rest", "recyclable"]);
+  });
+
+  test("says when it names one the app does not know, but not for a street or a word about the bin", () => {
+    for (const title of ["Restmüll und Sperrmüll", "Restmüll, LVP", "Restmüll (Sperrmüll)", "Restmüll - Sperrmüll"]) {
+      expect(readWasteTitle(title), title).toEqual({ types: ["rest"], other: true });
+    }
+    for (const title of ["Restmüll", "Restmülltonne 14-täglich", "Restmüll - Hauptstraße 5", "Restmüll (Bezirk 3)", "Abholung Restmüll und Biotonne", "Gelbe und blaue Tonne", "Rest- u. Biomüll"]) {
+      expect(readWasteTitle(title).other, title).toBe(false);
+    }
   });
 
   test("one bin described in two words stays one", () => {
     expect(detectWasteTypes("Food waste recycling")).toEqual(["bio"]);
+    expect(detectWasteTypes("Blue bin recycling")).toEqual(["recyclable"]);
+    expect(detectWasteTypes("Blue bin (general waste)")).toEqual(["rest"]);
+    expect(detectWasteTypes("Gelber Sack (Leichtverpackungen)")).toEqual(["packaging"]);
+    expect(detectWasteTypes("Bioabfallbehaelter")).toEqual(["bio"]);
     expect(detectWasteTypes("Light packaging")).toEqual(["packaging"]);
     expect(detectWasteTypes("Paper and cardboard")).toEqual(["paper"]);
     expect(detectWasteTypes("Zahnarzt und Papa")).toEqual([]);
@@ -142,6 +173,12 @@ test.describe("the collections the widget lists", () => {
 
   test("an entry on the waste calendar that names no known bin goes by its title", () => {
     expect(list([event("a", "LVP", "2026-12-28", true), event("b", "LVP", "2027-01-04", true)], true)).toEqual(["3 LVP"]);
+  });
+
+  test("a combined entry with an unknown bin gives the known one and its own title", () => {
+    const events = [event("a", "Restmüll und Sperrmüll", "2026-12-28", true), event("b", "Restmüll", "2027-01-04", true)];
+    expect(list(events, true)).toEqual(["3 rest", "3 Restmüll und Sperrmüll"]);
+    expect(list(events, false)).toEqual(["3 rest"]);
   });
 
   test("without a waste calendar, titles on every calendar are read as before", () => {

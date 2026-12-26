@@ -13,6 +13,7 @@ import { dbContainer } from "./whole-database";
  *   - Notes are kept, an event can move to another calendar, and it can
  *     repeat every four weeks.
  *   - A move whose old calendar refuses the delete leaves one event, not two.
+ *   - A move the new calendar's provider does not take leaves the original.
  *
  * A family of its own; needs FAMILY_CODE (a running stack).
  */
@@ -33,20 +34,23 @@ let prefix = "";
 let joinCode = "";
 let dentist = "";
 let googleEvent = "";
+let haircut = "";
 
 test.beforeAll(({}, testInfo) => {
   prefix = `e2e-event-dialog-${testInfo.project.name}-`;
   const own = createOwnFamily(prefix);
   joinCode = own.joinCode;
   psql(`INSERT INTO settings (family_id, key, value) VALUES ('${own.id}', 'locale', '"en"'), ('${own.id}', 'timezone', '"Europe/Berlin"')`);
-  const calendar = (name: string, google = "NULL") =>
-    psql(`INSERT INTO calendars (family_id, name, color, google_calendar_id) VALUES ('${own.id}', '${name}', '#0ea5e9', ${google}) RETURNING id`);
+  const calendar = (name: string, google = "NULL", caldav = "NULL") =>
+    psql(`INSERT INTO calendars (family_id, name, color, google_calendar_id, caldav_url) VALUES ('${own.id}', '${name}', '#0ea5e9', ${google}, ${caldav}) RETURNING id`);
   const event = (cal: string, title: string, google = "NULL") =>
     psql(`INSERT INTO events (calendar_id, title, start_at, end_at, google_event_id)
       VALUES ('${cal}', '${title}', '2027-03-09T08:00:00Z', '2027-03-09T09:00:00Z', ${google}) RETURNING id`);
   const family = calendar("Family");
   calendar("Work");
   dentist = event(family, "Dentist");
+  calendar("Nextcloud", "NULL", "'https://dav.invalid/claude/'");
+  haircut = event(family, "Haircut");
   googleEvent = event(calendar("Google", "'claude-google@invalid'"), "Swimming", "'claude-google-event'");
 });
 
@@ -163,3 +167,27 @@ test("a move the old calendar refuses leaves the event where it was, once", asyn
   expect(refused).toBeGreaterThan(0);
   await expect(form).toBeVisible();
 });
+
+for (const { provider, calendar, message } of [
+  { provider: "google", calendar: "Google", message: "Event not moved: Google Calendar did not accept it" },
+  { provider: "caldav", calendar: "Nextcloud", message: "Event not moved: the CalDAV server did not accept it" },
+]) {
+  test(`a move ${provider} does not take leaves the event where it was, once`, async ({ page }, testInfo) => {
+    const calls: string[] = [];
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.route(`**/api/${provider}/events`, (route) => {
+      calls.push(route.request().method());
+      return route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+    });
+    const form = await openEdit(page, testInfo.project.name, haircut);
+    await form.locator("#edit-calendar").click();
+    await page.getByRole("option", { name: calendar }).click();
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(message)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Failed to update event")).toBeVisible({ timeout: 15_000 });
+    expect(stored("Haircut")).toEqual(["Family|-|-"]);
+    expect(psql(`SELECT count(*) FROM events WHERE id = '${haircut}'`), "the original, not a copy").toBe("1");
+    expect(calls).toContain("POST");
+    await expect(form).toBeVisible();
+  });
+}
