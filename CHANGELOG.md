@@ -374,6 +374,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **The automatic updater runs on a supported system again.** The updater and the webhook image move from Alpine 3.20, which no longer gets fixes, to Alpine 3.23, with a newer Docker client and Compose; they work with Docker 19.03 and newer. The webhook program is checked against a known checksum when the image is built, and is only in the webhook image now. The Diun auto-update overlay names a fixed Diun version instead of `latest`; the webhook moves over by itself, Diun with your next `./start.sh up`. The GitHub actions used to build the images and the desktop app are fixed to exact versions too.
 - **The calendar feed and the Google, CalDAV and Bring! accounts ask for the settings PIN on the server too.** With a PIN set, creating, replacing, showing or switching off the feed link, and connecting or changing one of these accounts, is refused until the PIN has been entered on that device; Settings then shows the PIN screen again. Without a PIN, and during the first setup, nothing is asked. Existing feed links keep working.
 - **Removing a device, or changing the join code, ends its database access at once.** The screen then says that it was signed out. The [threat model](docs/wiki/Security-and-Threat-Model.md) says how it works.
 - **Media artwork is fetched only from Home Assistant's picture addresses, and only pictures are passed on.** Covers, thumbnails and logos show as before; an SVG is no longer passed on.
