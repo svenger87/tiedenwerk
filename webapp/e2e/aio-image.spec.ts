@@ -1139,7 +1139,7 @@ test.describe("kinboard import: nothing read through a link, and resumable", () 
     const src = read(join(IMAGE, "tiedenwerk-transfer.mjs"));
     const exp = src.slice(src.indexOf("export function exportArchive"), src.indexOf("export function archiveEntryProblems"));
     expect(exp).not.toMatch(/asOwnerOf\([^;]*\(ids\) =>/);
-    expect(exp).toContain("const as = ownerIds(parent);");
+    expect(exp).toContain("tarAs = ownerIds(parent);");
   });
 });
 

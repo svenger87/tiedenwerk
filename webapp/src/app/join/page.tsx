@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
 import { CodeInput } from "@/components/code-input";
 import {
@@ -37,6 +38,9 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { BrandLogo } from "@/components/brand-logo";
 import { joinFailureMessageKey } from "@/lib/sign-in-failures";
 import { projectLinks } from "@/lib/project-links";
+import { restoreLines } from "@/lib/backup/restore-report";
+import { useRestoreReport } from "@/stores/restore-report";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 interface RecognizedDevice {
   device: {
@@ -55,6 +59,7 @@ class RestoreError extends Error {}
 
 export default function JoinPage() {
   const t = useTranslations("join");
+  usePageTitle(t("tabJoin"));
   const locale = useLocale();
   const common = useTranslations("common");
   const [mode, setMode] = useState<"join" | "create">("join");
@@ -65,6 +70,7 @@ export default function JoinPage() {
   const joinCode = codeCells.join("");
   const [familyName, setFamilyName] = useState("");
   const [deviceName, setDeviceName] = useState("");
+  const [wallScreen, setWallScreen] = useState(false);
   const [error, setError] = useState("");
   const [restoring, setRestoring] = useState(false);
   // A backup archive's upload: the share sent so far (0..1), then null while
@@ -169,6 +175,22 @@ export default function JoinPage() {
     };
   }, []);
 
+  // The form's first field takes focus when a button opened the form, and
+  // again after a failed try: the button pressed is gone or was disabled
+  // meanwhile, and focus fell to the top of the page.
+  const focusForm = useRef(false);
+  useEffect(() => {
+    if (!focusForm.current || !modeChosen || loading) return;
+    focusForm.current = false;
+    document.getElementById(mode === "join" ? "join-code" : "create-family-name")?.focus();
+  }, [modeChosen, mode, loading, error]);
+  const openForm = (next: "join" | "create") => {
+    focusForm.current = true;
+    setError("");
+    setMode(next);
+    setModeChosen(true);
+  };
+
   // Quick rejoin handler
   const handleQuickRejoin = async (deviceId: string) => {
     setError("");
@@ -186,9 +208,10 @@ export default function JoinPage() {
     if (loading || signInRefused) return;
     setError("");
     try {
-      await joinFamily.mutateAsync({ joinCode: code, deviceName: name });
+      await joinFamily.mutateAsync({ joinCode: code, deviceName: name, wallScreen });
       // AuthGuard owns the redirect, including the requested page and setup.
     } catch (err) {
+      focusForm.current = true;
       setError(t(joinFailureMessageKey(err)));
     }
   };
@@ -276,19 +299,19 @@ export default function JoinPage() {
         family_id: string;
         join_code: string;
         name: string;
-        warnings: string[];
+        notices?: unknown;
       };
 
       await joinFamily.mutateAsync({
         joinCode: result.join_code,
         deviceName: deviceName.trim() || t("deviceNameDefault"),
+        wallScreen,
       });
       // Best-effort, same as handleCreate — never blocks or fails the flow.
       postLocale(locale, result.family_id).catch(() => {});
 
-      if (result.warnings.length > 0) {
-        toast(t("restoreWarnings", { count: result.warnings.length }));
-      }
+      // Over the page that comes next: joining leaves this one at once.
+      useRestoreReport.getState().show(restoreLines(result.notices));
       router.push(safeNextPath(searchParams.get("next")));
     } catch (err) {
       console.error("join: restore from backup failed:", err);
@@ -313,6 +336,7 @@ export default function JoinPage() {
       const { family } = await createFamily.mutateAsync({
         familyName: familyName.trim(),
         deviceName: deviceName.trim() || t("deviceNameDefault"),
+        wallScreen,
       });
       // Best-effort: back-fill the family-level locale setting so
       // server-generated push notifications match the UI language the
@@ -320,9 +344,29 @@ export default function JoinPage() {
       postLocale(locale, family.id).catch(() => {});
       router.push("/setup");
     } catch (err) {
+      focusForm.current = true;
       setError(err instanceof Error && err.message === "new_families_disabled" ? t("newFamiliesClosed") : t("createError"));
     }
   };
+
+  // Asked once, here, where the device gets its name. Without it a new
+  // tablet on the wall was an ordinary device until somebody found the switch
+  // under Settings → Devices.
+  const wallScreenField = (
+    <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-3">
+      <div className="min-w-0">
+        <label htmlFor="wall-screen" className="text-sm font-medium">{t("wallScreenLabel")}</label>
+        <p id="wall-screen-hint" className="mt-0.5 text-xs text-muted-foreground">{t("wallScreenHint")}</p>
+      </div>
+      <Switch
+        id="wall-screen"
+        aria-describedby="wall-screen-hint"
+        checked={wallScreen}
+        onCheckedChange={setWallScreen}
+        disabled={loading || restoring}
+      />
+    </div>
+  );
 
   const demo = !isFreshInstall ? demoCode : null;
   const demoReset = demo && searchParams.get("reset") === "demo";
@@ -458,10 +502,7 @@ export default function JoinPage() {
                     <Button
                       size="kiosk"
                       className="h-auto min-h-14 w-full justify-between whitespace-normal px-3 py-3 text-left"
-                      onClick={() => {
-                        setMode("create");
-                        setModeChosen(true);
-                      }}
+                      onClick={() => openForm("create")}
                     >
                       <span className="flex items-center gap-2"><Plus className="size-5" strokeWidth={1.75} />{t("welcomeCreateCta")}</span>
                       <ArrowRight className="size-4" />
@@ -474,11 +515,7 @@ export default function JoinPage() {
                     className={demo
                       ? "h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-sm text-muted-foreground"
                       : "h-auto min-h-14 w-full justify-between whitespace-normal px-3 py-3 text-left"}
-                    onClick={() => {
-                      setError("");
-                      setMode("join");
-                      setModeChosen(true);
-                    }}
+                    onClick={() => openForm("join")}
                   >
                     <span className="flex items-center gap-2"><KeyRound className="size-5" strokeWidth={1.75} />{t("welcomeJoinCta")}</span>
                     {!demo && <ArrowRight className="size-4" />}
@@ -488,11 +525,7 @@ export default function JoinPage() {
                       variant="ghost"
                       disabled={loading}
                       className="h-auto min-h-11 w-full whitespace-normal text-sm text-muted-foreground"
-                      onClick={() => {
-                        setError("");
-                        setMode("create");
-                        setModeChosen(true);
-                      }}
+                      onClick={() => openForm("create")}
                     >
                       <Plus className="size-4 shrink-0" aria-hidden />{t("demoTrySetup")}
                     </Button>
@@ -676,6 +709,8 @@ export default function JoinPage() {
                   />
                 </div>
 
+                {!demo && wallScreenField}
+
                 <Button
                   type="submit"
                   size="kiosk"
@@ -714,6 +749,8 @@ export default function JoinPage() {
                     onChange={(e) => setDeviceName(e.target.value)}
                   />
                 </div>
+
+                {!demo && wallScreenField}
 
                 {error ? (
                   <p role="alert" className="flex items-center justify-center gap-1.5 text-sm font-medium text-destructive">

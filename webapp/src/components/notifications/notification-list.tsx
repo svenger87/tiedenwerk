@@ -5,16 +5,18 @@ import { useFormatter, useTranslations } from "next-intl";
 import { BellOff } from "lucide-react";
 import { safeDesktopPath } from "@/lib/notifications/desktop";
 import { useDeviceNotifications, useDeviceNotificationsOn, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import type { AreaNotification } from "@/lib/notifications/area";
 
 /** "5 minutes ago", "yesterday"; the full date and time in the tooltip. */
 export function NotificationTime({ at, className }: { at: string; className?: string }) {
   const format = useFormatter();
+  const { use24Hour } = useTimeFormat();
   const date = new Date(at);
   return (
     <time
       dateTime={at}
-      title={format.dateTime(date, { dateStyle: "medium", timeStyle: "short" })}
+      title={format.dateTime(date, { dateStyle: "medium", timeStyle: "short", hourCycle: use24Hour ? "h23" : "h12" })}
       className={className}
     >
       {format.relativeTime(date, new Date())}
@@ -69,7 +71,7 @@ export function NotificationRow({
             {item.body}
           </span>
         )}
-        <NotificationTime at={item.created_at} className="mt-0.5 block text-xs text-muted-foreground/80" />
+        <NotificationTime at={item.created_at} className="mt-0.5 block text-xs text-muted-foreground" />
       </span>
     </Link>
   );

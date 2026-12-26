@@ -2,6 +2,8 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
+import { mediaQueryChanges, useBrowserValue } from "@/hooks/use-browser-value";
+import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
@@ -54,7 +56,11 @@ export function useUnsplashStatus() {
   });
 }
 
-// Hook to get monthly photos from Unsplash
+const LANDSCAPE = "(orientation: landscape)";
+const readLandscape = () => window.matchMedia(LANDSCAPE).matches;
+const landscapeChanges = mediaQueryChanges(LANDSCAPE);
+
+// Hook to get monthly photos from Unsplash, in this screen's shape
 /**
  * `enabled` exists so callers that pick between photo sources can leave this
  * one alone. Asking Unsplash on a board configured for Immich is a request
@@ -63,16 +69,23 @@ export function useUnsplashStatus() {
  */
 export function useUnsplashMonthlyPhotos(enabled = true) {
   const { family } = useFamilyStore();
+  const landscape = useBrowserValue(readLandscape, false, landscapeChanges);
 
   return useQuery({
-    queryKey: ["unsplash-monthly-photos", family?.id],
+    // The orientation, not the size: a window dragged wider asks for nothing new.
+    queryKey: ["unsplash-monthly-photos", family?.id, landscape ? "landscape" : "portrait"],
     queryFn: async (): Promise<UnsplashPhoto[]> => {
       if (!family?.id) {
         return [];
       }
 
       try {
-        const response = await fetch(`/api/unsplash/photos?family_id=${family.id}`);
+        const params = new URLSearchParams({
+          family_id: family.id,
+          width: String(Math.round(window.innerWidth * window.devicePixelRatio)),
+          height: String(Math.round(window.innerHeight * window.devicePixelRatio)),
+        });
+        const response = await fetch(`/api/unsplash/photos?${params}`);
         if (!response.ok) {
           if (response.status === 401) {
             return [];
@@ -81,14 +94,15 @@ export function useUnsplashMonthlyPhotos(enabled = true) {
         }
         return await response.json() as UnsplashPhoto[];
       } catch (error) {
+        // Thrown on: [] would replace the photos the screensaver is showing.
         console.warn("[Unsplash] Monthly photos fetch error:", error);
-        return [];
+        throw error;
       }
     },
     enabled: enabled && !!family?.id,
     retry: false,
     staleTime: 60 * 60 * 1000, // 1 hour
-    refetchInterval: 60 * 60 * 1000, // 1 hour
+    refetchInterval: photoRefetchInterval(60 * 60 * 1000), // 1 hour
   });
 }
 

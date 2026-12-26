@@ -408,7 +408,7 @@ two differ. The Diun self-update does not create it.
    files (`up -d webapp`; a restart does not read `.env` again). A new install
    gets one from `setup.sh`.
 2. On the kiosk, set `TIEDENWERK_PRESENCE_TOKEN` (older scripts: `KINBOARD_PRESENCE_TOKEN`) to the same value and restart the
-   sensor script (wiki: Presence-Sensor). The scripts in `hardware/` and `kiosk/`
+   sensor script (wiki: Presence-Sensor). The scripts in `kiosk/`
    send it; an older copy of the script does not.
 
 ---

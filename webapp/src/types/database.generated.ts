@@ -2148,6 +2148,8 @@ export type Database = {
         Row: {
           allowance_day_of_week: number
           allowance_interval_days: number
+          allowance_month_day: number | null
+          allowance_since: string | null
           apr_bps: number
           avatar_look: Json
           avatar_species: string
@@ -2162,6 +2164,7 @@ export type Database = {
           interest_committed_day_of_week: number
           last_accrued_date: string | null
           last_allowance_at: string | null
+          last_allowance_due: string | null
           last_seen_tier: number
           lifetime_saved_cents: number
           max_balance_eligible_cents: number
@@ -2175,6 +2178,8 @@ export type Database = {
         Insert: {
           allowance_day_of_week?: number
           allowance_interval_days?: number
+          allowance_month_day?: number | null
+          allowance_since?: string | null
           apr_bps?: number
           avatar_look?: Json
           avatar_species?: string
@@ -2189,6 +2194,7 @@ export type Database = {
           interest_committed_day_of_week?: number
           last_accrued_date?: string | null
           last_allowance_at?: string | null
+          last_allowance_due?: string | null
           last_seen_tier?: number
           lifetime_saved_cents?: number
           max_balance_eligible_cents?: number
@@ -2202,6 +2208,8 @@ export type Database = {
         Update: {
           allowance_day_of_week?: number
           allowance_interval_days?: number
+          allowance_month_day?: number | null
+          allowance_since?: string | null
           apr_bps?: number
           avatar_look?: Json
           avatar_species?: string
@@ -2216,6 +2224,7 @@ export type Database = {
           interest_committed_day_of_week?: number
           last_accrued_date?: string | null
           last_allowance_at?: string | null
+          last_allowance_due?: string | null
           last_seen_tier?: number
           lifetime_saved_cents?: number
           max_balance_eligible_cents?: number
@@ -3478,6 +3487,7 @@ export type Database = {
         Row: {
           completion_key: string
           created_at: string
+          due_day: string | null
           family_id: string
           id: string
           kind: "task" | "adjustment"
@@ -3489,6 +3499,7 @@ export type Database = {
         Insert: {
           completion_key: string
           created_at?: string
+          due_day?: string | null
           family_id: string
           id?: string
           kind?: "task" | "adjustment"
@@ -3500,6 +3511,7 @@ export type Database = {
         Update: {
           completion_key?: string
           created_at?: string
+          due_day?: string | null
           family_id?: string
           id?: string
           kind?: "task" | "adjustment"
@@ -3909,6 +3921,16 @@ export type Database = {
         }
         Returns: Json
       }
+      pay_pocket_money_allowance_for: {
+        Args: {
+          p_account_id: string
+          p_amount_cents: number
+          p_note: string
+          p_expected_last: string
+          p_due: string
+        }
+        Returns: Json
+      }
       pocket_money_hand_booked: {
         Args: {
           p_txn: Database["public"]["Tables"]["pocket_money_transactions"]["Row"]
@@ -4147,6 +4169,12 @@ export type Database = {
         }
         Returns: string
       }
+      todo_last_award_due: {
+        Args: {
+          p_todo: string
+        }
+        Returns: string
+      }
       todo_log: {
         Args: {
           t: Database["public"]["Tables"]["todos"]["Row"]
@@ -4179,6 +4207,14 @@ export type Database = {
         }
         Returns: number
       }
+      todo_plain_due_day: {
+        Args: {
+          p_recurrence: string
+          p_anchor: string
+          p_today: string
+        }
+        Returns: string
+      }
       todo_plain_last_tick: {
         Args: {
           p_todo: string
@@ -4198,6 +4234,17 @@ export type Database = {
           p_today: string
         }
         Returns: boolean
+      }
+      todo_plain_settles: {
+        Args: {
+          p_recurrence: string
+          p_due: string
+          p_last_paid: string
+          p_last_due: string
+          p_week_paid: number
+          p_today: string
+        }
+        Returns: string
       }
       todo_prev_due_day: {
         Args: {

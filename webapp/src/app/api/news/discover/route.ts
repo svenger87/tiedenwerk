@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { JSDOM } from "jsdom";
 import { validateExternalUrl } from "@/lib/validate-external-url";
 import { safeFetch, isBlockedAddressError } from "@/lib/safe-fetch";
-import { parseFeed } from "@/lib/rss-parser";
+import { findFeedLink, parseFeed } from "@/lib/rss-parser";
 import { readCappedText } from "@/lib/http-text";
 import { browserCompatibleUserAgent } from "@/lib/user-agent";
 import { requireSession } from "@/lib/require-session";
@@ -97,25 +96,6 @@ async function fetchText(url: string): Promise<{ body: string; contentType: stri
  * autodiscovery has already failed.
  */
 const WELL_KNOWN_FEED_PATHS = ["/feed", "/rss", "/feed.xml", "/index.xml", "/atom.xml"];
-
-/** Find a feed link in an HTML page, resolved against the page URL. */
-function findFeedLink(html: string, pageUrl: string): string | null {
-  const dom = new JSDOM(html, { url: pageUrl });
-  const links = dom.window.document.querySelectorAll(
-    'link[rel~="alternate"][type="application/rss+xml"], link[rel~="alternate"][type="application/atom+xml"], link[rel~="alternate"][type="application/feed+json"]',
-  );
-  for (const link of Array.from(links)) {
-    const href = link.getAttribute("href");
-    if (!href) continue;
-    try {
-      // href may be relative; JSDOM's url option makes this resolve.
-      return new URL(href, pageUrl).href;
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
 
 /** Try the conventional feed paths on a site's origin. */
 async function probeWellKnown(pageUrl: URL): Promise<string | null> {

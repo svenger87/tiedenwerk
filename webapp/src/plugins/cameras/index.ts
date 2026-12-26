@@ -4,9 +4,10 @@ import { useCameraSettings } from "@/hooks/use-cameras";
 
 /** Returns the camera count, used for nav-gating. */
 function useCameraCount(): { count: number | undefined; loading: boolean } {
-  const { data: settings, isPending } = useCameraSettings();
-  if (isPending) return { count: undefined, loading: true };
-  return { count: settings?.cameras?.length ?? 0, loading: false };
+  const { data: settings } = useCameraSettings();
+  // Not read yet, or the read failed: not known, which is not the same as none.
+  if (!settings) return { count: undefined, loading: true };
+  return { count: settings.cameras?.length ?? 0, loading: false };
 }
 
 export const camerasPlugin: SurfacePlugin = {
@@ -22,7 +23,6 @@ export const camerasPlugin: SurfacePlugin = {
     titleKey: "title",
     descriptionKey: "description",
   },
-  dashboardWidget: undefined,
   isNavVisible: (ctx) => {
     if (ctx.ownDataLoading) return "loading";
     return (ctx.ownDataCount ?? 0) > 0;

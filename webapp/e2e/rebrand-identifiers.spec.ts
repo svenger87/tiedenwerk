@@ -53,8 +53,8 @@ test("the old KINBOARD_ environment variables are still read next to the new TIE
     ["src/app/api/demo/route.ts", ['envVar("DEMO_FAMILY_CODE")']],
     ["src/lib/safe-image-search.ts", ['envVar("IMAGE_SEARCH")']],
     ["src/lib/env.ts", ['"TIEDENWERK_"', '"KINBOARD_"']],
-    ["../kiosk/presence-sensor.py", ['env_var("PRESENCE_TOKEN")', '"KINBOARD_" + name']],
-    ["../hardware/presence-sensor.py", ['env_var("PRESENCE_TOKEN")', '"KINBOARD_" + name']],
+    ["../kiosk/presence-sensor-linux.py", ['env_var("PRESENCE_TOKEN")', '"KINBOARD_" + name']],
+    ["../kiosk/presence-sensor-windows.py", ['env_var("PRESENCE_TOKEN")', '"KINBOARD_" + name']],
     ["docker/start.sh", ["${TIEDENWERK_TAG:-${KINBOARD_TAG:-latest}}"]],
     // The shell scripts read both through the one helper (env-rename.spec.ts).
     ["docker/tiedenwerk-self-update.sh", ['. "$TW_ENV_HELPER"', "tw_env_alias"]],

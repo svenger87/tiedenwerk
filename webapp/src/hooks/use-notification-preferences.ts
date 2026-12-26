@@ -132,9 +132,9 @@ export function isWithinQuietHours(
 
   // Handle overnight quiet hours (e.g., 22:00 - 07:00)
   if (quietHoursStart > quietHoursEnd) {
-    return currentTime >= quietHoursStart || currentTime <= quietHoursEnd;
+    return currentTime >= quietHoursStart || currentTime < quietHoursEnd;
   }
 
   // Normal range (e.g., 12:00 - 14:00)
-  return currentTime >= quietHoursStart && currentTime <= quietHoursEnd;
+  return currentTime >= quietHoursStart && currentTime < quietHoursEnd;
 }

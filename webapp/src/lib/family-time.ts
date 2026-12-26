@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import { isValidTimeZone, zonedWallTimeToUtc } from "@/lib/integration-event-input";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -14,19 +15,32 @@ import { addDays } from "@/lib/local-date";
  * calendar route — "today" has to mean the family's today, not the server
  * container's, or a recurring task completed at 11pm Berlin time marks the
  * wrong day done.
+ *
+ * Throws when the setting could not be read, so a caller can tell "no zone
+ * picked" from "could not look": what decides whether a device is in its
+ * quiet hours, or whether a hint still holds, must not guess.
  */
-export async function familyTimeZone(
+export async function readFamilyTimeZone(
   familyId: string,
   db: ReturnType<typeof createAdminClient> = createAdminClient(),
 ): Promise<string> {
-  const { data } = await db
+  const { data, error } = await db
     .from("settings")
     .select("value")
     .eq("family_id", familyId)
     .eq("key", SETTINGS_KEYS.timezone)
     .maybeSingle();
+  if (error) throw new Error(`could not read the family's time zone: ${errorText(error)}`);
   if (isValidTimeZone(data?.value)) return data.value;
   return serverTimeZone();
+}
+
+/** readFamilyTimeZone, with the server's zone when the setting could not be read. */
+export async function familyTimeZone(
+  familyId: string,
+  db: ReturnType<typeof createAdminClient> = createAdminClient(),
+): Promise<string> {
+  return readFamilyTimeZone(familyId, db).catch(() => serverTimeZone());
 }
 
 /**

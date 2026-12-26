@@ -25,9 +25,8 @@ const HOUR_MS = 60 * 60_000;
 const failuresByFamily = new Map<string, number[]>();
 
 /**
- * Reads the stored PIN, and throws when it cannot. `getStoredSecrets` turns a
- * failed query into "no row", which here would read as "this family has no
- * PIN" — and with the PIN now a server-side boundary (requireSettingsUnlock),
+ * Reads the stored PIN, and throws when it cannot. A failed query taken for
+ * "no row" would read as "this family has no PIN" — and with the PIN now a server-side boundary (requireSettingsUnlock),
  * "no PIN" means "unlocked". A database hiccup must fail closed instead.
  */
 async function loadStoredPin(familyId: string): Promise<string | null> {
@@ -178,6 +177,8 @@ export async function setSettingsPinIfAbsent(
  * Fifteen minutes is a little longer than PinGuard's own ten-minute idle
  * window, so someone working through Settings is re-prompted by the screen
  * before the server would refuse them — a 403 is the fallback, not the flow.
+ * While somebody is using Settings, PinGuard has the record renewed
+ * (renewSettingsUnlock); without use it always runs out.
  */
 export const SETTINGS_UNLOCK_TTL_S = 15 * 60;
 
@@ -188,6 +189,29 @@ export async function unlockSettings(sessionId: string, now: Date = new Date()):
     .update({ settings_unlocked_until: until })
     .eq("id", sessionId);
   if (error) throw new Error(`Failed to record the settings unlock: ${error.message}`);
+}
+
+/**
+ * Fifteen more minutes for an unlock that is still running, from now. False
+ * when there is none to renew: it ran out, or was ended by a PIN change. The
+ * condition is part of the update itself, so a renewal arriving together with
+ * a PIN change cannot bring an ended unlock back; only the PIN starts one.
+ *
+ * `db` is injectable so the query shape can be tested without a database.
+ */
+export async function renewSettingsUnlock(
+  sessionId: string,
+  now: Date = new Date(),
+  db: any = createAdminClient(),
+): Promise<boolean> {
+  const { data, error } = await db
+    .from("device_sessions")
+    .update({ settings_unlocked_until: new Date(now.getTime() + SETTINGS_UNLOCK_TTL_S * 1000).toISOString() })
+    .eq("id", sessionId)
+    .gt("settings_unlocked_until", now.toISOString())
+    .select("id");
+  if (error) throw new Error(`Failed to renew the settings unlock: ${error.message}`);
+  return (data ?? []).length === 1;
 }
 
 /**

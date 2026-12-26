@@ -169,6 +169,18 @@ test("a chore ticked today stays exactly where it was, among several in its sect
   await expect.poll(() => order("overdue")).toEqual(["1✓", "2"]);
 });
 
+test("correcting a title keeps the date and the points another screen changed meanwhile", async ({ page }) => {
+  psql(`INSERT INTO todos (family_id, title, due_date, points) VALUES (${q(familyId)}, ${q(`${prefix} tpyo`)}, CURRENT_DATE + 3, 1)`);
+  await openTodos(page);
+  const sheet = await openSheet(page, `${prefix} tpyo`);
+  // The other parent, on the phone, while this sheet is open.
+  psql(`UPDATE todos SET due_date = CURRENT_DATE + 10, points = 4 WHERE title = ${q(`${prefix} tpyo`)}`);
+  await sheet.getByRole("textbox").first().fill(`${prefix} typo`);
+  await sheet.getByRole("button", { name: /^(Speichern|Save|Enregistrer|保存)$/ }).click();
+  await expect(sheet).toBeHidden({ timeout: 15_000 });
+  await expect.poll(() => psql(`SELECT (due_date - CURRENT_DATE) || ' ' || points FROM todos WHERE title = ${q(`${prefix} typo`)}`)).toBe("10 4");
+});
+
 test("a person and a date can be taken off a task, and delete is in the sheet with its undo", async ({ page }) => {
   const person = psql(`SELECT id FROM people WHERE family_id = ${q(familyId)} AND deleted_at IS NULL ORDER BY created_at LIMIT 1`);
   expect(person, "the family has people").toMatch(/^[0-9a-f-]{36}$/);

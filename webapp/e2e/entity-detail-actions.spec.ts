@@ -8,6 +8,7 @@ import { useFamilyStore } from "../src/stores/family-store";
 import { TONE_TOKEN } from "../src/lib/ha/domains";
 import { CONTROL_FAILED_TOAST_ID } from "../src/components/home-assistant/dangerous-action-gate";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { detailSheetAtOnce } from "./helpers/on-demand";
 import type { CatalogueItem, Family, Room } from "../src/types/database";
 import type { HAEntity, HAServiceCall } from "../src/types/home-assistant";
 
@@ -119,6 +120,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
   let serviceStatus: number;
   let failures: string[];
   let failureIds: Set<string>;
+  let polled: HAEntity[];
   const realFetch = globalThis.fetch;
   const realError = toast.error;
   const intlProps: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = {
@@ -177,6 +179,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
     dom = await domRender();
     mounted = true;
     freshModules();
+    detailSheetAtOnce();
     const { FloatingLightsFab } = require("../src/components/floating-lights-fab") as typeof import("../src/components/floating-lights-fab");
     await renderTree(createElement(FloatingLightsFab));
   }
@@ -186,6 +189,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
     serviceStatus = 200;
     failures = [];
     failureIds = new Set();
+    polled = STATES;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
     (toast as { error: unknown }).error = (message: unknown, options?: { id?: string }) => {
       failures.push(String(message));
@@ -202,7 +206,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
       if (url.startsWith("/api/rooms")) return json({ rooms: ROOMS });
       if (url.startsWith("/api/catalogue")) return json({ items: CATALOGUE });
       if (url.startsWith("/api/homeassistant/family-states")) {
-        return json({ entities: STATES, fetchedAt: "2026-12-07T10:00:05.000Z" });
+        return json({ entities: polled, fetchedAt: "2026-12-07T10:00:05.000Z" });
       }
       if (url.startsWith("/api/homeassistant/services")) {
         calls.push(JSON.parse(String(init?.body)) as Call);
@@ -322,6 +326,24 @@ test.describe("the detail sheet acts through the surface's runner", () => {
       expect(lockIcon.style.color).toBe(TONE_TOKEN.idle);
     });
 
+    const note = en.homeAutomation.entityDetail.codeNote;
+    for (const [what, entity, shown] of [
+      ["a lock with a code", state("lock.front", "locked", { code_format: "^\\d{4}$" }), true],
+      ["a lock without one", LOCK, false],
+      // ARM_HOME | ARM_AWAY
+      ["a panel that disarms by code", state("alarm_control_panel.house", "armed_away", { supported_features: 3, code_format: "number", code_arm_required: false }), true],
+      ["a panel that arms by code", state("alarm_control_panel.house", "disarmed", { supported_features: 3, code_format: null, code_arm_required: true }), true],
+      ["a panel without codes", state("alarm_control_panel.house", "disarmed", { supported_features: 3, code_format: null, code_arm_required: false }), false],
+    ] as const) {
+      test(`${what}: ${shown ? "says what its buttons depend on" : "no note"}, and they stay usable`, async () => {
+        await mountSheet(entity);
+        expect(sheet().textContent?.includes(note)).toBe(shown);
+        const words = entity.entity_id.startsWith("lock.") ? en.homeAutomation.unlock : en.homeAutomation.entityDetail.disarmButton;
+        // Home Assistant may hold a default code, which the attributes do not tell.
+        expect(button(sheet(), words).disabled).toBe(false);
+      });
+    }
+
     /** A second sheet in the same document. */
     async function mountSheetAgain(entity: HAEntity) {
       const { EntityDetailSheet } = require("../src/components/home-assistant/entity-detail-sheet") as typeof import("../src/components/home-assistant/entity-detail-sheet");
@@ -383,6 +405,29 @@ test.describe("the detail sheet acts through the surface's runner", () => {
       await dom.wait(20);
       expect(tileOf("Front door").textContent).toContain(en.homeAutomation.lockState.unlocked);
     });
+
+    for (const [status, code_format, reason] of [
+      [400, "^\\d{4}$", "code"],
+      [500, "^\\d{4}$", "code"],
+      // Not Home Assistant turning the call down for want of a code.
+      [502, "^\\d{4}$", "plain"],
+      [400, undefined, "plain"],
+    ] as const) {
+      test(`a lock ${code_format ? "with" : "without"} a code that answers ${status}: the ${reason} toast`, async () => {
+        serviceStatus = status;
+        polled = [LIGHT, state("lock.front", "locked", { code_format }), COVER, CLIMATE];
+        await openSheet("Front door");
+        await click(button(sheet(), en.homeAutomation.unlock));
+        await until(() => alertDialogs().length > 0);
+        await click(
+          Array.from(alertDialogs()[0].querySelectorAll("button")).find((b) => b.textContent?.trim() === en.homeAutomation.unlock)!,
+        );
+        await until(() => failures.length > 0);
+        expect(failures).toEqual([
+          reason === "code" ? en.homeAutomation.controlFailedCode.replace("{name}", "Front door") : failedWords,
+        ]);
+      });
+    }
 
     test("a refusal from the sheet is one toast under the shared id, and the tile goes back", async () => {
       serviceStatus = 502;

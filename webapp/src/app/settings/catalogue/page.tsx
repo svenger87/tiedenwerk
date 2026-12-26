@@ -186,6 +186,7 @@ function DeviceImagePicker({
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
         <Input
+          aria-label={t("imageSearch")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -256,6 +257,7 @@ function DeviceImagePicker({
       {pasteOpen && (
         <div className="flex gap-2">
           <Input
+            aria-label={t("imagePaste")}
             value={pasteValue}
             onChange={(e) => setPasteValue(e.target.value)}
             placeholder="https://…"

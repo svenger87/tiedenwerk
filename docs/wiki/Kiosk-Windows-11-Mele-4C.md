@@ -147,7 +147,7 @@ The `Run …, 0, False` arguments mean: window-style 0 = hidden, wait = no-wait.
 
 ### 5. Drop the presence-sensor script
 
-Copy `presence-sensor.py` from the [Tiedenwerk repo](https://github.com/svenger87/tiedenwerk/blob/main/hardware/presence-sensor.py) to `C:\presence-sensor.py`.
+Copy [`kiosk/presence-sensor-windows.py`](https://github.com/svenger87/tiedenwerk/blob/main/kiosk/presence-sensor-windows.py) from the Tiedenwerk repo to `C:\presence-sensor.py`.
 
 Edit the URL constant:
 
@@ -251,14 +251,14 @@ The Mele auto-logs in as `Calendar`, KioskLauncher fires, Edge opens in kiosk mo
 
 ### Webapp updates
 
-The Mele just runs a browser pointing at your Tiedenwerk host. When you update the host (`./start.sh up`, or the auto-update), the kiosk picks up the new code on the next page reload (or after a momentary 502 during the webapp container restart).
+The Mele just runs a browser pointing at your Tiedenwerk host. When you update the host (`./start.sh up`, or the auto-update), the kiosk hears of the new build as soon as it is connected again and reloads by itself once nobody has touched it for five minutes (at most twice an hour, and not over unfinished work). A page reload picks it up at once.
 
 ### Updating the presence script
 
 Push the new `presence-sensor.py` to the Mele over SSH:
 
 ```bash
-scp hardware/presence-sensor.py calendar@<mele-ip>:C:\presence-sensor.py
+scp kiosk/presence-sensor-windows.py calendar@<mele-ip>:C:\presence-sensor.py
 ssh calendar@<mele-ip> "schtasks /End /TN PresenceSensor; schtasks /Run /TN PresenceSensor"
 ```
 

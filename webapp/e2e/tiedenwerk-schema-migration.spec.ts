@@ -245,4 +245,44 @@ test.describe("the kinboard schema becomes tiedenwerk", () => {
     expect(relkind(db, "kinboard.schema_migrations")).toBe("v");
     expect(psql(db, "SELECT count(*) FROM tiedenwerk.schema_migrations;")).toBe(String(BEFORE.length));
   });
+
+  test("an edited file re-runs the ones after it, but not one that moved a family's data once", () => {
+    const db = database();
+    psql(db, `CREATE TABLE public.settings (family_id uuid, key text, value jsonb, updated_at timestamptz);
+              INSERT INTO public.settings VALUES ('${FAMILY}', 'theme', '{"palette": "sand"}');`);
+    const palette = () => psql(db, "SELECT value->>'palette' FROM public.settings WHERE key = 'theme';");
+    const files = (first: string) => folder(["096_tiedenwerk_palette.sql"], {
+      "001_first.sql": first,
+      "097_after.sql": "CREATE TABLE IF NOT EXISTS public.runs (n int); INSERT INTO public.runs VALUES (1);\n",
+    });
+    // Everyone on Sand moves, once.
+    expect(migrate(NEW_RUNNER, db, files("SELECT 1;\n"))).toBe("[migrate] done: 3 applied, 0 already up to date");
+    expect(palette()).toBe("tiedenwerk");
+    // The family picks Sand again, and an update brings an edited 001.
+    psql(db, `UPDATE public.settings SET value = '{"palette": "sand"}' WHERE key = 'theme';`);
+    expect(migrate(NEW_RUNNER, db, files("SELECT 2;\n"))).toBe("[migrate] done: 2 applied, 1 already up to date");
+    expect(palette()).toBe("sand");
+    expect(psql(db, "SELECT count(*) FROM public.runs;")).toBe("2");
+  });
+
+  test("a drawn note the family changed or deleted since is not brought back", () => {
+    const db = database();
+    const other = "00000000-0000-0000-0000-0000000000f2";
+    psql(db, `ALTER TABLE public.notes ADD COLUMN content text, ADD COLUMN pinned boolean DEFAULT false,
+                ADD COLUMN created_at timestamptz DEFAULT now(), ADD COLUMN updated_at timestamptz DEFAULT now();
+              CREATE TABLE public.settings (family_id uuid, key text, value jsonb,
+                created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+              INSERT INTO public.settings (family_id, key, value)
+              SELECT f::uuid, 'family_note', '{"strokes": [{"points": [1, 2]}], "pinned": true}' FROM unnest(ARRAY['${FAMILY}', '${other}']) f;`);
+    const notes = () => psql(db, "SELECT family_id, strokes FROM public.notes ORDER BY 1, 2;");
+    const files = (first: string) => folder(["108_notes_drawn.sql"], { "001_first.sql": first });
+    // The one handwritten note of each family becomes a record, once.
+    expect(migrate(NEW_RUNNER, db, files("SELECT 1;\n"))).toBe("[migrate] done: 2 applied, 0 already up to date");
+    expect(psql(db, "SELECT count(*) FROM public.notes WHERE kind = 'drawn' AND pinned;")).toBe("2");
+    // One family draws on, the other's deleted note has left the bin; the setting keeps the old strokes.
+    psql(db, `UPDATE public.notes SET strokes = '[{"points": [3, 4]}]' WHERE family_id = '${FAMILY}';
+              DELETE FROM public.notes WHERE family_id = '${other}';`);
+    expect(migrate(NEW_RUNNER, db, files("SELECT 2;\n"))).toBe("[migrate] done: 1 applied, 1 already up to date");
+    expect(notes()).toBe(`${FAMILY}|[{"points": [3, 4]}]`);
+  });
 });

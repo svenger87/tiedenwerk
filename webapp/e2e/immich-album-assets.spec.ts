@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readImmichAlbumAssets, type ImmichAsset } from "../src/lib/immich/album-assets";
 import { readImmichRandomAssets, randomAssetCount } from "../src/lib/immich/random-assets";
-import { screensaverAlbumId } from "../src/lib/immich/screensaver-album";
+import { monthAlbum, screensaverAlbumId } from "../src/lib/immich/screensaver-album";
 
 /**
  * Reading one Immich album, against a mock that answers the way each major
@@ -379,6 +379,22 @@ test.describe("which album the screensaver shows (#536)", () => {
 
   test("the album picked under 'Album for screensaver' wins", () => {
     expect(screensaverAlbumId("temp", list, november)).toBe("temp");
+  });
+
+  test("Automatic finds an album named by month and year, as the guide says", () => {
+    const december = new Date("2026-12-15T12:00:00Z");
+    for (const name of ["2026-12", "Dezember 2026", "december 2026", "Familie décembre 2026", "2026年12月"]) {
+      expect(screensaverAlbumId(undefined, [{ id: "x", name: "2026-11" }, { id: "month", name }], december), name).toBe("month");
+    }
+    // Another month or year, or a month without its year, is somebody's trip.
+    for (const name of ["2026-01", "Dezember 2025", "Mallorca im Dezember", "2026"]) {
+      expect(screensaverAlbumId(undefined, [{ id: "month", name }], december), name).toBeUndefined();
+    }
+  });
+
+  test("a Wallpaper album wins over one named by month and year", () => {
+    const both = [{ id: "dated", name: "2026-11" }, ...list];
+    expect(monthAlbum(both, november)?.id).toBe("wall");
   });
 
   test("Automatic still means this month's Wallpaper album", () => {

@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { MAX_JSON_BYTES } from "../src/lib/backup/archive";
 import { MAX_PHOTO_BYTES } from "../src/lib/photo-upload-rules";
 
 /*
@@ -21,10 +22,10 @@ async function proxyLimit(): Promise<number | undefined> {
 }
 
 function importLimit(): number {
+  // The request body of /api/import; the document out of an archive never passes the proxy.
   const src = readFileSync(join(webapp, "src/app/api/import/route.ts"), "utf8");
-  const m = src.match(/const MAX_BYTES = (\d+) \* 1024 \* 1024;/);
-  if (!m) throw new Error("MAX_BYTES not found in /api/import; update this spec");
-  return Number(m[1]) * 1024 * 1024;
+  expect(src, "the limit moved; update this spec").toContain("const maxBytes = archive ? MAX_DOCUMENT_BYTES : MAX_JSON_BYTES;");
+  return MAX_JSON_BYTES;
 }
 
 test("the proxy lets through every body a route accepts", async () => {

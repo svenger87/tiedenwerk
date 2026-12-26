@@ -10,6 +10,7 @@ import {
   type UnitSystem,
   type UnitLabels,
 } from "@/lib/weather-units";
+import { weatherPollMs } from "@/lib/weather-age";
 
 export interface WeatherData {
   temp: number;
@@ -32,6 +33,8 @@ export interface WeatherData {
   units?: UnitSystem;
   /** OpenWeatherMap's Air Quality Index, 1 (Good) to 5 (Very Poor); absent when the provider gave none. */
   airQuality?: number;
+  /** When the provider gave the reading, epoch milliseconds (lib/weather-age.ts). */
+  updatedAt?: number;
 }
 
 export interface DailyForecast {
@@ -160,8 +163,9 @@ export function useWeather() {
     staleTime: 10 * 60 * 1000, // 10 minutes
     // As often as the server's copy changes (lib/weather-provider.ts, 10 min):
     // a wall display follows the weather without being touched, and asking
-    // sooner would only get the same copy.
-    refetchInterval: 10 * 60 * 1000,
+    // sooner would only get the same copy. Sooner all the same while the
+    // reading is old, to be back as soon as the provider is.
+    refetchInterval: (query) => weatherPollMs(query.state.data, Date.now()),
     retry: 2,
   });
 }

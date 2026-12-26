@@ -148,6 +148,7 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null, curr
 
             <TabsContent value="catalog" className="space-y-2">
               <Input
+                aria-label={t("imageSearchPlaceholder")}
                 placeholder={t("imageSearchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -195,6 +196,7 @@ export function GoalAddDialog({ accountId, open, onOpenChange, goal = null, curr
 
             <TabsContent value="url">
               <Input
+                aria-label={t("imageTabUrl")}
                 placeholder="https://example.com/image.jpg"
                 value={imageUrl ?? ""}
                 onChange={(e) => setImageUrl(e.target.value || null)}
@@ -248,6 +250,7 @@ function UploadTab({
   return (
     <div className="space-y-2">
       <input
+        aria-label={t("imageTabUpload")}
         type="file"
         accept="image/jpeg,image/png,image/webp"
         disabled={busy || !family?.id}

@@ -274,6 +274,10 @@ test("a route that still takes family_id checks it against the session", () => {
     // nothing but `wait` (desktop-notifications.spec.ts holds them to it).
     "desktop/notifications/route.ts",
     "desktop/notifications/inbox/route.ts",
+    // The countdown card's add and remove (#904): the regex matches the local
+    // `familyId`, which is auth.session.familyId; the body carries one entry,
+    // or its id, only.
+    "countdowns/route.ts",
     // Keeping a web picture on this server: the regex matches the `family_id`
     // column the row is read under and the local `familyId`, both from
     // auth.session.familyId; the request carries a row id and a kind only.
@@ -420,10 +424,6 @@ test("a route that still takes family_id checks it against the session", () => {
     // the request carries `{ person_id, points, note }` or an adjustment id.
     "points/adjustments/route.ts",
     "points/adjustments/[id]/route.ts",
-    // The old path of a child's reward request, kept one release (RFC-017):
-    // the account is looked up in auth.session.familyId; the body carries
-    // only `{ reward_id }`.
-    "pocket-money/accounts/[id]/redemptions/route.ts",
     // Who a device belongs to (RFC-017 §8.2). The regex matches the local
     // `familyId`, taken from auth.session.familyId, which both the device and
     // the person are looked up in; the body carries only `{ person_id }`

@@ -64,13 +64,14 @@ import { DEFAULT_MONTHLY_TERMS, allMonthTerms, customizedTerms } from "@/lib/uns
 import { useDraft } from "@/hooks/use-draft";
 import { PageHeader } from "@/components/page-header";
 import { IntegrationConfigHint } from "@/components/integration-config-hint";
-import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
+import { useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { ImmichError } from "@/lib/immich/album-list";
+import { monthAlbum } from "@/lib/immich/screensaver-album";
 import { pressable } from "@/lib/pressable";
 
 export default function PhotoSettingsPage() {
   const t = useTranslations("settings.photos");
   const dateLocale = useDateFnsLocale();
-  const intlLocale = useIntlLocale();
 
   // Localized month names (1-indexed)
   const monthName = (idx: number): string => {
@@ -91,7 +92,7 @@ export default function PhotoSettingsPage() {
   const disconnectImmichMutation = useDisconnectImmich();
 
   const immichConnected = isImmichConnected(immichSettings);
-  const { data: albums, isLoading: loadingAlbums, refetch: refetchAlbums } = useImmichAlbums(immichConnected);
+  const { data: albums, isLoading: loadingAlbums, isFetching: fetchingAlbums, error: albumsError, refetch: refetchAlbums } = useImmichAlbums(immichConnected);
 
   // ── Immich local state ──
   const [immichUrl, setImmichUrl] = useState("");
@@ -160,6 +161,8 @@ export default function PhotoSettingsPage() {
   };
 
   // ── Immich handlers ──
+  const immichErrorText = (error: unknown): string =>
+    error instanceof ImmichError ? t(`immichError.${error.reason}`) : t("immichConnectionFailed");
   const selectedAlbum = immichSettings?.selected_album;
 
   const handleImmichConnect = async () => {
@@ -183,8 +186,8 @@ export default function PhotoSettingsPage() {
       setImmichUrl("");
       setImmichApiKey("");
       setImmichTestSuccess(false);
-    } catch {
-      setImmichError(t("immichConnectionFailed"));
+    } catch (error) {
+      setImmichError(immichErrorText(error));
     }
   };
 
@@ -209,18 +212,8 @@ export default function PhotoSettingsPage() {
     }
   };
 
-  // Find current month album for display
-  const currentMonth = new Date();
-  const monthPatterns = [
-    `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, "0")}`,
-    currentMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
-    currentMonth.toLocaleDateString(intlLocale, { month: "long", year: "numeric" }),
-  ];
-  const currentMonthAlbum = albums?.find((album) =>
-    monthPatterns.some((pattern) =>
-      album.name.toLowerCase().includes(pattern.toLowerCase())
-    )
-  );
+  // The album "Automatic" shows this month, asked the way the screensaver asks.
+  const currentMonthAlbum = monthAlbum(albums);
 
   // ── Unsplash handlers ──
   const handleUnsplashConnect = async () => {
@@ -433,14 +426,14 @@ export default function PhotoSettingsPage() {
                   />
 
                   {immichError && (
-                    <div className="flex items-center gap-2 text-destructive text-sm">
-                      <AlertCircle className="size-4" />
+                    <div role="alert" className="flex items-center gap-2 text-destructive text-sm">
+                      <AlertCircle className="size-4 shrink-0" />
                       {immichError}
                     </div>
                   )}
 
                   {immichTestSuccess && (
-                    <div className="flex items-center gap-2 text-success text-sm">
+                    <div className="flex items-center gap-2 text-success-strong text-sm">
                       <Check className="size-4" />
                       {t("immichConnectionSuccess")}
                     </div>
@@ -473,13 +466,13 @@ export default function PhotoSettingsPage() {
                 <div className="flex flex-col gap-4">
                   {/* Album Selection */}
                   <div className="flex flex-col gap-2">
-                    <Label>{t("albumLabel")}</Label>
+                    <Label htmlFor="screensaver-album">{t("albumLabel")}</Label>
                     <Select
                       value={selectedAlbum || "auto"}
                       onValueChange={handleAlbumChange}
                       disabled={loadingAlbums}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="screensaver-album">
                         <SelectValue placeholder={t("albumPlaceholder")} />
                       </SelectTrigger>
                       <SelectContent>
@@ -501,6 +494,20 @@ export default function PhotoSettingsPage() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {albumsError && (
+                      <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
+                        <AlertCircle className="size-4 shrink-0" />
+                        {immichErrorText(albumsError)}
+                      </p>
+                    )}
+                    {!selectedAlbum && !albumsError && albums && !currentMonthAlbum && (
+                      <p className="text-xs text-muted-foreground">
+                        {t("noMonthAlbumHint", {
+                          wallpaper: `Wallpaper ${monthName(new Date().getMonth())}`,
+                          month: format(new Date(), "yyyy-MM"),
+                        })}
+                      </p>
+                    )}
                     {!selectedAlbum && currentMonthAlbum && (
                       <p className="text-xs text-muted-foreground">
                         {t("currentMonthAlbumHint", {
@@ -517,10 +524,10 @@ export default function PhotoSettingsPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => refetchAlbums()}
-                      disabled={loadingAlbums}
+                      disabled={fetchingAlbums}
                     >
                       <RefreshCw
-                        className={`size-4 mr-2 ${loadingAlbums ? "animate-spin" : ""}`}
+                        className={`size-4 mr-2 ${fetchingAlbums ? "animate-spin" : ""}`}
                       />
                       {t("albumsRefreshButton")}
                     </Button>
@@ -629,7 +636,7 @@ export default function PhotoSettingsPage() {
                   )}
 
                   {unsplashTestSuccess && (
-                    <div className="flex items-center gap-2 text-success text-sm">
+                    <div className="flex items-center gap-2 text-success-strong text-sm">
                       <Check className="size-4" />
                       {t("unsplashConnectionSuccess")}
                     </div>
@@ -690,7 +697,7 @@ export default function PhotoSettingsPage() {
                         const terms = monthlyTerms[month] || [];
                         return (
                           <div key={index} className="flex flex-col gap-2">
-                            <Label className="text-xs font-medium">{monthName(index)}</Label>
+                            <Label htmlFor={`photo-terms-${month}`} className="text-xs font-medium">{monthName(index)}</Label>
                             <div className="flex flex-wrap gap-1.5">
                               {terms.map((term, termIndex) => (
                                 <span
@@ -711,6 +718,7 @@ export default function PhotoSettingsPage() {
                             </div>
                             <div className="flex gap-2">
                               <Input
+                                id={`photo-terms-${month}`}
                                 value={newTermInputs[month] || ""}
                                 onChange={(e) => setNewTermInputs((prev) => ({ ...prev, [month]: e.target.value }))}
                                 onKeyDown={(e) => {

@@ -7,7 +7,7 @@ import type { Vehicle } from "@/types/database";
 import { formatReading, READING_DIGITS } from "../entity-read";
 import { BATTERY_TEXT, batteryTone } from "../readings";
 import { useVehicleReadings } from "../use-vehicle-readings";
-import { VehiclePicture } from "./vehicle-card";
+import { VehiclePicture } from "./vehicle-picture";
 
 /**
  * A car in a few words: its picture, its name, the charge, and the charging

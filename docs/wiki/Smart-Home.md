@@ -73,7 +73,7 @@ Devices that had no control on the tile before (thermostats, media players, butt
 
 Unsupported types show their name and state, with the details a tap away.
 
-**Alarm panels.** Tiedenwerk never sends an alarm code. A panel that needs a code to arm or disarm can't be armed or disarmed from Tiedenwerk; do that in Home Assistant or on the panel. A panel without a code can: the arm buttons act at once, and **disarm asks you to confirm** first.
+**Alarm panels and codes.** Tiedenwerk never sends a code. An alarm panel or a lock that needs one can only be used from Tiedenwerk if a default code is saved for it in Home Assistant, which Home Assistant then fills in itself (see [Home Assistant](Home-Assistant)). Without a default code, use Home Assistant or the panel itself. A panel without a code can: the arm buttons act at once, and **disarm asks you to confirm** first.
 
 State updates are real-time — toggle a light from the kiosk, the actual bulb changes within ~200 ms.
 
@@ -89,7 +89,7 @@ Dashboards are the legacy surface (predates rooms in the codebase). The room scr
 
 ## Smoke, leak and gas alerts
 
-If a smoke, water-leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen shows a red banner at the top of every page except the join and setup pages, and a screen on the [screensaver](Screensaver) wakes up to show it. Every such sensor counts, whether or not you added it to Things in your house. The banner names the detector and its room and says how long ago it started; tap it to see the sensor. It has no close button: it stays while any of these sensors reports an alarm and goes by itself when all of them are clear. A sensor that is merely unavailable doesn't raise it (the "A device has gone quiet" [hint](Home-Assistant#hints-from-home-assistant) is for that). If Home Assistant can't be reached while an alarm is showing, the banner stays and says it isn't confirmed.
+If a smoke, water-leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen shows a red banner at the top of every page except the join and setup pages, and a screen on the [screensaver](Screensaver) wakes up to show it. Every such sensor counts, whether or not you added it to Things in your house. The banner names the detector and its room and says how long ago it started; tap it to see the sensor. It has no close button: it stays while any of these sensors reports an alarm and goes by itself when all of them are clear. A sensor that is merely unavailable doesn't raise it (the "A device has gone quiet" [hint](Home-Assistant#hints-from-home-assistant) is for that). If Home Assistant can't be reached while an alarm is showing, the banner stays and says it isn't confirmed. If a screen has had no reading for three minutes, a quiet line says the detectors aren't being watched and when they were last read, over the screensaver too.
 
 It is on by default. To switch it off: **Settings → Home Assistant → Smoke, leak and gas alarms → Show on every screen**. Changing it needs the settings PIN. Off means no banner and no waking, so leave it on unless something else already looks after your smoke alarms.
 
@@ -134,7 +134,7 @@ If you toggle **Show on screensaver** in the energy settings, the screensaver ov
 - **Editing automations / scripts** — Tiedenwerk surfaces them as triggers (tap to run) but doesn't edit them. Edit in HA's UI.
 - **History timeline / logbook** — see HA's UI for that
 - **Energy time-of-use tariffs** — single flat rate per direction only.
-- **Arming or disarming an alarm panel that needs a code** — Tiedenwerk sends no code; use Home Assistant or the panel.
+- **Entering a code for an alarm panel or a lock** — Tiedenwerk sends no code. One that needs a code works only with a default code saved in Home Assistant; otherwise use Home Assistant or the panel.
 - **Multi-instance HA** — one HA per family. Multiple HA instances would need per-room-tab sourcing, not implemented.
 
 ## Related

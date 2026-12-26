@@ -125,7 +125,7 @@ export default function SetupHomeAssistantPage() {
           </Button>
 
           {testResult?.ok && (
-            <div role="status" className="flex items-center gap-2 rounded-xl bg-secondary/40 p-3 text-sm [overflow-wrap:anywhere] text-success">
+            <div role="status" className="flex items-center gap-2 rounded-xl bg-secondary/40 p-3 text-sm [overflow-wrap:anywhere] text-success-strong">
               <CheckCircle2 className="size-4" />
               {t("ok", { locationName: testResult.locationName })}
             </div>

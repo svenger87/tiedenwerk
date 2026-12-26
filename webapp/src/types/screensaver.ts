@@ -9,7 +9,7 @@
  *
  * With the desktop app the display is switched natively, by the device's
  * display policy (Settings -> Devices, lib/desktop-display-policy.ts).
- * On a browser kiosk the DPMS behaviour lives on the kiosk itself, in kiosk/presence-sensor.py
+ * On a browser kiosk the DPMS behaviour lives on the kiosk itself, in kiosk/presence-sensor-*.py
  * (`set_display_power`), which switches the panel off after its own hardcoded
  * delay and has never read this setting. So a family choosing "display off"
  * here changed nothing either way — see the note on the screensaver settings

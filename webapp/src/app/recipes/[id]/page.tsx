@@ -1,7 +1,7 @@
 "use client";
 
 import { TYPE } from "@/components/type-scale";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -62,6 +62,7 @@ import { parseInstructions } from "@/lib/recipe-instructions";
 import { ingredientAmount, scaleFactor } from "@/lib/recipe-amount";
 import { groupIngredients } from "@/lib/recipe-ingredient-line";
 import {
+  cookingExpired,
   emptyCooking,
   hasProgress,
   readCooking,
@@ -69,17 +70,19 @@ import {
   writeCooking,
   type CookingState,
 } from "@/lib/recipe-cooking";
+import { holdWhileCooking } from "@/lib/cooking-hold";
 import type { MealType, RecipeIngredient, RecipeInstruction } from "@/types/database";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { RecipeShoppingSheet } from "@/components/recipes/recipe-shopping-sheet";
 import { RecipeIngredientList } from "@/components/recipes/recipe-ingredient-list";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 const DIFFICULTY_COLORS: Record<string, string> = {
-  einfach: "bg-success/10 text-success",
-  mittel: "bg-warning/10 text-warning",
-  schwer: "bg-destructive/10 text-destructive",
+  einfach: "bg-success/10 text-success-strong",
+  mittel: "bg-warning/10 text-warning-strong",
+  schwer: "bg-destructive/10 text-destructive-strong",
 };
 
 /*
@@ -106,7 +109,8 @@ function cookingSnapshot(recipeId: string): CookingState | null {
     raw = null;
   }
   const cached = cookingSnapshots.get(recipeId);
-  if (cached && cached.raw === raw) return cached.state;
+  // A wall screen keeps this cache for days, so its age is asked every time.
+  if (cached && cached.raw === raw) return cached.state && !cookingExpired(cached.state) ? cached.state : null;
   const state = readCooking(window.localStorage, recipeId);
   cookingSnapshots.set(recipeId, { raw, state });
   return state;
@@ -146,10 +150,14 @@ export default function RecipeDetailPage() {
     () => cookingSnapshot(recipeId),
     () => null,
   );
-  const cookingOpen = !!cooking?.open;
+  const { data: recipe, isLoading } = useRecipe(recipeId);
+  // Not for a recipe that is gone: "not found" is nothing to stay awake for.
+  const cookingOpen = !!cooking?.open && !!recipe;
   useWakeLock(cookingOpen);
+  // …and keep the app's own screensaver and the walk back to Home off it.
+  useEffect(() => (cookingOpen ? holdWhileCooking(window) : undefined), [cookingOpen]);
 
-  const { data: recipe, isLoading, error } = useRecipe(recipeId);
+  usePageTitle(recipe?.title ?? t("title"));
   const toggleFavorite = useToggleRecipeFavorite();
   const deleteRecipe = useDeleteRecipe();
   const addMealPlanEntry = useAddMealPlanEntry();
@@ -219,7 +227,10 @@ export default function RecipeDetailPage() {
     }
   };
 
-  if (isLoading) {
+  // Deleted from this page: it is on its way to the list, not "not found".
+  const leaving = !recipe && (deleteRecipe.isPending || deleteRecipe.isSuccess);
+
+  if (isLoading || leaving) {
     return (
       <TooltipProvider>
         <main id="main-content" className="min-h-page relative overflow-hidden">
@@ -240,7 +251,9 @@ export default function RecipeDetailPage() {
     );
   }
 
-  if (error || !recipe) {
+  // Never loaded, or deleted meanwhile. A reload that failed (the Wi-Fi
+  // blinked) keeps the one on screen for whoever is cooking from it.
+  if (!recipe) {
     return (
       <TooltipProvider>
         <main id="main-content" className="min-h-page relative overflow-hidden">

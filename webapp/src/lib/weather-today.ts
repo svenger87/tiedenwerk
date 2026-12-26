@@ -28,6 +28,20 @@ export function todayRange(
   return { high: Math.max(day.tempMax, currentTemp), low: Math.min(day.tempMin, currentTemp) };
 }
 
+/**
+ * The forecast's days after today at the weather location. By date, not
+ * "all but the first": after today's last 3-hour step the forecast starts
+ * with tomorrow, and an old copy still starts with yesterday.
+ */
+export function upcomingDays<T extends { date: string }>(
+  daily: ReadonlyArray<T> | undefined,
+  timezoneOffset: number | undefined,
+  now: Date = new Date(),
+): T[] {
+  const today = locationDateKey(now, timezoneOffset);
+  return (daily ?? []).filter((d) => d.date > today);
+}
+
 /** `YYYY-MM-DD` at the weather location; the viewer's own day without an offset. */
 export function locationDateKey(now: Date, timezoneOffset: number | undefined): string {
   if (timezoneOffset === undefined) {

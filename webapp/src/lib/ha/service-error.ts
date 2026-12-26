@@ -28,9 +28,19 @@ export function serviceErrorFrom(body: unknown): HaServiceError {
   return new HaServiceError(code, data.vehicle);
 }
 
-/** The words a refusal gets: a key under `homeAutomation`, and its values. */
-export function controlFailedCopy(error: unknown): {
-  key: "controlFailed" | "controlFailedVehicleOff" | "controlFailedVehicleOffUnnamed" | "controlFailedNotAllowed";
+/**
+ * Home Assistant itself turned the call down: 400 for a check of its own (a
+ * missing code among them), 500 for an integration that raised.
+ */
+const REFUSED_BY_HA = /^Service call failed: (400|500)$/;
+
+/**
+ * The words a refusal gets: a key under `homeAutomation`, and its values.
+ * `codeFor` names the entity when the call was one that asks for a code
+ * (lib/ha/code-needed.ts).
+ */
+export function controlFailedCopy(error: unknown, codeFor?: string): {
+  key: "controlFailed" | "controlFailedCode" | "controlFailedVehicleOff" | "controlFailedVehicleOffUnnamed" | "controlFailedNotAllowed";
   values?: { name: string };
 } {
   if (!(error instanceof HaServiceError)) return { key: "controlFailed" };
@@ -38,5 +48,6 @@ export function controlFailedCopy(error: unknown): {
     return error.vehicle ? { key: "controlFailedVehicleOff", values: { name: error.vehicle } } : { key: "controlFailedVehicleOffUnnamed" };
   }
   if (error.code === "SERVICE_NOT_ALLOWED" || error.code === "GROUP_SERVICES_REFUSED") return { key: "controlFailedNotAllowed" };
+  if (codeFor && REFUSED_BY_HA.test(error.code)) return { key: "controlFailedCode", values: { name: codeFor } };
   return { key: "controlFailed" };
 }
