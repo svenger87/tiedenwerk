@@ -3186,6 +3186,8 @@
       "deleteAria": "Supprimer {name}",
       "testReasons": {
         "badUrl": "ce n'est pas une adresse de calendrier (elle commence par https:// ou webcal://)",
+        "ownAddress": "cette adresse est celle du serveur Tiedenwerk lui-même ; utilisez l'adresse du serveur de calendrier sur votre réseau domestique",
+        "rateLimited": "trop de tests en peu de temps ; réessayez dans une minute",
         "denied": "le serveur refuse l'accès ; vérifiez qu'il s'agit du lien public ou secret",
         "notFound": "rien à cette adresse ; le lien a peut-être expiré",
         "http": "le serveur a répondu par une erreur",

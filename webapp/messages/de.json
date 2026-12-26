@@ -3186,6 +3186,8 @@
       "deleteAria": "{name} löschen",
       "testReasons": {
         "badUrl": "das ist keine Kalenderadresse (sie beginnt mit https:// oder webcal://)",
+        "ownAddress": "diese Adresse gehört zum Tiedenwerk-Server selbst; nimm die Adresse des Kalenderservers in deinem Heimnetz",
+        "rateLimited": "zu viele Tests in kurzer Zeit; versuch es in einer Minute noch einmal",
         "denied": "der Server verweigert den Zugriff; ist das der öffentliche oder geheime Link?",
         "notFound": "unter dieser Adresse ist nichts; der Link ist vielleicht abgelaufen",
         "http": "der Server hat mit einem Fehler geantwortet",

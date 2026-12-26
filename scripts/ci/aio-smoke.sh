@@ -73,10 +73,12 @@ case "$health" in *'"db":true'*) echo "healthy after $((SECONDS - start))s: $hea
 
 listen="$(docker exec "$NAME" netstat -ltn | awk '$4 ~ /:3010$/ { print $4 }')"
 [ "$listen" = "127.0.0.1:3010" ] || fail "PostgREST listens on '${listen:-nothing}', want 127.0.0.1:3010 only"
-code="$(docker exec "$NAME" curl -s -o /dev/null -w '%{http_code}' -m 30 http://127.0.0.1:3010/families)"
-[ "$code" = 200 ] || fail "PostgREST /families answered $code"
-code="$(curl -s -o /dev/null -w '%{http_code}' -m 30 "http://127.0.0.1:$SMOKE_PORT/rest/v1/families")"
-[ "$code" = 200 ] || fail "the webapp's /rest/v1/families answered $code"
-echo "PostgREST on 127.0.0.1:3010 only, /families 200 straight and through the webapp"
+# Without a family token the database itself refuses the table (42501): the
+# answer comes from PostgreSQL, so the whole path to it works.
+answer="$(docker exec "$NAME" curl -s -m 30 http://127.0.0.1:3010/families)"
+case "$answer" in *'"42501"'*) ;; *) fail "PostgREST /families answered ${answer:-nothing}" ;; esac
+answer="$(curl -s -m 30 "http://127.0.0.1:$SMOKE_PORT/rest/v1/families")"
+case "$answer" in *'"42501"'*) ;; *) fail "the webapp's /rest/v1/families answered ${answer:-nothing}" ;; esac
+echo "PostgREST on 127.0.0.1:3010 only, /families refused by the database straight and through the webapp"
 
 echo "OK: kinboard-aio builds and starts on $PLATFORM"
