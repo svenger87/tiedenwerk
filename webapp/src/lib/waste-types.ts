@@ -98,28 +98,32 @@ export function detectWasteType(title: string): { id: WasteTypeId; keywords: str
 
 /** What separates the bins of a list: "Restmüll und Biotonne", "Restmüll u. Papier", "Restabfall / Papier". */
 const LIST_SEPARATOR = /\s(?:und|and|et)\s|\su\.\s*|[,;/&+|\n]/gi;
-/** As above, with a dash: "Restmüll - Papier". Just as often it leads to a street, so it never makes an unknown bin. */
-const LIST_OR_DASH = new RegExp(`${LIST_SEPARATOR.source}|\\s[-–—]\\s`, "i");
+const LIST = new RegExp(LIST_SEPARATOR.source, "i");
+/** "Restmüll - Papier" is a list too, but just as often a dash leads to a street, so it never makes an unknown bin. */
+const DASH = /\s[-–—]\s/;
 /** A word that is some bin or refuse: "Sperrmüll", "Glastonne". */
 const BIN_WORD = /\p{L}(?:müll|muell|abfall|tonne|sack)(?!\p{L})/iu;
 
 interface Match { type: WasteTypeId; keyword: string; from: number; to: number }
 
 /**
- * Whether two names with no separator between them mean one bin: "Food waste
- * recycling", "Blue bin (general waste)", "Gelber Sack (Leichtverpackungen)".
- * "Restmüll (Biotonne)" is two.
+ * Whether two names mean one bin: "Food waste recycling", "Blue bin (general
+ * waste)", "Gelber Sack (Leichtverpackungen)". "Restmüll (Biotonne)" is two.
+ *
+ * `between` is the text from one to the other. After a dash only a colour's
+ * contents count ("Blue bin - recycling"; "Food waste - recycling" is a
+ * list), and in a list only the yellow bin's own two names do ("Gelber Sack /
+ * Leichtverpackungen").
  */
-function sameBin(a: Match, b: Match): boolean {
+function sameBin(a: Match, b: Match, between: string): boolean {
   const colour = (m: Match) => /^\S+ bin$/.test(m.keyword);
   const recycling = (m: Match) => /^(recycl|dry mixed)/.test(m.keyword);
   const pair = new Set([a.type, b.type]);
-  return (
-    colour(a) !== colour(b) ||
-    (pair.has("recyclable") && pair.has("packaging")) ||
-    // Residual waste is not recycled: there it is a second bin.
-    ((recycling(a) || recycling(b)) && !pair.has("rest"))
-  );
+  if (pair.has("recyclable") && pair.has("packaging")) return !LIST.test(between) || between.trim() === "/";
+  if (LIST.test(between)) return false;
+  if (colour(a) !== colour(b)) return true;
+  // Residual waste is not recycled: there it is a second bin.
+  return !DASH.test(between) && (recycling(a) || recycling(b)) && !pair.has("rest");
 }
 
 /** Every keyword in the title, without those a longer one covers or describes. */
@@ -138,7 +142,7 @@ function binMatches(lower: string): Match[] {
     const covered = kept.some((k) => {
       if (match.from < k.to && k.from < match.to) return true;
       const between = match.from < k.from ? lower.slice(match.to, k.from) : lower.slice(k.to, match.from);
-      return !LIST_OR_DASH.test(between) && sameBin(k, match);
+      return sameBin(k, match, between);
     });
     if (!covered) kept.push(match);
   }
@@ -181,6 +185,8 @@ export function readWasteTitle(title: string): { types: WasteTypeId[]; other: bo
       if (BIN_WORD.test(rest)) other = true;
       continue;
     }
+    // Names a bin in full that another part already stands for ("Gelber Sack / Leichtverpackungen").
+    if (detectWasteType(part)) continue;
     const type = sharedEnding(part.trim(), lower);
     if (type) found.push({ type, from: start });
     else if (/\p{L}/u.test(part)) other = true;

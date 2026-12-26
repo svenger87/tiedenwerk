@@ -141,6 +141,16 @@ test.describe("an entry that names two bins", () => {
 
   test("one bin described in two words stays one", () => {
     expect(detectWasteTypes("Food waste recycling")).toEqual(["bio"]);
+    // A dash between a colour and its contents, or the yellow bin's own two names.
+    expect(detectWasteTypes("Blue bin - recycling")).toEqual(detectWasteTypes("Blue bin: recycling"));
+    expect(detectWasteTypes("Grey bin - food waste")).toHaveLength(1);
+    expect(detectWasteTypes("Green bin – recycling")).toHaveLength(1);
+    expect(detectWasteTypes("Gelber Sack - Leichtverpackungen")).toHaveLength(1);
+    expect(detectWasteTypes("Gelber Sack / Leichtverpackungen")).toHaveLength(1);
+    // Not a list of its own: two bins stay two after a dash.
+    expect(detectWasteTypes("Restmüll - Papier")).toEqual(["rest", "paper"]);
+    expect(detectWasteTypes("General waste - Recycling")).toEqual(["rest", "recyclable"]);
+    expect(detectWasteTypes("Blue bin - brown bin")).toEqual(["paper", "bio"]);
     expect(detectWasteTypes("Blue bin recycling")).toEqual(["recyclable"]);
     expect(detectWasteTypes("Blue bin (general waste)")).toEqual(["rest"]);
     expect(detectWasteTypes("Gelber Sack (Leichtverpackungen)")).toEqual(["packaging"]);
