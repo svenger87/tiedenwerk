@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useFamilyStore } from "@/stores/family-store";
 import { useRouter } from "next/navigation";
 import { isUnlocked, grantUnlock, RELOCK_EVENT } from "@/lib/pin-session";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { readPinCheck } from "@/lib/sign-in-failures";
 
 const PIN_LENGTH = 4;
@@ -31,6 +32,7 @@ interface PinGuardProps {
  */
 function PinStatusUnavailable({ cancelHref }: { cancelHref: string }) {
   const t = useTranslations("components.pin");
+  usePageTitle(t("statusUnavailableTitle"));
   const router = useRouter();
   return (
     <div className="flex min-h-page items-center justify-center p-6">
@@ -183,6 +185,7 @@ function PinEntryScreen({
   onCancel: () => void;
 }) {
   const t = useTranslations("components.pin");
+  usePageTitle(t("title"));
   const [verifying, setVerifying] = useState(false);
   // Focus first input on mount
   useEffect(() => {

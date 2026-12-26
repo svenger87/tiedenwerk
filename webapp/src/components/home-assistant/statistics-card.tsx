@@ -25,8 +25,8 @@ const COLOR_STYLES: Record<string, { bg: string; text: string; icon: string }> =
   battery: { bg: "bg-energy-battery/10", text: "text-energy-battery", icon: "text-energy-battery" },
   grid: { bg: "bg-energy-grid/10", text: "text-energy-grid", icon: "text-energy-grid" },
   home: { bg: "bg-energy-consumption/10", text: "text-energy-consumption", icon: "text-energy-consumption" },
-  success: { bg: "bg-success/10", text: "text-success", icon: "text-success" },
-  warning: { bg: "bg-warning/10", text: "text-warning", icon: "text-warning" },
+  success: { bg: "bg-success/10", text: "text-success-strong", icon: "text-success-strong" },
+  warning: { bg: "bg-warning/10", text: "text-warning-strong", icon: "text-warning-strong" },
   danger: { bg: "bg-destructive/10", text: "text-destructive", icon: "text-destructive" },
 };
 
@@ -120,7 +120,7 @@ export function StatisticsCard({
             className={cn(
               "text-xs",
               trend.diff > 0
-                ? "text-success"
+                ? "text-success-strong"
                 : trend.diff < 0
                 ? "text-destructive"
                 : "text-muted-foreground"

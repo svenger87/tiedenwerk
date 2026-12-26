@@ -254,7 +254,7 @@ test.describe("setup wizard header", () => {
     await expect(page).toHaveURL(/\/setup\/homeassistant$/);
     await token.fill("  valid  ");
     await page.getByRole("button", { name: "Test connection" }).click();
-    await expect(page.locator("main [role=status].text-success")).toContainText("Kitchen");
+    await expect(page.locator("main [role=status].text-success-strong")).toContainText("Kitchen");
     await next.click();
     await expect.poll(() => saves.length).toBe(1);
     expect(checked).toEqual([
@@ -286,7 +286,7 @@ test.describe("setup wizard header", () => {
         const endpoint = calendar ? "**/api/calendar/test-ics" : "**/api/homeassistant";
         const field = page.locator(calendar ? "#setup-cal-url" : "#ha-url");
         const check = page.getByRole("button", { name: calendar ? "Test feed" : "Test connection" });
-        const status = page.locator("main [role=status].text-success");
+        const status = page.locator("main [role=status].text-success-strong");
         const json = calendar ? { ok: true, eventCount: 2 } : { config: { location_name: "Kitchen" } };
         await page.route(endpoint, (route) => route.fulfill({ json }));
         await field.fill("https://example.invalid/test");

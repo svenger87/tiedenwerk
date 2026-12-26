@@ -89,7 +89,7 @@ export function BalanceForecast({
         })}
       </div>
       {hitCap && (
-        <p className="text-2xs text-amber-500">
+        <p className="text-2xs text-warning-strong">
           {t("forecastCapHint", {
             cap: formatCents(maxBalanceEligibleCents, currency, intlLocale),
           })}

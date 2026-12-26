@@ -440,7 +440,7 @@ export default function PhotoSettingsPage() {
                   )}
 
                   {immichTestSuccess && (
-                    <div className="flex items-center gap-2 text-success text-sm">
+                    <div className="flex items-center gap-2 text-success-strong text-sm">
                       <Check className="size-4" />
                       {t("immichConnectionSuccess")}
                     </div>
@@ -473,13 +473,13 @@ export default function PhotoSettingsPage() {
                 <div className="flex flex-col gap-4">
                   {/* Album Selection */}
                   <div className="flex flex-col gap-2">
-                    <Label>{t("albumLabel")}</Label>
+                    <Label htmlFor="screensaver-album">{t("albumLabel")}</Label>
                     <Select
                       value={selectedAlbum || "auto"}
                       onValueChange={handleAlbumChange}
                       disabled={loadingAlbums}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="screensaver-album">
                         <SelectValue placeholder={t("albumPlaceholder")} />
                       </SelectTrigger>
                       <SelectContent>
@@ -629,7 +629,7 @@ export default function PhotoSettingsPage() {
                   )}
 
                   {unsplashTestSuccess && (
-                    <div className="flex items-center gap-2 text-success text-sm">
+                    <div className="flex items-center gap-2 text-success-strong text-sm">
                       <Check className="size-4" />
                       {t("unsplashConnectionSuccess")}
                     </div>
@@ -690,7 +690,7 @@ export default function PhotoSettingsPage() {
                         const terms = monthlyTerms[month] || [];
                         return (
                           <div key={index} className="flex flex-col gap-2">
-                            <Label className="text-xs font-medium">{monthName(index)}</Label>
+                            <Label htmlFor={`photo-terms-${month}`} className="text-xs font-medium">{monthName(index)}</Label>
                             <div className="flex flex-wrap gap-1.5">
                               {terms.map((term, termIndex) => (
                                 <span
@@ -711,6 +711,7 @@ export default function PhotoSettingsPage() {
                             </div>
                             <div className="flex gap-2">
                               <Input
+                                id={`photo-terms-${month}`}
                                 value={newTermInputs[month] || ""}
                                 onChange={(e) => setNewTermInputs((prev) => ({ ...prev, [month]: e.target.value }))}
                                 onKeyDown={(e) => {

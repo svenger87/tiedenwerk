@@ -47,7 +47,7 @@ export function formatPercent(n: number, locale?: string): string {
 }
 
 export function changeColor(delta: number): string {
-  if (delta > 0) return "text-success";
+  if (delta > 0) return "text-success-strong";
   if (delta < 0) return "text-destructive";
   return "text-muted-foreground";
 }
@@ -87,7 +87,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
               variant="outline"
               className={
                 quote.marketState === "REGULAR"
-                  ? "border-success/50 text-success"
+                  ? "border-success/50 text-success-strong"
                   : "text-muted-foreground"
               }
             >
@@ -115,7 +115,7 @@ function YahooFinanceCard({ ticker }: { ticker: Ticker }) {
       <Card className="p-4">
         {/* Six equal parts of the card's width: at their natural width the six
             ranges ran 76 px past a 320 px phone screen. */}
-        <SegmentedControl value={timeframe} onValueChange={(v) => setTimeframe(v as Timeframe)} className="mb-4 flex w-full">
+        <SegmentedControl aria-label={tCommon("timeframeLabel")} value={timeframe} onValueChange={(v) => setTimeframe(v as Timeframe)} className="mb-4 flex w-full">
           {TIMEFRAMES.map((tf) => (
             <SegmentedControlItem key={tf} value={tf} className="min-w-0 flex-1 px-1">
               {tCommon(`timeframe.${tf}` as never)}

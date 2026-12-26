@@ -134,6 +134,7 @@ export function EntitySelector({
           <div className="flex items-center px-2 pb-2">
             <Search className="size-4 mr-2 text-muted-foreground" />
             <Input
+              aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}

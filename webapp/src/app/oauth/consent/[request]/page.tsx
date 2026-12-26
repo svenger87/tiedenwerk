@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 interface ConsentDetails {
   clientName: string;
@@ -58,6 +59,7 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
   const selected = granted ?? data?.scopes ?? [];
   const settingNewPin = data ? !data.pinSet : false;
   const newPinsValid = PIN_DIGITS.test(newPin) && PIN_DIGITS.test(confirmPin);
+  usePageTitle(data && t("title", { client: data.clientName }));
   const existingPinValid = PIN_DIGITS.test(pin);
 
   async function decide(decision: "approve" | "deny") {

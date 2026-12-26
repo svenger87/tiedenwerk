@@ -561,7 +561,7 @@ function Go2rtcConfigForm() {
             <div className="flex flex-col gap-2">
               <Label htmlFor="stream-type">{t("streamTypeLabel")}</Label>
               <Select value={streamType} onValueChange={(v) => setStreamType(v as CameraStreamType)}>
-                <SelectTrigger>
+                <SelectTrigger id="stream-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -648,7 +648,7 @@ function Go2rtcConfigForm() {
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="auth-type">{t("authTypeLabel")}</Label>
                     <Select value={authType} onValueChange={(v) => setAuthType(v as "basic" | "digest")}>
-                      <SelectTrigger>
+                      <SelectTrigger id="auth-type">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

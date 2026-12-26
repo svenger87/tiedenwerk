@@ -32,7 +32,7 @@ export function BirthdayHomeWidget({ editing }: HomeWidgetProps) {
           {b.imageUrl ? (
             <PersonAvatar name={b.name} color={b.personColor ?? "hsl(var(--primary))"} avatarUrl={b.imageUrl} size="1.8em" />
           ) : (
-            <span className={`shrink-0 rounded-[0.4em] p-[0.35em] ${isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground"}`}>
+            <span className={`shrink-0 rounded-[0.4em] p-[0.35em] ${isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/10 text-warning-strong" : "bg-muted text-muted-foreground"}`}>
               {isToday ? <PartyPopper className="size-[0.9em]" strokeWidth={1.75} /> : isSoon ? <Gift className="size-[0.9em]" strokeWidth={1.75} /> : <Cake className="size-[0.9em]" strokeWidth={1.75} />}
             </span>
           )}
@@ -43,7 +43,7 @@ export function BirthdayHomeWidget({ editing }: HomeWidgetProps) {
           </div>
           <span
             className={`shrink-0 rounded-full px-[0.6em] py-[0.15em] home-meta font-semibold tabular-nums ${
-              isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"
+              isToday ? "bg-primary text-primary-foreground" : isSoon ? "bg-warning/15 text-warning-strong" : "bg-muted text-muted-foreground"
             }`}
           >
             {birthdayBadge(t, b.daysUntil)}

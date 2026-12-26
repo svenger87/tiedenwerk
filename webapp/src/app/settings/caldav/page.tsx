@@ -50,7 +50,7 @@ import {
 } from "@/hooks";
 import type { DiscoveredCaldavCalendar } from "@/hooks";
 import type { Calendar } from "@/types/database";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { errorMessageKey, RequestError } from "@/lib/user-error";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
@@ -112,7 +112,7 @@ export default function CaldavSettingsPage() {
   const tCommon = useTranslations("common");
   const tSettings = useTranslations("settings");
   const tComponents = useTranslations("components");
-  const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
 
   const { data: allCalendars = [], isLoading } = useCalendars();
   const { data: people = [] } = usePeople();
@@ -274,7 +274,7 @@ export default function CaldavSettingsPage() {
 
   const formatLastSynced = (ts: string | null) => {
     if (!ts) return t("neverSynced");
-    return t("lastSynced", { time: new Date(ts).toLocaleString(intlLocale) });
+    return t("lastSynced", { time: new Date(ts).toLocaleString(clockLocale) });
   };
 
   const toggleSelected = (url: string) => {
@@ -626,14 +626,14 @@ export default function CaldavSettingsPage() {
               </div>
 
               <div className="grid gap-1.5">
-                <Label>{t("personLabel")}</Label>
+                <Label htmlFor="caldav-person">{t("personLabel")}</Label>
                 <Select
                   value={editForm.person_id ?? "none"}
                   onValueChange={(v) =>
                     setEditForm((f) => f && { ...f, person_id: v === "none" ? null : v })
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="caldav-person">
                     <SelectValue placeholder={t("personPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>

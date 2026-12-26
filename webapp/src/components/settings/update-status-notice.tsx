@@ -3,13 +3,12 @@
 import { useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { showsRollbackNotice, type UpdateStatus } from "@/lib/update-status";
-import { useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 
 /**
  * The top of Settings after an automatic update did not start and Tiedenwerk
@@ -19,17 +18,13 @@ import { useDateFnsLocale } from "@/hooks/use-intl-locale";
  */
 export function UpdateStatusNotice({ status }: { status: UpdateStatus | null | undefined }) {
   const t = useTranslations("settings.updateStatus");
-  const dateLocale = useDateFnsLocale();
+  const { formatDateTime: when } = useTimeFormat();
   const queryClient = useQueryClient();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!status || !showsRollbackNotice(status)) return null;
 
-  const when = (iso: string) => {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? iso : format(d, "PPp", { locale: dateLocale });
-  };
 
   const post = async (action: "dismiss" | "retry") => {
     setBusy(true);

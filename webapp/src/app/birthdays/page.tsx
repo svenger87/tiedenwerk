@@ -245,7 +245,7 @@ export default function BirthdaysPage() {
   const section = (id: SectionId, list: BirthdayEntry[]) => (
     <section key={id} aria-labelledby={`birthdays-${id}`} data-section={id} className="flex flex-col gap-2">
       <h2 id={`birthdays-${id}`} className={`px-1 ${TYPE.section}`}>
-        {t(SECTION_TITLE[id])} <span className="tabular-nums text-muted-foreground/70">· {list.length}</span>
+        {t(SECTION_TITLE[id])} <span className="tabular-nums text-muted-foreground">· {list.length}</span>
       </h2>
       {id === "later" ? (
         laterByMonth(list).map((group) => (

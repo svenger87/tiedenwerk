@@ -550,7 +550,7 @@ export default function ScreensaverSettingsPage() {
               <div className="flex items-center gap-3">
                 <Clock className="size-5 text-primary" />
                 <div>
-                  <Label className="font-medium">{t("timeoutLabel")}</Label>
+                  <Label htmlFor="screensaver-timeout" className="font-medium">{t("timeoutLabel")}</Label>
                   <p className="text-xs text-muted-foreground">
                     {hasPresenceSensor
                       ? t("timeoutFallback")
@@ -563,7 +563,7 @@ export default function ScreensaverSettingsPage() {
                 onValueChange={handleTimeoutChange}
                 disabled={updateSettings.isPending}
               >
-                <SelectTrigger className="h-11 w-full sm:w-32">
+                <SelectTrigger id="screensaver-timeout" className="h-11 w-full sm:w-32">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -593,7 +593,7 @@ export default function ScreensaverSettingsPage() {
               <div className="flex items-center gap-3">
                 <ImageIcon className="size-5 text-primary" />
                 <div>
-                  <Label className="font-medium">{t("rotationLabel")}</Label>
+                  <Label htmlFor="photo-rotation" className="font-medium">{t("rotationLabel")}</Label>
                   <p className="text-xs text-muted-foreground">
                     {t("rotationDescription")}
                   </p>
@@ -604,7 +604,7 @@ export default function ScreensaverSettingsPage() {
                 onValueChange={handlePhotoIntervalChange}
                 disabled={updateSettings.isPending}
               >
-                <SelectTrigger className="h-11 w-full sm:w-32">
+                <SelectTrigger id="photo-rotation" className="h-11 w-full sm:w-32">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -636,7 +636,7 @@ export default function ScreensaverSettingsPage() {
             )}
           </div>
 
-          <Card className={`p-4 ${!hasPresenceSensor ? "opacity-50" : ""}`}>
+          <Card className="p-4">
             {hasPresenceSensor ? (
               <div className="flex flex-col gap-4">
                 {/* Status indicator */}
@@ -679,7 +679,7 @@ export default function ScreensaverSettingsPage() {
                   <div className="flex items-center gap-3">
                     <Radar className="size-5 text-primary" />
                     <div>
-                      <Label className="font-medium">{t("presenceModeLabel")}</Label>
+                      <Label htmlFor="presence-mode" className="font-medium">{t("presenceModeLabel")}</Label>
                       <p className="text-xs text-muted-foreground">
                         {t("presenceModeDescription")}
                       </p>
@@ -690,7 +690,7 @@ export default function ScreensaverSettingsPage() {
                     onValueChange={handleControlModeChange}
                     disabled={updateSettings.isPending}
                   >
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger id="presence-mode" className="w-48">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -719,7 +719,7 @@ export default function ScreensaverSettingsPage() {
                   <div className="flex items-center gap-3">
                     <Clock className="size-5 text-primary" />
                     <div>
-                      <Label className="font-medium">{t("presenceTimeoutLabel")}</Label>
+                      <Label htmlFor="presence-timeout" className="font-medium">{t("presenceTimeoutLabel")}</Label>
                       <p className="text-xs text-muted-foreground">
                         {t("presenceTimeoutDescription")}
                       </p>
@@ -730,7 +730,7 @@ export default function ScreensaverSettingsPage() {
                     onValueChange={handlePresenceTimeoutChange}
                     disabled={updateSettings.isPending}
                   >
-                    <SelectTrigger className="h-11 w-full sm:w-32">
+                    <SelectTrigger id="presence-timeout" className="h-11 w-full sm:w-32">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

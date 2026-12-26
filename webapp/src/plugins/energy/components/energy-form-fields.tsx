@@ -83,6 +83,7 @@ export function EntitySelector({
           <div className="flex items-center px-2 pb-2">
             <Search className="size-4 mr-2 text-muted-foreground" />
             <Input
+              aria-label={t("searchPlaceholder")}
               placeholder={t("searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -243,6 +244,7 @@ export function ChartEntityEditor({
           <div className="flex items-center gap-2 pb-2 border-b">
             <Search className="size-4 text-muted-foreground" />
             <Input
+              aria-label={t("chartEntitySearchPlaceholder")}
               placeholder={t("chartEntitySearchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -266,6 +268,7 @@ export function ChartEntityEditor({
           {newEntity.entity_id && (
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
               <Input
+                aria-label={t("chartLabelPlaceholder")}
                 placeholder={t("chartLabelPlaceholder")}
                 value={newEntity.label}
                 onChange={(e) => setNewEntity(prev => ({ ...prev, label: e.target.value }))}

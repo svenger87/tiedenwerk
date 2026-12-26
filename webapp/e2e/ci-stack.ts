@@ -98,6 +98,10 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // Layout, blocking from the start: notification rows, toasts and bottom
   // sheets measured against each other, the nav and the alarm banner (#876).
   "notification-overlaps.spec.ts",
+  // Names, labels, titles and contrast on the main pages. Blocking from the
+  // start: it brings its own family with fixed content, and a report nobody
+  // has to read is how the unlabelled fields came back (#915).
+  "a11y-pages.spec.ts",
 ];
 
 /**

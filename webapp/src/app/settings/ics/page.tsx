@@ -40,7 +40,7 @@ import {
 import type { Calendar } from "@/types/database";
 import { copyText } from "@/lib/clipboard";
 import { icsTestReasonKey } from "@/lib/ics-failure";
-import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useTimeFormat } from "@/hooks/use-time-format";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
 const PRESET_COLORS = [
@@ -86,7 +86,7 @@ export default function IcsSettingsPage() {
   const tColorNames = useTranslations("colorNames");
   const tReasons = useTranslations("settings.ics.testReasons");
   const tCommon = useTranslations("common");
-  const intlLocale = useIntlLocale();
+  const { clockLocale } = useTimeFormat();
 
   const { data: allCalendars = [], isLoading } = useCalendars();
   const { data: people = [] } = usePeople();
@@ -233,7 +233,7 @@ export default function IcsSettingsPage() {
   const formatLastSynced = (ts: string | null) => {
     if (!ts) return t("neverSynced");
     const d = new Date(ts);
-    return t("lastSynced", { time: d.toLocaleString(intlLocale) });
+    return t("lastSynced", { time: d.toLocaleString(clockLocale) });
   };
 
   return (
@@ -467,7 +467,7 @@ export default function IcsSettingsPage() {
 
                 {testResult && (
                   <span
-                    className={`text-sm ${testResult.ok ? "text-success" : "text-destructive"}`}
+                    className={`text-sm ${testResult.ok ? "text-success-strong" : "text-destructive"}`}
                   >
                     {testResult.ok
                       ? testResult.eventCount === 0
@@ -508,14 +508,14 @@ export default function IcsSettingsPage() {
 
             {/* Person assignment */}
             <div className="grid gap-1.5">
-              <Label>{t("personLabel")}</Label>
+              <Label htmlFor="ics-person">{t("personLabel")}</Label>
               <Select
                 value={form.person_id ?? "none"}
                 onValueChange={(v) =>
                   setForm((f) => ({ ...f, person_id: v === "none" ? null : v }))
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="ics-person">
                   <SelectValue placeholder={t("personPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>

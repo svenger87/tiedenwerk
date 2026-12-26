@@ -274,9 +274,9 @@ const STATUS_ICON = {
 const STATUS_TONE = {
   queued: "text-muted-foreground",
   uploading: "text-primary",
-  done: "text-emerald-600 dark:text-emerald-400",
+  done: "text-success-strong",
   duplicate: "text-muted-foreground",
-  rejected: "text-amber-600 dark:text-amber-400",
+  rejected: "text-warning-strong",
   failed: "text-destructive",
 } as const;
 

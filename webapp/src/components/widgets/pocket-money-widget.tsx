@@ -200,7 +200,7 @@ function ActivityRow({ label, at, amount, positive }: { label: string; at: strin
       <span className="shrink-0">{day}</span>
       <span
         className={`shrink-0 tabular-nums font-medium ${
-          positive ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
+          positive ? "text-success-strong" : "text-red-600 dark:text-red-400"
         }`}
       >
         {positive ? "+" : "−"}

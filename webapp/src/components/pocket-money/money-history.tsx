@@ -95,7 +95,7 @@ export function MoneyHistory({
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 text-base font-semibold tabular-nums ${entry.cents < 0 ? "text-foreground" : "text-success"}`}
+                    className={`shrink-0 text-base font-semibold tabular-nums ${entry.cents < 0 ? "text-foreground" : "text-success-strong"}`}
                     data-testid="money-history-amount"
                   >
                     {signed(entry.cents)}

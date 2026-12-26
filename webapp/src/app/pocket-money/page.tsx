@@ -484,7 +484,7 @@ export default function PocketMoneyPage() {
               {t(`species.${species}.tier${currentTier}` as never)}
               {showBestBadge && (
                 <span
-                  className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300"
+                  className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-400/15 text-warning-strong"
                   title={t("bestStageTooltip")}
                 >
                   <Star className="size-3 fill-current" />

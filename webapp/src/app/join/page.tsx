@@ -37,6 +37,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { BrandLogo } from "@/components/brand-logo";
 import { joinFailureMessageKey } from "@/lib/sign-in-failures";
 import { projectLinks } from "@/lib/project-links";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 interface RecognizedDevice {
   device: {
@@ -55,6 +56,7 @@ class RestoreError extends Error {}
 
 export default function JoinPage() {
   const t = useTranslations("join");
+  usePageTitle(t("tabJoin"));
   const locale = useLocale();
   const common = useTranslations("common");
   const [mode, setMode] = useState<"join" | "create">("join");

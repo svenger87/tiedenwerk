@@ -317,7 +317,7 @@ export default function NewsSettingsPage() {
                     <div
                       className={`flex items-start gap-2 rounded-md p-2.5 text-sm ${
                         test.ok
-                          ? "bg-success/10 text-success"
+                          ? "bg-success/10 text-success-strong"
                           : "bg-destructive/10 text-destructive"
                       }`}
                     >

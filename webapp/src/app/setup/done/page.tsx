@@ -7,9 +7,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useMarkSetupCompleted } from "@/hooks";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 export default function SetupDonePage() {
   const t = useTranslations("setup.done");
+  usePageTitle(t("title"));
   const common = useTranslations("common");
   const { mutate, isSuccess, isError } = useMarkSetupCompleted();
 

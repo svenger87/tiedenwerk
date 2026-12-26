@@ -316,6 +316,7 @@ export default function PeopleSettingsPage() {
         </TabsContent>
         <TabsContent value="url" className="mt-3">
           <Input
+            aria-label={`${t("avatarLabel")}: ${t("avatarTabUrl")}`}
             placeholder={t("urlPlaceholder")}
             value={avatarUrl}
             onChange={(e) => {

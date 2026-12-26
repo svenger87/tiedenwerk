@@ -130,7 +130,7 @@ export function PointAdjustments({ kid }: { kid: Person }) {
           <ul className="space-y-0.5 text-sm">
             {adjustments.slice(0, SHOWN).map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-2" data-testid="adjustment-row">
-                <span className={`tabular-nums font-medium ${a.points > 0 ? "text-success" : "text-destructive"}`}>
+                <span className={`tabular-nums font-medium ${a.points > 0 ? "text-success-strong" : "text-destructive"}`}>
                   {a.points > 0 ? `+${a.points}` : `−${Math.abs(a.points)}`}
                 </span>
                 <span className="min-w-0 flex-1 basis-32 text-muted-foreground [overflow-wrap:anywhere]">{a.note ?? ""}</span>

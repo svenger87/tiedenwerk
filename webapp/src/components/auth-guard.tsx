@@ -308,7 +308,7 @@ function PendingSession({ onRecheck }: { onRecheck: () => void }) {
               is still trying, and not have to guess whether tapping is
               the only thing that will help. */}
           <p
-            className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground/70"
+            className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground"
             aria-live="polite"
           >
             <Loader2 className="size-3 animate-spin" aria-hidden />

@@ -9,6 +9,7 @@ import { ActionHeadline, AssistantActionCard, useTickingServerNow } from "@/comp
 import { useAssistantAction } from "@/hooks/use-assistant-actions";
 import type { ScreenRequest } from "@/lib/home/action-requests";
 import { newerRequest, secondsLeft, statusMessageKey } from "@/lib/home/action-prompt";
+import { usePageTitle } from "@/hooks/use-page-title";
 
 /**
  * One assistant request — where the push notification lands (RFC-011 §4.3).
@@ -20,6 +21,7 @@ import { newerRequest, secondsLeft, statusMessageKey } from "@/lib/home/action-p
 export default function AssistantActionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const t = useTranslations("assistantActions");
+  usePageTitle(t("pageTitle"));
   const { data, isPending, isError } = useAssistantAction(id);
   const [decided, setDecided] = useState<ScreenRequest | null>(null);
   // The decision's own answer until the poll has caught up with it, then the poll.
