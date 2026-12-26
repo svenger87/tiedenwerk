@@ -8,6 +8,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A birthday reminder on the day itself.** The birthday form offers *On the day*, and *Also on the day* beside a reminder ahead: a week before to buy the present, and again in the morning to call. Off for the birthdays you have.
+- **Scheduled jobs that stop working are noticed.** Every job now records its last run. Settings → About → Diagnostics names the ones that have not succeeded for a while, and `/api/health` reports `"jobs": false` and `degraded` (still with a 200). The internal scheduler writes one log line per run instead of three.
 - **Open an appointment from Home.** Tap a time or an all-day entry to see its calendar details. Both the built-in board and custom layouts keep today’s timed plans first. Wide screens now have buttons to reach menu items that would otherwise be off screen.
 - **A direct start for the public demo.** Visitors can explore the sample household with one tap and see how to set up their own board. The shortcut appears only on a server configured as a demo. The sample children now have saving goals, completed tasks and points they can spend on family rewards.
 
@@ -129,6 +131,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The daily reminders arrive at your family's own hour.** The task reminder went out at 08:00 UTC for everyone: midnight in Los Angeles, evening in Auckland, and never on a device in its quiet hours. It now comes at 08:00 in the time zone set under Settings → Language, birthdays at 07:00 and tomorrow's meals at 18:00. Each comes once a day at most, also on the day of the update, after a restart or a change of time zone; if the server was down at the hour it follows up to four hours late. (#826)
+- **An appointment entered shortly before it starts is reminded about.** One added less than the reminder time ahead got no push. A birthday entered after its reminder day is now announced the next morning, too.
+- **No pushes about last week after an outage.** New shopping items and tasks that waited longer than an hour, daily reminders older than two and events that have started are dropped instead of sent. On an install without push keys the queue no longer grows, and its job no longer reports an error every 30 seconds.
+- **Jobs missed while the server was off.** School holidays were never refreshed on a server that is restarted once a day. In a one-file install and the all-in-one image, a nightly job whose time passed while the server was down now runs once when it is back.
 - **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
 - **Cameras survive a hiccup.** When the camera list or its stored passwords can't be read, adding or changing a camera is refused with a message instead of removing the other cameras or their passwords. A failed load no longer looks like "no cameras".
 - **Countdowns are added and removed one at a time.** Adding one while the list had not loaded removed all the others, and two screens adding at the same moment lost one. The card also says when the countdowns could not be loaded.
