@@ -25,7 +25,7 @@ import { SettingsEntryContent } from "@/components/settings/settings-entry-conte
 import { useRealtimeStatusStore } from "@/stores/realtime-status-store";
 import { usePushServerConfigured } from "@/hooks/use-push-notifications";
 import { useFamilyStore } from "@/stores/family-store";
-import { useKeyboardShortcuts, useSwipeNavigation, useIsOnline, useDeleteDevice, useHomeAssistantStatus, useHomeAssistantConnectionCheck, useGoogleCalendarStatus, useBringSettings, useImmichStatus, isImmichConnected, useUnsplashStatus, useDlnaStatus, useIcloudStatus, useRegenerateJoinCode, useRenameFamily, useCalendars
+import { useKeyboardShortcuts, useSwipeNavigation, useIsOnline, useDeleteDevice, useHomeAssistantStatus, useHomeAssistantConnectionCheck, isHaUnreachable, useGoogleCalendarStatus, useBringSettings, useImmichStatus, isImmichConnected, useUnsplashStatus, useDlnaStatus, useIcloudStatus, useRegenerateJoinCode, useRenameFamily, useCalendars
 } from "@/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVersionCheck } from "@/hooks/use-version-check";
@@ -134,8 +134,9 @@ export default function SettingsPage() {
     !!version?.current && bundleVersion !== "—" && bundleVersion !== version.current;
   const { data: haStatus } = useHomeAssistantStatus();
   const haConnected = !!haStatus?.url && !!haStatus?.access_token;
-  const { data: haConn } = useHomeAssistantConnectionCheck(haConnected);
-  const haNeedsReauth = haConnected && haConn === "unauthorized";
+  const haCheck = useHomeAssistantConnectionCheck(haConnected);
+  const haNeedsReauth = haConnected && haCheck.data === "unauthorized";
+  const haUnreachable = haConnected && isHaUnreachable(haCheck);
   const { data: googleStatus } = useGoogleCalendarStatus();
   const googleConnected = !!googleStatus?.access_token;
   const googleNeedsReauth = googleConnected && !!googleStatus?.needs_reauth;
@@ -272,12 +273,19 @@ export default function SettingsPage() {
   );
   const integrationStatus = (
     connected: boolean,
-    needsReauth: boolean
+    needsReauth: boolean,
+    unreachable = false
   ): { node: React.ReactNode; right: React.ReactNode } => {
     if (needsReauth) {
       return {
         node: <span className="text-destructive font-medium">{t("statusError")}</span>,
         right: statusDot("bg-destructive"),
+      };
+    }
+    if (connected && unreachable) {
+      return {
+        node: <span className="text-warning font-medium">{t("statusUnreachable")}</span>,
+        right: statusDot("bg-warning"),
       };
     }
     if (connected) {
@@ -446,11 +454,11 @@ export default function SettingsPage() {
   const calendarNeedsReauth =
     googleNeedsReauth || (calendarRows ?? []).some((c) => !!c.caldav_last_error);
 
-  const integrationStatusByHref: Record<string, { connected: boolean; needsReauth: boolean }> = {
+  const integrationStatusByHref: Record<string, { connected: boolean; needsReauth: boolean; unreachable?: boolean }> = {
     "/settings/calendar": { connected: calendarConnected, needsReauth: calendarNeedsReauth },
     "/settings/bring": { connected: bringConnected, needsReauth: false },
     "/settings/photos": { connected: photosConnected, needsReauth: false },
-    "/settings/homeassistant": { connected: haConnected, needsReauth: haNeedsReauth },
+    "/settings/homeassistant": { connected: haConnected, needsReauth: haNeedsReauth, unreachable: haUnreachable },
   };
 
   // A page's link in its category, from the registry: the same rule (and
@@ -470,7 +478,7 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {items.map((item) => {
           const status = integrationStatusByHref[item.href];
-          const connection = status && integrationStatus(status.connected, status.needsReauth);
+          const connection = status && integrationStatus(status.connected, status.needsReauth, status.unreachable);
           return (
             <Link key={item.id} href={item.href} className="settings-entry">
               <SettingsEntryContent
@@ -823,7 +831,7 @@ export default function SettingsPage() {
         />
       )}
       {(() => {
-        const ha = integrationStatus(haConnected, haNeedsReauth);
+        const ha = integrationStatus(haConnected, haNeedsReauth, haUnreachable);
         const google = integrationStatus(googleConnected, googleNeedsReauth);
         const bring = integrationStatus(bringConnected, false);
         const photos = integrationStatus(photosConnected, false);

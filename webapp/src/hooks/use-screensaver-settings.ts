@@ -9,12 +9,15 @@ import { SETTINGS_KEYS } from "@/lib/settings-keys";
  * Hook to get screensaver settings for the current family
  */
 export function useScreensaverSettings() {
-  const { data: settings, isLoading } = useSetting<ScreensaverSettings>(
+  const query = useSetting<ScreensaverSettings>(
     SETTINGS_KEYS.screensaver,
     DEFAULT_SCREENSAVER_SETTINGS
   );
+  const { data: settings, isLoading } = query;
 
   return {
+    /** The read itself, for the page that saves the whole value (SettingsLoadGate). */
+    query,
     isLoading,
     screensaverTimeout: settings?.screensaverTimeout ?? DEFAULT_SCREENSAVER_SETTINGS.screensaverTimeout,
     presenceTimeout: settings?.presenceTimeout ?? DEFAULT_SCREENSAVER_SETTINGS.presenceTimeout,
