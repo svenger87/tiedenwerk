@@ -280,7 +280,8 @@ test("onboard: a new family on an empty install, as a household does it", async 
   // One word: the list reads a trailing token as an amount or a note ("…8l", "…g").
   const item = `Hafermilch${stamp}`;
   await go(p1, "/shopping");
-  const shop = p1.getByPlaceholder(/e\.g\. 2kg potatoes/i);
+  // Its label since 1.52; the placeholder is what the legacy install has.
+  const shop = p1.getByRole("combobox", { name: /^new item$/i }).or(p1.getByPlaceholder(/e\.g\. 2kg potatoes/i)).first();
   await expect(shop).toBeVisible({ timeout: 30_000 });
   await shop.fill(item);
   const itemSaved = saved(p1, "shopping_items").then(() => true, () => false);
@@ -304,7 +305,8 @@ test("onboard: a new family on an empty install, as a household does it", async 
   const note = `WLAN-Passwort hängt am Kühlschrank ${stamp}`;
   await go(p1, "/notes");
   await p1.getByRole("button", { name: /^new note$/i }).first().click();
-  const noteBox = p1.getByRole("textbox", { name: /^new note$/i });
+  // "Note" in the dialog since 1.52, "New note" on the legacy install's page.
+  const noteBox = p1.getByRole("textbox", { name: /^(new )?note$/i });
   await expect(noteBox).toBeVisible({ timeout: 30_000 });
   await noteBox.fill(note);
   const noteSaved = saved(p1, "notes");

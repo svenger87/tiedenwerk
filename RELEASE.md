@@ -50,12 +50,13 @@ chunks around; the version in Settings is still wrong.)
 **Check `main` before you tag.** Other pull requests may be merged while you
 work. Tag only after the bump's push has gone through, and only the bump
 commit: `git ls-remote origin refs/heads/main` must show the commit you are
-about to tag. A tag on a commit that never reached `main` builds and
-publishes images from outside its history.
+about to tag. A tag on a commit that never reached `main` publishes nothing:
+the workflow refuses it (see [What the tag starts](#4-what-the-tag-starts)).
 
-Any tag with a prerelease identifier (`-rc.1`, `-beta.2`, `-alpha.1`)
-publishes the exact version (`1.6.0-rc.1`) and the moving `next` tag; see
-[Image tags](#image-tags) for the full list.
+A pre-release tag is always `vX.Y.Z-rc.N`. It publishes the exact version
+(`1.6.0-rc.1`) and the moving `next` tag; see [Image tags](#image-tags) for
+the full list. Any other suffix (`-beta.2`, `-alpha.1`) is refused by the tag
+check and publishes nothing.
 
 After the multi-architecture image has been published, the Docker workflow
 creates the GitHub Release from that tag and marks it as a pre-release. Its
@@ -121,6 +122,7 @@ Before tagging:
 - [ ] No uncommitted local changes; `git status` is clean
 - [ ] `npm run lint` passes locally
 - [ ] CI is green on `main`
+- [ ] The rigs are green on this code: `gh workflow run rigs.yml --ref main` (about 25 minutes), or the last scheduled run if no code changed since. An open issue labelled `rigs-red` means they are not
 - [ ] If schema changed: a `migrations/NNN_topic.sql` file landed and is idempotent
 - [ ] No new env vars without `.env.example` entries
 - [ ] If a breaking change: it's flagged prominently in CHANGELOG and a migration note exists in the wiki
@@ -189,12 +191,18 @@ the bump's push went through and `main` still points at it.
 
 The tag push runs `.github/workflows/docker.yml`, on GitHub's hosted runners:
 
-1. builds every image for amd64 and arm64 and pushes the multi-architecture
+1. checks the tagged commit (`scripts/ci/tag-ready.sh`): it must be on `main`
+   (or on `hotfix/X.Y.Z` for the tag `vX.Y.Z`), and the CI workflow must have
+   passed for it. A tag pushed right after the bump is fine: the check waits
+   for CI to finish, up to an hour. Until it passes, no image tag moves and
+   no release is created. If CI failed, or was cancelled by a later merge,
+   re-run CI for that commit, then *Re-run failed jobs* on the tag's build;
+2. builds every image for amd64 and arm64 and pushes the multi-architecture
    manifests under the tags in [Image tags](#image-tags), under the new and
    the old image names;
-2. creates the GitHub Release (`scripts/publish-release.sh`, step 6) with
+3. creates the GitHub Release (`scripts/publish-release.sh`, step 6) with
    `compose.yml` attached, made for this version;
-3. builds the desktop app's packages and attaches them to that release
+4. builds the desktop app's packages and attaches them to that release
    (`.github/workflows/desktop.yml`).
 
 `.github/workflows/release-rhythm.yml` then updates the bookkeeping: the
@@ -228,6 +236,9 @@ workflow's `release` job (`scripts/publish-release.sh`) then:
 
 - with `docs/release-notes/vX.Y.Z.md` in the tagged tree: publishes the
   release, titled "Tiedenwerk vX.Y.Z", with that file as its body;
+- with that file still marked as a draft (`(draft)` in its title, or a comment
+  starting `Draft`): creates the release as a **draft** with it. Remove both
+  marks when the notes are done;
 - without it: creates the release as a **draft**, with the `## [X.Y.Z]`
   section of `CHANGELOG.md` as a starting point (`scripts/release-notes.sh`).
   Nothing is announced. Open it under **Releases**, write the Upgrading
@@ -291,8 +302,9 @@ If `X.Y.Z` ships with a critical bug and you need to ship `X.Y.Z+1` immediately:
 2. If `main` holds nothing else that should wait, cut `X.Y.Z+1` from `main`
    as above. Otherwise branch from the tag (`git switch -c hotfix/X.Y.Z+1 vX.Y.Z`),
    cherry-pick the fix, add a dated `## [X.Y.Z+1]` section to `CHANGELOG.md`
-   and the release notes, bump the version, and tag that commit `vX.Y.Z+1`.
-   A tag builds and publishes from whichever commit it is on.
+   and the release notes, bump the version, push the branch, and tag that commit
+   `vX.Y.Z+1`. The branch must have exactly that name: CI runs on it, and the
+   tag publishes only from `main` or from the hotfix branch of its own version.
 3. On the hotfix-branch path, bring the changelog section and the release
    notes to `main` in a pull request afterwards, so the next release doesn't
    lose them.

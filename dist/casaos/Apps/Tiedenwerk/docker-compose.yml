@@ -92,6 +92,7 @@ services:
     image: postgrest/postgrest:v14.16@sha256:bea1c76a856fa39d1e542d25911cf95d02fe2bf971992d033044ff209f1504b8
     container_name: tiedenwerk-rest
     command: postgrest
+    user: "1000:0"
     restart: unless-stopped
     logging:
       driver: json-file

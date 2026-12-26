@@ -1380,7 +1380,7 @@
     "deleteFamilyConfirm": "永久删除",
     "deleteFamilyFailed": "无法删除家庭。请重试。",
     "dataCardTitle": "数据与备份",
-    "dataCardDescription": "将你的家庭存储的所有内容 — 活动、食谱、清单、笔记、照片和其他上传的图片等 — 下载为一个 .zip 文件。凭据从不包含在内。要恢复备份，请在新设备上打开 Tiedenwerk 并选择“从备份恢复”。",
+    "dataCardDescription": "将你的家庭存储的所有内容 — 活动、食谱、清单、笔记、照片和其他上传的图片等 — 下载为一个 .zip 文件。已保存的密码和访问密钥不包含在内，但你粘贴的地址（例如摄像头地址）会连同其中的密码一起包含。要恢复备份，请在新设备上打开 Tiedenwerk 并选择“从备份恢复”。",
     "exportButton": "下载备份",
     "exportStarted": "备份正在下载。浏览器会显示进度；照片较多时需要一些时间。",
     "exportTooLarge": "您家庭的数据对此备份来说太大，以后将无法恢复。请改为备份整个服务器。",
@@ -1988,7 +1988,7 @@
       "notConnectedTitle": "连接到 Bring!",
       "notConnectedDescription": "连接你的 Bring! 账户，同步购物清单，一起购物。",
       "infoHeading": "说明",
-      "infoDescription": "Bring! 是一项免费服务。你的凭据在服务器上加密存储，以便后台同步可以运行。"
+      "infoDescription": "Bring! 是一项免费服务。你的登录信息保存在服务器上，以便后台同步可以运行。"
     },
     "devices": {
       "title": "设备",
@@ -3301,13 +3301,13 @@
       "runNow": "立即备份",
       "download": "下载最新备份（{size}）",
       "downloadNone": "暂无可下载的备份",
-      "private": "每个备份都包含所有家庭的数据以及为其登录签名的密钥。请妥善保管，不要公开。",
+      "private": "每个备份都包含所有家庭的数据、以可读形式保存的密码和访问密钥（Home Assistant、Google、摄像头等），以及为各家庭登录签名的密钥。请妥善保管，不要公开。",
       "saveTitle": "更改自动备份？",
       "saveBody": "输入设置 PIN 以保存。",
       "runTitle": "立即备份？",
       "runBody": "备份期间 Tiedenwerk 会继续运行。输入设置 PIN 以开始。",
       "downloadTitle": "下载最新备份？",
-      "downloadBody": "该文件包含所有家庭的数据以及为其登录签名的密钥。请存放在只有你能读取的地方。输入设置 PIN 以下载。",
+      "downloadBody": "该文件包含所有家庭的数据、以可读形式保存的密码和访问密钥（Home Assistant、Google、摄像头等），以及为各家庭登录签名的密钥。请存放在只有你能读取的地方。输入设置 PIN 以下载。",
       "pinLabel": "设置 PIN",
       "cancel": "取消",
       "confirm": "继续",
