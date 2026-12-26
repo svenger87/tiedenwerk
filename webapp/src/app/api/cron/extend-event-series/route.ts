@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { extendAllSeries } from "@/lib/event-series";
 import { requireCronAuth } from "@/lib/cron-auth";
+import { recordJobRun } from "@/lib/job-runs";
 
 /**
  * Daily: every repeating event due a top-up gets its next occurrences, so a
@@ -15,7 +16,10 @@ import { requireCronAuth } from "@/lib/cron-auth";
 export async function POST(request: NextRequest) {
   const denied = await requireCronAuth(request);
   if (denied) return denied;
+  return recordJobRun("extend-event-series", run);
+}
 
+async function run(): Promise<Response> {
   try {
     const result = await extendAllSeries(createAdminClient(), new Date());
     return NextResponse.json(result);
