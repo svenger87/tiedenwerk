@@ -71,7 +71,14 @@ export function rescaleItems<T extends Item = LayoutItem>(
   const out = { items: items.flatMap((i) => placed.get(i.id) ?? []), dropped };
   if (surface !== "home" || dropped.length === 0) return out;
   // The scaled boxes without their minimums: makeRoom shares the rows out itself.
-  const flat = items.map((i) => ({ ...i, y: edge(i.y), h: Math.max(1, edge(i.y + i.h) - edge(i.y)) }));
+  // An edge on a whole cell can round past the next one that is not (24 to 20, 25 to 19), so
+  // a box starts no higher than where the ones that were above it end.
+  const flat: T[] = [];
+  for (const i of [...items].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const above = flat.filter((o) => o.x < i.x + i.w && i.x < o.x + o.w);
+    const y = Math.max(edge(i.y), ...above.map((o) => o.y + o.h));
+    flat.push({ ...i, y, h: Math.max(1, edge(i.y + i.h) - y) });
+  }
   const roomier = makeRoom(flat, items, to);
   // Only a screen that gets a box back is drawn differently.
   return roomier.dropped.length < dropped.length ? roomier : out;
@@ -86,10 +93,13 @@ export function rescaleItems<T extends Item = LayoutItem>(
  * out then gets any free steps there still are.
  */
 function makeRoom<T extends Item>(flat: T[], original: T[], to: Grid): { items: T[]; dropped: string[] } {
-  /** The boxes stacked at their minimums or more, or null when they do not all fit. */
+  /** The boxes stacked at their minimums or more, or null when they do not all fit or any two overlap. */
   const fit = (list: T[]): T[] | null => {
     const grown = growToMinimums(list, to.width, to.height).items;
-    return grown.every((i) => i.y + i.h <= to.rows && i.h >= minOf(i, "home", to).h) ? grown : null;
+    const sound = grown.every(
+      (i, n) => i.y + i.h <= to.rows && i.h >= minOf(i, "home", to).h && !grown.some((o, m) => m > n && collides(i, o)),
+    );
+    return sound ? grown : null;
   };
   const block = (i: Item) => !!HOME_WIDGETS[i.widget as HomeWidgetKey]?.clockBlock;
   const lowestFirst = [...flat].sort((a, b) => b.y - a.y || b.x - a.x);
