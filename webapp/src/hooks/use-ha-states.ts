@@ -155,19 +155,36 @@ export function useEntitiesQuery(
   return useHaStatesQuery(select, enabled, intervalMs);
 }
 
+/**
+ * Whether the poll's last attempt failed, and whether its first answer is
+ * still to come. Not the query's own `isError` and `isLoading`: with nothing
+ * read yet, React Query goes back to "loading" for each new attempt, so a
+ * page would swap its notice for a skeleton and back at every tick.
+ */
+export function pollState(query: Pick<UseQueryResult, "isError" | "isLoading" | "errorUpdateCount">): {
+  failed: boolean;
+  isLoading: boolean;
+} {
+  const tryingAgain = query.isLoading && query.errorUpdateCount > 0;
+  return { failed: query.isError || tryingAgain, isLoading: query.isLoading && !tryingAgain };
+}
+
 export function useEntities(ids: readonly string[]): {
   entities: HAEntity[];
   isLoading: boolean;
   isError: boolean;
+  isFetching: boolean;
   tokenRejected: boolean;
   refetch: () => void;
 } {
   const query = useEntitiesQuery(ids);
   const { refetch } = query;
+  const { failed, isLoading } = pollState(query);
   return {
     entities: query.data ?? NO_ENTITIES,
-    isLoading: query.isLoading,
-    isError: query.isError,
+    isLoading,
+    isError: failed,
+    isFetching: query.isFetching,
     tokenRejected: isHaTokenRejected(query.error),
     refetch: useMemo(() => () => void refetch(), [refetch]),
   };

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createElement, type ComponentProps } from "react";
+import { act, createElement, type ComponentProps } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import en from "../messages/en.json";
@@ -93,6 +93,7 @@ test.describe("energy page", () => {
   let dom: DomRender;
   let config: EnergyConfig;
   let entities: Entity[];
+  let statesStatus: number;
   let vehicles: unknown[];
   /** Day buckets by id: yesterday's change, for the trend. */
   let yesterday: Record<string, number>;
@@ -105,6 +106,7 @@ test.describe("energy page", () => {
 
   test.beforeEach(async () => {
     entities = [];
+    statesStatus = 200;
     vehicles = [];
     yesterday = {};
     buckets = {};
@@ -118,7 +120,9 @@ test.describe("energy page", () => {
       if (url.pathname === "/api/settings") {
         return Response.json({ value: { url: "http://ha.local", access_token: "token", energy_config: config } });
       }
-      if (url.pathname === "/api/homeassistant/family-states") return Response.json({ entities });
+      if (url.pathname === "/api/homeassistant/family-states") {
+        return statesStatus === 200 ? Response.json({ entities }) : Response.json({ error: "unreachable" }, { status: statesStatus });
+      }
       if (url.pathname === "/api/vehicles") return Response.json({ vehicles });
       if (url.pathname === "/api/homeassistant/history") return Response.json({ histories: [] });
       if (url.pathname === "/api/homeassistant/statistics") {
@@ -172,6 +176,27 @@ test.describe("energy page", () => {
   const figure = (key: string) => q(`[data-figure="${key}"]`);
   const flowNode = (key: string) => q(`[data-energy-flow] [data-node="${key}"]`);
   const flowLink = (key: string) => q(`[data-energy-flow] [data-link="${key}"]`);
+
+  test("Home Assistant not answering is said on the page, not only shown as dashes", async () => {
+    config = FULL;
+    statesStatus = 502;
+    await show();
+    const notice = Array.from(dom.document.querySelectorAll('[role="alert"]')).find((el) =>
+      el.textContent?.includes(en.homeAutomation.unreachableTitle),
+    );
+    expect(notice?.textContent).toContain(en.homeAutomation.unreachableValuesBody);
+    expect(q("[data-energy-flow]"), "the flow, not an endless skeleton").not.toBeNull();
+
+    statesStatus = 200;
+    entities = FULL_STATES;
+    const retry = Array.from(notice!.querySelectorAll("button")).find((b) => b.textContent === en.homeAutomation.unreachableRetry);
+    await act(async () => {
+      retry!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    await dom.wait(400);
+    expect(text("[data-energy-now]")).toContain("Solar 3.2 kW");
+    expect(dom.document.body.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+  });
 
   test.describe("now line", () => {
     test("it sits above the flow and says what the house is doing", async () => {
