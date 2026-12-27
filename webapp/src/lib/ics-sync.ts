@@ -1,12 +1,11 @@
 import { createAdminClient } from "@/lib/db/server";
 import { fetchIcsCalendar, ICS_WINDOW_FUTURE_DAYS } from "@/lib/ics-fetcher";
 import { matchPersonForEvent, PersonMappingRule, type PersonNameCandidate } from "@/lib/calendar-person-matcher";
-import { familyMembers } from "@/lib/google-sync-person";
+import { familyMappingRules, familyMembers } from "@/lib/google-sync-person";
 import { familyCalendarSyncFutureDays } from "@/lib/calendar-sync-range-server";
 import { eventRowChanged, syncedColumns } from "@/lib/event-sync-write";
 import { afterFullRead, icsConditionalEtag, lastFullReadOf, type FullReadState } from "@/lib/calendar-full-read";
 import { EVENTS_NOT_SAVED, icsFailureReason } from "@/lib/ics-failure";
-import { jsonObject } from "@/lib/db/json";
 
 /**
  * Per-calendar ICS sync helper. Shared by:
@@ -243,19 +242,7 @@ export async function syncFamilyIcsCalendars(familyId: string) {
     };
   }
 
-  // Reuse the per-family mapping rules saved on the google_calendar
-  // settings key (same conventions as the cron path).
-
-  const { data: settingsRow } = await db
-    .from("settings")
-    .select("value")
-    .eq("family_id", familyId)
-    .eq("key", "google_calendar")
-    .single();
-
-  // The Google settings page writes mapping_rules as PersonMappingRule[];
-  // read back unvalidated, as before.
-  const mappingRules = (jsonObject(settingsRow?.value)?.mapping_rules ?? []) as unknown as PersonMappingRule[];
+  const mappingRules = await familyMappingRules(db, familyId);
   const people = await familyMembers(db, familyId);
   const futureDays = await familyCalendarSyncFutureDays(familyId, db);
 

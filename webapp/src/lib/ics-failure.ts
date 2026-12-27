@@ -20,6 +20,8 @@ export type IcsTestFailure =
  * second one in `caldav_last_error`, beside the server's own messages.
  */
 export const EVENTS_NOT_SAVED = "not_saved";
+/** A scheduled sync left the family's calendars out: its rules, people or sync range could not be read. */
+export const FAMILY_SETTINGS_UNREADABLE = "The family's calendar settings could not be read";
 export type IcsSyncFailure = IcsTestFailure | typeof EVENTS_NOT_SAVED;
 
 export function icsFailureReason(err: unknown): IcsTestFailure {

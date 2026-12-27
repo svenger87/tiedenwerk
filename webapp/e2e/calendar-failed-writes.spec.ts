@@ -1,9 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { NextRequest } from "next/server";
+import { POST as addCaldav } from "../src/app/api/caldav/calendars/route";
+import { POST as cronIcs } from "../src/app/api/cron/sync-ics/route";
 import { syncFamilyIcsCalendars, syncIcsCalendar } from "../src/lib/ics-sync";
 import { syncAllCaldavCalendars, syncFamilyCaldavCalendars } from "../src/lib/caldav-sync";
 import { FAILED_WRITE_ATTEMPTS } from "../src/lib/calendar-full-read";
+import { hashToken, SESSION_COOKIE } from "../src/lib/session";
 import { calendarSourceStatus } from "../src/lib/calendar-source-status";
 
 /**
@@ -25,7 +29,7 @@ let server: Server;
 let base = "";
 let tables: Record<string, Row[]> = {};
 /** The database refuses these. */
-let refuse: (method: string, table: string, body: Row) => { status: number; code: string } | null = () => null;
+let refuse: (method: string, table: string, body: Row, query: URLSearchParams) => { status: number; code: string } | null = () => null;
 let feed: { status: number; token: string; uids: string[] } = { status: 200, token: "", uids: [] };
 /** Full reads the calendar's server answered. */
 let fullReads = 0;
@@ -44,7 +48,7 @@ function database(req: IncomingMessage, res: ServerResponse, url: URL, body: str
   const payload: Row = body ? JSON.parse(body) : {};
   const answer = (status: number, value?: unknown) =>
     res.writeHead(status, { "content-type": "application/json" }).end(value === undefined ? undefined : JSON.stringify(value));
-  const refused = refuse(method, table, payload);
+  const refused = refuse(method, table, payload, url.searchParams);
   if (refused) return answer(refused.status, { code: refused.code, message: "refused by the test", details: null, hint: null });
   const rows = (tables[table] ??= []);
   const hit = rows.filter((r) => [...url.searchParams].every(([column, f]) => {
@@ -55,7 +59,7 @@ function database(req: IncomingMessage, res: ServerResponse, url: URL, body: str
   }));
   if (method === "POST") {
     rows.push({ id: `row-${rows.length + 1}-${Date.now()}`, ...payload });
-    return answer(201);
+    return answer(201, req.headers.accept?.includes("vnd.pgrst.object") ? rows.at(-1) : undefined);
   }
   if (method === "PATCH") { hit.forEach((r) => Object.assign(r, payload)); return answer(204); }
   if (method === "DELETE") { tables[table] = rows.filter((r) => !hit.includes(r)); return answer(204); }
@@ -78,7 +82,7 @@ function caldav(req: IncomingMessage, res: ServerResponse) {
     `<d:current-user-principal><d:href>/dav/me/</d:href></d:current-user-principal><c:calendar-home-set><d:href>/dav/</d:href></c:calendar-home-set><cs:getctag>${feed.token}</cs:getctag>`));
 }
 
-const ENV = ["POSTGREST_URL", "TIEDENWERK_SERVICE_ROLE_KEY"] as const;
+const ENV = ["POSTGREST_URL", "TIEDENWERK_SERVICE_ROLE_KEY", "CRON_SECRET"] as const;
 const before: Record<string, string | undefined> = {};
 
 test.beforeAll(async () => {
@@ -100,6 +104,7 @@ test.beforeAll(async () => {
   for (const k of ENV) before[k] = process.env[k];
   process.env.POSTGREST_URL = base;
   process.env.TIEDENWERK_SERVICE_ROLE_KEY ??= "failed-writes-stub-key";
+  process.env.CRON_SECRET = "failed-writes-cron";
 });
 test.afterAll(() => {
   for (const k of ENV) {
@@ -114,6 +119,17 @@ const calendar = () => tables.calendars[0];
 const titles = () => tables.events.map((e) => e.title).sort();
 const setRange = (days: number) => { tables.settings = [{ family_id: FAMILY, key: "calendar_sync_range", value: days }]; };
 const range = () => tables.settings[0].value as number;
+/** The database cannot read this setting, for one family or for all. */
+const refuseSetting = (key: string, family?: string) => {
+  refuse = (_m, table, _b, query) =>
+    table === "settings" && query.get("key") === `eq.${key}` && (!family || query.get("family_id") === `eq.${family}`)
+      ? { status: 500, code: "XX000" }
+      : null;
+};
+const cronIcsRun = async () =>
+  (await cronIcs(new NextRequest("http://localhost:3000/api/cron/sync-ics", {
+    method: "POST", headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+  }))).json();
 
 interface Source {
   name: string;
@@ -122,6 +138,8 @@ interface Source {
   /** One scheduled run, as the cron job makes it. */
   scheduled: () => Promise<{ success: boolean; error?: string; created?: number }>;
   syncNow: () => Promise<{ failed: number }>;
+  /** The scheduled job over all families. */
+  allFamilies: () => Promise<{ succeeded: number; failed: number }>;
 }
 const SOURCES: Source[] = [
   {
@@ -130,6 +148,7 @@ const SOURCES: Source[] = [
     row: () => ({ ics_url: `${base}/feed.ics`, caldav_url: null }),
     scheduled: () => syncIcsCalendar(CAL, calendar().ics_url, calendar().ics_etag ?? null, null, [], range()),
     syncNow: () => syncFamilyIcsCalendars(FAMILY),
+    allFamilies: cronIcsRun,
   },
   {
     name: "CalDAV",
@@ -137,6 +156,7 @@ const SOURCES: Source[] = [
     row: () => ({ ics_url: null, caldav_url: `${base}/dav/cal/`, caldav_server_url: `${base}/dav/` }),
     scheduled: async () => (await syncAllCaldavCalendars()).results[0],
     syncNow: () => syncFamilyCaldavCalendars(FAMILY),
+    allFamilies: () => syncAllCaldavCalendars(),
   },
 ];
 
@@ -240,9 +260,48 @@ for (const source of SOURCES) {
       feed.uids = ["a", "far"];
       setRange(365);
       await source.syncNow();
-      refuse = (_m, table) => (table === "settings" ? { status: 500, code: "XX000" } : null);
-      await expect(source.syncNow()).rejects.toThrow(/sync range|Database error/);
+      refuseSetting("calendar_sync_range");
+      await expect(source.syncNow()).rejects.toThrow(/sync range/);
       expect(titles()).toEqual(["Termin a", "Termin far"]);
+    });
+
+    test("person rules that cannot be read stop the sync, and the events keep their person", async () => {
+      tables.settings.push({
+        family_id: FAMILY,
+        key: "google_calendar",
+        value: { mapping_rules: [{ id: "r1", person_id: "p1", match_type: "contains", pattern: "Termin", priority: 1 }] },
+      });
+      const persons = () => tables.events.map((e) => e.person_id);
+      await source.syncNow();
+      expect(persons()).toEqual(["p1", "p1"]);
+      calendar().last_full_sync_at = null;
+      refuseSetting("google_calendar");
+      await expect(source.syncNow()).rejects.toThrow(/person rules/);
+      expect(persons()).toEqual(["p1", "p1"]);
+      expect(await source.allFamilies()).toMatchObject({ succeeded: 0, failed: 1 });
+      expect(persons()).toEqual(["p1", "p1"]);
+      refuse = () => null;
+      expect(await source.syncNow()).toMatchObject({ failed: 0 });
+      expect(persons()).toEqual(["p1", "p1"]);
+    });
+
+    test("one family whose settings cannot be read does not stop the others", async () => {
+      const OTHER = "c1a0de00-0139-4000-8000-00000000f002";
+      const otherCal = "c1a0de00-0139-4000-8000-00000000ca02";
+      tables.calendars.push({ id: otherCal, family_id: OTHER, person_id: null, ...source.row() });
+      tables.integration_secrets.push({ family_id: OTHER, key: `caldav:${otherCal}`, value: { username: "claude", password: "stub" } });
+      for (const key of ["calendar_sync_range", "google_calendar"]) {
+        tables.events = [];
+        tables.calendars.forEach((c) => Object.assign(c, { ics_etag: null, caldav_ctag: null, last_full_sync_at: null }));
+        refuseSetting(key, FAMILY);
+        expect(await source.allFamilies(), key).toMatchObject({ succeeded: 1, failed: 1 });
+        expect(tables.events.map((e) => e.calendar_id), key).toEqual([otherCal, otherCal]);
+        expect(calendar()[source.errorColumn], "said in the settings").toBeTruthy();
+        expect(tables.calendars[1][source.errorColumn]).toBeNull();
+      }
+      refuse = () => null;
+      expect(await source.allFamilies()).toMatchObject({ succeeded: 2, failed: 0 });
+      expect(calendar()[source.errorColumn]).toBeNull();
     });
 
     test("a calendar that cannot be read says so, and stops saying it once it can", async () => {
@@ -259,6 +318,32 @@ for (const source of SOURCES) {
     });
   });
 }
+
+test("a CalDAV calendar whose settings cannot be read is not half added", async () => {
+  feed = { status: 200, token: "v1", uids: ["a"] };
+  tables = {
+    calendars: [], events: [], settings: [], integration_secrets: [],
+    device_sessions: [{
+      id: "s1", family_id: FAMILY, device_id: "d1", token_hash: hashToken("claude-token"), revoked_at: null,
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(), last_used_at: new Date().toISOString(), settings_unlocked_until: null,
+    }],
+  };
+  const add = () => addCaldav(new NextRequest("http://localhost:3000/api/caldav/calendars", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie: `${SESSION_COOKIE}=claude-token` },
+    body: JSON.stringify({
+      family_id: FAMILY, name: "claude", server_url: `${base}/dav/`, calendar_url: `${base}/dav/cal/`, username: "claude", password: "stub",
+    }),
+  }));
+  refuseSetting("calendar_sync_range");
+  expect((await add()).status).toBe(500);
+  expect(tables.calendars).toEqual([]);
+  expect(tables.integration_secrets).toEqual([]);
+  refuse = () => null;
+  const res = await add();
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ ok: true, sync: { success: true, created: 1 } });
+});
 
 test("an address that is none is not repeated in the log or the result", async () => {
   const logged: string[] = [];
@@ -291,5 +376,8 @@ test("one status for the settings index, the calendar page and the diagnostics",
   expect(calendarSourceStatus({ access_token: "t", needs_reauth: true }, [])).toMatchObject({ connected: true, failing: true });
   expect(calendarSourceStatus({ access_token: "t", failed_calendars: [{}] }, [])).toMatchObject({ failing: true });
   expect(calendarSourceStatus({ access_token: "t", failed_calendars: [] }, [])).toMatchObject({ failing: false });
+  const whole = { access_token: "t", failed_calendars: [], auto_sync_error: "Token refresh failed" };
+  expect(calendarSourceStatus({ ...whole, auto_sync: true }, []), "failed as a whole").toMatchObject({ failing: true });
+  expect(calendarSourceStatus({ ...whole, auto_sync: false }, []), "the Google page hides it too").toMatchObject({ failing: false });
   expect(calendarSourceStatus({ needs_reauth: true }, []), "disconnected").toMatchObject({ failing: false });
 });

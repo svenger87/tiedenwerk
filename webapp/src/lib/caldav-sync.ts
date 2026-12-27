@@ -8,7 +8,7 @@ import {
 import { caldavExternalId, CALDAV_ID_PREFIX } from "@/lib/caldav-serialize";
 import { getCaldavCredentials } from "@/lib/caldav-credentials";
 import { matchPersonForEvent, PersonMappingRule, type PersonNameCandidate } from "@/lib/calendar-person-matcher";
-import { familyMembers } from "@/lib/google-sync-person";
+import { familyMappingRules, familyMembers } from "@/lib/google-sync-person";
 import { icsSyncWindow } from "@/lib/ics-fetcher";
 import {
   DEFAULT_CALENDAR_SYNC_RANGE_DAYS,
@@ -17,8 +17,7 @@ import {
 import { familyCalendarSyncFutureDays } from "@/lib/calendar-sync-range-server";
 import { eventRowChanged, syncedColumns } from "@/lib/event-sync-write";
 import { afterFullRead, caldavCtagUnchanged, lastFullReadOf, type FullReadState } from "@/lib/calendar-full-read";
-import { EVENTS_NOT_SAVED } from "@/lib/ics-failure";
-import { jsonObject } from "@/lib/db/json";
+import { EVENTS_NOT_SAVED, FAMILY_SETTINGS_UNREADABLE } from "@/lib/ics-failure";
 
 /**
  * Per-calendar CalDAV sync. Shared by:
@@ -260,23 +259,9 @@ export async function syncCaldavCalendar(
 const CALDAV_COLUMNS =
   "id, family_id, caldav_url, caldav_server_url, caldav_ctag, person_id, last_full_sync_at, last_full_sync_range_days, sync_write_failures";
 
-/**
- * Per-family mapping rules. They live on the `google_calendar` settings
- * key for historical reasons — the rule editor shipped with the Google
- * integration — and the ICS path already reads them from there. Sharing
- * the location means one rule set colours events from every provider.
- */
+/** Per-family mapping rules (see familyMappingRules). Throws on a database error. */
 export async function getMappingRules(familyId: string): Promise<PersonMappingRule[]> {
-  const db = createAdminClient();
-  const { data } = await db
-    .from("settings")
-    .select("value")
-    .eq("family_id", familyId)
-    .eq("key", "google_calendar")
-    .maybeSingle();
-  // The Google settings page writes mapping_rules as PersonMappingRule[];
-  // read back unvalidated, as before.
-  return (jsonObject(data?.value)?.mapping_rules ?? []) as unknown as PersonMappingRule[];
+  return familyMappingRules(createAdminClient(), familyId);
 }
 
 /**
@@ -346,22 +331,36 @@ export async function syncAllCaldavCalendars() {
   const rulesByFamily = new Map<string, PersonMappingRule[]>();
   const peopleByFamily = new Map<string, PersonNameCandidate[]>();
   const futureDaysByFamily = new Map<string, CalendarSyncRangeDays>();
+  const unreadable = new Set<string>();
   for (const familyId of new Set(rows.map((c) => c.family_id))) {
-    rulesByFamily.set(familyId, await getMappingRules(familyId));
-    peopleByFamily.set(familyId, await getFamilyPeople(familyId));
-    futureDaysByFamily.set(familyId, await familyCalendarSyncFutureDays(familyId, db));
+    try {
+      rulesByFamily.set(familyId, await getMappingRules(familyId));
+      peopleByFamily.set(familyId, await getFamilyPeople(familyId));
+      futureDaysByFamily.set(familyId, await familyCalendarSyncFutureDays(familyId, db));
+    } catch (err) {
+      // This family's calendars wait for the next run; the others go on.
+      console.error(`[caldav-sync] Family ${familyId}: ${(err as { message?: string })?.message ?? err}`);
+      unreadable.add(familyId);
+      await db
+        .from("calendars")
+        .update({ caldav_last_error: FAMILY_SETTINGS_UNREADABLE })
+        .eq("family_id", familyId)
+        .not("caldav_url", "is", null);
+    }
   }
 
   return summarize(
     rows,
     await Promise.allSettled(
-      rows.map((cal) =>
-        syncCaldavCalendar(
-          cal,
-          rulesByFamily.get(cal.family_id) ?? [],
-          futureDaysByFamily.get(cal.family_id),
-          peopleByFamily.get(cal.family_id) ?? [],
-        ),
+      rows.map(async (cal): Promise<CaldavSyncResult> =>
+        unreadable.has(cal.family_id)
+          ? { calendarId: cal.id, success: false, error: FAMILY_SETTINGS_UNREADABLE }
+          : syncCaldavCalendar(
+              cal,
+              rulesByFamily.get(cal.family_id) ?? [],
+              futureDaysByFamily.get(cal.family_id),
+              peopleByFamily.get(cal.family_id) ?? [],
+            ),
       ),
     ),
   );

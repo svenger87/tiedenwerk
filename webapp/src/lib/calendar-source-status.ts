@@ -5,6 +5,8 @@ interface GoogleStatus {
   access_token?: string;
   needs_reauth?: boolean;
   failed_calendars?: unknown[];
+  auto_sync?: boolean;
+  auto_sync_error?: string | null;
 }
 
 type SourceRow = Pick<Calendar, "ics_url" | "ics_last_error" | "caldav_url" | "caldav_last_error">;
@@ -29,7 +31,13 @@ export function calendarSourceStatus(
   calendars: readonly SourceRow[] | undefined,
 ): CalendarSourceStatus {
   const connected = !!google?.access_token;
-  const googleStatus = { connected, failing: connected && (!!google?.needs_reauth || !!google?.failed_calendars?.length) };
+  // A scheduled sync that failed as a whole names no calendar, only the error.
+  // Like the Google page, that counts while the automatic sync is on.
+  const failedWhole = !!google?.auto_sync && !!google.auto_sync_error;
+  const googleStatus = {
+    connected,
+    failing: connected && (!!google?.needs_reauth || !!google?.failed_calendars?.length || failedWhole),
+  };
   const icsRows = (calendars ?? []).filter((c) => !!c.ics_url);
   const caldavRows = (calendars ?? []).filter((c) => !!c.caldav_url);
   const ics = { count: icsRows.length, failing: icsRows.some((c) => !!c.ics_last_error) };
