@@ -60,11 +60,15 @@ test.describe("a camera comes back by itself", () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({ sdp: "v=0" }), { status: 200 })) as typeof fetch;
     useFamilyStore.setState({ family: { id: "fam-camera", name: "Test" } as Family });
   });
-  test.afterEach(async () => {
+  /** Takes the camera and its page away; one left open would stay on the global object for the next spec. */
+  async function unmount() {
     await dom.render(null);
     // Radix hands the focus back a task after the dialog is gone.
     await dom.wait(20);
     dom.close();
+  }
+  test.afterEach(async () => {
+    await unmount();
     g.RTCPeerConnection = realPeer;
     globalThis.fetch = realFetch;
     useFamilyStore.setState({ family: null });
@@ -94,7 +98,7 @@ test.describe("a camera comes back by itself", () => {
     for (const type of ["webrtc", "rtsp"] as const) {
       await mount(type);
       expect(FakePeer.all.at(-1)!.config).toEqual({ iceServers: [] });
-      await dom.render(null);
+      await unmount();
     }
     await mount("webrtc", false, { webrtc_config: { stun_server: "stun.example.com:3478" } });
     expect(FakePeer.all.at(-1)!.config).toEqual({ iceServers: [{ urls: "stun:stun.example.com:3478" }] });
