@@ -2,17 +2,26 @@
 --
 -- 143_recipe_edits_keep_both.sql closes a recipe that the server changed to
 -- pages of the previous version for a day. The ingredients that follow a new
--- recipe's row are told from such a change by the recipe's age, under a
--- minute. A restored recipe keeps the day it was first written, so every one
--- with ingredients or tags counted as changed by the server, and after going
--- back to an older image it could not be edited there for a day.
+-- recipe's row were told from such a change by the recipe's created_at, under
+-- a minute ago. A restored recipe keeps the day it was first written, so every
+-- one with ingredients or tags counted as changed by the server, and on an
+-- older image, after a rollback, it could not be edited for a day.
 --
--- The restore (src/lib/backup/restore-db.ts) has kinboard.restore = 'on' for
--- its transaction, as 140_todo_schedule_restore.sql describes. With it on,
--- ingredients and tags leave no mark of a change.
+-- Now the row says when it was put into this database: content_inserted_at.
+-- The trigger sets it, whatever a statement or a restored file says, so it
+-- holds for a restore by any version's importer. Rows from before this
+-- migration have none; they are not new.
 --
--- Only this function is replaced, and nothing else in it differs from 143.
--- Additive and idempotent.
+-- Nothing else in the function differs from 143.
+-- Additive (one column) and idempotent.
+
+BEGIN;
+SELECT pg_advisory_xact_lock(hashtext('tiedenwerk.146_recipes_restored_unedited'));
+
+ALTER TABLE public.recipes ADD COLUMN IF NOT EXISTS content_inserted_at TIMESTAMPTZ;
+
+COMMENT ON COLUMN public.recipes.content_inserted_at IS
+  'When this row was put into this database, by the trigger; unlike created_at a restore does not carry it over.';
 
 CREATE OR REPLACE FUNCTION public.recipes_track_content()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
@@ -30,6 +39,7 @@ BEGIN
     NEW.content_rev := gen_random_uuid();
     NEW.content_changed_at := NULL;
     NEW.content_changed_by := NULL;
+    NEW.content_inserted_at := now();
     RETURN NEW;
   END IF;
 
@@ -42,6 +52,7 @@ BEGIN
   NEW.content_rev := OLD.content_rev;
   NEW.content_changed_at := OLD.content_changed_at;
   NEW.content_changed_by := OLD.content_changed_by;
+  NEW.content_inserted_at := OLD.content_inserted_at;
   IF NOT parts AND NOT own THEN
     RETURN NEW;
   END IF;
@@ -63,13 +74,10 @@ BEGIN
   IF direct THEN
     RETURN NEW;
   END IF;
-  -- Not an edit either: the ingredients and tags a restored backup brings.
-  IF parts AND coalesce(current_setting('kinboard.restore', true), 'off') = 'on' THEN
-    RETURN NEW;
-  END IF;
-  -- Not an edit: the ingredients and tags that follow a new recipe's row, and
-  -- the server keeping a copy of a picture (nothing but image_url differs).
-  IF OLD.content_changed_at IS NULL AND OLD.created_at > now() - INTERVAL '1 minute' AND parts THEN
+  -- Not an edit: the ingredients and tags that follow a new or restored
+  -- recipe's row, and the server keeping a copy of a picture (nothing but
+  -- image_url differs).
+  IF OLD.content_changed_at IS NULL AND OLD.content_inserted_at > now() - INTERVAL '1 minute' AND parts THEN
     RETURN NEW;
   END IF;
   IF NOT browser AND NOT parts
@@ -84,3 +92,7 @@ BEGIN
   NEW.content_changed_by := CASE WHEN browser THEN public.current_device_id() END;
   RETURN NEW;
 END $$;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;

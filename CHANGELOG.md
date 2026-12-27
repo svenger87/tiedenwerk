@@ -433,7 +433,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A weather card without its location says so.** When the saved location could not be read, the card kept its loading placeholder until somebody touched the screen. It now says the weather is not available and tries again every minute.
 - **Setup does not invite you to add people twice.** When the people already there could not be loaded, the step showed an empty row, as for a new family. It now says so, with *Retry*. The last page no longer briefly lists steps you have just done.
 - **A calendar left out of a sync says why in your language.** When the family's calendar settings could not be read, a CalDAV calendar showed an English sentence and an iCalendar feed blamed the feed.
-- **Restored recipes can be edited after going back to the previous version.** Every recipe restored with ingredients or tags counted as just changed, and other devices could not save it on the previous version for a day.
+- **Restored recipes can be edited after going back to the previous version.** Every recipe restored with ingredients or tags counted as just changed, and no device could save it on the previous version for a day. They can now be saved there at once, whether you restore the backup before or after going back.
 
 ### Security
 

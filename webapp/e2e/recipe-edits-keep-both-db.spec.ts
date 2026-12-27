@@ -61,6 +61,11 @@ function purge() {
     DELETE FROM families WHERE id IN ('${FAMILY}', '${OTHER_FAMILY}');`);
 }
 
+function purgeRecipe(recipe: string) {
+  psql(`SELECT set_config('kinboard.hard_delete', 'on', false), set_config('tiedenwerk.hard_delete', 'on', false);
+    DELETE FROM recipes WHERE id = '${recipe}'; DELETE FROM recipe_tags WHERE family_id = '${FAMILY}';`);
+}
+
 const rev = () => psql(`SELECT content_rev FROM recipes WHERE id = '${RECIPE}'`);
 const lines = () =>
   psql(`SELECT string_agg(concat_ws(' ', quantity::float, unit, name), ', ' ORDER BY sort_order) FROM recipe_ingredients WHERE recipe_id = '${RECIPE}'`);
@@ -83,7 +88,7 @@ test.beforeEach(() => {
     UPDATE recipes SET is_favorite = false WHERE id = '${RECIPE}';`);
   // The rows above are an old recipe nobody has touched lately.
   psql(`ALTER TABLE recipes DISABLE TRIGGER USER;
-    UPDATE recipes SET content_changed_at = NULL, content_changed_by = NULL, updated_at = now() - interval '1 week' WHERE id = '${RECIPE}';
+    UPDATE recipes SET content_changed_at = NULL, content_changed_by = NULL, content_inserted_at = NULL, updated_at = now() - interval '1 week' WHERE id = '${RECIPE}';
     ALTER TABLE recipes ENABLE TRIGGER USER;`);
 });
 test.afterEach(() => {
@@ -213,13 +218,33 @@ test("a restored recipe keeps its age and is nobody's change; what the server ad
   const parts = `INSERT INTO recipe_ingredients (recipe_id, name) VALUES ('${HEFE}', 'Wasser');
     WITH t AS (INSERT INTO recipe_tags (family_id, name) VALUES ('${FAMILY}', 'claude-alt') RETURNING id)
     INSERT INTO recipe_tag_assignments SELECT '${HEFE}', id FROM t;`;
-  // As src/lib/backup/restore-db.ts writes them: one transaction, marked as a restore.
+  const added = `INSERT INTO recipe_ingredients (recipe_id, name) VALUES ('${HEFE}', 'Salz');`;
+  const everyoneEdits = () => {
+    expect(psql(`SELECT content_changed_at IS NULL, created_at < now() - interval '6 days' FROM recipes WHERE id = '${HEFE}'`)).toBe("t|t");
+    for (const device of [A, B]) {
+      const res = as(device, `UPDATE recipes SET title = 'Neuer ${device}' WHERE id = '${HEFE}';`);
+      expect(res.ok, res.out).toBe(true);
+    }
+  };
+  // As src/lib/backup/restore-db.ts writes them: in one transaction.
   const restored = as(null, `DO $$ BEGIN PERFORM set_config('kinboard.restore', 'on', true); END $$; ${old} ${parts}`);
   expect(restored.ok, restored.out).toBe(true);
-  expect(psql(`SELECT content_changed_at IS NULL, created_at < now() - interval '6 days' FROM recipes WHERE id = '${HEFE}'`)).toBe("t|t");
-  expect(as(B, `UPDATE recipes SET title = 'Neuer' WHERE id = '${HEFE}';`).ok).toBe(true);
-  // Outside a restore the server's ingredient counts, as before.
-  expect(as(null, `INSERT INTO recipe_ingredients (recipe_id, name) VALUES ('${HEFE}', 'Salz');`).ok).toBe(true);
+  everyoneEdits();
+  // As the previous version's importer does, after a rollback: each table in a
+  // request of its own, and nothing says that it is a restore.
+  purgeRecipe(HEFE);
+  for (const sql of [old, parts, added]) {
+    const res = as(null, sql);
+    expect(res.ok, res.out).toBe(true);
+  }
+  everyoneEdits();
+  // Two minutes later it is an old recipe like any other: the server's ingredient counts.
+  psql(`ALTER TABLE recipes DISABLE TRIGGER USER;
+    UPDATE recipes SET content_inserted_at = now() - interval '2 minutes' WHERE id = '${HEFE}';
+    ALTER TABLE recipes ENABLE TRIGGER USER;`);
+  // Nobody sets the time by hand.
+  expect(as(null, `UPDATE recipes SET content_inserted_at = 'infinity', title = title WHERE id = '${HEFE}';`).ok).toBe(true);
+  expect(as(null, added).ok).toBe(true);
   expect(as(B, `UPDATE recipes SET title = 'Zopf' WHERE id = '${HEFE}';`).out).toMatch(REFUSED);
 });
 
