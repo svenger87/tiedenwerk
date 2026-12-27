@@ -241,8 +241,9 @@ export default function GoogleSettingsPage() {
     try {
       await updateMappingRules.mutateAsync(newRules);
       rulesDraft.settle();
-    } catch {
+    } catch (err) {
       rulesDraft.reset();
+      if (err instanceof Error && err.message === "pin_required") return; // the page asks for the PIN
       toast.error(t("errorToastTitle"), {
         description: t("ruleAddFailedToast"),
       });
@@ -256,8 +257,9 @@ export default function GoogleSettingsPage() {
     try {
       await updateMappingRules.mutateAsync(newRules);
       rulesDraft.settle();
-    } catch {
+    } catch (err) {
       rulesDraft.reset();
+      if (err instanceof Error && err.message === "pin_required") return; // the page asks for the PIN
       toast.error(t("errorToastTitle"), {
         description: t("ruleDeleteFailedToast"),
       });
