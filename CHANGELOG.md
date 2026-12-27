@@ -136,7 +136,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A lost Google connection asks for a reconnect at once.** When Google withdrew the access, only a sync noticed. Listing the calendars or saving an event just said "not connected", so with the automatic sync off nobody was told to connect again. A short network failure no longer makes the contacts sync ask for a reconnect.
+- **A lost Google connection asks for a reconnect at once.** When Google withdrew the access, only a sync noticed. Listing the calendars or saving an event just said "not connected", so with the automatic sync off nobody was told to connect again. Open screens show it without a reload. A short network failure no longer makes the contacts sync ask for a reconnect.
 - **Calendar choices and the Google sync no longer overwrite each other.** Ticking a calendar or saving a person rule at the moment a sync finishes keeps both.
 - **Google events without a title are shown,** as *(untitled)*, like those of ICS and CalDAV calendars. Clearing a title on a phone used to delete the event from the board.
 - **Calendar syncs are easier on small servers.** Google, ICS and CalDAV read a calendar's stored events once per run. They asked the database about every single event, for Google every 15 minutes.
