@@ -20,7 +20,8 @@ test.skip(!existsSync("/dev/full"), "needs /dev/full");
 const NEXT = "ghcr.io/svenger87/tiedenwerk:next";
 const STACK: Record<string, Service> = { db: { ref: "supabase/postgres:15.14.1.159" }, webapp: { ref: NEXT } };
 const HELD = `held sha256:web9 ${NEXT} 2026-12-20T03:00:00Z`;
-const STATE = `baseline 2026-12-01T00:00:00Z\n${HELD}\nprevious webapp sha256:web0 ${NEXT}\n`;
+const KEPT = `baseline 2026-12-01T00:00:00Z\n${HELD}\n`;
+const STATE = `${KEPT}previous webapp sha256:web0 ${NEXT}\n`;
 
 test("the updater keeps its state on a full disk, and finishes the run", () => {
   const r = new Rig({
@@ -34,13 +35,19 @@ test("the updater keeps its state on a full disk, and finishes the run", () => {
     const full = r.run();
     expect(full.status, full.out).toBe(0);
     expect(full.log).toContain("is the disk full?");
-    expect(full.state).toBe(STATE);
+    // The refused write takes the link with it, so the run's later writes have
+    // room: they drop only the image from before a recreate, as on any run that
+    // recreates nothing.
+    expect(full.log.split("is the disk full?").length - 1).toBe(1);
+    expect(full.state).toBe(KEPT);
 
-    // With room again it writes as before, and still holds the version back.
+    // With room again it writes as before: nothing was recreated, so there is
+    // no previous image to remember, and the version is still held back.
     writeFileSync(r.statePath, `${STATE}failures 2\n`);
     const room = r.run();
     expect(room.status, room.out).toBe(0);
-    expect(room.state).toBe(STATE);
+    expect(room.log).not.toContain("is the disk full?");
+    expect(room.state).toBe(KEPT);
     expect(existsSync(`${r.statePath}.tmp`)).toBe(false);
   } finally {
     r.cleanup();

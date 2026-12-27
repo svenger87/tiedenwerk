@@ -4544,8 +4544,8 @@ for svc in $RECREATE; do
   digests="$(docker image inspect -f '{{join .RepoDigests " "}}' "$id" 2>/dev/null || true)"
   log "before recreating: $svc runs ${id:-an unreadable image} (${ref:-?}${digests:+; $digests})"
 done
-{ state_kept="$(state_lines '$1 != "previous"')" && state_write "${state_kept:+$state_kept
-}$(printf '%s' "$PREVIOUS" | sed 's/^/previous /')"; } || true
+{ state_kept="$(state_lines '$1 != "previous"')" && state_write "$state_kept${PREVIOUS:+${state_kept:+
+}$(printf '%s' "$PREVIOUS" | sed 's/^/previous /')}"; } || true
 
 # 3b. Back up, but only when something is actually about to change, and
 # before `up -d` recreates anything or the webapp's entrypoint runs a
