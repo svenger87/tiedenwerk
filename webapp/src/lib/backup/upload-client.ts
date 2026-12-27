@@ -9,6 +9,13 @@ import { PART_BYTES } from "@/lib/backup/upload";
 
 const RETRY_WAITS_MS = [1_000, 3_000, 10_000, 30_000];
 
+/**
+ * What a proxy or a starting server answers in the restore's place. From 520
+ * on they are Cloudflare's: 524 is its "the server took too long", which the
+ * last part can meet while the family is being restored.
+ */
+const NOT_THE_RESTORE = [408, 429, 502, 503, 504, 520, 521, 522, 523, 524, 530];
+
 export interface PartResponse {
   status: number;
   answer: string;
@@ -48,8 +55,7 @@ export async function uploadArchive(
     for (let attempt = 0; ; attempt++) {
       try {
         response = await send(url, part, (bytes) => onProgress(offset + bytes >= file.size ? null : (offset + bytes) / file.size));
-        // A proxy's or a starting server's own answers, not the restore's.
-        if (response.finished || ![408, 429, 502, 503, 504].includes(response.status)) break;
+        if (response.finished || !NOT_THE_RESTORE.includes(response.status)) break;
         if (attempt >= waits.length) break;
       } catch (err) {
         if (attempt >= waits.length) throw err;

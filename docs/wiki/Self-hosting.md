@@ -339,7 +339,7 @@ Open Tiedenwerk on a device that isn't signed in, choose **Restore from a backup
 
 ### Behind a reverse proxy
 
-Tiedenwerk itself sets no limit on the pictures in an archive (the data in it has [one](#restoring-a-family-backup)) and writes it to disk as it arrives. The restore page sends it in parts of 1 MB, each a request of its own, so neither the time the whole upload takes nor a proxy's limit on the size of a request stands in the way: nginx's default of 1 MB and Cloudflare's 100 MB are both enough. The last part answers only when the family is restored, which with tens of gigabytes can take a proxy's patience; the page then asks again and gets the same answer.
+Tiedenwerk itself sets no limit on the pictures in an archive (the data in it has [one](#restoring-a-family-backup)) and writes it to disk as it arrives. The restore page sends it in parts of 1 MB, each a request of its own, so neither a time limit for one request nor a proxy's limit on its size stands in the way: nginx's default of 1 MB and Cloudflare's 100 MB are both enough. An upload that stops for ten minutes, or falls more than half an hour behind a steady 64 KB per second (half a megabit), is given up, because no other restore can run meanwhile. The last part answers only when the family is restored, which with tens of gigabytes can take a proxy's patience; the page then asks again and gets the same answer.
 
 Sending a `.zip` yourself in one request (`curl --data-binary @backup.zip … /api/import/archive`) works as before, within Node's five minutes for a request, and then a proxy needs room for all of it:
 

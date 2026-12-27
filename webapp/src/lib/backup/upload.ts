@@ -20,6 +20,15 @@
 export const PART_BYTES = 1024 * 1024;
 /** An upload nobody continues for this long is given up. */
 export const IDLE_MS = 10 * 60_000;
+/**
+ * The slowest an upload may be on average, and how far it may fall behind
+ * that. 64 KB/s is half a megabit, well under a slow home uplink; the half
+ * hour covers a slow start and pauses. Only bytes that got the archive further
+ * count, so neither repeated nor tiny parts keep an upload open: the whole of
+ * it takes at most size / MIN_BYTES_PER_SECOND + SLACK_MS.
+ */
+export const MIN_BYTES_PER_SECOND = 64 * 1024;
+export const SLACK_MS = 30 * 60_000;
 /** How long a finished upload still answers a repeated last part. */
 const KEEP_RESULT_MS = 5 * 60_000;
 
@@ -29,6 +38,12 @@ export interface UploadResult {
 }
 
 export type PartAnswer = { received: number } | { result: UploadResult } | { outOfOrder: number };
+
+export interface UploadLimits {
+  idleMs: number;
+  minBytesPerSecond: number;
+  slackMs: number;
+}
 
 export class ArchiveUpload {
   received = 0;
@@ -40,13 +55,17 @@ export class ArchiveUpload {
   private asked: (() => void) | null = null;
   private cancelled = false;
   private last: Promise<unknown> = Promise.resolve();
-  private idle: ReturnType<typeof setTimeout> | undefined;
+  private limit: ReturnType<typeof setTimeout> | undefined;
+  // Not Date.now: a clock set right during an upload must not end it.
+  private readonly started = performance.now();
+  private readonly limits: UploadLimits;
 
   constructor(
     readonly size: number,
     run: (body: ReadableStream<Uint8Array>) => Promise<UploadResult>,
-    private readonly idleMs = IDLE_MS,
+    limits: Partial<UploadLimits> = {},
   ) {
+    this.limits = { idleMs: IDLE_MS, minBytesPerSecond: MIN_BYTES_PER_SECOND, slackMs: SLACK_MS, ...limits };
     const body = new ReadableStream<Uint8Array>(
       {
         start: (c) => {
@@ -64,14 +83,14 @@ export class ArchiveUpload {
       },
       { highWaterMark: 0 },
     );
-    this.touch();
+    this.gotOn();
     this.result = run(body)
       .catch((err): UploadResult => {
         console.error("import/archive/parts: failed:", err);
         return { status: 500, body: JSON.stringify({ error: "Restore failed" }) };
       })
       .then((result) => {
-        clearTimeout(this.idle);
+        clearTimeout(this.limit);
         this.finished = result;
         return result;
       });
@@ -86,13 +105,12 @@ export class ArchiveUpload {
 
   private async take(offset: number, bytes: Uint8Array): Promise<PartAnswer> {
     if (this.finished) return { result: this.finished };
-    this.touch();
     if (offset + bytes.length > this.received) {
       if (offset !== this.received) return { outOfOrder: this.received };
       if (!(await this.deliver(bytes))) return { result: await this.result };
       this.received += bytes.length;
+      this.gotOn();
       if (this.received === this.size) {
-        clearTimeout(this.idle);
         if (await this.wanted()) this.end(() => this.controller.close());
       }
     }
@@ -121,14 +139,17 @@ export class ArchiveUpload {
     resolve?.();
   }
 
-  private touch() {
-    clearTimeout(this.idle);
+  /** The upload is further than before: sets how long it may take to get further still. */
+  private gotOn() {
+    clearTimeout(this.limit);
     if (this.received === this.size) return;
-    this.idle = setTimeout(() => {
+    const { idleMs, minBytesPerSecond, slackMs } = this.limits;
+    const due = this.started + slackMs + (this.received / minBytesPerSecond) * 1000;
+    this.limit = setTimeout(() => {
       // The reader fails, and cleans up after itself as for a broken upload.
-      this.end(() => this.controller.error(new Error("The upload of the backup stopped")));
-    }, this.idleMs);
-    this.idle.unref?.();
+      this.end(() => this.controller.error(new Error("The upload of the backup stopped or was too slow")));
+    }, Math.max(0, Math.min(idleMs, due - performance.now())));
+    this.limit.unref?.();
   }
 }
 
