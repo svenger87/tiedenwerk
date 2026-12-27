@@ -20,7 +20,7 @@ import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
 import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
-import { newAddressProblem, passwordNeededAgain } from "@/lib/camera-login";
+import { newAddressProblem, passwordNeededAgain, type AddressProblem } from "@/lib/camera-login";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
 import { withSettingLock } from "@/lib/setting-lock";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
@@ -310,11 +310,12 @@ async function storeSetting(family_id: string, key: string, value: any): Promise
     if (key === SETTINGS_KEYS.cameras) {
       const refused = newAddressProblem(value, previous);
       if (refused) {
-        const why =
-          refused.problem === "ambiguous"
-            ? "it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40"
-            : "this address cannot be read for certain; it has to start like rtsp://host or http://host, without a backslash or invisible characters";
-        return NextResponse.json({ error: `"${refused.camera}": ${why}` }, { status: 400 });
+        const why: Record<AddressProblem, string> = {
+          ambiguous: "it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40",
+          unreadable: "this address cannot be read for certain; it has to start like rtsp://host or http://host, without a backslash or invisible characters",
+          option: "an option after the # in this address can send the login to another host; remove it (transport may be tcp or udp)",
+        };
+        return NextResponse.json({ error: `"${refused.camera}": ${why[refused.problem]}` }, { status: 400 });
       }
       const camera = passwordNeededAgain(value, previous, SECRET_SENTINEL);
       if (camera !== null) {

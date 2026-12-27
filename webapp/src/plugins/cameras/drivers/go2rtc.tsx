@@ -265,7 +265,7 @@ function Go2rtcConfigForm() {
       (streamUrl.trim() !== editingCamera?.stream_url && addressProblem(streamUrl.trim())) ||
       (snapshotUrl.trim() !== (editingCamera?.snapshot_url ?? "") && addressProblem(snapshotUrl.trim()));
     if (problem) {
-      setError(t(problem === "ambiguous" ? "errorAddressAmbiguous" : "errorAddressUnreadable"));
+      setError(t(({ ambiguous: "errorAddressAmbiguous", unreadable: "errorAddressUnreadable", option: "errorAddressOption" } as const)[problem]));
       return;
     }
     if (doorbellId && takenBells.has(doorbellId)) {

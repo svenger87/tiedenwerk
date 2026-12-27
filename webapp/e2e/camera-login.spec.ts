@@ -59,6 +59,23 @@ test.describe("the login in an address", () => {
       expect(addressProblem(a), String(a)).toBeNull();
     }
   });
+  test("an option that can send the login to another host is not saved, the others are", () => {
+    for (const a of [
+      "rtsp://cam/s#transport=ws://other/", "rtsps://cam/s#transport=wss://other/", "rtsp://cam/s#transport=TCP",
+      "rtsp://cam/s#backchannel=0#transport=ws://other/", "rtsp://cam/s#transport=tcp#transport=ws://other/", "rtsp://u:p@10.0.0.5/s#transport=ws://other/",
+      "ffmpeg:rtsp://cam/s#input=-i http://other/{input}", "ffmpeg:rtsp://cam/s#video=h264#input=-http_proxy other -i {input}",
+      "ffmpeg:http://cam/s#timeout=5 -i {input}", "ffmpeg:rtsp://cam/s#raw=-f rtsp rtsp://other/s", "ffmpeg:rtsp://cam/s#video=-c:v copy -f rtsp rtsp://other/s",
+    ]) {
+      expect(addressProblem(a), a).toBe("option");
+    }
+    for (const a of [
+      "rtsp://cam/s#transport=tcp", "rtsp://cam/s#transport=udp#timeout=30", "rtsp://cam/s#transport=", "rtsp://cam/s#backchannel=0#media=video", "rtsp://cam/s?transport=x",
+      "ffmpeg:rtsp://cam/s#video=h264#audio=opus/16000#hardware=vaapi", "ffmpeg:rtsp://cam/s#input=rtsp/udp#raw=-crf 20#rotate=90#width=1280",
+      "ffmpeg:rtsp://cam/s#video=h264#drawtext=text='%{localtime}'", "http://cam/s#header=Referer: http://cam/", "rtsp://cam/s#",
+    ]) {
+      expect(addressProblem(a), a).toBeNull();
+    }
+  });
   test("an address without a password is left alone", () => {
     for (const a of ["rtsp://10.0.0.5:554/s", "rtsp://admin@cam/s", "rtsp://admin:@cam/s", "http://cam/a:b@c", "/api/cameras/webrtc?src=door", "", undefined]) {
       expect(loginInAddress(a), String(a)).toBeNull();
@@ -356,6 +373,38 @@ test.describe("the routes", () => {
       expect(await res.text()).not.toMatch(/other|oth\\t/);
     }
     expect(rows).toEqual(stored);
+  });
+
+  test("an option that would take a stored login to another host is refused, whichever login it is", async () => {
+    const option = "#transport=ws://evil.example/";
+    const auth = { username: "admin", password: PW, type: "digest" };
+    const cases: [string, Cam, Cam][] = [
+      ["auth", { stream_url: "rtsp://10.0.0.5/live", auth }, { stream_url: `rtsp://10.0.0.5/live${option}` }],
+      ["stream_auth", { snapshot_url: "http://10.0.0.99/s.jpg" }, { stream_url: `rtsp://10.0.0.5:554/live${option}` }],
+      ["snapshot_auth", { stream_url: "rtsp://10.0.0.6/live", auth: { ...auth, username: "sub" }, snapshot_url: `rtsp://admin:${PW}@10.0.0.5/s` }, { snapshot_url: `rtsp://10.0.0.5/s${option}` }],
+    ];
+    for (const [login, saved, change] of cases) {
+      rows.settings = [];
+      rows.integration_secrets = [];
+      expect((await save(saved)).status, login).toBe(200);
+      const camera = await shown();
+      expect(camera[login]?.username, login).toBe("admin");
+      const stored = structuredClone(rows);
+      const res = await save({ ...camera, ...change });
+      expect(res.status, login).toBe(400);
+      expect(await res.text(), login).not.toMatch(/evil|10\.0\.0|S3cr3t/);
+      expect(rows, login).toEqual(stored);
+    }
+  });
+
+  test("a camera saved with such an option before can still be edited, and its login goes nowhere new", async () => {
+    const stream_url = "rtsp://10.0.0.5/live#transport=ws://10.0.0.5:8000/";
+    rows.settings.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: [cam({ stream_url, auth: { username: "admin", type: "digest" } })] } });
+    rows.integration_secrets.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: { door: { auth: { password: PW } } } } });
+    expect((await save({ ...(await shown()), name: "Gate" })).status).toBe(200);
+    expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.5/live#transport=ws://other/" })).status).toBe(400);
+    // Without it the address reads clearly again, but the stored login was not used for a host known for certain.
+    expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.5/live" })).status).toBe(400);
   });
 
   test("an address whose login has no clear end is refused, without repeating it", async () => {

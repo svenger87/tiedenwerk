@@ -2154,6 +2154,7 @@
       "ownLoginRemove": "Supprimer cette connexion",
       "errorAddressAmbiguous": "On ne sait pas où se terminent les identifiants dans cette adresse. Saisissez-les dans les champs sous Authentification, ou écrivez / sous la forme %2F et @ sous la forme %40.",
       "errorAddressUnreadable": "Cette adresse ne peut pas être lue avec certitude. Elle doit commencer comme rtsp://hôte ou http://hôte et ne contenir ni barre oblique inverse ni caractère invisible. Dans un mot de passe, écrivez \\ sous la forme %5C.",
+      "errorAddressOption": "Une option après le # dans cette adresse peut envoyer les identifiants à un autre hôte. Supprimez-la. Pour transport, tcp et udp sont possibles.",
       "errorPasswordAgain": "Une adresse désigne maintenant un autre hôte, et le mot de passe enregistré n'a pas été saisi pour lui. Saisissez de nouveau le mot de passe sous Authentification.",
       "streamUrlPlaceholderRtsp": "rtsp://192.168.1.100:554/stream1",
       "streamUrlPlaceholderWebrtc": "http://192.168.1.100:8080/webrtc",

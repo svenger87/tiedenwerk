@@ -89,10 +89,33 @@ export function ambiguousAddress(address: unknown): boolean {
   return read(address)?.ambiguous ?? false;
 }
 
-/** Why an address is not saved: its host cannot be read for certain, or where its login ends. */
-export function addressProblem(address: unknown): "unreadable" | "ambiguous" | null {
+/**
+ * Whether an option behind the address (`#name=value`, read by go2rtc) can
+ * send its login to a host the address does not name.
+ *
+ * `transport` other than tcp and udp is an address of its own that go2rtc
+ * connects to instead. Behind `ffmpeg:`, `input` and `timeout` are written
+ * into the command line in front of the address, so only a template's name or
+ * a number is safe there; the others follow it, and may not name an address.
+ */
+function redirectingOption(address: unknown): boolean {
+  const [, ...options] = (read(address)?.tail ?? "").split("#");
+  return options.some((option) => {
+    const [, name, value] = /^([^=]+)=([\s\S]*)$/.exec(option) ?? [];
+    if (!name || name === "header") return false;
+    if (name === "transport") return !/^(?:tcp|udp)?$/.test(value);
+    if (name === "input" || name === "timeout") return !/^[\w/]*$/.test(value);
+    return value.includes("://");
+  });
+}
+
+export type AddressProblem = "unreadable" | "ambiguous" | "option";
+
+/** Why an address is not saved: its host cannot be read for certain, or where its login ends, or an option names another host. */
+export function addressProblem(address: unknown): AddressProblem | null {
   if (typeof address === "string" && (UNCLEAR.test(address) || NO_HOST.test(address))) return "unreadable";
-  return ambiguousAddress(address) ? "ambiguous" : null;
+  if (ambiguousAddress(address)) return "ambiguous";
+  return redirectingOption(address) ? "option" : null;
 }
 
 /** An address and the login typed into it; null when there is no password in it. */
@@ -108,7 +131,7 @@ export function loginInAddress(address: unknown): { address: string; login: Logi
 
 /** The machine an address names: its host, and with scheme and port. Null when that is not certain. */
 function machine(address: unknown): { host: string; endpoint: string } | null {
-  if (addressProblem(address) === "unreadable") return null;
+  if (addressProblem(address) === "unreadable" || redirectingOption(address)) return null;
   const parts = read(address);
   if (!parts) return null;
   const head = parts.head.trim().toLowerCase();
@@ -248,7 +271,7 @@ export function passwordNeededAgain(value: unknown, previous: unknown, masked: s
 }
 
 /** The first camera with an address changed to one that is not saved, and why, else null. */
-export function newAddressProblem(value: unknown, previous: unknown): { camera: string; problem: "unreadable" | "ambiguous" } | null {
+export function newAddressProblem(value: unknown, previous: unknown): { camera: string; problem: AddressProblem } | null {
   for (const camera of (camerasOf(value) ?? []) as (Camera | null)[]) {
     const before = cameraIn(previous, camera?.id);
     for (const name of ADDRESSES) {
