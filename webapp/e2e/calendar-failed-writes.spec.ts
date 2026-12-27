@@ -25,6 +25,10 @@ type Row = Record<string, any>;
 const FAMILY = "c1a0de00-0139-4000-8000-00000000f001";
 const CAL = "c1a0de00-0139-4000-8000-00000000ca01";
 
+/** The feed's address on the home network; the server's own is refused for feeds. */
+const FEED = "http://192.168.178.20";
+const realFetch = globalThis.fetch;
+
 let server: Server;
 let base = "";
 let tables: Record<string, Row[]> = {};
@@ -101,12 +105,17 @@ test.beforeAll(async () => {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).startsWith(`${FEED}/`)
+      ? realFetch(String(input).replace(FEED, base), { headers: init?.headers, signal: init?.signal, redirect: init?.redirect })
+      : realFetch(input, init)) as typeof fetch;
   for (const k of ENV) before[k] = process.env[k];
   process.env.POSTGREST_URL = base;
   process.env.TIEDENWERK_SERVICE_ROLE_KEY ??= "failed-writes-stub-key";
   process.env.CRON_SECRET = "failed-writes-cron";
 });
 test.afterAll(() => {
+  globalThis.fetch = realFetch;
   for (const k of ENV) {
     if (before[k] === undefined) delete process.env[k];
     else process.env[k] = before[k];
@@ -145,7 +154,7 @@ const SOURCES: Source[] = [
   {
     name: "ICS",
     errorColumn: "ics_last_error",
-    row: () => ({ ics_url: `${base}/feed.ics`, caldav_url: null }),
+    row: () => ({ ics_url: `${FEED}/feed.ics`, caldav_url: null }),
     scheduled: () => syncIcsCalendar(CAL, calendar().ics_url, calendar().ics_etag ?? null, null, [], range()),
     syncNow: () => syncFamilyIcsCalendars(FAMILY),
     allFamilies: cronIcsRun,
