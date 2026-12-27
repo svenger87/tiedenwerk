@@ -50,6 +50,8 @@ If you paste a URL with the login in it (`rtsp://user:pass@…`), saving moves t
 
 A `/`, `?` or `#` in a password typed into a URL has to be written as `%2F`, `%3F` or `%23`, and an `@` as `%40`. Where it can't be told where the login ends, saving refuses the URL and says so. A URL with a backslash or an invisible control character is refused as well; write a `\` in a password as `%5C`.
 
+Options behind a `#` may be names or numbers, such as `ffmpeg:rtsp://…#video=h264` or `#width=1280`, and `#transport=` may be `tcp`, `udp` or a `ws://` address on the camera's own host. Free ffmpeg arguments behind an `ffmpeg:` address are not saved any more; put them into a named stream in `go2rtc.yaml`. A camera saved with them before keeps playing.
+
 Only a login in front of the address (`user:pass@`) is recognised. One in the query (`?user=…&pwd=…`, or a go2rtc address with a camera's whole URL in `src=`) stays readable for every screen of the family; use the fields or a named stream in `go2rtc.yaml` instead.
 
 **Snapshot URL is optional for RTSP.** It used to be effectively required, because an empty one fell back to the RTSP URL and nothing could open it. Leave it blank unless your camera publishes an HTTP still image you would rather use.
