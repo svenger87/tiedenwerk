@@ -60,6 +60,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **At night the screensaver's clock wanders across the screen.** Every four minutes it fades out and comes back somewhere else, instead of moving by a few pixels, so the digits do not sit in one place on an OLED panel for ten hours.
+- **Home rests while the screensaver covers it.** The photo, stocks and vehicles cards stop turning, quotes are not asked for, and on a wall screen the page underneath is not painted. All of it is back the moment somebody wakes the screen.
+- **Weather effects draw less on very large screens.** The picture they are drawn on has at most as many pixels as a 1920×1200 screen and is scaled up beyond that; on a 4K screen it had more than three times as many. Smaller screens look as before.
 - **A lock says "Locked" only when it is.** After a tap the tile and the details read *Locking…* or *Unlocking…* (an alarm panel: *Arming…*) until Home Assistant reports it done. If nothing has changed after about 15 seconds, *Not confirmed* stands beside the state it still has. Until now the tile showed the end result at once.
 - **Opening a camera no longer makes your screen ask a Google server.** Live video used Google's STUN server on every connection, even at home. Now none is asked unless you enter one in the camera's settings; if live video stops starting away from home, that is the field to fill in. go2rtc itself still asks public servers unless you configure it not to: see [Cameras](docs/wiki/Cameras.md).
 - **The smaller camera stream for away from home is set per camera.** If you use the go2rtc streams `hikvision` or `amcrest_hd` by name, add `&away=hikvision_wan` or `&away=amcrest_wan` to that camera's stream URL to keep getting the smaller stream when you are out. The switch was fixed to those two names, which failed for a household without the smaller ones.
@@ -136,6 +139,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A layout somebody else saved meanwhile no longer costs you your work.** Beside *Reload* the editor now offers *Save as a copy* and *Overwrite anyway*. Changes kept while Settings were locked come back with the same choice instead of being dropped.
 - **Calendar sync no longer hides events it could not save.** If the database refused an event during an ICS or CalDAV sync, the sync still counted as complete and the event could be missing for a week. It is now tried again at the next runs and shown in Settings; Google calendars with unsaved events are named there as well. If the database cannot read a family's person rules or sync range, that family's calendars wait for the next run instead of losing their people; other families sync as usual.
 - **A calendar feed that stops working says so.** Settings → Calendar → iCalendar feeds shows why the last sync of a feed failed, and the settings index, the calendar page and the diagnostics now agree on which calendars have a problem, a Google sync that failed as a whole included. A household with only ICS or CalDAV calendars is no longer called "not connected" in the diagnostics.
 - **A new sync range takes effect at the next sync.** Raising it from two months to a year could show nothing new for up to a week. After this update every ICS and CalDAV calendar is read in full once.
