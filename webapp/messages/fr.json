@@ -4824,7 +4824,6 @@
     "toastUpdateFailed": "Échec de la mise à jour du tableau de bord",
     "toastDeleteFailed": "Échec de la suppression du tableau de bord",
     "selector": {
-      "newDashboard": "Nouveau tableau de bord"
     },
     "entityState": {
       "on": "Allumé",
@@ -5313,8 +5312,7 @@
       "filterAll": "Tous",
       "selectedCount": "{count} sélectionné(s)",
       "loading": "Chargement des entités…",
-      "noResults": "Aucune entité trouvée",
-      "addCount": "{count, plural, one {Ajouter #} other {Ajouter #}}"
+      "noResults": "Aucune entité trouvée"
     },
     "domainLabels": {
       "sensor": "Capteurs",

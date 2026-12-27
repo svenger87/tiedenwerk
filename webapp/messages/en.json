@@ -4824,7 +4824,6 @@
     "toastUpdateFailed": "Failed to update dashboard",
     "toastDeleteFailed": "Failed to delete dashboard",
     "selector": {
-      "newDashboard": "New dashboard"
     },
     "entityState": {
       "on": "On",
@@ -5313,8 +5312,7 @@
       "filterAll": "All",
       "selectedCount": "{count} selected",
       "loading": "Loading entities…",
-      "noResults": "No entities found",
-      "addCount": "{count, plural, one {Add #} other {Add #}}"
+      "noResults": "No entities found"
     },
     "domainLabels": {
       "sensor": "Sensors",

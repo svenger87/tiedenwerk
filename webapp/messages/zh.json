@@ -4824,7 +4824,6 @@
     "toastUpdateFailed": "更新仪表盘失败",
     "toastDeleteFailed": "删除仪表盘失败",
     "selector": {
-      "newDashboard": "新仪表盘"
     },
     "entityState": {
       "on": "开",
@@ -5313,8 +5312,7 @@
       "filterAll": "全部",
       "selectedCount": "已选 {count} 个",
       "loading": "正在加载实体…",
-      "noResults": "未找到实体",
-      "addCount": "{count, plural, one {添加 #} other {添加 #}}"
+      "noResults": "未找到实体"
     },
     "domainLabels": {
       "sensor": "传感器",

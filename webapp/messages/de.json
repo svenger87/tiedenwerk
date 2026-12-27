@@ -4824,7 +4824,6 @@
     "toastUpdateFailed": "Dashboard konnte nicht aktualisiert werden",
     "toastDeleteFailed": "Dashboard konnte nicht gelöscht werden",
     "selector": {
-      "newDashboard": "Neues Dashboard"
     },
     "entityState": {
       "on": "Ein",
@@ -5313,8 +5312,7 @@
       "filterAll": "Alle",
       "selectedCount": "{count} ausgewählt",
       "loading": "Lade Entitäten…",
-      "noResults": "Keine Entitäten gefunden",
-      "addCount": "{count, plural, one {# hinzufügen} other {# hinzufügen}}"
+      "noResults": "Keine Entitäten gefunden"
     },
     "domainLabels": {
       "sensor": "Sensoren",
