@@ -28,6 +28,8 @@ const TICK: Duration = Duration::from_secs(2);
 /// renews it every 30 s while the alarm lasts; a page that died can't keep
 /// a panel lit all night.
 const ALERT_LEASE: Duration = Duration::from_secs(90);
+/// How long after an alarm no update restarts a wall screen.
+const CALM_AFTER_ALERT: Duration = Duration::from_secs(600);
 
 fn alert_live(until: Option<Instant>, now: Instant) -> bool {
     until.is_some_and(|until| now < until)
@@ -41,8 +43,10 @@ pub(crate) enum Night {
     Normal,
 }
 
+/// A field this version doesn't know is ignored: server and app update
+/// apart, and one new rule must not cost an older screen all the others.
 #[derive(Clone, Deserialize, Serialize, PartialEq, Debug)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Policy {
     pub night: Night,
     pub from: String,
@@ -59,6 +63,8 @@ struct State {
     radar: bool,
     /// A live alarm on the page holds the display on until then.
     alert_until: Option<Instant>,
+    /// When the last alarm ended: its `false`, else the end of its lease.
+    alert_ended: Option<Instant>,
     /// What was applied last: (wall screen, display on).
     applied: Option<(bool, bool)>,
 }
@@ -73,6 +79,7 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
         last_presence: None,
         radar: false,
         alert_until: None,
+        alert_ended: None,
         applied: None,
     });
     f(state)
@@ -198,8 +205,12 @@ pub(crate) fn presence(app: &AppHandle, detected: bool) {
 /// for ALERT_LEASE from now, `false` gives it back to the rules at once.
 pub(crate) fn alert(app: &AppHandle, active: bool) {
     let changed = with(|s| {
-        let was = alert_live(s.alert_until, Instant::now());
-        s.alert_until = active.then(|| Instant::now() + ALERT_LEASE);
+        let now = Instant::now();
+        let was = alert_live(s.alert_until, now);
+        s.alert_until = active.then(|| now + ALERT_LEASE);
+        if was || active {
+            s.alert_ended = Some(s.alert_until.unwrap_or(now));
+        }
         was != active
     });
     if changed {
@@ -239,11 +250,21 @@ fn local_now(policy: Option<&Policy>) -> NaiveTime {
 
 /// Whether a wall screen may install an update now (RFC-025 §9): in the
 /// family's night window (their quiet time, whatever the display does
-/// then), else 03:00–05:00, and nobody has touched it for ten minutes.
+/// then), else 03:00–05:00, nobody has touched it for ten minutes, and no
+/// alarm is live or ended less than ten minutes ago: the restart would take
+/// the warning off the screen.
 pub(crate) fn quiet_for_update() -> bool {
-    let (policy, idle) = with(|s| (s.policy.clone(), s.last_activity.elapsed()));
+    let (policy, idle, alert_ended) = with(|s| (s.policy.clone(), s.last_activity.elapsed(), s.alert_ended));
+    if !calm_since_alert(alert_ended, Instant::now()) {
+        return false;
+    }
     let idle = platform::idle().map_or(idle, |system| idle.min(system));
     update_allowed(policy.as_ref(), local_now(policy.as_ref()), idle)
+}
+
+/// `ended`: when the last alarm ended, or will if the page stops renewing it.
+fn calm_since_alert(ended: Option<Instant>, now: Instant) -> bool {
+    ended.is_none_or(|ended| now >= ended + CALM_AFTER_ALERT)
 }
 
 fn update_allowed(policy: Option<&Policy>, local: NaiveTime, idle: Duration) -> bool {
@@ -509,6 +530,28 @@ mod tests {
         // No policy: 03:00–05:00.
         assert!(update_allowed(None, at(4, 0), quiet));
         assert!(!update_allowed(None, at(2, 0), quiet));
+    }
+
+    #[test]
+    fn no_update_during_an_alarm_or_just_after_it() {
+        let t0 = Instant::now();
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        assert!(calm_since_alert(None, t0));
+        // Live: its lease ends in the future.
+        assert!(!calm_since_alert(Some(t0 + ALERT_LEASE), t0));
+        // Over a moment ago, then long enough ago.
+        assert!(!calm_since_alert(Some(t0), t0));
+        assert!(!calm_since_alert(Some(t0), t0 + minutes(9)));
+        assert!(calm_since_alert(Some(t0), t0 + minutes(10)));
+    }
+
+    #[test]
+    fn a_rule_from_a_newer_server_is_ignored_and_the_others_hold() {
+        let newer = r#"{"night":"off","from":"20:00","to":"06:30","timeZone":"Europe/Berlin","dayOffAfter":30,"brightness":{"night":10}}"#;
+        assert_eq!(serde_json::from_str::<Policy>(newer).unwrap(), policy(Night::Off, Some(30)));
+        // A rule that is missing or wrong is still refused.
+        assert!(serde_json::from_str::<Policy>(r#"{"night":"off","from":"20:00"}"#).is_err());
+        assert!(serde_json::from_str::<Policy>(&newer.replace("\"off\"", "\"dim\"")).is_err());
     }
 
     #[test]
