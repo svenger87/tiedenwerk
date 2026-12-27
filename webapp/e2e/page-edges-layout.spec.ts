@@ -68,7 +68,8 @@ for (const route of ["/news", "/birthdays", "/calendar", "/todos", "/shopping", 
     const header = title.locator("xpath=ancestor::div[contains(@class,'justify-between')][1]");
     for (const { name, width, height } of SCREENS) {
       await page.setViewportSize({ width, height });
-      await expect.poll(async () => Math.round((await header.boundingBox())!.y), { message: name }).toBe(32);
+      // No box for a moment while the loading state's header gives way to the page's.
+      await expect.poll(async () => Math.round((await header.boundingBox())?.y ?? NaN), { message: name }).toBe(32);
       await shot(page, `${name}${route.replace("/", "-")}`);
     }
   });
