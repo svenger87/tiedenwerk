@@ -60,3 +60,22 @@ test("an HTML end tag with whitespace and an ignored attribute still ends the sc
   const html = '<script type=application/ld+json>{"@type":"Recipe","name":"Odd end tag"}</script\t\n bar><p>after</p>';
   expect(extractRecipeFromHtml(html)?.name).toBe("Odd end tag");
 });
+
+test("HTML in the text fields is read as text", () => {
+  const recipe = extractRecipeFromHtml(script({
+    "@type": "Recipe",
+    name: "Mac &amp; Cheese",
+    description: "&lt;p&gt;Schnell &amp;amp; gut&lt;/p&gt;",
+    image: "https://example.com/a.jpg?w=1&amp;h=2",
+    recipeIngredient: ["200&nbsp;g <b>Mehl</b>", "&frac12; TL Salz"],
+    recipeInstructions: [{ "@type": "HowToStep", text: "Ofen auf 180 &deg;C<br>vorheizen." }, "Kerntemperatur < 60 °C halten."],
+  }))!;
+  expect(recipe.name).toBe("Mac & Cheese");
+  // Escaped twice: once is undone, the way the page itself would show it.
+  expect(recipe.description).toBe("Schnell &amp; gut");
+  expect(recipe.image).toBe("https://example.com/a.jpg?w=1&h=2");
+  expect(recipe.recipeIngredient).toEqual(["200 g Mehl", "½ TL Salz"]);
+  expect(recipe.recipeInstructions).toEqual([
+    { "@type": "HowToStep", text: "Ofen auf 180 °C\nvorheizen." }, "Kerntemperatur < 60 °C halten.",
+  ]);
+});

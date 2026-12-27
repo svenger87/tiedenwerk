@@ -52,3 +52,11 @@
 # (allowance-pay-days-db.spec.ts).
 > ^procacl\|public\.pay_pocket_money_allowance_for\(p_account_id uuid, p_amount_cents integer, p_note text, p_expected_last timestamp with time zone, p_due date\)\|service_role\|EXECUTE\|f\|f$
 > ^procacl\|public\.(pocket_money_allowance_since|people_restored_allowance_since)\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|t$
+
+# 143_recipe_edits_keep_both.sql: an edit of a recipe saved whole. Called by
+# the browser through /rpc, SECURITY INVOKER: it writes what the caller could
+# write under row-level security. The two trigger functions are SECURITY
+# INVOKER with the default grants like 131's and cannot be called through
+# /rpc (recipe-edits-keep-both-db.spec.ts).
+> ^procacl\|public\.save_recipe_edit\(p_recipe_id uuid, p_rev uuid, p_fields jsonb, p_ingredients jsonb, p_tags_add text\[\], p_tags_remove text\[\]\)\|(authenticated|service_role)\|EXECUTE\|f\|f$
+> ^procacl\|public\.(recipes_track_content|recipe_parts_track_content)\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$

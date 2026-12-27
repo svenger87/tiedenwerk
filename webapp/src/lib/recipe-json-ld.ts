@@ -84,6 +84,43 @@ function findRecipe(data: unknown): SchemaOrgRecipe | null {
   return null;
 }
 
+/** The fields a family reads. An address in `image` is escaped the same way ("?a=1&amp;b=2"). */
+const TEXT_FIELDS = ["name", "description", "image", "recipeYield", "recipeIngredient", "recipeInstructions"] as const;
+
+/**
+ * Many sites put HTML into these fields: "Mac &amp; Cheese", "180 &deg;C",
+ * "<p>…</p>". Their entities are decoded and their tags dropped, a break or
+ * the end of a block becoming a new line.
+ */
+function withPlainText(recipe: SchemaOrgRecipe, document: Document): SchemaOrgRecipe {
+  const decoder = document.createElement("textarea");
+  const plain = (text: string): string => {
+    let out = text;
+    if (out.includes("&")) {
+      // A textarea's content is text: entities are decoded, tags stay as written.
+      decoder.innerHTML = out.replace(/<\/textarea/gi, "");
+      out = decoder.value;
+    }
+    return out
+      .replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6])\s*>/gi, "\n")
+      .replace(/<\/?[a-z][^<>]*>/gi, "")
+      .replace(/\u00a0/g, " ")
+      .trim();
+  };
+  const walk = (value: unknown): unknown => {
+    if (typeof value === "string") return plain(value);
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, key.startsWith("@") ? v : walk(v)]));
+    }
+    return value;
+  };
+  const out = { ...recipe } as Record<string, unknown>;
+  for (const field of TEXT_FIELDS) if (field in out) out[field] = walk(out[field]);
+  if (typeof out.name === "string") out.name = out.name.replace(/\s+/g, " ");
+  return out as unknown as SchemaOrgRecipe;
+}
+
 /** Find the first Schema.org Recipe in a page's JSON-LD scripts. */
 export function extractRecipeFromHtml(html: string): SchemaOrgRecipe | null {
   const dom = new JSDOM(html);
@@ -95,7 +132,7 @@ export function extractRecipeFromHtml(html: string): SchemaOrgRecipe | null {
 
       try {
         const recipe = findRecipe(JSON.parse(script.textContent?.trim() ?? ""));
-        if (recipe) return recipe;
+        if (recipe) return withPlainText(recipe, dom.window.document);
       } catch {
         // A malformed JSON-LD script must not hide a valid one later on.
       }

@@ -129,6 +129,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Two people can edit one recipe.** Saving a recipe used to undo what somebody else had changed while the form was open: an ingredient added on another device was deleted again and a corrected amount put back. Both changes are now kept. When both changed the same thing, the page shows the other version and asks which one to keep. A browser tab that still runs the previous version cannot undo another device's change of the last day either; it says the recipe could not be saved until the page is reloaded.
+- **A finished timer is on every page, with a button that stops it.** Only Home showed it, so a wall screen with a recipe open beeped with nothing to tap. One quiet line at the top now says which timer has ended, also when the browser may not play a sound yet, and also over an open dialog. After an hour it is on Home only. A timer or message that could not be dismissed says so.
+- **Imported recipes read better.** "2 Dose/n Tomaten", "1 Zwiebel(n)" and "2 bis 3 Möhren" are understood, as are ounces, pounds, cloves, sticks and "1,000 g". HTML codes such as `&amp;` and `&deg;` no longer end up in titles and steps. Recipe pages show cups, spoons, cans and other units in your language.
+- **The week's shopping buys fewer packs.** Amounts are added up across the week's meals and rounded once, so two meals that need 1.25 packs each put 3 on the list, not 4.
+- **"Move to tomorrow" keeps what you changed in the meal.** Changed servings, people or a note were dropped. Closing a changed meal now asks first.
+- **Drawing with a hand on the screen.** A second finger or a resting palm no longer ends the line or pulls it across the note.
 - **Settings are no longer overwritten when they could not be loaded.** After a short outage, one tap on a page such as Plugins, News, Widgets or Screensaver could replace the family's saved choices with defaults. These pages now say that the settings could not be loaded and offer a retry, and no setting is saved before it has been read.
 - **Cameras survive a hiccup.** When the camera list or its stored passwords can't be read, adding or changing a camera is refused with a message instead of removing the other cameras or their passwords. A failed load no longer looks like "no cameras".
 - **Countdowns are added and removed one at a time.** Adding one while the list had not loaded removed all the others, and two screens adding at the same moment lost one. The card also says when the countdowns could not be loaded.
