@@ -16,5 +16,5 @@ export async function POST(request: NextRequest) {
 async function run(): Promise<Response> {
   const result = await commitInterest(createAdminClient() as unknown as PocketMoneyClient, new Date());
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 500 });
-  return NextResponse.json({ ok: true, committed: result.committed });
+  return NextResponse.json({ ok: true, committed: result.committed, succeeded: result.committed, failed: result.failed });
 }

@@ -16,5 +16,5 @@ export async function POST(request: NextRequest) {
 async function run(): Promise<Response> {
   const result = await accrueInterest(createAdminClient() as unknown as PocketMoneyClient, new Date());
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 500 });
-  return NextResponse.json({ ok: true, updated: result.updated, processed: result.processed });
+  return NextResponse.json({ ok: true, updated: result.updated, processed: result.processed, succeeded: result.updated, failed: result.failed });
 }

@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
 async function run(): Promise<Response> {
   try {
     const result = await extendAllSeries(createAdminClient(), new Date());
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, succeeded: result.series });
   } catch (error) {
     console.error("extend-event-series failed", error);
     return NextResponse.json({ error: "could not extend repeating events" }, { status: 500 });

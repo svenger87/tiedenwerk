@@ -22,15 +22,19 @@ type Db = ReturnType<typeof createAdminClient>;
 
 /**
  * Why an answer counts as a failed run, or null. Besides an error status:
- * the sync jobs answer 200 with how many families or calendars worked and
- * failed, and none working is the job failing.
+ * the jobs that go through families, calendars or accounts one by one answer
+ * 200 with how many worked and failed, and none working is the job failing.
+ * The notification queue counts pushes as `failed`, which say nothing about
+ * the job, and what it could not work on at all as `errors`.
  */
 async function failureOf(res: Response): Promise<string | null> {
   // The status only, as for a throw below: the log has the reason.
   if (!res.ok) return `HTTP ${res.status}`;
   const body = (await res.clone().json().catch(() => null)) as Record<string, unknown> | null;
-  const worked = body?.succeeded ?? body?.synced;
-  if (worked === 0 && typeof body?.failed === "number" && body.failed > 0) return `all ${body.failed} failed`;
+  const [worked, failed] = typeof body?.errors === "number"
+    ? [body.processed, body.errors]
+    : [body?.succeeded ?? body?.synced, body?.failed];
+  if (worked === 0 && typeof failed === "number" && failed > 0) return `all ${failed} failed`;
   return null;
 }
 
