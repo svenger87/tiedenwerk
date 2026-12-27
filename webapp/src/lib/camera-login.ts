@@ -108,12 +108,12 @@ function options(address: unknown): { name: string; value: string }[] {
  * `transport` other than tcp and udp is an address of its own that go2rtc
  * connects to instead. Behind `ffmpeg:` the options become arguments of its
  * command line, where the login stands too: a free one can name another
- * host, or a file such as that command line. `header` is only sent along.
+ * host, or a file such as that command line. Other sources keep them to themselves.
  */
 function redirectingOption(address: unknown): boolean {
+  const toFfmpeg = /(?:^|:)\s*ffmpeg:/i.test(read(address)?.head ?? "");
   return options(address).some(({ name, value }) => {
-    if (name === "header") return false;
-    if (name !== "transport") return !PLAIN_VALUE.test(value);
+    if (name !== "transport") return toFfmpeg && !PLAIN_VALUE.test(value);
     const socket = WEBSOCKET.exec(value)?.[1].toLowerCase();
     return !/^(?:tcp|udp)?$/.test(value) && (socket === undefined || socket !== named(address)?.host);
   });

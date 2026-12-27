@@ -76,7 +76,8 @@ test.describe("the login in an address", () => {
     for (const a of [
       "rtsp://cam/s#transport=tcp", "rtsp://cam/s#transport=udp#timeout=30", "rtsp://cam/s#transport=", "rtsp://cam/s#backchannel=0#media=video", "rtsp://cam/s?transport=x",
       "ffmpeg:rtsp://cam/s#video=h264#audio=opus/16000#hardware=vaapi", "ffmpeg:rtsp://cam/s#input=rtsp/udp#rotate=-90#width=1280#height=-1#bitrate=2M", "ffmpeg:rtsp://cam/s#input=my-template",
-      "rtsp://u:p@10.0.0.5:554/s#transport=ws://10.0.0.5/rtspoverwebsocket", "rtsp://Cam/s#transport=wss://cam:8443", "http://cam/s#header=Referer: http://cam/", "rtsp://cam/s#",
+      "rtsp://u:p@10.0.0.5:554/s#transport=ws://10.0.0.5/rtspoverwebsocket", "rtsp://Cam/s#transport=wss://cam:8443",
+      'webrtc:ws://cam/webrtc_ws#format=openipc#ice_servers=[{"urls":"stun:stun.example:3478"}]', "http://cam/s#header=Referer: http://cam/", "rtsp://cam/s#",
     ]) {
       expect(addressProblem(a), a).toBeNull();
     }
