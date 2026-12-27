@@ -70,7 +70,7 @@ curl -H "Authorization: Bearer $TOKEN" "$URL/family/summary"
 ```
 
 To check that the address and the token are right, call `$URL/info`. It
-answers with the token's name and permissions.
+answers with the token's name and permissions, and needs `family:read` too.
 
 ## Add something to the shopping list
 
@@ -160,8 +160,8 @@ An error comes with a sentence for you and a `code` for your program:
 | Status | What it means | What to do |
 |---|---|---|
 | `400` | Something in the request is wrong; the text says what | Correct it, don't repeat it |
-| `401` | The token is wrong, revoked or expired | Create a new token |
-| `403` | The token doesn't have this permission, or the request came over plain `http` from the internet | Make a token with the permission, or use `https` |
+| `401` | The token is wrong, revoked or expired, **or it doesn't have the permission this call needs**. The answer is the same for all of them | Look up the call's permission under [All calls](#all-calls). If your token doesn't have it, make a new token with it ticked |
+| `403` | Tiedenwerk refuses this request, though the token is fine: it came over plain `http` from the internet, it needs a parent's OK and the family has no settings PIN, or only a person may do it. The text says which | Use `https`, set a settings PIN, or do it on a screen |
 | `404` | It doesn't exist, or no longer | Don't repeat it |
 | `409` | The key was already used. With `"reason": "in_progress"` the first request is still running, or it broke off halfway | See below |
 | `429` | Too many requests | Wait as many seconds as the `Retry-After` header says |

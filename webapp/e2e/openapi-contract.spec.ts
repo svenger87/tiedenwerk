@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { ACTION_STATUS_SCOPES } from "../src/lib/home/action-requests";
 import yaml from "js-yaml";
 import { API_ERROR_CODES } from "../src/lib/api-error";
-import { INTEGRATION_SCOPES } from "../src/lib/integration-auth";
+import { NextRequest, NextResponse } from "next/server";
+import { hashIntegrationToken, INTEGRATION_SCOPES } from "../src/lib/integration-auth";
+import { withIntegrationAuth } from "../src/lib/integration-route";
 import { DOORBELL_DOMAINS, DOORBELL_ENTITY_PATTERN } from "../src/lib/camera-takeover";
 import {
   DEFERRED_SERVICES,
@@ -155,6 +157,26 @@ test.describe("the guide in the wiki", () => {
     expect([...table.matchAll(/^\| `([a-z_]+:[a-z]+)` \|/gm)].map((m) => m[1]).sort()).toEqual([...INTEGRATION_SCOPES].sort());
     const ports = [...guide.matchAll(/http:\/\/[\d.]+:(\d+)/g)].map((m) => m[1]);
     expect(new Set(ports)).toEqual(new Set(["3001"]));
+  });
+
+  test("names a missing permission under the status the server gives it", async () => {
+    const token = "kbi_guide-test";
+    const res = await withIntegrationAuth(
+      new NextRequest("http://localhost/api/integration/v1/lists/shopping", { method: "POST", headers: { authorization: `Bearer ${token}` } }),
+      "shopping:write",
+      async () => NextResponse.json({}),
+      {
+        lookup: async () => ({
+          id: "t", family_id: "f", name: "t", scopes: ["family:read"], token_hash: hashIntegrationToken(token),
+          expires_at: null, revoked_at: null, last_used_at: null, oauth_client_id: null, resource: null,
+        }),
+        touch: async () => {},
+      },
+    );
+    const errors = guide.slice(guide.indexOf("## When something goes wrong"), guide.indexOf("## All calls"));
+    const rows = [...errors.matchAll(/^\| `(\d{3})` \| (.+?) \|/gm)];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((m) => /permission/.test(m[2])).map((m) => Number(m[1]))).toEqual([res.status]);
   });
 });
 
