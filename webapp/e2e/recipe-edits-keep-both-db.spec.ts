@@ -8,7 +8,8 @@ import { acquireWholeDatabase, dbContainer, releaseWholeDatabase } from "./whole
  * Two people editing one recipe (migrations/143_recipe_edits_keep_both.sql):
  * save_recipe_edit() writes an edit whole and only on the recipe it was
  * worked out against, and a tab of the previous version, which writes the
- * tables itself, cannot undo what another device saved with it.
+ * tables itself, cannot undo what another device saved with it. A restored
+ * recipe is nobody's edit (146_recipes_restored_unedited.sql).
  *
  * Against the stack's database, in a family of its own, removed afterwards.
  * Needs a running stack: FAMILY_CODE says there is one (e2e.yml sets it).
@@ -17,7 +18,9 @@ import { acquireWholeDatabase, dbContainer, releaseWholeDatabase } from "./whole
 test.skip(!process.env.FAMILY_CODE, "needs FAMILY_CODE: a running stack");
 test.describe.configure({ mode: "serial" });
 
-const MIGRATION = readFileSync(join(process.cwd(), "docker", "migrations", "143_recipe_edits_keep_both.sql"), "utf8");
+const MIGRATION = ["143_recipe_edits_keep_both.sql", "146_recipes_restored_unedited.sql"]
+  .map((file) => readFileSync(join(process.cwd(), "docker", "migrations", file), "utf8"))
+  .join("\n");
 const id = (tail: string) => `c1a0de00-0143-4000-8000-0000000000${tail}`;
 const FAMILY = id("f1");
 const OTHER_FAMILY = id("f2");
@@ -203,6 +206,21 @@ test("a new recipe with its ingredients is nobody's change yet, and can be edite
     INSERT INTO recipe_ingredients (recipe_id, name) VALUES ('${HEFE}', 'Wasser');`);
   expect(created.ok, created.out).toBe(true);
   expect(as(B, `UPDATE recipes SET title = 'Neuer' WHERE id = '${HEFE}';`).ok).toBe(true);
+});
+
+test("a restored recipe keeps its age and is nobody's change; what the server adds to an old one is", () => {
+  const old = `INSERT INTO recipes (id, family_id, title, created_at) VALUES ('${HEFE}', '${FAMILY}', 'Alt', now() - interval '1 week');`;
+  const parts = `INSERT INTO recipe_ingredients (recipe_id, name) VALUES ('${HEFE}', 'Wasser');
+    WITH t AS (INSERT INTO recipe_tags (family_id, name) VALUES ('${FAMILY}', 'claude-alt') RETURNING id)
+    INSERT INTO recipe_tag_assignments SELECT '${HEFE}', id FROM t;`;
+  // As src/lib/backup/restore-db.ts writes them: one transaction, marked as a restore.
+  const restored = as(null, `DO $$ BEGIN PERFORM set_config('kinboard.restore', 'on', true); END $$; ${old} ${parts}`);
+  expect(restored.ok, restored.out).toBe(true);
+  expect(psql(`SELECT content_changed_at IS NULL, created_at < now() - interval '6 days' FROM recipes WHERE id = '${HEFE}'`)).toBe("t|t");
+  expect(as(B, `UPDATE recipes SET title = 'Neuer' WHERE id = '${HEFE}';`).ok).toBe(true);
+  // Outside a restore the server's ingredient counts, as before.
+  expect(as(null, `INSERT INTO recipe_ingredients (recipe_id, name) VALUES ('${HEFE}', 'Salz');`).ok).toBe(true);
+  expect(as(B, `UPDATE recipes SET title = 'Zopf' WHERE id = '${HEFE}';`).out).toMatch(REFUSED);
 });
 
 test("the server's writes are never refused; a kept picture is no change, an assistant's edit is", () => {

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import en from "../messages/en.json";
 import de from "../messages/de.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { emptyDatabaseAnswer } from "./helpers/empty-database";
 import { genericHaEnergyDriver } from "../src/plugins/energy/drivers/generic-ha-energy";
 import { formatEnergyMoney } from "../src/plugins/energy/components/energy-figures";
 import { formatPercent } from "../src/lib/format-percent";
@@ -142,7 +143,7 @@ test.describe("energy page", () => {
         }
         return Response.json({ statistics: Object.fromEntries(ids.filter((id) => id in TODAY).map((id) => [id, [{ change: TODAY[id] }]])) });
       }
-      return new Response("null", { status: 404 });
+      return emptyDatabaseAnswer(input) ?? new Response("null", { status: 404 });
     }) as typeof fetch;
     useFamilyStore.setState({ family: { id: FAMILY } as never });
   });
@@ -538,7 +539,7 @@ test.describe("settings form", () => {
         return Response.json({ value: { url: "http://ha.local", access_token: "token", energy_config: stored } });
       }
       if (url.pathname === "/api/homeassistant/states") return Response.json({ entities: [] });
-      return new Response("null", { status: 404 });
+      return emptyDatabaseAnswer(input) ?? new Response("null", { status: 404 });
     }) as typeof fetch;
     useFamilyStore.setState({ family: { id: FAMILY } as never });
   });
