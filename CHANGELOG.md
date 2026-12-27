@@ -429,6 +429,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Skipped setup steps stay on Home.** The list disappeared once the wizard was finished, even with steps left out. It now stays until they are done or you hide it, and the last page names them. Families that finished setup before don't get it back.
 - **No more weather from Hamburg by default.** Without a location, the weather card showed Hamburg's weather as if it were yours. It now asks you to choose a location, and a family in Hamburg can save it.
 - **Photo settings speak about the source you chose.** Settings said photos were connected when another source than the selected one was, and the photo page explained Unsplash to families that use something else.
+- **Layout editor: select several widgets on a touch screen.** A new button, *Select several*, makes each tap add a widget to the selection or take it out, so aligning, distributing and matching sizes work on a wall panel or an iPad too. Their buttons are now a finger's size.
+- **Layouts: a newer version's widgets survive a save.** After going back to an older version, saving an edited layout dropped the widgets that version does not have. The editor now says how many there are, and they stay in the layout unless something else is put in their place. This works from this version on.
+- **Settings → Layouts says that a layout also changes Home.** The page spoke of the screensaver only. It now names both, and marks the layouts with a Home of their own, the ones that replace Home on a wall screen when set as its default.
+- **Hanukkah, Passover, Purim and Sukkot begin on the evening before.** Their decorations come on at dusk on the eve, so the first candle and the first Seder are no longer missed.
+- **Trivia and quotes carry on after a missed update.** When the server restarted or the Wi-Fi dropped just as the screensaver fetched new ones, the last question or quote stayed for good. The same set now starts over until new ones arrive.
+- **Smoother weather, festival visitors and creatures.** On a 60 Hz screen they moved at about 22 uneven frames a second instead of a steady 30.
+- **Creatures at rest cost nothing.** With *Animations: Reduced*, and at night once they are all asleep, the creatures no longer keep the screen's processor busy redrawing an unchanged picture.
 
 ### Security
 
