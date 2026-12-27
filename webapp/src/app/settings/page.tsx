@@ -70,6 +70,9 @@ import { copyText } from "@/lib/clipboard";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { usePhotoSourceSetting } from "@/hooks/use-photo-source";
+import { useFamilyPhotos } from "@/hooks/use-family-photos";
+import { photoSourceReady } from "@/lib/photo-status";
 
 /** Where Tiedenwerk's source lives, linked from the version line at the foot of the page. */
 const SOURCE_CODE_URL = "https://github.com/svenger87/tiedenwerk";
@@ -153,12 +156,18 @@ export default function SettingsPage() {
   // server-side, so testing for them here is false on every correctly
   // configured install. DLNA and iCloud are counted too: this row speaks for
   // the Photos settings page, which has offered four sources since 1.9.0-rc.7
-  // while this line knew about two.
-  const photosConnected =
-    isImmichConnected(immichStatus) ||
-    !!unsplashStatus ||
-    !!dlnaSettings?.control_url ||
-    !!icloudSettings?.token;
+  // while this line knew about two. Asked of the source the family chose:
+  // another one being connected shows nobody a photo. Its own uploads need no
+  // connection, only a photo.
+  const { data: photoSource } = usePhotoSourceSetting();
+  const { data: uploads } = useFamilyPhotos(photoSource === "upload", { pageSize: 1 });
+  const photosConnected = photoSourceReady(photoSource, {
+    immich: isImmichConnected(immichStatus),
+    unsplash: !!unsplashStatus,
+    dlna: !!dlnaSettings?.control_url,
+    icloud: !!icloudSettings?.token,
+    uploadedPhotos: uploads?.total ?? 0,
+  });
   const [copied, setCopied] = useState(false);
   const queryClient = useQueryClient();
   const { data: pinStatus } = useQuery({
