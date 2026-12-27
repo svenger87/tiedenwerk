@@ -57,6 +57,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Christmas ends on 26 December.** The sleigh, the snow on the cards and the Christmas colours used to stay on Home and the screensaver until 6 January. New Year's Eve still has its confetti and fireworks, and Three Kings' Day stays a festival of its own that a family can tick.
 - **Pages load faster, most of all on a phone and on a small wall computer.** Every page used to bring the charts, the screensaver and the device sheets along, and all of Settings' texts. Now a page loads what it shows; the rest follows while the screen is idle, so the screensaver, a doorbell camera and an assistant's question still appear at once, without a network too. The smoke and leak banner and a ringing timer are part of every page as before.
 - **Less memory for the Google connection.** The server loads only the Google parts it uses, and none of them in a household without Google.
 - **The calendar feed link can be shown again.** Settings → Calendars & holidays → Calendar feed now has *Show link* for adding the feed to a second phone, and *Turn feed off*. Replacing the link asks first, because every app subscribed to the old one stops updating.
