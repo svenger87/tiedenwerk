@@ -207,8 +207,7 @@ export default function SettingsPage() {
   // connection, only a photo.
   const photoSourceQuery = usePhotoSourceSetting();
   const { data: photoSource } = photoSourceQuery;
-  const uploadsQuery = useFamilyPhotos(photoSource === "upload", { pageSize: 1 });
-  const { data: uploads } = uploadsQuery;
+  const { data: uploads } = useFamilyPhotos(photoSource === "upload", { pageSize: 1 });
   const photosConnected = photoSourceReady(photoSource, {
     immich: isImmichConnected(immichStatus),
     unsplash: !!unsplashStatus,
@@ -216,8 +215,7 @@ export default function SettingsPage() {
     icloud: !!icloudSettings?.token,
     uploadedPhotos: uploads?.total ?? 0,
   });
-  // Only what this row's answer rests on: the uploads are read for that source alone.
-  const photoQueries = [photoSourceQuery, immichQuery, unsplashQuery, dlnaQuery, icloudQuery, ...(photoSource === "upload" ? [uploadsQuery] : [])];
+  const photoQueries = [photoSourceQuery, immichQuery, unsplashQuery, dlnaQuery, icloudQuery];
   const [copied, setCopied] = useState(false);
   const queryClient = useQueryClient();
   const { data: pinStatus } = useQuery({
