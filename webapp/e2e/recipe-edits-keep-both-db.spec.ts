@@ -8,7 +8,7 @@ import { acquireWholeDatabase, dbContainer, releaseWholeDatabase } from "./whole
  * Two people editing one recipe (migrations/143_recipe_edits_keep_both.sql):
  * save_recipe_edit() writes an edit whole and only on the recipe it was
  * worked out against, and a tab of the previous version, which writes the
- * tables itself, cannot undo what another device changed.
+ * tables itself, cannot undo what another device saved with it.
  *
  * Against the stack's database, in a family of its own, removed afterwards.
  * Needs a running stack: FAMILY_CODE says there is one (e2e.yml sets it).
@@ -169,14 +169,33 @@ test("a tab of the previous version cannot undo another device's change", () => 
   expect(as(A, `DELETE FROM recipes WHERE id = '${RECIPE}';`).ok).toBe(true);
 });
 
-test("the previous version still edits a recipe nobody else changed in the last day", () => {
-  expect(as(A, `UPDATE recipes SET title = 'Zopf' WHERE id = '${RECIPE}';`).ok).toBe(true);
-  expect(as(A, `UPDATE recipe_ingredients SET quantity = 450 WHERE id = '${MEHL}';`).ok).toBe(true);
-  expect(as(B, `UPDATE recipes SET title = 'Brot' WHERE id = '${RECIPE}';`).out).toMatch(REFUSED);
+test("on the previous version, as after a rollback, devices edit each other's recipes", () => {
+  const at = rev();
+  for (const [device, sql] of [
+    [A, `UPDATE recipes SET title = 'Zopf' WHERE id = '${RECIPE}';`],
+    [A, `UPDATE recipe_ingredients SET quantity = 450 WHERE id = '${MEHL}';`],
+    [B, `UPDATE recipes SET title = 'Brot 2' WHERE id = '${RECIPE}';`],
+    [B, `DELETE FROM recipe_ingredients WHERE id = '${SALZ}';`],
+    [A, `INSERT INTO recipe_ingredients (recipe_id, name, sort_order) VALUES ('${RECIPE}', 'Wasser', 2);`],
+  ] as const) {
+    const res = as(device, sql);
+    expect(res.ok, `${sql} ${res.out}`).toBe(true);
+  }
+  expect([title(), lines()]).toEqual(["Brot 2", "450 g Mehl, Wasser"]);
+  // This version's page notices such a change all the same.
+  expect(save(B, at, { title: "Zopf" }).out).toBe("changed");
+});
+
+test("what this version saved is closed to another device's old page for a day, not longer", () => {
+  expect(save(A, rev(), { title: "Zopf" }).out).toBe("saved");
+  // Its own old page goes on, and does not open the recipe to the others.
+  expect(as(A, `UPDATE recipes SET title = 'Zopf 2' WHERE id = '${RECIPE}';`).ok).toBe(true);
+  const old = `UPDATE recipes SET title = 'Brot' WHERE id = '${RECIPE}';`;
+  expect(as(B, old).out).toMatch(REFUSED);
   psql(`ALTER TABLE recipes DISABLE TRIGGER USER;
     UPDATE recipes SET content_changed_at = now() - interval '25 hours' WHERE id = '${RECIPE}';
     ALTER TABLE recipes ENABLE TRIGGER USER;`);
-  expect(as(B, `UPDATE recipes SET title = 'Brot' WHERE id = '${RECIPE}';`).ok).toBe(true);
+  expect(as(B, old).ok).toBe(true);
 });
 
 test("a new recipe with its ingredients is nobody's change yet, and can be edited by all", () => {

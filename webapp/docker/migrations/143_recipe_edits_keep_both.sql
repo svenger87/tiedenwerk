@@ -16,10 +16,15 @@
 --
 -- A browser tab still running the previous version writes the tables itself
 -- and cannot say what it had loaded. Its change to a recipe that ANOTHER
--- device, an assistant or the server changed in the last day is refused, with
--- nothing of it written: the page says the recipe could not be saved, and
--- after a reload it runs this version. Every other edit from such a tab (or
--- from an older image on this schema, after a rollback) works as before.
+-- device saved through save_recipe_edit(), or an assistant or the server
+-- changed, in the last day is refused, with nothing of it written: the page
+-- says the recipe could not be saved, and after a reload it runs this version.
+--
+-- After a rollback every page is the previous version and a reload does not
+-- help. So a browser's own table write never leads to a refusal: devices on an
+-- older image edit each other's recipes as before. What stays refused there,
+-- until the day is over, is a recipe this version saved before the rollback or
+-- an assistant changed.
 --
 -- `content_changed_at` / `content_changed_by` are what that is decided by.
 -- All three columns are the triggers' own: whatever a statement (or a restored
@@ -46,6 +51,9 @@ DECLARE
   parts BOOLEAN;
   own BOOLEAN;
   browser BOOLEAN := current_user = 'authenticated';
+  -- A browser writing the tables itself: a page of the previous version.
+  direct BOOLEAN := current_user = 'authenticated'
+                    AND coalesce(current_setting('tiedenwerk.recipe_save', true), '') <> 'on';
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.content_rev := gen_random_uuid();
@@ -67,8 +75,7 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF browser
-     AND coalesce(current_setting('tiedenwerk.recipe_save', true), '') <> 'on'
+  IF direct
      AND OLD.content_changed_at > now() - INTERVAL '1 day'
      AND OLD.content_changed_by IS DISTINCT FROM public.current_device_id() THEN
     RAISE EXCEPTION 'this recipe was changed on another device in the meantime'
@@ -79,6 +86,11 @@ BEGIN
   -- The ingredients and tags do not count as an edit of the recipe's own row.
   IF parts AND NOT own THEN
     NEW.updated_at := OLD.updated_at;
+  END IF;
+  -- Not remembered: after a rollback every page writes like this, and each
+  -- device's edit would shut the others out of the recipe for a day.
+  IF direct THEN
+    RETURN NEW;
   END IF;
   -- Not an edit: the ingredients and tags that follow a new recipe's row, and
   -- the server keeping a copy of a picture (nothing but image_url differs).
