@@ -26,6 +26,8 @@ const PROTECTED = /^(kbfresh|kinboard)-/;
 test.skip(!DB, "needs FIRST_RUN_DB_CONTAINER: a throwaway stack with the server under test on it");
 test.skip(PROTECTED.test(DB), `refusing to empty ${DB}: not a throwaway database`);
 test.describe.configure({ mode: "serial" });
+// The wizard suggests a country from the zone; the same one on every machine.
+test.use({ timezoneId: "UTC" });
 
 const SHOT_DIR = process.env.SHOT_DIR;
 const MIGRATION = "docker/migrations/094_first_run.sql";
@@ -156,8 +158,12 @@ for (const vp of VIEWPORTS) {
 
     await expect(page).toHaveURL(/\/setup\/done$/, { timeout: 120_000 });
     // The steps skipped on the way are named, each with its link.
+    // The region is among them: UTC, set above, names no country, so Continue had nothing to save.
     const skipped = page.getByTestId("setup-skipped").getByRole("link");
-    await expect(skipped).toHaveCount(3, { timeout: 30_000 });
+    await expect(skipped).toHaveCount(4, { timeout: 30_000 });
+    expect(await skipped.evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual([
+      "/setup/region", "/setup/calendar", "/setup/weather", "/setup/homeassistant",
+    ]);
     await noSidewaysScroll(page, "done");
     await shoot(page, `${label}-9-done`);
     await page.getByRole("link", { name: /go to dashboard/i }).click();
