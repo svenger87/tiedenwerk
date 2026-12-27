@@ -61,6 +61,38 @@ export function isBlockedAddressError(err: unknown): boolean {
   return false;
 }
 
+/**
+ * An address with a user name or password in it (`https://user:pass@host/`).
+ * The platform's fetch refuses those with an error that repeats the whole
+ * address, so it is refused here first, naming the host only.
+ */
+export class LoginInAddressError extends Error {
+  constructor(readonly host: string) {
+    super(`Not fetching from ${host}: the address contains a login`);
+    this.name = "LoginInAddressError";
+  }
+}
+
+/**
+ * What the log says about a request that failed: the error's name, the
+ * network's code or the HTTP status, and the host of a refused address. Never
+ * the error itself or its text, which can repeat an address with a login or a
+ * private link in it.
+ */
+export function fetchErrorForLog(err: unknown): string {
+  if (!(err instanceof Error)) return "unknown error";
+  if (err instanceof BlockedAddressError || err instanceof LoginInAddressError) return err.message;
+  const cause = err.cause as { code?: unknown } | undefined;
+  if (cause instanceof BlockedAddressError) return cause.message;
+  const status = /\bHTTP \d{3}\b/.exec(err.message)?.[0];
+  return [err.name, typeof cause?.code === "string" ? cause.code : status].filter(Boolean).join(" ");
+}
+
+/** The host of an address for an error text; an address that has none is not repeated. */
+function hostOnly(input: string): string {
+  return (URL.canParse(input) && new URL(input).hostname) || "an address without a host";
+}
+
 const MAX_REDIRECTS = 5;
 
 // Check the address at connection time as well as before each hop. Without
@@ -142,12 +174,13 @@ export function homeNetworkFetch(
 
 async function checkedFetch(input: string, options: SafeFetchOptions, refused: Refused, agent: Agent): Promise<Response> {
   const first = validateExternalUrl(input, refused);
-  if (!first.ok) throw new BlockedAddressError(input);
+  if (!first.ok) throw new BlockedAddressError(hostOnly(input));
 
   let current = first.url;
   let headers = options.headers;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (current.username || current.password) throw new LoginInAddressError(current.hostname);
     await assertAddress(current, refused);
 
     const response = await fetch(current.href, {
@@ -174,7 +207,7 @@ async function checkedFetch(input: string, options: SafeFetchOptions, refused: R
     await response.body?.cancel().catch(() => {});
 
     const checked = validateExternalUrl(next.href, refused);
-    if (!checked.ok) throw new BlockedAddressError(next.hostname || location);
+    if (!checked.ok) throw new BlockedAddressError(hostOnly(next.href));
 
     // As fetch does by itself: a credential stays with the origin it was for.
     if (headers && checked.url.origin !== current.origin) {

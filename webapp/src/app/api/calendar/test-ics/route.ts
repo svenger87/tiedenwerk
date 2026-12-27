@@ -4,6 +4,7 @@ import { hitLimit } from "@/lib/rate-limit";
 import { requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 import { icsFailureReason } from "@/lib/ics-failure";
+import { fetchErrorForLog } from "@/lib/safe-fetch";
 import { familyCalendarSyncFutureDays } from "@/lib/calendar-sync-range-server";
 
 // Force Node.js runtime + dynamic — node-ical's transitive deps (http,
@@ -62,9 +63,10 @@ export async function POST(request: NextRequest) {
       firstEventTitle: result.events[0]?.title ?? null,
     });
   } catch (err) {
-    // `reason` is what the pages show a translated sentence for; the error
-    // itself is for this server's log.
-    console.warn("[test-ics] feed test failed:", err);
-    return NextResponse.json({ ok: false, reason: icsFailureReason(err) }, { status: 200 });
+    // `reason` is what the pages show a translated sentence for; the log
+    // adds the kind of error, without the address.
+    const reason = icsFailureReason(err);
+    console.warn(`[test-ics] feed test failed (${reason}): ${fetchErrorForLog(err)}`);
+    return NextResponse.json({ ok: false, reason }, { status: 200 });
   }
 }

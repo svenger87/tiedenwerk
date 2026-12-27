@@ -3,7 +3,7 @@ import { getMergedSetting } from "@/lib/integration-secrets";
 import type { HomeAssistantSettings, HAConfig } from "@/types/home-assistant";
 import { hitLimit } from "@/lib/rate-limit";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { homeNetworkFetch } from "@/lib/safe-fetch";
+import { fetchErrorForLog, homeNetworkFetch } from "@/lib/safe-fetch";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 
 // GET: Test connection and return HA config
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    console.error("Error testing Home Assistant connection:", err);
+    console.error("Error testing Home Assistant connection:", fetchErrorForLog(err));
     return NextResponse.json(
       { error: "Failed to connect to Home Assistant. Check the URL." },
       { status: 502 }

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { errorMessageKey, requestErrorFrom, RequestError } from "../src/lib/user-error";
-import { BlockedAddressError } from "../src/lib/safe-fetch";
+import { BlockedAddressError, LoginInAddressError } from "../src/lib/safe-fetch";
 import { icsFailureReason, icsTestReasonKey, type IcsTestFailure } from "../src/lib/ics-failure";
 
 /**
@@ -61,6 +61,7 @@ test.describe("ICS feed test failures", () => {
     [Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }), "unreachable"],
     [new BlockedAddressError("127.0.0.1"), "own_address"],
     [Object.assign(new TypeError("fetch failed"), { cause: new BlockedAddressError("feed.example") }), "own_address"],
+    [new LoginInAddressError("nas.local"), "login_in_address"],
     [new Error("something nobody planned for"), "unknown"],
   ];
 

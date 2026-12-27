@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { describeServer } from "@/lib/dlna-client";
 import { hitLimit } from "@/lib/rate-limit";
+import { fetchErrorForLog } from "@/lib/safe-fetch";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
 
 /**
@@ -44,7 +45,8 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     // The reason ("no ContentDirectory service", "returned 404") is in this
     // server's log; the page says the server could not be reached.
-    console.warn("[dlna test]", e);
+    const own = e instanceof Error && e.message.startsWith("dlna: ");
+    console.warn(`[dlna test] ${own ? e.message : fetchErrorForLog(e)}`);
     return NextResponse.json({ ok: false }, { status: 200 });
   }
 }
