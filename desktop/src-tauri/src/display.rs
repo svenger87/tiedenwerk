@@ -69,19 +69,51 @@ struct State {
     applied: Option<(bool, bool)>,
 }
 
+impl State {
+    fn new(now: Instant) -> Self {
+        State {
+            policy: None,
+            last_activity: now,
+            last_presence: None,
+            radar: false,
+            alert_until: None,
+            alert_ended: None,
+            applied: None,
+        }
+    }
+
+    /// The page's `alert`. True when an alarm began or ended with it.
+    fn alert(&mut self, active: bool, now: Instant) -> bool {
+        let was = alert_live(self.alert_until, now);
+        self.alert_until = active.then(|| now + ALERT_LEASE);
+        if was || active {
+            self.alert_ended = Some(self.alert_until.unwrap_or(now));
+        }
+        was != active
+    }
+
+    /// `quiet_for_update`, with the clocks handed in. `system_idle`: since
+    /// the last input to the system, where it can be told.
+    fn update_allowed(&self, local: NaiveTime, system_idle: Option<Duration>, now: Instant) -> bool {
+        // Live, its end lies ahead; renewed no more, it was the lease's.
+        if self.alert_ended.is_some_and(|ended| now < ended + CALM_AFTER_ALERT) {
+            return false;
+        }
+        let idle = now.saturating_duration_since(self.last_activity);
+        if system_idle.map_or(idle, |system| idle.min(system)) < Duration::from_secs(600) {
+            return false;
+        }
+        let window = self.policy.as_ref().and_then(|p| Some((parse_time(&p.from)?, parse_time(&p.to)?)));
+        let (from, to) = window.unwrap_or((NaiveTime::from_hms_opt(3, 0, 0).unwrap(), NaiveTime::from_hms_opt(5, 0, 0).unwrap()));
+        in_window(from, to, local)
+    }
+}
+
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     let mut guard = STATE.lock().unwrap();
-    let state = guard.get_or_insert_with(|| State {
-        policy: None,
-        last_activity: Instant::now(),
-        last_presence: None,
-        radar: false,
-        alert_until: None,
-        alert_ended: None,
-        applied: None,
-    });
+    let state = guard.get_or_insert_with(|| State::new(Instant::now()));
     f(state)
 }
 
@@ -204,15 +236,7 @@ pub(crate) fn presence(app: &AppHandle, detected: bool) {
 /// A live alarm on the page (bridge `alert`): `true` holds the display on
 /// for ALERT_LEASE from now, `false` gives it back to the rules at once.
 pub(crate) fn alert(app: &AppHandle, active: bool) {
-    let changed = with(|s| {
-        let now = Instant::now();
-        let was = alert_live(s.alert_until, now);
-        s.alert_until = active.then(|| now + ALERT_LEASE);
-        if was || active {
-            s.alert_ended = Some(s.alert_until.unwrap_or(now));
-        }
-        was != active
-    });
+    let changed = with(|s| s.alert(active, Instant::now()));
     if changed {
         shell::trace("display-alert", json!({ "on": active }));
     }
@@ -254,26 +278,8 @@ fn local_now(policy: Option<&Policy>) -> NaiveTime {
 /// alarm is live or ended less than ten minutes ago: the restart would take
 /// the warning off the screen.
 pub(crate) fn quiet_for_update() -> bool {
-    let (policy, idle, alert_ended) = with(|s| (s.policy.clone(), s.last_activity.elapsed(), s.alert_ended));
-    if !calm_since_alert(alert_ended, Instant::now()) {
-        return false;
-    }
-    let idle = platform::idle().map_or(idle, |system| idle.min(system));
-    update_allowed(policy.as_ref(), local_now(policy.as_ref()), idle)
-}
-
-/// `ended`: when the last alarm ended, or will if the page stops renewing it.
-fn calm_since_alert(ended: Option<Instant>, now: Instant) -> bool {
-    ended.is_none_or(|ended| now >= ended + CALM_AFTER_ALERT)
-}
-
-fn update_allowed(policy: Option<&Policy>, local: NaiveTime, idle: Duration) -> bool {
-    if idle < Duration::from_secs(600) {
-        return false;
-    }
-    let window = policy.and_then(|p| Some((parse_time(&p.from)?, parse_time(&p.to)?)));
-    let (from, to) = window.unwrap_or((NaiveTime::from_hms_opt(3, 0, 0).unwrap(), NaiveTime::from_hms_opt(5, 0, 0).unwrap()));
-    in_window(from, to, local)
+    let system_idle = platform::idle();
+    with(|s| s.update_allowed(local_now(s.policy.as_ref()), system_idle, Instant::now()))
 }
 
 /// Whether the app has switched a wall screen's display off. While it is,
@@ -517,32 +523,76 @@ mod tests {
         assert!(!alert_live(None, t0));
     }
 
+    fn minutes(n: u64) -> Duration {
+        Duration::from_secs(n * 60)
+    }
+    /// A wall screen last touched at `touched`.
+    fn state(policy: Option<Policy>, touched: Instant) -> State {
+        State { policy, ..State::new(touched) }
+    }
+
     #[test]
     fn updates_install_in_the_quiet_time_with_nobody_there() {
-        let p = policy(Night::Clock, None);
-        let quiet = Duration::from_secs(900);
+        let t0 = Instant::now();
+        let now = t0 + minutes(15);
+        let s = state(Some(policy(Night::Clock, None)), t0);
         // The policy's night (20:00–06:30 in these tests), across midnight.
-        assert!(update_allowed(Some(&p), at(2, 0), quiet));
-        assert!(update_allowed(Some(&p), at(23, 30), quiet));
-        assert!(!update_allowed(Some(&p), at(12, 0), quiet));
-        // Someone at the screen a minute ago: not now.
-        assert!(!update_allowed(Some(&p), at(2, 0), Duration::from_secs(60)));
+        assert!(s.update_allowed(at(2, 0), None, now));
+        assert!(s.update_allowed(at(23, 30), None, now));
+        assert!(!s.update_allowed(at(12, 0), None, now));
+        // Someone at the screen a minute ago, seen by the page or by the system.
+        assert!(!s.update_allowed(at(2, 0), None, t0 + minutes(1)));
+        assert!(!s.update_allowed(at(2, 0), Some(minutes(1)), now));
+        assert!(s.update_allowed(at(2, 0), Some(minutes(15)), now));
         // No policy: 03:00–05:00.
-        assert!(update_allowed(None, at(4, 0), quiet));
-        assert!(!update_allowed(None, at(2, 0), quiet));
+        let s = state(None, t0);
+        assert!(s.update_allowed(at(4, 0), None, now));
+        assert!(!s.update_allowed(at(2, 0), None, now));
     }
 
     #[test]
     fn no_update_during_an_alarm_or_just_after_it() {
-        let t0 = Instant::now();
-        let minutes = |n: u64| Duration::from_secs(n * 60);
-        assert!(calm_since_alert(None, t0));
-        // Live: its lease ends in the future.
-        assert!(!calm_since_alert(Some(t0 + ALERT_LEASE), t0));
-        // Over a moment ago, then long enough ago.
-        assert!(!calm_since_alert(Some(t0), t0));
-        assert!(!calm_since_alert(Some(t0), t0 + minutes(9)));
-        assert!(calm_since_alert(Some(t0), t0 + minutes(10)));
+        let touched = Instant::now();
+        let t0 = touched + minutes(60);
+        let second = Duration::from_secs(1);
+        // At night, untouched for an hour: only an alarm can say no.
+        let fresh = || state(Some(policy(Night::Off, Some(30))), touched);
+        let allowed = |s: &State, now: Instant| s.update_allowed(at(3, 0), None, now);
+        assert!(allowed(&fresh(), t0));
+
+        // Live, and renewed for longer than the calm after it.
+        let mut s = fresh();
+        assert!(s.alert(true, t0));
+        assert!(!allowed(&s, t0));
+        for n in 1..=40 {
+            let now = t0 + Duration::from_secs(n * 30);
+            assert!(!s.alert(true, now), "renewed, not begun");
+            assert!(!allowed(&s, now));
+        }
+        // The page says it is over: ten minutes from then.
+        let over = t0 + minutes(21);
+        assert!(s.alert(false, over));
+        assert!(!allowed(&s, over));
+        assert!(!allowed(&s, over + minutes(10) - second));
+        assert!(allowed(&s, over + minutes(10)));
+        // Said again with nothing live: the ten minutes don't start over.
+        assert!(!s.alert(false, over + minutes(9)));
+        assert!(allowed(&s, over + minutes(10)));
+
+        // The page died: ten minutes from the end of the lease, also when it
+        // comes back after that and says there is no alarm.
+        let mut s = fresh();
+        s.alert(true, t0);
+        let lapsed = t0 + ALERT_LEASE;
+        assert!(!allowed(&s, lapsed));
+        assert!(!s.alert(false, lapsed + minutes(5)));
+        assert!(!allowed(&s, lapsed + minutes(10) - second));
+        assert!(allowed(&s, lapsed + minutes(10)));
+
+        // "No alarm" on a page load, with none before: nothing to wait for.
+        let mut s = fresh();
+        assert!(!s.alert(false, t0));
+        assert!(allowed(&s, t0));
     }
 
     #[test]
