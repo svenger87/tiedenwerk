@@ -6,7 +6,7 @@ on:
     # publishes a tag only when this workflow passed for its commit.
     branches: [main, "hotfix/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "test/**"]
 
 # Minimal permissions for the GITHUB_TOKEN — none of these jobs write
 # back to the repo, push images, or comment on PRs. Read-only on the

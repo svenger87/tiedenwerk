@@ -9,7 +9,7 @@ name: Desktop app check
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "test/**"]
     paths: ["desktop/**", "webapp/image/announce.mjs", ".github/workflows/desktop-check.yml"]
   push:
     branches: [main]

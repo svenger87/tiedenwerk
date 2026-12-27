@@ -20,7 +20,7 @@ on:
     # changelog still runs, since every file must match for the skip.
     paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
-    branches: [main]
+    branches: [main, "test/**"]
     paths-ignore: ["docs/**", "**/*.md"]
 
 # Minimal permissions for the GITHUB_TOKEN — the smoke run boots the
