@@ -1,6 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { Checkbox } from "../src/components/ui/checkbox";
+import { buttonVariants } from "../src/components/ui/button";
+import { domRender } from "./helpers/dom-render";
 
 /**
  * A palette is the overall colour of the screen; the month is the accent and
@@ -25,7 +29,8 @@ function tokens(selector: string): Record<string, string> {
   );
 }
 
-function rgb(hsl: string): [number, number, number] {
+type Rgb = [number, number, number];
+function rgb(hsl: string): Rgb {
   const [h, s, l] = hsl.replace(/%/g, "").split(/\s+/).map(Number);
   const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
   const f = (n: number) => {
@@ -35,14 +40,17 @@ function rgb(hsl: string): [number, number, number] {
   return [f(0), f(8), f(4)];
 }
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const luminance = (hsl: string) => {
-  const [r, g, b] = rgb(hsl).map(linear);
+const luminance = (color: Rgb) => {
+  const [r, g, b] = color.map(linear);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const contrast = (a: string, b: string) => {
+const ratio = (a: Rgb, b: Rgb) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
+const contrast = (a: string, b: string) => ratio(rgb(a), rgb(b));
+/** `top` at `alpha` over `bottom`. */
+const over = (top: Rgb, bottom: Rgb, alpha: number) => top.map((c, i) => c * alpha + bottom[i] * (1 - alpha)) as Rgb;
 /** CIE76 Delta E: about 2.3 is the smallest difference people notice. */
 function deltaE(a: string, b: string): number {
   const lab = (hsl: string) => {
@@ -94,6 +102,70 @@ test("the tinted dark palettes keep their text readable", () => {
       }
     }
   }
+});
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** Every look a screen can have: light or dark, a palette, a month. The cascade as globals.css orders it. */
+function* looks(): Generator<{ name: string; t: Record<string, string> }> {
+  for (const mode of ["light", "dark"] as const) {
+    for (const palette of Object.keys(LIGHT)) {
+      for (const month of MONTHS) {
+        const layers = [":root", `.theme-${month}`, ...(palette === "sand" ? [] : [LIGHT[palette]])];
+        if (mode === "dark") layers.push(".dark", `.dark.theme-${month}`, ...(palette === "sand" ? [] : [DARK[palette]]));
+        yield { name: `${mode} ${palette} ${month}`, t: Object.assign({}, ...layers.map(tokens)) };
+      }
+    }
+  }
+}
+
+/** The colour token a class list ends up with for `text-` or `bg-`, and its opacity. */
+function token(classes: string, prefix: "text" | "bg", state = ""): { name: string; alpha: number } {
+  const known = new Set(Object.keys(tokens(":root")));
+  const found = classes.split(/\s+/).flatMap((c) => {
+    const m = new RegExp(`^${state}${prefix}-([a-z-]+?)(?:/\\[?([\\d.]+)\\]?)?$`).exec(c);
+    return m && known.has(m[1]) ? [{ name: m[1], alpha: m[2] ? (Number(m[2]) > 1 ? Number(m[2]) / 100 : Number(m[2])) : 1 }] : [];
+  });
+  expect(found, `one ${state}${prefix}- colour token in "${classes}"`).toHaveLength(1);
+  return found[0];
+}
+
+test("button labels are readable in every month, palette and mode", () => {
+  const failures: string[] = [];
+  for (const variant of ["default", "outline"] as const) {
+    const classes = buttonVariants({ variant });
+    const text = token(classes, "text").name;
+    // The filled button's hover is only a hint of the page showing through; the
+    // outline one's tint gets stronger, so its text has to clear that too.
+    const fills = [token(classes, "bg"), ...(variant === "outline" ? [token(classes, "bg", "hover:")] : [])];
+    for (const { name, t } of looks()) {
+      for (const surface of ["card", "background"]) {
+        for (const fill of fills) {
+          const measured = ratio(rgb(t[text]), over(rgb(t[fill.name]), rgb(t[surface]), fill.alpha));
+          if (measured < 4.5) failures.push(`${name}: ${variant} on ${surface} ${measured.toFixed(2)}`);
+        }
+      }
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
+test("a checked checkbox shows its tick in every month, palette and mode", async () => {
+  const dom = await domRender();
+  let tick = "";
+  let box = "";
+  try {
+    await dom.render(createElement(Checkbox, { checked: true, onCheckedChange: () => {} }));
+    const svg = dom.document.querySelector("svg")!;
+    tick = svg.getAttribute("class")!;
+    box = svg.parentElement!.className;
+  } finally {
+    dom.close();
+  }
+  const [text, fill] = [token(tick, "text").name, token(box, "bg").name];
+  // A mark, not text: WCAG asks for 3:1.
+  const failures = [...looks()].filter(({ t }) => contrast(t[text], t[fill]) < 3).map(({ name }) => name);
+  expect(failures).toEqual([]);
 });
 
 test("the picker's swatches are the palettes' own colours, in light and in dark", () => {

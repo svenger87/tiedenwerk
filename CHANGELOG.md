@@ -136,6 +136,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Buttons and ticks are readable in every month and palette.** With the Sand, Salbei, Warm grey or Graphite palette, button labels were too faint in light mode from July to October and in March, and outlined buttons in every month. Those accents are a little darker now, and outlined buttons use a stronger shade. The tick in a checked box is dark in dark mode instead of white on a light colour.
+- **"1 event", not "1 events".** The week card on Home and about thirty other counters have a singular in English, German and French.
+- **One tone per language.** Three German texts under Settings → Screensaver said *Sie*. French now says *tu* on the pages for children and *vous* elsewhere, and calls the settings *Paramètres* throughout.
+- **The calendar heading in Chinese** reads 2026年12月 instead of 十二月 2026.
+- **The buttons of a hint on Home are 44 px high,** so *Why?* is harder to miss on a wall screen.
 - **Calendar sync no longer hides events it could not save.** If the database refused an event during an ICS or CalDAV sync, the sync still counted as complete and the event could be missing for a week. It is now tried again at the next runs and shown in Settings; Google calendars with unsaved events are named there as well. If the database cannot read a family's person rules or sync range, that family's calendars wait for the next run instead of losing their people; other families sync as usual.
 - **A calendar feed that stops working says so.** Settings → Calendar → iCalendar feeds shows why the last sync of a feed failed, and the settings index, the calendar page and the diagnostics now agree on which calendars have a problem, a Google sync that failed as a whole included. A household with only ICS or CalDAV calendars is no longer called "not connected" in the diagnostics.
 - **A new sync range takes effect at the next sync.** Raising it from two months to a year could show nothing new for up to a week. After this update every ICS and CalDAV calendar is read in full once.
