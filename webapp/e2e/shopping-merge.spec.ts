@@ -244,12 +244,13 @@ test.describe("an item typed although it is on the list", () => {
   });
 
   test("without an amount nothing changes", () => {
-    expect(planTypedMerge([item({ notes: "bio" })], typed({ quantity: null, unit: null }))).toMatchObject({ amount: { quantity: 1, unit: "L" } });
+    expect(planTypedMerge([item()], typed({ quantity: null, unit: null }))).toMatchObject({ amount: { quantity: 1, unit: "L" } });
   });
 
   test("a ticked item, and one with another note, are left alone", () => {
     expect(planTypedMerge([item({ checked: true })], typed())).toBeNull();
     expect(planTypedMerge([item({ notes: "laktosefrei" })], typed())).toBeNull();
+    expect(planTypedMerge([item({ notes: "laktosefrei" })], typed({ quantity: null, unit: null }))).toBeNull();
     expect(planTypedMerge([item()], typed({ notes: "bio" }))).toBeNull();
     expect(planTypedMerge([item()], typed({ quantity: null, unit: null, notes: "bio" }))).toBeNull();
     const list = [item({ id: "a", notes: "laktosefrei" }), item({ id: "b", notes: "Bio" })];

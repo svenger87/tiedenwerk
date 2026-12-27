@@ -239,18 +239,16 @@ const sameNote = (a: string | null | undefined, b: string | null | undefined) =>
  *
  * Stricter than the merges above, because nothing typed may get lost. The
  * notes have to be the same: "1 Milch laktosefrei" and "1 Milch" are two
- * things to buy, and one row of 2 would say something nobody asked for. A bare
- * "Milch" is covered by any milk on the list. And the sum has to hold both
- * amounts, which it does not when the unit text is full or the number too big
- * for its column.
+ * things to buy, and one row of 2 would say something nobody asked for. The
+ * same goes for a bare "Milch". And the sum has to hold both amounts, which it
+ * does not when the unit text is full or the number too big for its column.
  */
 export function planTypedMerge<T extends OpenShoppingItem>(
   items: readonly T[],
   added: Quantity & { name: string; notes?: string | null },
 ): { item: T; amount: Quantity } | null {
   const adds = added.quantity !== null;
-  const matches = items.filter((item) => item.checked !== true && sameItemName(item.name, added.name));
-  const item = matches.find((i) => sameNote(i.notes, added.notes)) ?? (adds || added.notes ? undefined : matches[0]);
+  const item = items.find((i) => i.checked !== true && sameItemName(i.name, added.name) && sameNote(i.notes, added.notes));
   if (!item) return null;
   const before: Quantity = { quantity: item.quantity, unit: item.unit };
   if (!adds) return { item, amount: before };
