@@ -23,8 +23,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   const askedAt = Date.now();
-  const cookie = sessionTokenFrom(request.cookies);
-  const check = await checkSession(cookie);
+  const check = await checkSession(sessionTokenFrom(request.cookies));
   // Never let a proxy or the browser keep any of these answers.
   const headers = { "Cache-Control": "no-store, private" };
 
@@ -63,6 +62,7 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.json({ token, expiresAt, familyId: check.session.familyId, session: "ok" }, { headers });
   // Every screen comes by here at least hourly, so this is where a session in
   // use is renewed, together with its cookie.
+  const cookie = sessionTokenFrom(request.cookies);
   if (cookie && (await renewSessionIfDue(check.session.sessionId, check.expiresAt))) {
     setSessionCookie(request, response.cookies, cookie);
   }

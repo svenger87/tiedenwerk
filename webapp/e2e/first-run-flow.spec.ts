@@ -155,13 +155,20 @@ for (const vp of VIEWPORTS) {
     await page.getByTestId("wizard-continue").click();
 
     await expect(page).toHaveURL(/\/setup\/done$/, { timeout: 120_000 });
+    // The steps skipped on the way are named, each with its link.
+    const skipped = page.getByTestId("setup-skipped").getByRole("link");
+    await expect(skipped).toHaveCount(3, { timeout: 30_000 });
     await noSidewaysScroll(page, "done");
     await shoot(page, `${label}-9-done`);
     await page.getByRole("link", { name: /go to dashboard/i }).click();
     await expect(page).toHaveURL(new RegExp(`^${origin}/?$`), { timeout: 120_000 });
     await expect(page.locator("main").first()).toBeVisible({ timeout: 30_000 });
-    // The getting-started checklist is gone: setup is complete.
-    await expect(page.getByText(/finish setting up tiedenwerk/i)).toHaveCount(0, { timeout: 15_000 });
+    // The skipped steps stay listed on Home until somebody hides the list, for good.
+    const list = page.getByText(/finish setting up tiedenwerk/i);
+    await expect(list).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(2500); // the app's own replace-navigation after a load
+    await page.getByRole("button", { name: "Hide this list" }).click();
+    await expect(list).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(2500); // the app's own replace-navigation after a load
     await shoot(page, `${label}-10-home`);
 
