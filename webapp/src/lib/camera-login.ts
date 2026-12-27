@@ -89,31 +89,43 @@ export function ambiguousAddress(address: unknown): boolean {
   return read(address)?.ambiguous ?? false;
 }
 
-/**
- * Whether an option behind the address (`#name=value`, read by go2rtc) can
- * send its login to a host the address does not name.
- *
- * `transport` other than tcp and udp is an address of its own that go2rtc
- * connects to instead. Behind `ffmpeg:`, `input` and `timeout` are written
- * into the command line in front of the address, so only a template's name or
- * a number is safe there; the others follow it, and may not name an address.
- */
-function redirectingOption(address: unknown): boolean {
-  const [, ...options] = (read(address)?.tail ?? "").split("#");
-  return options.some((option) => {
-    const [, name, value] = /^([^=]+)=([\s\S]*)$/.exec(option) ?? [];
-    if (!name || name === "header") return false;
-    if (name === "transport") return !/^(?:tcp|udp)?$/.test(value);
-    if (name === "input" || name === "timeout") return !/^[\w/]*$/.test(value);
-    return value.includes("://");
+/** What an option may be set to: a name or a number, so nothing ffmpeg takes for an argument, a file or an address. */
+const PLAIN_VALUE = /^(?:-?\d+|\w[\w/.,-]*)?$/;
+/** A camera's own WebSocket, `ws://cam:80/path`, in the form every parser reads alike. */
+const WEBSOCKET = /^wss?:\/\/([a-z0-9.-]+)(?::\d+)?(?:\/[^\\@\s]*)?$/i;
+
+/** The options behind an address, `#name=value`, as go2rtc reads them. */
+function options(address: unknown): { name: string; value: string }[] {
+  return (read(address)?.tail ?? "").split("#").slice(1).flatMap((option) => {
+    const eq = option.indexOf("=");
+    return eq > 0 ? [{ name: option.slice(0, eq), value: option.slice(eq + 1) }] : [];
   });
 }
+
+/**
+ * Whether an option can send the login to a host the address does not name.
+ *
+ * `transport` other than tcp and udp is an address of its own that go2rtc
+ * connects to instead. Behind `ffmpeg:` the options become arguments of its
+ * command line, where the login stands too: a free one can name another
+ * host, or a file such as that command line. `header` is only sent along.
+ */
+function redirectingOption(address: unknown): boolean {
+  return options(address).some(({ name, value }) => {
+    if (name === "header") return false;
+    if (name !== "transport") return !PLAIN_VALUE.test(value);
+    const socket = WEBSOCKET.exec(value)?.[1].toLowerCase();
+    return !/^(?:tcp|udp)?$/.test(value) && (socket === undefined || socket !== named(address)?.host);
+  });
+}
+
+const addressUnreadable = (address: unknown) => typeof address === "string" && (UNCLEAR.test(address) || NO_HOST.test(address));
 
 export type AddressProblem = "unreadable" | "ambiguous" | "option";
 
 /** Why an address is not saved: its host cannot be read for certain, or where its login ends, or an option names another host. */
 export function addressProblem(address: unknown): AddressProblem | null {
-  if (typeof address === "string" && (UNCLEAR.test(address) || NO_HOST.test(address))) return "unreadable";
+  if (addressUnreadable(address)) return "unreadable";
   if (ambiguousAddress(address)) return "ambiguous";
   return redirectingOption(address) ? "option" : null;
 }
@@ -129,9 +141,12 @@ export function loginInAddress(address: unknown): { address: string; login: Logi
   };
 }
 
-/** The machine an address names: its host, and with scheme and port. Null when that is not certain. */
-function machine(address: unknown): { host: string; endpoint: string } | null {
-  if (addressProblem(address) === "unreadable" || redirectingOption(address)) return null;
+/** Sources that connect to the host in their address. Others may ask a service of their own (`ivideon://`). */
+const OPENS_ITS_HOST = /^(?:ffmpeg:)?(?:rtsps?|https?):\/\/$/;
+
+/** Head, host and port of an address as go2rtc or `fetch` reads them. Null when that is not certain. */
+function named(address: unknown): { head: string; host: string; port: string } | null {
+  if (addressUnreadable(address)) return null;
   const parts = read(address);
   if (!parts) return null;
   const head = parts.head.trim().toLowerCase();
@@ -148,10 +163,23 @@ function machine(address: unknown): { host: string; endpoint: string } | null {
   } else {
     const m = /^(\[[^\]]*\]|[^:/?#]*)(?::(\d*))?(?=[/?#]|$)/.exec(parts.tail);
     if (!m) return null;
+    // Lower case turns a few other letters into ASCII ones, a Kelvin sign into a k.
+    if (/[^\u0000-\u007f]/.test(m[1])) return null;
     host = m[1].toLowerCase();
     port = m[2];
   }
-  return host ? { host, endpoint: `${head}${host}:${port || DEFAULT_PORT[scheme] || ""}` } : null;
+  return host ? { head, host, port: port || DEFAULT_PORT[scheme] || "" } : null;
+}
+
+/** The machine an address names: its host, and with scheme, port and WebSocket. Null when that is not certain. */
+function machine(address: unknown): { host: string; endpoint: string } | null {
+  const at = redirectingOption(address) ? null : named(address);
+  if (!at) return null;
+  const sockets = options(address).filter((o) => o.name === "transport" && WEBSOCKET.test(o.value)).map((o) => `#${o.value}`);
+  return {
+    host: OPENS_ITS_HOST.test(at.head) ? at.host : at.head + at.host,
+    endpoint: `${at.head}${at.host}:${at.port}${sockets.join("")}`,
+  };
 }
 
 /** Whether two addresses name the same machine; one that cannot be read is only like itself. */

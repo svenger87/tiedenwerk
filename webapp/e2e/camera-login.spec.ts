@@ -65,13 +65,18 @@ test.describe("the login in an address", () => {
       "rtsp://cam/s#backchannel=0#transport=ws://other/", "rtsp://cam/s#transport=tcp#transport=ws://other/", "rtsp://u:p@10.0.0.5/s#transport=ws://other/",
       "ffmpeg:rtsp://cam/s#input=-i http://other/{input}", "ffmpeg:rtsp://cam/s#video=h264#input=-http_proxy other -i {input}",
       "ffmpeg:http://cam/s#timeout=5 -i {input}", "ffmpeg:rtsp://cam/s#raw=-f rtsp rtsp://other/s", "ffmpeg:rtsp://cam/s#video=-c:v copy -f rtsp rtsp://other/s",
+      // ffmpeg names a host without `://` too, reads its own command line, and takes one argument per option.
+      "ffmpeg:rtsp://cam/s#raw=tcp:other:99", "ffmpeg:rtsp://cam/s#raw=-i#raw=/proc/self/cmdline#raw=-f#raw=data#raw=tcp:other:99",
+      "ffmpeg:rtsp://cam/s#audio=-i", "ffmpeg:rtsp://cam/s#hardware=/proc/self/cmdline", "ffmpeg:rtsp://cam/s#drawtext=textfile=/proc/self/cmdline",
+      "ffmpeg:rtsp://cam/s#new=rtsp:other/s", "rtsp://cam/s#transport=ws://cam@other/s", "rtsp://cam/s#transport=ws://cam\u212A/s", "rtsp://cam/s#transport=ws://cam.other/s",
+      "rtsp://cam/s#transport=ws://cam/s#transport=ws://other/s",
     ]) {
       expect(addressProblem(a), a).toBe("option");
     }
     for (const a of [
       "rtsp://cam/s#transport=tcp", "rtsp://cam/s#transport=udp#timeout=30", "rtsp://cam/s#transport=", "rtsp://cam/s#backchannel=0#media=video", "rtsp://cam/s?transport=x",
-      "ffmpeg:rtsp://cam/s#video=h264#audio=opus/16000#hardware=vaapi", "ffmpeg:rtsp://cam/s#input=rtsp/udp#raw=-crf 20#rotate=90#width=1280",
-      "ffmpeg:rtsp://cam/s#video=h264#drawtext=text='%{localtime}'", "http://cam/s#header=Referer: http://cam/", "rtsp://cam/s#",
+      "ffmpeg:rtsp://cam/s#video=h264#audio=opus/16000#hardware=vaapi", "ffmpeg:rtsp://cam/s#input=rtsp/udp#rotate=-90#width=1280#height=-1#bitrate=2M", "ffmpeg:rtsp://cam/s#input=my-template",
+      "rtsp://u:p@10.0.0.5:554/s#transport=ws://10.0.0.5/rtspoverwebsocket", "rtsp://Cam/s#transport=wss://cam:8443", "http://cam/s#header=Referer: http://cam/", "rtsp://cam/s#",
     ]) {
       expect(addressProblem(a), a).toBeNull();
     }
@@ -141,6 +146,16 @@ test.describe("where the login goes", () => {
     // Two addresses that cannot be read are not the same machine for that.
     expect(kept("http:/camera/snap", "http:/other/snap")).toBe(false);
     for (const to of ["http://CAMERA:80/other", "http://c%61mera/snap"]) expect(kept("http://camera/snap", to), to).toBe(true);
+  });
+  test("a host that only looks the same is another one, and so is another WebSocket for an address's own login", () => {
+    const kept = (before: string, after: string) => {
+      const saved = { cameras: [cam({ stream_url: before, stream_auth: { username: "u", password: "masked" } })] };
+      return Boolean(first(forgetMovedLogins({ cameras: [{ ...saved.cameras[0], stream_url: after }] }, saved, "masked")).stream_auth);
+    };
+    expect(kept("rtsp://kamera/a", "rtsp://Kamera/b")).toBe(true);
+    expect(kept("rtsp://kamera/a", "rtsp://\u212Aamera/b")).toBe(false);
+    expect(kept("rtsp://cam/a#transport=ws://cam/w", "rtsp://cam/b#transport=ws://cam/w")).toBe(true);
+    expect(kept("rtsp://cam/a", "rtsp://cam/a#transport=ws://cam:99/w")).toBe(false);
   });
   test("two addresses that cannot be read do not share a login", () => {
     const moved = moveCameraLogin(cam({ stream_url: "http://admin:pw@cam\\x/s", snapshot_url: "http:/other/s.jpg" }));
@@ -320,7 +335,8 @@ test.describe("the routes", () => {
 
     test("is asked for again when the address that uses it names another host", async () => {
       await save(plain);
-      for (const stream_url of ["rtsp://10.0.0.77/live", "rtsp://:x@10.0.0.77/live", "10.0.0.5/live"]) await refused({ stream_url });
+      // Not every source opens the host in its address: ivideon:// asks a service of its own.
+      for (const stream_url of ["rtsp://10.0.0.77/live", "rtsp://:x@10.0.0.77/live", "10.0.0.5/live", "ivideon://10.0.0.5/live", "ffmpeg:ivideon://10.0.0.5/live", "webrtc:http://10.0.0.5/live"]) await refused({ stream_url });
       // Typed again, it goes there.
       expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.77/live", auth: { ...auth, password: "typed" } })).status).toBe(200);
       expect(await play()).toEqual(Array(2).fill("rtsp://admin:typed@10.0.0.77/live"));
@@ -392,17 +408,19 @@ test.describe("the routes", () => {
       const stored = structuredClone(rows);
       const res = await save({ ...camera, ...change });
       expect(res.status, login).toBe(400);
-      expect(await res.text(), login).not.toMatch(/evil|10\.0\.0|S3cr3t/);
+      const text = await res.text();
+      expect(text, login).toContain("an option after the #");
+      expect(text, login).not.toMatch(/evil|10\.0\.0|S3cr3t/);
       expect(rows, login).toEqual(stored);
     }
   });
 
   test("a camera saved with such an option before can still be edited, and its login goes nowhere new", async () => {
-    const stream_url = "rtsp://10.0.0.5/live#transport=ws://10.0.0.5:8000/";
+    const stream_url = "rtsp://10.0.0.5/live#transport=ws://10.0.0.9:8000/";
     rows.settings.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: [cam({ stream_url, auth: { username: "admin", type: "digest" } })] } });
     rows.integration_secrets.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: { door: { auth: { password: PW } } } } });
     expect((await save({ ...(await shown()), name: "Gate" })).status).toBe(200);
-    expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.5/live#transport=ws://other/" })).status).toBe(400);
+    expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.5/live#transport=ws://evil.example/" })).status).toBe(400);
     // Without it the address reads clearly again, but the stored login was not used for a host known for certain.
     expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.5/live" })).status).toBe(400);
   });

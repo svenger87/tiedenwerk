@@ -2154,7 +2154,7 @@
       "ownLoginRemove": "移除此登录信息",
       "errorAddressAmbiguous": "无法确定此地址中的登录信息在哪里结束。请在“身份验证”下的字段中填写，或将 / 写成 %2F，将 @ 写成 %40。",
       "errorAddressUnreadable": "无法准确识别此地址。地址须以 rtsp://主机 或 http://主机 的形式开头，且不能包含反斜杠或不可见字符。密码中的 \\ 请写成 %5C。",
-      "errorAddressOption": "此地址中 # 后面的某个选项可能会把登录信息发送到其他主机。请将其删除。transport 可以使用 tcp 或 udp。",
+      "errorAddressOption": "此地址中 # 后面的某个选项可能会把登录信息发送到其他主机。请将其删除。可以使用 video=h264 这样的名称和数字；transport 可以使用 tcp、udp 或主机相同的 ws://。",
       "errorPasswordAgain": "地址现在指向另一台主机，而已保存的密码不是为该主机输入的。请在“身份验证”下重新输入密码。",
       "streamUrlPlaceholderRtsp": "rtsp://192.168.1.100:554/stream1",
       "streamUrlPlaceholderWebrtc": "http://192.168.1.100:8080/webrtc",

@@ -2154,7 +2154,7 @@
       "ownLoginRemove": "Diese Anmeldung entfernen",
       "errorAddressAmbiguous": "Es ist nicht klar, wo die Anmeldung in dieser Adresse endet. Gib sie in den Feldern unter Authentifizierung ein, oder schreibe / als %2F und @ als %40.",
       "errorAddressUnreadable": "Diese Adresse lässt sich nicht eindeutig lesen. Sie muss wie rtsp://host oder http://host beginnen und darf keinen Backslash und keine unsichtbaren Zeichen enthalten. Schreibe \\ in einem Passwort als %5C.",
-      "errorAddressOption": "Eine Option hinter dem # in dieser Adresse kann die Anmeldung an einen anderen Host schicken. Entferne sie. Bei transport sind tcp und udp möglich.",
+      "errorAddressOption": "Eine Option hinter dem # in dieser Adresse kann die Anmeldung an einen anderen Host schicken. Entferne sie. Möglich sind Namen und Zahlen wie video=h264, bei transport tcp, udp oder ws:// mit demselben Host.",
       "errorPasswordAgain": "Eine Adresse nennt jetzt einen anderen Host. Das gespeicherte Passwort wurde nicht für ihn eingegeben. Gib das Passwort unter Authentifizierung noch einmal ein.",
       "streamUrlPlaceholderRtsp": "rtsp://192.168.1.100:554/stream1",
       "streamUrlPlaceholderWebrtc": "http://192.168.1.100:8080/webrtc",

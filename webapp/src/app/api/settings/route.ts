@@ -313,7 +313,7 @@ async function storeSetting(family_id: string, key: string, value: any): Promise
         const why: Record<AddressProblem, string> = {
           ambiguous: "it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40",
           unreadable: "this address cannot be read for certain; it has to start like rtsp://host or http://host, without a backslash or invisible characters",
-          option: "an option after the # in this address can send the login to another host; remove it (transport may be tcp or udp)",
+          option: "an option after the # in this address can send the login to another host; remove it (names and numbers such as video=h264 are possible, and for transport tcp, udp or ws:// with the same host)",
         };
         return NextResponse.json({ error: `"${refused.camera}": ${why[refused.problem]}` }, { status: 400 });
       }
