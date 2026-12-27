@@ -25,16 +25,20 @@ let dom: DomRender;
 let client: AppQueryClient;
 let down: boolean;
 let saveFailures: number;
+/** Every write to /api/settings that was asked for, as "METHOD key". */
+let writes: string[];
 let putStatus: { status: number; body: unknown };
 
 test.beforeEach(async () => {
   down = true;
   saveFailures = 0;
+  writes = [];
   putStatus = { status: 500, body: { error: "down" } };
   useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family, device: { id: "dev", family_id: FAMILY } as Device });
   dom = await domRender();
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
+    if (init?.method && init.method !== "GET" && url === "/api/settings") writes.push(`${init.method} ${JSON.parse(String(init.body)).key}`);
     if (init?.method && init.method !== "GET") return json(putStatus.body, putStatus.status);
     // Without it every database read waits through the client's own retries first.
     if (url.startsWith("/api/session/token")) return json({ token: "t", expiresAt: "2999-01-01T00:00:00Z", expires_at: "2999-01-01T00:00:00Z", expiresIn: 3600 });
@@ -285,7 +289,18 @@ test("Bring!'s own page asks for a new sign-in instead of saying Connected", asy
   await show(createElement((require("../src/app/settings/bring/page") as { default: ComponentType }).default));
   await settled(() => text().includes(en.settings.bring.reauthTitle));
   expect(text()).toContain(en.settings.bring.reauthTitle);
-  const again = [...dom.document.querySelectorAll("button")].find((b) => b.textContent === en.settings.bring.reauthButton)!;
+  const button = (label: string) => [...dom.document.querySelectorAll("button")].filter((b) => b.textContent === label).at(-1)!;
+
+  // An account that is gone for good can still be disconnected, after a question.
+  putStatus = { status: 200, body: {} };
+  await act(async () => button(en.settings.bring.disconnectButton).click());
+  const question = dom.document.querySelector("[role=alertdialog]");
+  expect(question?.textContent).toContain(en.settings.bring.disconnectDialogTitle);
+  await act(async () => [...question!.querySelectorAll("button")].find((b) => b.textContent === en.settings.bring.disconnectButton)!.click());
+  await settled(() => writes.length > 1);
+  expect(writes).toEqual(["DELETE bring_settings", "PUT bring_settings"]);
+
+  const again = button(en.settings.bring.reauthButton);
   await act(async () => again.click());
   expect(dom.document.querySelector("[role=dialog] input[type=password]")).not.toBeNull();
 
@@ -356,6 +371,127 @@ test.describe("a switch whose save fails", () => {
     await act(async () => void (await save().catch(() => undefined)));
     expect(saveFailures).toBe(0);
   });
+});
+
+test.describe("the photo sources on Settings → Photos", () => {
+  const unhandled: unknown[] = [];
+  const note = (reason: unknown) => void unhandled.push(reason);
+  test.beforeEach(() => {
+    unhandled.length = 0;
+    process.on("unhandledRejection", note);
+  });
+  test.afterEach(() => void process.off("unhandledRejection", note));
+
+  /** The section, with `stored` as what the family saved and `answers` for the other routes. */
+  const section = async (name: "icloud" | "dlna", stored: unknown, answers: Record<string, unknown> = {}) => {
+    down = false;
+    const before = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith("/api/settings?") && url.includes(`key=${name}`)) return json({ value: stored });
+      const route = Object.keys(answers).find((path) => url.startsWith(path));
+      return route ? json(answers[route]) : before(input, init);
+    }) as typeof fetch;
+    const { IcloudSection } = require("../src/app/settings/photos/icloud-section") as typeof import("../src/app/settings/photos/icloud-section");
+    const { DlnaSection } = require("../src/app/settings/photos/dlna-section") as typeof import("../src/app/settings/photos/dlna-section");
+    await show(createElement(name === "icloud" ? IcloudSection : DlnaSection));
+  };
+  const press = async (label: string, within = "body") => {
+    const found = [...dom.document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find((b) => b.textContent === label);
+    expect(found, label).toBeTruthy();
+    await act(async () => found!.click());
+    await dom.wait(100);
+  };
+  const { icloud, dlna } = en.settings.photos;
+  const confirm = "[role=alertdialog]";
+  const nas = { description_url: "http://nas.invalid/d.xml", control_url: "http://nas.invalid/c", friendly_name: "NAS", selected_container: "1" };
+
+  test("an iCloud album that was not connected or disconnected is said", async () => {
+    await section("icloud", null, { "/api/icloud/test": { ok: true, token: "t", streamName: "Album", photoCount: 1 } });
+    await dom.type(dom.document.querySelector<HTMLInputElement>("#icloud-link")!, "https://share.icloud.com/photos/x");
+    await press(icloud.connectButton);
+    expect(writes).toEqual(["PUT icloud"]);
+    expect(saveFailures).toBe(1);
+    expect(dom.document.querySelector<HTMLInputElement>("#icloud-link")!.value).toBe("https://share.icloud.com/photos/x");
+
+    await dom.render(null);
+    client.clear();
+    await section("icloud", { token: "t" });
+    await press(icloud.disconnectButton);
+    await press(en.common.delete, confirm);
+    expect(writes).toHaveLength(2);
+    expect(saveFailures).toBe(2);
+    expect(unhandled).toEqual([]);
+  });
+
+  test("a NAS that was not connected or disconnected, and a folder not chosen, are said", async () => {
+    await section("dlna", null, { "/api/dlna/test": { ok: true, controlUrl: "http://nas.invalid/c", friendlyName: "NAS" } });
+    await dom.type(dom.document.querySelector<HTMLInputElement>("#dlna-url")!, "http://nas.invalid/d.xml");
+    await press(dlna.connectButton);
+    expect(writes).toEqual(["PUT dlna"]);
+    expect(saveFailures).toBe(1);
+
+    await dom.render(null);
+    client.clear();
+    await section("dlna", nas, { "/api/dlna/albums": { containers: [], photoCount: 3 } });
+    await press(dlna.useFolder);
+    expect(saveFailures).toBe(2);
+    await press(dlna.disconnectButton);
+    await press(en.common.delete, confirm);
+    expect(writes).toHaveLength(3);
+    expect(saveFailures).toBe(3);
+    expect(unhandled).toEqual([]);
+  });
+
+  test("a check that got no answer at all is an error under the field", async () => {
+    for (const [name, field, connect, error] of [
+      ["icloud", "#icloud-link", icloud.connectButton, icloud.errorUnreachable],
+      ["dlna", "#dlna-url", dlna.connectButton, dlna.connectFailed],
+    ] as const) {
+      await section(name, null);
+      const before = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).startsWith(`/api/${name}/test`)) throw new TypeError("Failed to fetch");
+        return before(input, init);
+      }) as typeof fetch;
+      await dom.type(dom.document.querySelector<HTMLInputElement>(field)!, "https://share.icloud.com/photos/x");
+      await press(connect);
+      expect(text()).toContain(error);
+      await dom.render(null);
+    }
+    expect(writes).toEqual([]);
+    expect(unhandled).toEqual([]);
+  });
+});
+
+test("a Google save without the settings PIN brings the PIN screen back and is no failure", async () => {
+  down = false;
+  putStatus = { status: 403, body: { error: "pin_required" } };
+  const google = require("../src/hooks/use-google-calendar") as typeof import("../src/hooks/use-google-calendar");
+  const { RELOCK_EVENT } = require("../src/lib/pin-session") as typeof import("../src/lib/pin-session");
+  let relocked = 0;
+  window.addEventListener(RELOCK_EVENT, () => relocked++);
+  let saves!: (() => Promise<unknown>)[];
+  function Probe() {
+    const autoSync = google.useUpdateAutoSync();
+    const rules = google.useUpdateMappingRules();
+    saves = [() => autoSync.mutateAsync(true), () => rules.mutateAsync([])];
+    return null;
+  }
+  await show(createElement(Probe));
+  for (const [i, save] of saves.entries()) {
+    let said = "";
+    await act(async () => void (await save().catch((e: Error) => (said = e.message))));
+    expect(said).toBe("pin_required");
+    expect(relocked).toBe(i + 1);
+  }
+  expect(saveFailures).toBe(0);
+
+  // Any other refusal of the switch is still said.
+  putStatus = { status: 500, body: { error: "down" } };
+  await act(async () => void (await saves[0]().catch(() => undefined)));
+  expect(saveFailures).toBe(1);
+  expect(relocked).toBe(2);
 });
 
 test.describe("the energy settings' sensor picker", () => {

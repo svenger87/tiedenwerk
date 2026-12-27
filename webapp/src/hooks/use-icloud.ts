@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
 
 /** The family's iCloud Shared Album, as configured and as read. */
 export interface IcloudSettings {
@@ -113,6 +114,7 @@ export function useSaveIcloudSettings() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async (settings: IcloudSettings | null) => {
       if (!family?.id) throw new Error("No family");
       const r = await fetch("/api/settings", {

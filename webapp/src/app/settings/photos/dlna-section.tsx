@@ -56,20 +56,25 @@ export function DlnaSection() {
     const trimmed = url.trim();
     if (!trimmed) return;
 
-    const result = await testConnection.mutateAsync(trimmed);
+    const result = await testConnection.mutateAsync(trimmed).catch(() => null);
+    if (!result) return setError(t("connectFailed"));
     if (!result.ok || !result.controlUrl) {
       setError(result.error || t("connectFailed"));
       return;
     }
 
-    await saveSettings.mutateAsync({
-      description_url: trimmed,
-      control_url: result.controlUrl,
-      friendly_name: result.friendlyName || t("defaultName"),
-      // No folder chosen yet — the root is the honest default, and the picker
-      // below is right underneath.
-      selected_container: "0",
-    });
+    try {
+      await saveSettings.mutateAsync({
+        description_url: trimmed,
+        control_url: result.controlUrl,
+        friendly_name: result.friendlyName || t("defaultName"),
+        // No folder chosen yet — the root is the honest default, and the picker
+        // below is right underneath.
+        selected_container: "0",
+      });
+    } catch {
+      return; // Said by the query client (ANNOUNCE_FAILURE); the address stays in the field.
+    }
     setUrl("");
     toast.success(t("connected", { name: result.friendlyName || t("defaultName") }));
   };
@@ -81,8 +86,7 @@ export function DlnaSection() {
       selected_container: id,
       selected_container_title: title,
     };
-    await saveSettings.mutateAsync(next);
-    toast.success(t("folderChosen", { folder: title }));
+    await saveSettings.mutateAsync(next).then(() => toast.success(t("folderChosen", { folder: title })), () => undefined);
   };
 
   if (isUnread(settingsQuery)) return <SettingsLoadGate queries={[settingsQuery]} />;
@@ -161,7 +165,7 @@ export function DlnaSection() {
                   void disconnect.mutateAsync().then(() => {
                     setPath([]);
                     toast.success(t("disconnected"));
-                  });
+                  }, () => undefined);
                 }}
               >
                 <Button variant="outline" className="min-h-[44px]">

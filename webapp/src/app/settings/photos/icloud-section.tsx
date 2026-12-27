@@ -49,13 +49,17 @@ export function IcloudSection() {
     const value = link.trim();
     if (!value) return;
 
-    const result = await testAlbum.mutateAsync(value);
-    if (!result.ok || !result.token) {
-      setError(result.error === "not_an_icloud_link" ? t("errorNotIcloud") : t("errorUnreachable"));
+    const result = await testAlbum.mutateAsync(value).catch(() => null);
+    if (!result?.ok || !result.token) {
+      setError(result?.error === "not_an_icloud_link" ? t("errorNotIcloud") : t("errorUnreachable"));
       return;
     }
 
-    await saveSettings.mutateAsync({ token: result.token, album_name: result.streamName, format: result.format });
+    try {
+      await saveSettings.mutateAsync({ token: result.token, album_name: result.streamName, format: result.format });
+    } catch {
+      return; // Said by the query client (ANNOUNCE_FAILURE); the link stays in the field.
+    }
     setLink("");
     toast.success(
       t(result.photoCountCapped ? "connectedMany" : "connected", {
@@ -134,7 +138,7 @@ export function IcloudSection() {
                 title={t("disconnectTitle")}
                 description={t("disconnectBody")}
                 onConfirm={() => {
-                  void saveSettings.mutateAsync(null).then(() => toast.success(t("disconnected")));
+                  void saveSettings.mutateAsync(null).then(() => toast.success(t("disconnected")), () => undefined);
                 }}
               >
                 <Button variant="outline" className="min-h-[44px]">

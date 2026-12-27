@@ -5,6 +5,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useFamilyStore } from "@/stores/family-store";
 import { photoRefetchInterval } from "@/lib/photo-refetch";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
 
 /**
  * The family's DLNA photo source.
@@ -205,6 +206,7 @@ export function useSaveDlnaSettings() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async (settings: DlnaSettings) => {
       if (!family?.id) throw new Error("No family");
       const r = await fetch("/api/settings", {
@@ -233,6 +235,7 @@ export function useDisconnectDlna() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async () => {
       if (!family?.id) throw new Error("No family");
       const r = await fetch("/api/settings", {
