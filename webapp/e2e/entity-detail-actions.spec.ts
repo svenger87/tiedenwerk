@@ -389,7 +389,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
       expect(sheet().querySelector(".text-2xl")!.textContent).toBe(en.homeAutomation.entityState.off);
     });
 
-    test("Unlock in the sheet asks once, sends nothing until confirmed, then the tile reads Unlocked", async () => {
+    test("Unlock in the sheet asks once, sends nothing until confirmed, then the tile reads Unlocking…", async () => {
       await openSheet("Front door");
       await click(button(sheet(), en.homeAutomation.unlock));
       await until(() => alertDialogs().length > 0);
@@ -403,7 +403,7 @@ test.describe("the detail sheet acts through the surface's runner", () => {
       await until(() => calls.length > 0);
       expect(calls).toEqual([{ family_id: FAMILY, domain: "lock", service: "unlock", entity_id: "lock.front" }]);
       await dom.wait(20);
-      expect(tileOf("Front door").textContent).toContain(en.homeAutomation.lockState.unlocked);
+      expect(tileOf("Front door").textContent).toContain(en.homeAutomation.lockState.unlocking);
     });
 
     for (const [status, code_format, reason] of [

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { act, createElement, type ComponentProps } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import { iceServersFor } from "../src/lib/camera-stun";
 import { useFamilyStore } from "../src/stores/family-store";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import type { Family } from "../src/types/database";
@@ -21,7 +22,7 @@ class FakePeer {
   iceConnectionState = "new";
   oniceconnectionstatechange: (() => void) | null = null;
   ontrack: unknown = null;
-  constructor() {
+  constructor(readonly config?: unknown) {
     FakePeer.all.push(this);
   }
   close() {}
@@ -36,6 +37,15 @@ class FakePeer {
     return act(async () => this.oniceconnectionstatechange?.());
   }
 }
+
+test("a STUN address a browser would throw on is left out", () => {
+  for (const bad of ["", "  ", "https://x.example", "turn:x.example", "a b", "stun:x:99999", undefined, 5]) {
+    expect(iceServersFor(bad), String(bad)).toEqual([]);
+  }
+  for (const good of ["stun:x.example:3478", "stuns:x.example", "stun:[2001:db8::1]:3478"]) {
+    expect(iceServersFor(good)).toEqual([{ urls: good }]);
+  }
+});
 
 test.describe("a camera comes back by itself", () => {
   let dom: DomRender;
@@ -60,13 +70,13 @@ test.describe("a camera comes back by itself", () => {
     useFamilyStore.setState({ family: null });
   });
 
-  async function mount(stream_type: CameraStreamType, defaultFullscreen = false) {
+  async function mount(stream_type: CameraStreamType, defaultFullscreen = false, extra: Partial<CameraConfig> = {}) {
     dom = await domRender();
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
     const { CameraViewer } = require("../src/components/camera-viewer") as typeof import("../src/components/camera-viewer");
-    const camera = { id: "cam", name: "Door", enabled: true, position: 0, stream_type, stream_url: "http://camera.invalid/x" } as CameraConfig;
+    const camera = { id: "cam", name: "Door", enabled: true, position: 0, stream_type, stream_url: "http://camera.invalid/x", ...extra } as CameraConfig;
     const intl = { locale: "en", messages: en, timeZone: "UTC" } as unknown as ComponentProps<typeof NextIntlClientProvider>;
     await dom.render(createElement(NextIntlClientProvider, intl, createElement(CameraViewer, { camera, defaultFullscreen })));
     await dom.wait(20);
@@ -79,6 +89,16 @@ test.describe("a camera comes back by itself", () => {
   const until = async (ready: () => boolean, ms = 6_000) => {
     for (let waited = 0; !ready() && waited < ms; waited += 50) await dom.wait(50);
   };
+
+  test("live video asks no outside server for this device's address, unless the camera names one", async () => {
+    for (const type of ["webrtc", "rtsp"] as const) {
+      await mount(type);
+      expect(FakePeer.all.at(-1)!.config).toEqual({ iceServers: [] });
+      await dom.render(null);
+    }
+    await mount("webrtc", false, { webrtc_config: { stun_server: "stun.example.com:3478" } });
+    expect(FakePeer.all.at(-1)!.config).toEqual({ iceServers: [{ urls: "stun:stun.example.com:3478" }] });
+  });
 
   test("MJPEG: a failed image is tried again behind the error card, and the picture returns", async () => {
     await mount("mjpeg");

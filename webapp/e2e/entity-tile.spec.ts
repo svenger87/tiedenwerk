@@ -204,6 +204,21 @@ test.describe("EntityTile", () => {
     expect(calls).toEqual([{ domain: "lock", service: "unlock", entity_id: "lock.front" }]);
   });
 
+  test("a lock command nothing confirmed says so beside the reading, uncut, and can be tried again", async () => {
+    await mount(entity("lock.front", "unlocked"), "lock.front", { unconfirmed: true });
+    const words = `${en.homeAutomation.lockState.unlocked} · ${en.homeAutomation.notConfirmed}`;
+    const line = Array.from(tile().querySelectorAll("p")).find((p) => p.textContent === words)!;
+    expect(line, words).toBeTruthy();
+    expect(line.className).not.toContain("truncate");
+    expect(button(en.homeAutomation.lock)!.disabled).toBe(false);
+  });
+
+  test("Locking… is never cut short", async () => {
+    await mount(entity("lock.front", "locking"), "lock.front");
+    const line = Array.from(tile().querySelectorAll("p")).find((p) => p.textContent === en.homeAutomation.lockState.locking)!;
+    expect(line.className).not.toContain("truncate");
+  });
+
   test("an unlocked lock offers Lock", async () => {
     await mount(entity("lock.front", "unlocked"), "lock.front");
     expect(button(en.homeAutomation.unlock)).toBeUndefined();
