@@ -3,6 +3,7 @@ import { act, createElement, type ComponentProps } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import en from "../messages/en.json";
+import { HA_TOKEN_REJECTED } from "../src/lib/ha-connection";
 import de from "../messages/de.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import { genericHaEnergyDriver } from "../src/plugins/energy/drivers/generic-ha-energy";
@@ -94,6 +95,9 @@ test.describe("energy page", () => {
   let config: EnergyConfig;
   let entities: Entity[];
   let statesStatus: number;
+  let statesCode: string | undefined;
+  let holdStates: Promise<void> | null;
+  let client: QueryClient;
   let vehicles: unknown[];
   /** Day buckets by id: yesterday's change, for the trend. */
   let yesterday: Record<string, number>;
@@ -107,6 +111,8 @@ test.describe("energy page", () => {
   test.beforeEach(async () => {
     entities = [];
     statesStatus = 200;
+    statesCode = undefined;
+    holdStates = null;
     vehicles = [];
     yesterday = {};
     buckets = {};
@@ -121,7 +127,10 @@ test.describe("energy page", () => {
         return Response.json({ value: { url: "http://ha.local", access_token: "token", energy_config: config } });
       }
       if (url.pathname === "/api/homeassistant/family-states") {
-        return statesStatus === 200 ? Response.json({ entities }) : Response.json({ error: "unreachable" }, { status: statesStatus });
+        if (holdStates) await holdStates;
+        return statesStatus === 200
+          ? Response.json({ entities })
+          : Response.json({ error: "failed", code: statesCode }, { status: statesStatus });
       }
       if (url.pathname === "/api/vehicles") return Response.json({ vehicles });
       if (url.pathname === "/api/homeassistant/history") return Response.json({ histories: [] });
@@ -161,7 +170,7 @@ test.describe("energy page", () => {
   });
 
   async function show(options: { locale?: "en" | "de"; currency?: string; region?: string } = {}) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // The household's settings (currency, holiday region) come from the database.
     client.setQueryData(["settings", FAMILY, "currency"], options.currency ?? "EUR");
     client.setQueryData(["settings", FAMILY, "holiday_region"], options.region ? { code: options.region } : null);
@@ -196,6 +205,26 @@ test.describe("energy page", () => {
     await dom.wait(400);
     expect(text("[data-energy-now]")).toContain("Solar 3.2 kW");
     expect(dom.document.body.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+  });
+
+  test("a refused token stays the reason while the page asks again", async () => {
+    config = FULL;
+    statesStatus = 502;
+    statesCode = HA_TOKEN_REJECTED;
+    await show();
+    expect(dom.document.body.textContent).toContain(en.homeAutomation.tokenRejectedTitle);
+
+    let release = () => {};
+    holdStates = new Promise<void>((resolve) => (release = resolve));
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ["ha-states"] });
+    });
+    await dom.wait(100);
+    expect(client.isFetching({ queryKey: ["ha-states"] }), "asking again").toBe(1);
+    expect(dom.document.body.textContent).toContain(en.homeAutomation.tokenRejectedTitle);
+    expect(dom.document.body.textContent).not.toContain(en.homeAutomation.unreachableTitle);
+    release();
+    await dom.wait(50);
   });
 
   test.describe("now line", () => {

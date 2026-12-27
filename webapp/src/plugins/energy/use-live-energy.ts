@@ -2,8 +2,7 @@
 
 import { useMemo } from "react";
 import { useEnergyConfig, useEnergyPeriodStats, useHomeAssistantEntityStates, useHomeAssistantStatus } from "@/hooks/use-home-assistant";
-import { pollState } from "@/hooks/use-ha-states";
-import { isHaTokenRejected } from "@/lib/ha-connection";
+import { usePollState } from "@/hooks/use-ha-states";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import type { EnergyConfig } from "@/types/home-assistant";
 import { isEnergyConfigured, livePowerEntityIds } from "./live-power";
@@ -31,7 +30,7 @@ export function useLiveEnergy(config: EnergyConfig | null | undefined, enabled: 
     [cfg, data, evW],
   );
   // `answered`: the poll has answered at least once, so a missing reading is missing, not on its way.
-  const { failed, isLoading } = pollState(query);
+  const { failed, tokenRejected, isLoading } = usePollState(query);
   return {
     live,
     evW,
@@ -39,7 +38,7 @@ export function useLiveEnergy(config: EnergyConfig | null | undefined, enabled: 
     isLoading,
     // The last attempt failed: the readings are missing, or old.
     failed: enabled && failed,
-    tokenRejected: isHaTokenRejected(query.error),
+    tokenRejected,
     isFetching: query.isFetching,
     refetch: query.refetch,
   };

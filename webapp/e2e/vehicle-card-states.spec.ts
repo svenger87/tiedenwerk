@@ -226,6 +226,55 @@ test.describe("the vehicle card", () => {
     expect(alert?.querySelector("a")?.getAttribute("href")).toBe("/settings/homeassistant");
   });
 
+  test("a refused token stays the reason while the page asks again, and for a page opened meanwhile", async () => {
+    statesFail = { status: 502, body: { error: "refused", code: HA_TOKEN_REJECTED } };
+    await show(vehicle("tesla", CONFIG));
+    const reasons = () => Array.from(doc().querySelectorAll('[role="alert"]')).map((el) => el.textContent ?? "");
+    const holdStates = () => {
+      let release = () => {};
+      hold = new Promise<void>((resolve) => (release = resolve));
+      return () => release();
+    };
+    const askAgain = async () => {
+      const before = count("/api/homeassistant/family-states");
+      await act(async () => {
+        void client.invalidateQueries({ queryKey: ["ha-states"] });
+      });
+      await until(() => count("/api/homeassistant/family-states") > before);
+      expect(count("/api/homeassistant/family-states"), "a new request is under way").toBe(before + 1);
+    };
+    const cards = (...keys: string[]) =>
+      dom.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(NextIntlClientProvider, intl, ...keys.map((key) => createElement(Card, { key, vehicle: vehicle("tesla", CONFIG) }))),
+        ),
+      );
+
+    let release = holdStates();
+    await askAgain();
+    await cards("one", "two");
+    await dom.wait(100);
+    expect(client.isFetching({ queryKey: ["ha-states"] }), "still held").toBe(1);
+    expect(reasons()).toHaveLength(2);
+    for (const reason of reasons()) {
+      expect(reason).toContain(en.homeAutomation.tokenRejectedTitle);
+      expect(reason).not.toContain(en.homeAutomation.unreachableTitle);
+    }
+
+    // The next answer is a different failure: from then on that is the reason, also while asking.
+    statesFail = { status: 502, body: { error: "unreachable" } };
+    release();
+    await until(() => reasons().every((r) => r.includes(en.homeAutomation.unreachableTitle)));
+    release = holdStates();
+    await askAgain();
+    expect(reasons()).toHaveLength(2);
+    for (const reason of reasons()) expect(reason).toContain(en.homeAutomation.unreachableTitle);
+    release();
+    await until(() => client.isFetching({ queryKey: ["ha-states"] }) === 0);
+  });
+
   test("a car whose readings arrive has no notice", async () => {
     entities = READINGS();
     await show(vehicle("tesla", CONFIG));
