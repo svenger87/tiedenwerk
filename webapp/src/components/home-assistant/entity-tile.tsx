@@ -258,7 +258,7 @@ export interface EntityTileProps {
   /** What `useEntityAction.displayState` says: the guess, the reading, or undefined for none. */
   displayState: string | undefined;
   /** What `useEntityAction.unconfirmed` says: a lock or alarm command nothing confirmed. */
-  unconfirmed?: boolean;
+  unconfirmed: boolean;
   name: string;
   imageUrl?: string | null;
   size: TileSize;
@@ -293,7 +293,7 @@ export function EntityTile({
   entityId,
   entity,
   displayState,
-  unconfirmed = false,
+  unconfirmed,
   name,
   imageUrl,
   size,

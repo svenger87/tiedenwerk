@@ -99,6 +99,7 @@ test.describe("EntityTile", () => {
         entity: e,
         // What useEntityAction.displayState answers: no reading is undefined.
         displayState: e && !["unavailable", "unknown", ""].includes(e.state) ? e.state : undefined,
+        unconfirmed: false,
         name: `Name of ${id}`,
         size: "regular",
         loading: false,
@@ -647,6 +648,7 @@ test.describe("EntityTile with the real runner", () => {
           entityId: subject.entity_id,
           entity: subject,
           displayState: action.displayState(subject.entity_id),
+          unconfirmed: action.unconfirmed(subject.entity_id),
           name: "Subject",
           size: "regular",
           loading: false,
