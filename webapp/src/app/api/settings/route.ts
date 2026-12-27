@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import {
   SECRET_FIELDS,
+  SECRET_SENTINEL,
   applySentinels,
   getMergedSettingOrThrow,
   getStoredSecrets,
@@ -19,7 +20,7 @@ import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
 import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
-import { newAmbiguousAddress } from "@/lib/camera-login";
+import { newAddressProblem, passwordNeededAgain } from "@/lib/camera-login";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
 import { withSettingLock } from "@/lib/setting-lock";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
@@ -307,10 +308,18 @@ async function storeSetting(family_id: string, key: string, value: any): Promise
       return apiError("could not read the saved setting, so nothing was changed", "unavailable");
     }
     if (key === SETTINGS_KEYS.cameras) {
-      const camera = newAmbiguousAddress(value, previous);
+      const refused = newAddressProblem(value, previous);
+      if (refused) {
+        const why =
+          refused.problem === "ambiguous"
+            ? "it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40"
+            : "this address cannot be read for certain; it has to start like rtsp://host or http://host, without a backslash or invisible characters";
+        return NextResponse.json({ error: `"${refused.camera}": ${why}` }, { status: 400 });
+      }
+      const camera = passwordNeededAgain(value, previous, SECRET_SENTINEL);
       if (camera !== null) {
         return NextResponse.json(
-          { error: `"${camera}": it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40` },
+          { error: `"${camera}": an address names another host now, and the stored password was not entered for it; enter the password again` },
           { status: 400 }
         );
       }

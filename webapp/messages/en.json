@@ -2153,6 +2153,8 @@
       "ownLoginHint": "This address signs in as {username}, separately from the fields under Authentication. To change that login, enter the address with the new user name and password in it. If you change the host, the login is removed.",
       "ownLoginRemove": "Remove this login",
       "errorAddressAmbiguous": "It is not clear where the login in this address ends. Enter it in the fields under Authentication, or write / as %2F and @ as %40.",
+      "errorAddressUnreadable": "This address can't be read for certain. It has to start like rtsp://host or http://host and must not contain a backslash or invisible characters. Write \\ in a password as %5C.",
+      "errorPasswordAgain": "An address names another host now, and the stored password was not entered for it. Enter the password under Authentication again.",
       "streamUrlPlaceholderRtsp": "rtsp://192.168.1.100:554/stream1",
       "streamUrlPlaceholderWebrtc": "http://192.168.1.100:8080/webrtc",
       "streamUrlPlaceholderMjpeg": "http://192.168.1.100/mjpeg",

@@ -2153,6 +2153,8 @@
       "ownLoginHint": "Diese Adresse meldet sich als {username} an, unabhängig von den Feldern unter Authentifizierung. Um diese Anmeldung zu ändern, gib die Adresse mit neuem Benutzernamen und Passwort ein. Änderst du den Host, wird die Anmeldung entfernt.",
       "ownLoginRemove": "Diese Anmeldung entfernen",
       "errorAddressAmbiguous": "Es ist nicht klar, wo die Anmeldung in dieser Adresse endet. Gib sie in den Feldern unter Authentifizierung ein, oder schreibe / als %2F und @ als %40.",
+      "errorAddressUnreadable": "Diese Adresse lässt sich nicht eindeutig lesen. Sie muss wie rtsp://host oder http://host beginnen und darf keinen Backslash und keine unsichtbaren Zeichen enthalten. Schreibe \\ in einem Passwort als %5C.",
+      "errorPasswordAgain": "Eine Adresse nennt jetzt einen anderen Host. Das gespeicherte Passwort wurde nicht für ihn eingegeben. Gib das Passwort unter Authentifizierung noch einmal ein.",
       "streamUrlPlaceholderRtsp": "rtsp://192.168.1.100:554/stream1",
       "streamUrlPlaceholderWebrtc": "http://192.168.1.100:8080/webrtc",
       "streamUrlPlaceholderMjpeg": "http://192.168.1.100/mjpeg",

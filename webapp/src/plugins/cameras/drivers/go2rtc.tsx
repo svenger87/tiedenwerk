@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -54,7 +54,7 @@ import {
 import { useRooms } from "@/hooks/use-rooms-table";
 import { useHomeAssistantEntities, useHomeAssistantStatus } from "@/hooks/use-home-assistant";
 import { EntitySelector } from "@/components/home-assistant/entity-selector";
-import { ambiguousAddress } from "@/lib/camera-login";
+import { addressProblem, passwordNeededAgain } from "@/lib/camera-login";
 import { DOORBELL_DOMAINS, doorbellEntityId, takenDoorbells } from "@/lib/camera-takeover";
 import type { CameraConfig, CameraSettings, CameraStreamType, HAEntity } from "@/types/home-assistant";
 
@@ -178,6 +178,7 @@ function Go2rtcConfigForm() {
   const [authType, setAuthType] = useState<"basic" | "digest">("digest");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const passwordInput = useRef<HTMLInputElement>(null);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [doorbellId, setDoorbellId] = useState<string | null>(null);
   const [scanlines, setScanlines] = useState(false);
@@ -260,11 +261,11 @@ function Go2rtcConfigForm() {
       return;
     }
     // The server refuses these too; here the message is in the family's language.
-    if (
-      (streamUrl.trim() !== editingCamera?.stream_url && ambiguousAddress(streamUrl)) ||
-      (snapshotUrl.trim() !== (editingCamera?.snapshot_url ?? "") && ambiguousAddress(snapshotUrl))
-    ) {
-      setError(t("errorAddressAmbiguous"));
+    const problem =
+      (streamUrl.trim() !== editingCamera?.stream_url && addressProblem(streamUrl.trim())) ||
+      (snapshotUrl.trim() !== (editingCamera?.snapshot_url ?? "") && addressProblem(snapshotUrl.trim()));
+    if (problem) {
+      setError(t(problem === "ambiguous" ? "errorAddressAmbiguous" : "errorAddressUnreadable"));
       return;
     }
     if (doorbellId && takenBells.has(doorbellId)) {
@@ -275,23 +276,28 @@ function Go2rtcConfigForm() {
     const authConfig = authEnabled
       ? { username: username.trim(), password: password.trim(), type: authType }
       : undefined;
+    const updates = {
+      name: name.trim(),
+      stream_type: streamType,
+      stream_url: streamUrl.trim(),
+      snapshot_url: snapshotUrl.trim() || undefined,
+      auth: authConfig,
+      ...Object.fromEntries(removedLogins.map((name) => [`${name}_auth`, undefined])),
+      room_id: roomId,
+      doorbell_entity_id: doorbellId,
+      scanlines,
+    };
+    // What the field was opened with is the mask of the stored password, not the password.
+    const masked = editingCamera?.auth?.password;
+    if (masked && passwordNeededAgain({ cameras: [{ ...editingCamera, ...updates }] }, { cameras: [editingCamera] }, masked) !== null) {
+      setError(t("errorPasswordAgain"));
+      passwordInput.current?.select();
+      return;
+    }
 
     try {
       if (editingCamera) {
-        await updateCamera.mutateAsync({
-          cameraId: editingCamera.id,
-          updates: {
-            name: name.trim(),
-            stream_type: streamType,
-            stream_url: streamUrl.trim(),
-            snapshot_url: snapshotUrl.trim() || undefined,
-            auth: authConfig,
-            ...Object.fromEntries(removedLogins.map((name) => [`${name}_auth`, undefined])),
-            room_id: roomId,
-            doorbell_entity_id: doorbellId,
-            scanlines,
-          },
-        });
+        await updateCamera.mutateAsync({ cameraId: editingCamera.id, updates });
       } else {
         await addCamera.mutateAsync({
           name: name.trim(),
@@ -702,6 +708,7 @@ function Go2rtcConfigForm() {
                       <Label htmlFor="password">{t("passwordLabel")}</Label>
                       <Input
                         id="password"
+                        ref={passwordInput}
                         type="password"
                         placeholder="••••••••"
                         value={password}
@@ -715,7 +722,7 @@ function Go2rtcConfigForm() {
 
             {error && (
               <div className="flex items-center gap-2 text-destructive text-sm">
-                <AlertCircle className="size-4" />
+                <AlertCircle className="size-4 shrink-0" />
                 {error}
               </div>
             )}

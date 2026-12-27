@@ -15,7 +15,9 @@ import { SCHEME } from "@/lib/redact-url";
  * (`auth`), which both addresses sign in with, when that changes nothing for
  * the other one's host; otherwise the address keeps it beside them, in
  * `stream_auth` or `snapshot_auth`. An address's own login goes before the
- * fields, as one written into it did.
+ * fields, as one written into it did. A stored password stays with the host it
+ * was typed for: one of an address goes when that address names another
+ * machine, and the one in the fields has to be typed again.
  *
  * A user name without a password stays where it is.
  */
@@ -27,6 +29,12 @@ const otherOf = { stream: "snapshot", snapshot: "stream" } as const;
 
 /** Source prefixes (`ffmpeg:`), scheme, authority, and the rest from its first `/`, `?` or `#`. */
 const ADDRESS = new RegExp(String.raw`^(\s*(?:${SCHEME}:)*?${SCHEME}:\/\/)([^/?#]*)([\s\S]*)$`, "i");
+/** `?src=rtsp://…`: a second address in the query, before any `@`. */
+const NESTED = new RegExp(String.raw`^[^?#@]*\?[^@]*?=(?:${SCHEME}:)*?${SCHEME}:\/\/`, "i");
+/** A backslash or a control character: `fetch`, go2rtc and this file end the host of such an address in different places. */
+const UNCLEAR = /[\\\u0000-\u001f\u007f]/;
+/** `http:/cam`, `http:cam`: `fetch` reads a host there, ADDRESS does not. */
+const NO_HOST = new RegExp(String.raw`^\s*(?:${SCHEME}:)*?(?:https?|rtsps?):(?!\/\/[^/])`, "i");
 const CERTAIN_HOST = /^(?:\d{1,3}(?:\.\d{1,3}){3}|localhost)$/i;
 const DEFAULT_PORT: Record<string, string> = { rtsp: "554", rtsps: "322", http: "80", https: "443" };
 
@@ -63,13 +71,15 @@ function read(address: unknown): { head: string; userinfo: string | null; tail: 
   const at = authority.lastIndexOf("@");
   const userinfo = at < 0 ? null : authority.slice(0, at);
   const plain = { head, userinfo, tail: authority.slice(at + 1) + rest, ambiguous: false };
+  if (!rest.includes("@")) return plain;
+  const port = /^([^[\]:]*):(.*)$/.exec(authority.slice(at + 1));
+  const portIsNumber = !port || /^\d*$/.test(port[2]);
   // A second address in the query (`?src=rtsp://…@…`) says nothing about this one.
-  if (!rest.includes("@") || rest.includes("://")) return plain;
+  if (portIsNumber && NESTED.test(rest)) return plain;
   // `rtsp://u:p@cam/a@b`: a path with an `@`, or a password with an `@` and a `/`.
   if (userinfo?.includes(":")) return { ...plain, ambiguous: !CERTAIN_HOST.test(plain.tail.split(/[:/?#]/)[0]) };
-  const port = /^([^[\]:]*):(.*)$/.exec(authority.slice(at + 1));
   if (!port) return plain;
-  if (/^\d*$/.test(port[2])) return { ...plain, ambiguous: !CERTAIN_HOST.test(port[1]) };
+  if (portIsNumber) return { ...plain, ambiguous: !CERTAIN_HOST.test(port[1]) };
   const end = rest.lastIndexOf("@");
   return { head, userinfo: authority + rest.slice(0, end), tail: rest.slice(end + 1), ambiguous: rest.indexOf("@") !== end };
 }
@@ -77,6 +87,12 @@ function read(address: unknown): { head: string; userinfo: string | null; tail: 
 /** Whether it cannot be told where the login in an address ends. */
 export function ambiguousAddress(address: unknown): boolean {
   return read(address)?.ambiguous ?? false;
+}
+
+/** Why an address is not saved: its host cannot be read for certain, or where its login ends. */
+export function addressProblem(address: unknown): "unreadable" | "ambiguous" | null {
+  if (typeof address === "string" && (UNCLEAR.test(address) || NO_HOST.test(address))) return "unreadable";
+  return ambiguousAddress(address) ? "ambiguous" : null;
 }
 
 /** An address and the login typed into it; null when there is no password in it. */
@@ -90,15 +106,35 @@ export function loginInAddress(address: unknown): { address: string; login: Logi
   };
 }
 
-/** The machine an address names: its host, and with scheme and port. */
+/** The machine an address names: its host, and with scheme and port. Null when that is not certain. */
 function machine(address: unknown): { host: string; endpoint: string } | null {
+  if (addressProblem(address) === "unreadable") return null;
   const parts = read(address);
-  const m = parts && /^(\[[^\]]*\]|[^:/?#]*)(?::(\d*))?/.exec(parts.tail);
-  if (!m) return null;
-  const scheme = parts.head.trim().toLowerCase();
-  const host = m[1].toLowerCase();
-  const port = m[2] || DEFAULT_PORT[scheme.split(":").at(-2) ?? ""] || "";
-  return { host, endpoint: `${scheme}${host}:${port}` };
+  if (!parts) return null;
+  const head = parts.head.trim().toLowerCase();
+  const scheme = head.split(":").at(-2) ?? "";
+  let host: string;
+  let port: string;
+  if (scheme === "http" || scheme === "https") {
+    // The parser `fetch` uses: it also reads `0x0a000005` and `%63am`.
+    try {
+      ({ hostname: host, port } = new URL(`${scheme}://${parts.tail}`));
+    } catch {
+      return null;
+    }
+  } else {
+    const m = /^(\[[^\]]*\]|[^:/?#]*)(?::(\d*))?(?=[/?#]|$)/.exec(parts.tail);
+    if (!m) return null;
+    host = m[1].toLowerCase();
+    port = m[2];
+  }
+  return host ? { host, endpoint: `${head}${host}:${port || DEFAULT_PORT[scheme] || ""}` } : null;
+}
+
+/** Whether two addresses name the same machine; one that cannot be read is only like itself. */
+function sameMachine(a: unknown, b: unknown, by: "host" | "endpoint"): boolean {
+  const known = machine(a)?.[by];
+  return a === b || (known !== undefined && known === machine(b)?.[by]);
 }
 
 const isLogin = (v: unknown): v is Login =>
@@ -123,7 +159,7 @@ export function moveCameraLogin<T>(camera: T): T {
   for (const { name, login } of own) {
     const other = otherOf[name];
     const otherUrl = out[`${other}_url`];
-    const sameHost = !otherUrl || machine(otherUrl)?.host === machine(out[`${name}_url`])?.host;
+    const sameHost = !otherUrl || sameMachine(otherUrl, out[`${name}_url`], "host");
     const otherUsesFields = Boolean(otherUrl) && !own.some((o) => o.name === other) && !isLogin(out[`${other}_auth`]);
     const fields = isLogin(out.auth) ? out.auth : null;
     if (fields && same(fields, login)) {
@@ -174,7 +210,7 @@ export function forgetMovedLogins<T>(value: T, previous: unknown, masked: string
     let changed = false;
     for (const name of ADDRESSES) {
       if ((out[`${name}_auth`] as Login | undefined)?.password !== masked) continue;
-      if (machine(out[`${name}_url`])?.endpoint === machine(before[`${name}_url`])?.endpoint) continue;
+      if (sameMachine(out[`${name}_url`], before[`${name}_url`], "endpoint")) continue;
       delete out[`${name}_auth`];
       changed = true;
     }
@@ -182,13 +218,43 @@ export function forgetMovedLogins<T>(value: T, previous: unknown, masked: string
   });
 }
 
-/** The name of the first camera whose address was changed to an ambiguous one, else null. */
-export function newAmbiguousAddress(value: unknown, previous: unknown): string | null {
+/** `/api/cameras/webrtc?src=door`: a stream of this server, no login is ever sent there. */
+const ownPath = (address: unknown) => typeof address === "string" && /^\/(?!\/)/.test(address);
+
+/** The addresses of a camera that sign in with the fields, `auth`. */
+const signInWithFields = (camera: Camera) =>
+  ADDRESSES.filter((name) => camera[`${name}_url`] && (camera[`${name}_auth`] ?? camera.auth) === camera.auth).map((name) => camera[`${name}_url`]);
+
+/**
+ * The name of the first camera whose password has to be typed again, else
+ * null. A save sends the password of the fields back masked. When an address
+ * that signs in with them names a host they were not used for before (it was
+ * changed or added, or lost a login of its own), that password was not
+ * entered for it, so the save is refused rather than the login sent there or
+ * dropped unsaid.
+ */
+export function passwordNeededAgain(value: unknown, previous: unknown, masked: string): string | null {
+  for (const camera of camerasOf(moveCameraLogins(forgetMovedLogins(value, previous, masked))) ?? []) {
+    const now = camera as Camera | null;
+    const before = cameraIn(previous, now?.id);
+    // No password stored: nothing to send anywhere.
+    if (!now || !before || !isLogin(before.auth) || !before.auth.password) continue;
+    if ((now.auth as Login | undefined)?.password !== masked) continue;
+    const known = signInWithFields(before);
+    const moved = signInWithFields(now).some((url) => !ownPath(url) && !known.some((k) => sameMachine(url, k, "host")));
+    if (moved) return String(now.name ?? now.id ?? "?");
+  }
+  return null;
+}
+
+/** The first camera with an address changed to one that is not saved, and why, else null. */
+export function newAddressProblem(value: unknown, previous: unknown): { camera: string; problem: "unreadable" | "ambiguous" } | null {
   for (const camera of (camerasOf(value) ?? []) as (Camera | null)[]) {
     const before = cameraIn(previous, camera?.id);
     for (const name of ADDRESSES) {
       const url = camera?.[`${name}_url`];
-      if (url !== before?.[`${name}_url`] && ambiguousAddress(url)) return String(camera?.name ?? camera?.id ?? "?");
+      const problem = url === before?.[`${name}_url`] ? null : addressProblem(url);
+      if (problem) return { camera: String(camera?.name ?? camera?.id ?? "?"), problem };
     }
   }
   return null;

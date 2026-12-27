@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { NextRequest } from "next/server";
-import { ambiguousAddress, forgetMovedLogins, loginInAddress, moveCameraLogin } from "../src/lib/camera-login";
+import { addressProblem, ambiguousAddress, forgetMovedLogins, loginInAddress, moveCameraLogin } from "../src/lib/camera-login";
 import { moveCameraLoginsOnce } from "../src/lib/camera-login-sweep";
 import { applySentinels, mergeSecrets, resolveSentinels, splitSecrets } from "../src/lib/integration-secrets";
 import { connectionsLeftOut } from "../src/lib/backup/reconnect";
@@ -34,17 +34,29 @@ test.describe("the login in an address", () => {
     ["an @ in the path stays", "http://u:p@cam/a@b", "http://cam/a@b", "u", "p"],
     ["behind a source prefix", "ffmpeg:rtsp://admin:pw@cam/s#video=h264", "ffmpeg:rtsp://cam/s#video=h264", "admin", "pw"],
     ["behind two of them", "exec:ffmpeg:rtsp://admin:pw@cam/s", "exec:ffmpeg:rtsp://cam/s", "admin", "pw"],
+    ["a slash and :// in the password", "rtsp://user:pa/ss://x@host/", "rtsp://host/", "user", "pa/ss://x"],
+    ["a question mark and :// in it", "rtsp://user:pa?s://x@host/live", "rtsp://host/live", "user", "pa?s://x"],
+    ["what looks like a query with an address in it", "rtsp://user:pa?x=ss://y@host/", "rtsp://host/", "user", "pa?x=ss://y"],
+    ["beside a whole address in the query", "http://u:p@cam/api?src=rtsp://a:b@x/s", "http://cam/api?src=rtsp://a:b@x/s", "u", "p"],
     ["no user name", "rtsp://:pw@cam/s", "rtsp://cam/s", "", "pw"],
   ];
   for (const [what, typed, address, username, password] of cases) {
     test(what, () => expect(loginInAddress(typed)).toEqual({ address, login: { username, password } }));
   }
   test("an address whose login has no clear end is called ambiguous, a clear one is not", () => {
-    for (const a of ["rtsp://name:12/34@host/s", "rtsp://name:/x@host", "ffmpeg:rtsp://name:12?x@host", "rtsp://u:p@ss/word@host/s"]) {
+    for (const a of ["rtsp://name:12/34@host/s", "rtsp://name:/x@host", "ffmpeg:rtsp://name:12?x@host", "rtsp://u:p@ss/word@host/s", "rtsp://user:12/ss://x@host/", "rtsp://u:p@ss/ss://x@host/"]) {
       expect(ambiguousAddress(a), a).toBe(true);
     }
-    for (const a of ["rtsp://10.0.0.5:554/a@b", "rtsp://u:p@10.0.0.5/a@b", "rtsp://name:12%2F34@host/s", "rtsp://name:pa/ss@host/s", "http://cam:1984/api?src=rtsp://u:p@x/s", "rtsp://cam:554/s", "", undefined]) {
+    for (const a of ["rtsp://10.0.0.5:554/a@b", "rtsp://u:p@10.0.0.5/a@b", "rtsp://name:12%2F34@host/s", "rtsp://name:pa/ss@host/s", "http://cam:1984/api?src=rtsp://u:p@x/s", "http://cam:1984/api?a=b&src=ffmpeg:rtsp://u:p@x/s", "rtsp://10.0.0.5:554/ss://x@y", "rtsp://cam:554/s", "", undefined]) {
       expect(ambiguousAddress(a), String(a)).toBe(false);
+    }
+  });
+  test("an address whose host is not certain is not saved", () => {
+    for (const a of ["http://other\\@camera/snap", "http://other\\@camera:80/snap", "rtsp://user:pa\\ss@cam/s", "http://oth\ter/s", "rtsp://cam\n/s", "http://cam\u007f/s", "http:/cam/s", "http:u:p@cam/s", "http:///u:p@cam/s"]) {
+      expect(addressProblem(a), JSON.stringify(a)).toBe("unreadable");
+    }
+    for (const a of ["http://cam/s", "ffmpeg:rtsp://cam/s", "/api/cameras/webrtc?src=door", "rtsp://user:pa%5Css@cam/s", "http://[fe80::1]:80/s", "", undefined]) {
+      expect(addressProblem(a), String(a)).toBeNull();
     }
   });
   test("an address without a password is left alone", () => {
@@ -93,11 +105,29 @@ test.describe("where the login goes", () => {
     const before = { cameras: [cam({ stream_url: "rtsp://10.0.0.5/live", stream_auth: { username: "admin", password: PW } })] };
     const after = (stream_url: string, password = masked) =>
       first(forgetMovedLogins({ cameras: [cam({ stream_url, stream_auth: { username: "admin", password } })] }, before, masked)).stream_auth;
-    for (const url of ["rtsp://10.0.0.6/live", "rtsp://10.0.0.5:8554/live", "rtsps://10.0.0.5/live", "ffmpeg:rtsp://10.0.0.6/live"]) {
+    for (const url of ["rtsp://10.0.0.6/live", "rtsp://10.0.0.5:8554/live", "rtsps://10.0.0.5/live", "ffmpeg:rtsp://10.0.0.6/live", "rtsp://10.0.0.6\\@10.0.0.5/live", "rtsp://10.0.0\t.5/live"]) {
       expect(after(url), url).toBeUndefined();
     }
     for (const url of ["rtsp://10.0.0.5/other?x=1", "rtsp://10.0.0.5:554/live"]) expect(after(url), url).toBeDefined();
     expect(after("rtsp://10.0.0.6/live", "typed")).toEqual({ username: "admin", password: "typed" });
+  });
+  test("the host of an http address is the one fetch opens", () => {
+    const masked = "__masked__";
+    const kept = (from: string, to: string) => {
+      const snapshot_auth = { username: "admin", password: masked };
+      const before = { cameras: [cam({ snapshot_url: from, snapshot_auth: { ...snapshot_auth, password: PW } })] };
+      return first(forgetMovedLogins({ cameras: [cam({ snapshot_url: to, snapshot_auth })] }, before, masked)).snapshot_auth !== undefined;
+    };
+    for (const to of ["http://other\\@camera/snap", "http://other\\@camera:80/snap", "http://cam\tera/snap", "http://other/snap"]) {
+      expect(kept("http://camera/snap", to), JSON.stringify(to)).toBe(false);
+    }
+    // Two addresses that cannot be read are not the same machine for that.
+    expect(kept("http:/camera/snap", "http:/other/snap")).toBe(false);
+    for (const to of ["http://CAMERA:80/other", "http://c%61mera/snap"]) expect(kept("http://camera/snap", to), to).toBe(true);
+  });
+  test("two addresses that cannot be read do not share a login", () => {
+    const moved = moveCameraLogin(cam({ stream_url: "http://admin:pw@cam\\x/s", snapshot_url: "http:/other/s.jpg" }));
+    expect([moved.auth, moved.stream_auth]).toEqual([undefined, { username: "admin", password: "pw" }]);
   });
   test("a login without a name gives way to the fields, as it did", () => {
     const moved = moveCameraLogin(cam({ stream_url: "rtsp://:x@10.0.0.5/live", auth: fields }));
@@ -252,6 +282,80 @@ test.describe("the routes", () => {
     await cameraOffer(request("/api/cameras/webrtc?camera_id=door", { method: "POST", body: { type: "offer", sdp: "" } }));
     expect(sources).toEqual(["rtsp://10.0.0.77:554/live"]);
     expect(JSON.stringify(rows.integration_secrets)).not.toContain(PW);
+  });
+
+  /** The saved camera as a screen gets it, its passwords masked. */
+  const shown = async (): Promise<Cam> =>
+    first(((await (await settingsGet(request(`/api/settings?family_id=${STUB_FAMILY}&key=${KEY}`))).json()) as { value: unknown }).value);
+
+  test.describe("the password of the fields", () => {
+    const auth = { username: "admin", password: PW, type: "digest" };
+    const plain = { stream_url: "rtsp://10.0.0.5/live", auth };
+    const refused = async (over: Cam) => {
+      const before = structuredClone(rows);
+      const res = await save({ ...(await shown()), ...over });
+      expect(res.status).toBe(400);
+      const text = await res.text();
+      expect(text).toContain("enter the password again");
+      expect(text).not.toMatch(/10\.0\.0|S3cr3t/);
+      expect(rows).toEqual(before);
+    };
+
+    test("is asked for again when the address that uses it names another host", async () => {
+      await save(plain);
+      for (const stream_url of ["rtsp://10.0.0.77/live", "rtsp://:x@10.0.0.77/live", "10.0.0.5/live"]) await refused({ stream_url });
+      // Typed again, it goes there.
+      expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.77/live", auth: { ...auth, password: "typed" } })).status).toBe(200);
+      expect(await play()).toEqual(Array(2).fill("rtsp://admin:typed@10.0.0.77/live"));
+    });
+    test("is not asked for when the new address brings its own login", async () => {
+      await save(plain);
+      expect((await save({ ...(await shown()), stream_url: "rtsp://new:typed@10.0.0.77/live" })).status).toBe(200);
+      expect(await play()).toEqual(Array(2).fill("rtsp://new:typed@10.0.0.77/live"));
+      expect(JSON.stringify(rows.integration_secrets)).not.toContain(PW);
+    });
+    test("is asked for again when an address on another host is added", async () => {
+      await save(plain);
+      await refused({ snapshot_url: "http://10.0.0.77/s.jpg" });
+      expect((await save({ ...(await shown()), snapshot_url: "http://10.0.0.5/s.jpg" })).status).toBe(200);
+    });
+    test("is asked for again when an address loses its own login and would use it", async () => {
+      // The snapshot signs in with the fields, the stream with its own login.
+      await save({ stream_url: "rtsp://sub:own@10.0.0.6/live", snapshot_url: "http://10.0.0.5/s.jpg", auth });
+      expect((await shown()).stream_auth.username).toBe("sub");
+      await refused({ stream_url: "rtsp://10.0.0.77/live" });
+      await refused({ stream_auth: undefined });
+      // On the host the fields are for already, it may.
+      expect((await save({ ...(await shown()), stream_url: "rtsp://10.0.0.5/live" })).status).toBe(200);
+    });
+    test("is not asked for while every address stays on its host", async () => {
+      // Two hosts sharing the fields, saved before this was asked.
+      rows.settings.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: [cam({ ...plain, snapshot_url: "http://10.0.0.99/s.jpg", auth: { username: "admin", type: "digest" } })] } });
+      rows.integration_secrets.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: { door: { auth: { password: PW } } } } });
+      const camera = await shown();
+      for (const over of [{ name: "Gate" }, { enabled: false }, { stream_url: "rtsp://10.0.0.5:8554/other" }, { stream_url: "/api/cameras/webrtc?src=door" }, { auth: undefined }]) {
+        expect((await save({ ...camera, ...over })).status, JSON.stringify(over)).toBe(200);
+      }
+    });
+    test("is not asked for by the start-up move, which keeps it", async () => {
+      rows.settings.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: [cam({ snapshot_url: "http://10.0.0.99/s.jpg", auth: { username: "u", type: "basic" } })] } });
+      rows.integration_secrets.push({ family_id: STUB_FAMILY, key: KEY, value: { cameras: { door: { auth: { password: "field-pw" } } } } });
+      expect(await moveCameraLoginsOnce()).toBe(1);
+      expect(JSON.stringify(rows.integration_secrets)).toContain("field-pw");
+      expect((await save(await shown())).status).toBe(200);
+      expect(JSON.stringify(rows.integration_secrets)).toContain("field-pw");
+    });
+  });
+
+  test("an address whose host is not certain is refused, without repeating it", async () => {
+    await save({ stream_url: "rtsp://10.0.0.5/live", snapshot_url: "http://admin:pw@camera/snap" });
+    const stored = structuredClone(rows);
+    for (const snapshot_url of ["http://other\\@camera/snap", "http://oth\ter/snap"]) {
+      const res = await save({ ...(await shown()), snapshot_url });
+      expect(res.status).toBe(400);
+      expect(await res.text()).not.toMatch(/other|oth\\t/);
+    }
+    expect(rows).toEqual(stored);
   });
 
   test("an address whose login has no clear end is refused, without repeating it", async () => {
