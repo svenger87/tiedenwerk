@@ -120,6 +120,13 @@ function OneLesson({ target, child, style, formatTime, onClose }: FormProps<"les
   const undo = () => void run(clear.mutateAsync(key));
   const submit = () => {
     const change = written(false);
+    // A cancelled lesson stays cancelled when only the reason is added. It is
+    // held after all with another subject or room, or by the button above.
+    if (lesson.change === "cancelled" && change.subject === null && change.room === null) {
+      if (change.note === (lesson.note ?? null)) onClose();
+      else void run(save.mutateAsync(written(true)));
+      return;
+    }
     if (change.subject === null && change.room === null && change.note === null) {
       if (lesson.change) undo();
       else onClose();

@@ -52,7 +52,7 @@ Every screen follows the right week: the timetable page (with a small *Week A* o
 
 On `/schedule`, tap the lesson in the week and keep **Only on this day**:
 
-- **Cancelled**: one more tap, and it is done.
+- **Cancelled**: one more tap, and it is done. To add the reason, tap the lesson again and write it under *Note*; it stays cancelled.
 - **Another subject, another room or a note**: change it and save. The day then shows *Instead of Maths*, for example.
 
 **Extra lesson** above the week adds one on a day and at a time that is still free. With the arrows you open the weeks to come, up to twelve, for something the school announced early.
