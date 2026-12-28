@@ -101,7 +101,7 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // sheets measured against each other, the nav and the alarm banner (#876).
   "notification-overlaps.spec.ts", "page-edges-layout.spec.ts",
   // The same: nothing on the built-in Home moves once it can be seen (#912).
-  "home-steady-ui.spec.ts",
+  "home-steady-ui.spec.ts", "day-card-ui.spec.ts",
   // Not layout, but the engines' own way with an MJPEG stream that stops.
   "camera-mjpeg-end-ui.spec.ts",
   // Names, labels, titles and contrast on the main pages. Blocking from the
@@ -180,7 +180,7 @@ export const WEBKIT: readonly string[] = [
   "birthday-theme-ui.spec.ts", "layouts-screensaver-live.spec.ts", "join-header-layout.spec.ts",
   "pwa-no-service-worker.spec.ts", "phone-top-and-fields.spec.ts", "nav-overview-ui.spec.ts", "home-automation-layout-wall.spec.ts",
   "vehicles-layout.spec.ts", "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
-  "notification-overlaps.spec.ts", "page-edges-layout.spec.ts", "home-steady-ui.spec.ts",
+  "notification-overlaps.spec.ts", "page-edges-layout.spec.ts", "home-steady-ui.spec.ts", "day-card-ui.spec.ts",
   "camera-mjpeg-end-ui.spec.ts",
 ];
 

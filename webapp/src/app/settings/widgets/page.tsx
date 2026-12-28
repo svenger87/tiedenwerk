@@ -46,6 +46,7 @@ import { DEFAULT_WIDGET_VISIBILITY, DEFAULT_SCHEDULE_WIDGET_SETTINGS, DEFAULT_PO
 import { useHomeLayout } from "@/hooks/use-home-layout";
 import { UnlessHomeLayout } from "@/components/layouts/designed-home";
 import type { WidgetVisibility, ScheduleWidgetSettings, PocketMoneyWidgetSettings } from "@/types/widgets";
+import { DEFAULT_DAY_CARD, type DayCardSetting } from "@/lib/day-card";
 import { useWidgetOrder, mergeWidgetOrder } from "@/hooks/use-widget-order";
 import { TimerPresetsEditor } from "@/components/settings/timer-presets-editor";
 import { HomeLayoutNote } from "@/components/layouts/home-layout-note";
@@ -94,6 +95,9 @@ export default function WidgetSettingsPage() {
   const taskDisplayQuery = useSetting<{ large: boolean }>(SETTINGS_KEYS.taskDisplay, { large: false });
   const { data: taskDisplay } = taskDisplayQuery;
   const updateTaskDisplay = useUpdateSetting<{ large: boolean }>({ meta: ANNOUNCE_FAILURE });
+  const dayCardQuery = useSetting<DayCardSetting>(SETTINGS_KEYS.dayCard, DEFAULT_DAY_CARD);
+  const dayCardOn = dayCardQuery.data?.show ?? DEFAULT_DAY_CARD.show;
+  const updateDayCard = useUpdateSetting<DayCardSetting>({ meta: ANNOUNCE_FAILURE });
   const orderedConfigs = mergeWidgetOrder(WIDGET_CONFIGS.map((widget) => widget.key), savedOrder)
     .map((key) => WIDGET_CONFIGS.find((widget) => widget.key === key)!);
 
@@ -182,6 +186,17 @@ export default function WidgetSettingsPage() {
 
         {/* A screen with a designed Home has no compact/classic Home to switch (RFC-022 §7.3). */}
         <UnlessHomeLayout>
+        <SettingsLoadGate queries={[dayCardQuery]}>
+        <Card id="day-card" data-setting="day-card" className="mb-3 p-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-medium">{t("dayCardLabel")}</p>
+              <p className="text-sm text-muted-foreground">{t("dayCardDescription")}</p>
+            </div>
+            <Switch checked={dayCardOn} onCheckedChange={(show) => updateDayCard.mutate({ key: SETTINGS_KEYS.dayCard, value: { show } })} disabled={updateDayCard.isPending} aria-label={t("dayCardLabel")} />
+          </div>
+        </Card>
+        </SettingsLoadGate>
         <Card id="compact-home" data-setting="compact-home" className="mb-6 p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
