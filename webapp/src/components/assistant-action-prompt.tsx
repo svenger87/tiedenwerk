@@ -168,14 +168,17 @@ export function AssistantActionCard({
           <ShieldQuestion className="size-6" strokeWidth={1.75} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">{t("title")}</p>
+          {/* The countdown shares this line only: beside the text it left a phone half the width, and the pad went under the buttons. */}
+          <div className="flex items-baseline justify-between gap-4 text-sm text-muted-foreground">
+            <p>{t("title")}</p>
+            <p className="shrink-0 tabular-nums" aria-live="off">
+              {t("expiresIn", { seconds: remaining })}
+            </p>
+          </div>
           <ActionHeadline request={request} id={`${inputId}-title`} className="font-display text-2xl leading-tight" />
           <p className="mt-1 text-sm text-muted-foreground">{t("hint")}</p>
           <RewardDecisionDetails request={request} />
         </div>
-        <p className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-live="off">
-          {t("expiresIn", { seconds: remaining })}
-        </p>
       </div>
 
       <form

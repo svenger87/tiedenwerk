@@ -138,3 +138,21 @@ test("the pad fits the smallest screens, and a dialog keeps its buttons in sight
     await zero.click({ trial: true });
   }
 });
+
+test("a request for the garage door fits a phone without scrolling, so no key is under the buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/assistant-actions", (r) => {
+    const now = Date.now();
+    return r.fulfill({ json: { now: new Date(now).toISOString(), requests: [{
+      id: "r1", client_name: "Claude", description: "open the garage door (Driveway, left side)", kind: "home_action", data: null, status: "pending",
+      created_at: new Date(now).toISOString(), expires_at: new Date(now + 90_000).toISOString(),
+    }] } });
+  });
+  await gotoAfterJoin(page, "/todos");
+  await expect(pad(page)).toBeVisible({ timeout: 60_000 });
+  const hidden = await page.getByTestId("assistant-action-overlay").evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(hidden).toBeLessThanOrEqual(1);
+  const zero = await pad(page).getByRole("button", { name: "0", exact: true }).boundingBox();
+  const deny = await page.getByRole("alertdialog").getByRole("button", { name: "Deny" }).boundingBox();
+  expect(zero!.y + zero!.height).toBeLessThanOrEqual(deny!.y);
+});
