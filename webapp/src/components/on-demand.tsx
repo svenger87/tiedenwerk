@@ -31,6 +31,17 @@ const entityDetailSheet = new OnDemandModule(
 // The overview of pages is there without its live lines, so a miss is no reason to reload.
 const navNote = new OnDemandModule(() => import("@/components/nav-notes").then((m) => m.NavNote), { reloadWhenGone: false });
 
+/**
+ * The rest of the shell, wanted from the first moment on: it is fetched while
+ * the sign-in is being checked, instead of standing between the page and its
+ * first load.
+ */
+const shellExtras = new OnDemandModule(() => import("@/components/shell-extras").then((m) => m.ShellExtras));
+// For "Page not found", which Next has ready on every page: imported there, the bars would be in every first load.
+const withNavigation = new OnDemandModule(() => import("@/components/with-navigation").then((m) => m.WithNavigation), {
+  reloadWhenGone: false,
+});
+
 const nothing = () => null;
 
 /** The component once it is loaded; while `wanted`, it is being fetched. */
@@ -52,6 +63,8 @@ export const Screensaver = onDemand(screensaver);
 export const CameraTakeover = onDemand(cameraTakeover);
 export const EntityDetailSheet = onDemand(entityDetailSheet);
 export const NavNote = onDemand(navNote);
+export const ShellExtras = onDemand(shellExtras);
+export const WithNavigation = onDemand(withNavigation);
 const AssistantPrompt = onDemand(assistantPrompt);
 
 /**
