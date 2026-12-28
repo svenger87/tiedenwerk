@@ -37,6 +37,7 @@ import type {
 } from "@/types/database";
 import { asJson } from "@/lib/db/json";
 import { saveScheduleDay } from "@/lib/schedule-day";
+import type { SchoolWeek } from "@/lib/timetable-day";
 import { isPinRequired, isSettingsPath, relockSettings } from "@/lib/pin-session";
 import { NO_SCHOOL_CALENDARS } from "@/lib/no-school-calendars";
 import { DEVICE_SELECT } from "@/lib/device-columns";
@@ -81,6 +82,7 @@ export const queryKeys = {
   schedules: (familyId: string) => ["schedules", familyId] as const,
   schedulesByPerson: (familyId: string, personId: string) =>
     ["schedules", familyId, personId] as const,
+  scheduleChanges: (familyId: string) => ["schedule-changes", familyId] as const,
   birthdays: (familyId: string) => ["birthdays", familyId] as const,
   giftIdeas: (birthdayId: string) => ["giftIdeas", birthdayId] as const,
   giftIdeaCounts: (familyId: string) => ["giftIdeaCounts", familyId] as const,
@@ -2153,6 +2155,8 @@ export function useUpsertSchedule() {
     mutationFn: async (schedule: {
       person_id: string;
       day_of_week: number;
+      /** The A or B week it is for; null for a child with one timetable. */
+      week: SchoolWeek | null;
       change: (current: unknown[]) => unknown[];
     }) => {
       const row = await saveScheduleDay(db, requireFamilyId(family), schedule);
