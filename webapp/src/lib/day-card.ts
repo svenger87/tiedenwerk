@@ -237,14 +237,13 @@ const byStart = (a: BigItem, b: BigItem) => startOf(a).localeCompare(startOf(b))
 
 /**
  * Where whole days go. With nothing else to show large they are the large
- * items. Otherwise they stand between the two groups of lines, but the first
- * one leads when no other appointment is on the card: only LINES are drawn,
- * and an appointment must not lose its place to tasks and weather.
+ * items. Otherwise the first one leads the lines, the rest stand between the
+ * two groups: only LINES are drawn, and a day's own appointment must not lose
+ * its place to tasks, bins and weather.
  */
 function withWholeDays(big: BigItem[], allDay: EventItem[], before: DayItem[], after: DayItem[]): Pick<DayCard, "big" | "lines"> {
   if (big.length === 0) return { big: allDay.slice(0, BIG_ITEMS), lines: [...before, ...allDay.slice(BIG_ITEMS), ...after] };
-  const leads = [...big, ...before].some((item) => item.kind === "event") ? 0 : 1;
-  return { big, lines: [...allDay.slice(0, leads), ...before, ...allDay.slice(leads), ...after] };
+  return { big, lines: [...allDay.slice(0, 1), ...before, ...allDay.slice(1), ...after] };
 }
 
 function morning(src: DaySources, tomorrow: boolean): Pick<DayCard, "title" | "big" | "lines"> {

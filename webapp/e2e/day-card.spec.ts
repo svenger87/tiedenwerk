@@ -136,7 +136,7 @@ test.describe("appointments", () => {
     expect(show(source(MON, "18:00", { events })).big).toEqual(["whole day Hochzeit"]);
     expect(show(source("2027-01-10", "18:00", { events })).big).toEqual(["whole day Hochzeit tomorrow"]);
   });
-  test("beside school or dinner alone a whole day has the first line; beside an appointment it comes after the bins", () => {
+  test("a whole day has the first line, beside school or dinner and beside an appointment", () => {
     const dinner = { id: "d", title: "Lasagne", minutes: null };
     const waste = [{ id: "b:rest", title: "Rest", type: "rest" as const, daysUntil: 1 }];
     const events = [wholeDay("Hochzeit", MON), wholeDay("Messe", MON)];
@@ -144,7 +144,7 @@ test.describe("appointments", () => {
       big: ["dinner", "school 08:00 Mia"], lines: ["whole day Hochzeit", "waste tonight Rest", "todos 2", "whole day Messe"],
     });
     expect(show(source(MON, "14:00", { events: [events[0], event("Klavier", MON, "15:00", "16:00")], waste }))).toMatchObject({
-      big: ["Klavier"], lines: ["waste tonight Rest", "whole day Hochzeit"],
+      big: ["Klavier"], lines: ["whole day Hochzeit", "waste tonight Rest"],
     });
   });
   test("in the evening a trip that starts tonight, or is under way, is named once and not again as tomorrow's", () => {
