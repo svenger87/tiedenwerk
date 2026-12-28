@@ -36,14 +36,10 @@ test.afterAll(() => {
 
 const open = async (page: Page, path: string) => {
   await establishSession(page, family.joinCode, `e2e kitchen week ${test.info().project.name}`);
-  // WebKit: the app's own move off the session page can land on top of this goto.
-  try {
+  // WebKit: the app's own moves off the session page can land on top of this goto.
+  await expect(async () => {
     await page.goto(path, { waitUntil: "domcontentloaded" });
-  } catch (error) {
-    if (!String(error).includes("interrupted by another navigation")) throw error;
-    await page.waitForTimeout(2500);
-    await page.goto(path, { waitUntil: "domcontentloaded" });
-  }
+  }).toPass({ intervals: [2_500], timeout: 60_000 });
   await expect(page.locator("main#main-content")).toBeVisible({ timeout: 90_000 });
 };
 

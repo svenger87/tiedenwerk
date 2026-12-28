@@ -8,6 +8,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A QR code for the next device.** The last setup page and *Show QR code* beside the family code in Settings show one. Scan it with a phone or tablet and Tiedenwerk opens there with the family code filled in; name the device and tap *Join*. The code is in a part of the link that browsers never send, so it is in no server or proxy log. Opened as `localhost` there is none, because no other device could follow it.
 - **A timer from the recipe step.** In cooking mode, a step that says "20 bis 25 Minuten" gets a button that starts a timer for it, named after the step and the recipe. It counts down right there, shows on Home and rings like any other timer. German, English, French and Chinese recipes.
 - **Copy the week before in the meal plan.** *⋯ → Copy the week before* plans last week's meals on the same weekdays, with servings and people. Slots you have planned already stay as they are, and *Undo* takes the copies out again. An empty week offers it as a button.
 - **A birthday reminder on the day itself.** The birthday form offers *On the day*, and *Also on the day* beside a reminder ahead: a week before to buy the present, and again in the morning to call. Off for the birthdays you have.
