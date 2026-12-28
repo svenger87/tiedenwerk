@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import de from "../messages/de.json";
+import { INTEGRATION_SCOPES } from "../src/lib/integration-auth";
 import { PERSON_COLORS } from "../src/lib/person-color";
 import { establishSession } from "./session";
 
@@ -123,13 +124,15 @@ test("a token's permissions say what they allow, with the code beside it", async
   let hits = 0;
   await page.route("**/api/integration-tokens", (route) => {
     hits++;
-    return route.fulfill({ json: { tokens: [], scopes: ["family:read", "notes:read", "home:control", "made:up"] } });
+    return route.fulfill({ json: { tokens: [], scopes: [...INTEGRATION_SCOPES, "made:up"] } });
   });
   await open(page, "/settings/integrations");
   const form = page.locator("#create-token");
   const notes = form.getByRole("checkbox", { name: /notes:read/ });
   await expect(notes).toHaveAccessibleName(new RegExp(de.oauthConsent.scope_notes_read), { timeout: 60_000 });
   await expect(form.getByText(de.oauthConsent.scope_home_control)).toBeVisible();
+  // Books without a parent's approval, unlike pocket_money:write above it.
+  await expect(form.getByRole("checkbox", { name: /pocket_money:manage/ })).toHaveAccessibleName(/ohne dass ein Elternteil/);
   // One this version has no words for keeps its code, and nothing looks like a missing text.
   await expect(form.getByRole("checkbox", { name: "made:up", exact: true })).toBeVisible();
   await expect(form.getByText("oauthConsent.")).toHaveCount(0);
