@@ -73,7 +73,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync, chownSync, closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync,
+  accessSync, chmodSync, chownSync, closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync,
   mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, statfsSync, writeFileSync, writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -657,10 +657,29 @@ export function oddEntries(root) {
 /**
  * Names at the top of FILES_DIR that are the running server's own notes and
  * work folders, not uploads: the file sweep's state (src/lib/files/sweep.ts),
- * replaced every quarter of an hour, a family restore's staging folder and
- * an import's. Left out of an archive; an import does without them.
+ * replaced every quarter of an hour, the scheduled backup's state
+ * (src/lib/scheduled-backup/store.ts), a family restore's staging folder, an
+ * export's and an import's. Left out of an archive; an import does without them.
  */
-const isWorkEntry = (name) => name.startsWith(".file-sweep-state.json") || name === ".restore" || isStage(name);
+const isWorkEntry = (name) => name.startsWith(".file-sweep-state.json") || name === ".restore" || name === ".scheduled-backup" || EXPORT_STAGE.test(name) || isStage(name);
+
+/** An export's staging folder: beside FILES_DIR, or in it (stageParent). */
+export const EXPORT_STAGE = /^\.(?:tiedenwerk|kinboard)-export-[A-Za-z0-9]{6}$/;
+
+/**
+ * Where the uploads are staged: next to FILES_DIR. In a one-file install only
+ * FILES_DIR itself belongs to the server's user, who runs the scheduled
+ * backup; then inside it, under a name every export leaves out.
+ */
+function stageParent(filesDir) {
+  const parent = dirname(filesDir);
+  try {
+    accessSync(parent, constants.W_OK);
+    return parent;
+  } catch {
+    return filesDir;
+  }
+}
 
 /** Whether a folder holds any plain file, at any depth. */
 function hasFile(path) {
@@ -711,14 +730,14 @@ export function exportArchive({ out, env = process.env, log = (s) => process.std
     // The uploads are staged first, and listed and hashed from the stage: the
     // server goes on working meanwhile, and the manifest has to describe the
     // files that go into the archive, not the ones in the folder by then.
-    // The stage is a folder next to FILES_DIR (the same filesystem), made
+    // The stage is a folder next to FILES_DIR (the same filesystem; stageParent), made
     // with the owner's effective ids; the children spawned from root with the
     // owner's ids (a child spawned while the euid is dropped could not take a
     // gid: no capability left to do so).
     let files = [];
     let tarAs = {};
     if (existsSync(filesDir) && readdirSync(filesDir).some((n) => !isWorkEntry(n) && hasFile(join(filesDir, n)))) {
-      const parent = dirname(filesDir);
+      const parent = stageParent(filesDir);
       tarAs = ownerIds(parent);
       stage = asOwnerOf(parent, () => mkdtempSync(join(parent, ".tiedenwerk-export-")));
       const staged = join(stage, "files");
@@ -927,7 +946,7 @@ export function importArchive({ archive, env = process.env, restart = true, log 
       const t = manifest.tables.find((x) => keyOf(x) === k);
       log(`leaving out ${k} (${t.rows} row(s)): ${LEFTOVER_TABLES[k]}; this install has no such table.`);
     }
-    if (listFiles(filesDir).length > 0) throw new Error(`refusing to import; nothing was changed: ${filesDir} already holds uploaded files (not a fresh install)`);
+    if (listFiles(filesDir).some((f) => !isWorkEntry(f.path.split("/")[0]))) throw new Error(`refusing to import; nothing was changed: ${filesDir} already holds uploaded files (not a fresh install)`);
     const odd = [...oddEntries(filesDir), ...oddEntries(secretsDir)];
     if (odd.length) throw new Error(`refusing to import; nothing was changed: not plain files or folders (symlinks?): ${odd.slice(0, 5).join(", ")}`);
     // Room for the files and, in the all-in-one image, the database (in

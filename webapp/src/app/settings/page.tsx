@@ -38,7 +38,7 @@ import { PushResetNotice } from "@/components/settings/push-reset-notice";
 import { useComposeRevision } from "@/hooks/use-compose-revision";
 import { useOldDatabase } from "@/hooks/use-old-database";
 import { OldDatabaseNotice } from "@/components/settings/old-database-notice";
-import { ScheduledBackupNotice, ScheduledBackupSection } from "@/components/settings/scheduled-backup-section";
+import { NoBackupFolder, ScheduledBackupNotice, ScheduledBackupSection } from "@/components/settings/scheduled-backup-section";
 import { useScheduledBackup } from "@/hooks/use-scheduled-backup";
 import { ComposeHoldNotice, ComposeRevisionNotice } from "@/components/settings/compose-revision-notice";
 import { InstanceCard } from "@/components/settings/instance-card";
@@ -160,7 +160,8 @@ export default function SettingsPage() {
   const { data: pushReset } = usePushReset(!!family);
   const { data: composeRevision } = useComposeRevision();
   const { data: oldDatabase } = useOldDatabase();
-  const { data: scheduledBackup } = useScheduledBackup();
+  const { data: backupAnswer } = useScheduledBackup();
+  const scheduledBackup = backupAnswer?.status;
   const realtimeStatus = useRealtimeStatusStore((s) => s.status);
   const { data: instanceSetup } = useInstanceSetup();
   const { open: openCategory, toggle: toggleCategory } = useOpenSettingsCategory();
@@ -806,8 +807,8 @@ export default function SettingsPage() {
         {t("exportButton")}
       </Button>
 
-      {/* The all-in-one image's automatic backups, for the install's operator (lib/scheduled-backup/). */}
-      <ScheduledBackupSection status={scheduledBackup} />
+      {/* The automatic backups, or that there are none, for the install's operator (lib/scheduled-backup/). */}
+      {backupAnswer?.noFolder ? <NoBackupFolder /> : <ScheduledBackupSection status={scheduledBackup} />}
     </Card>
   );
 

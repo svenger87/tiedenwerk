@@ -3415,7 +3415,11 @@
       "noticeBody": "Am {date}: {error}",
       "noticeLastGood": "Die letzte gute Sicherung ist vom {date}; sie bleibt erhalten. Tiedenwerk versucht es von selbst erneut.",
       "noticeNoGood": "Es gibt noch keine gute Sicherung. Tiedenwerk versucht es von selbst erneut.",
-      "noticeLink": "Sicherungseinstellungen"
+      "noticeLink": "Sicherungseinstellungen",
+      "noneTitle": "Keine automatische Sicherung",
+      "noneOff": "Tiedenwerk legt von selbst keine Kopien an. Fällt die Festplatte dieses Servers aus, ist alles darauf weg. Wähle unten täglich oder wöchentlich.",
+      "noFolderBody": "Tiedenwerk hat keinen Ordner für Sicherungen, deshalb wird nichts von selbst gesichert. Ergänze in deiner compose.yml diese Zeile unter volumes beim Dienst webapp, mit einem eigenen Ordner vor dem Doppelpunkt, und starte den Stack neu. In der aktuellen compose.yml steht sie schon.",
+      "noFolderStore": "Kommt Tiedenwerk aus einem App-Store, sichert vielleicht schon dessen System die Ordner. Schau dort nach."
     },
     "itemNewsLabel": "Nachrichtenquellen",
     "itemNewsDescription": "Welche RSS-Feeds das News-Widget und die /news-Seite befüllen",
@@ -4903,8 +4907,7 @@
     "toastCreateFailed": "Dashboard konnte nicht erstellt werden",
     "toastUpdateFailed": "Dashboard konnte nicht aktualisiert werden",
     "toastDeleteFailed": "Dashboard konnte nicht gelöscht werden",
-    "selector": {
-    },
+    "selector": {},
     "entityState": {
       "on": "Ein",
       "off": "Aus",
