@@ -140,24 +140,7 @@ export interface Quarantined {
   readonly test: string;
   readonly failure: string;
 }
-const HOME_LISTS = "home-list-widgets-ui.spec.ts";
-export const QUARANTINE: readonly Quarantined[] = [
-  ...["min", "large"].flatMap((size) => ["light", "dark"].map((theme) => ({
-    spec: HOME_LISTS,
-    test: `${size} boxes, text S, ${theme}: whole entries, "+n" to the page, 48px targets`,
-    failure: "a meal's row is a link 42px tall at text size S, under the 48px the test asks for; tracked in #916",
-  }))),
-  ...["S", "M", "XL"].map((text) => ({
-    spec: HOME_LISTS,
-    test: `every list's minimum holds its entries and "+n" at text ${text} on every screen`,
-    failure: "some lists need one step more than their minimum on some screens, and which depends on the day's holidays; tracked in #916",
-  })),
-  ...["S", "M", "XL"].map((text) => ({
-    spec: HOME_LISTS,
-    test: `the clock block and the fixed cards are whole at their minimum, text ${text}, on every screen`,
-    failure: "the energy card and the family members shrink to fit at their minimum on most screens; tracked in #916",
-  })),
-];
+export const QUARANTINE: readonly Quarantined[] = [];
 
 /** The titles in QUARANTINE as one pattern for Playwright's grepInvert, which matches the end of a test's title path. */
 export function quarantinePattern(list: readonly Quarantined[] = QUARANTINE): RegExp | undefined {
