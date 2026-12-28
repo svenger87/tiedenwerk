@@ -139,6 +139,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A wall screen always gets back to Home after ten minutes, also from unsaved changes in the layout editor.** After an update of the server the browser could ask "Leave site?" there and wait for an answer for good. The changes are kept for when you open the editor again.
 - **Home no longer jumps while it loads.** The cards filled in one after another and pushed each other up, most of all on a portrait wall screen, so a tap could land on the wrong one. The built-in Home now appears once its cards have their first answers, after four seconds at the latest.
 - **MJPEG and WebRTC cameras also come back after a stop in mid-picture.** When an MJPEG camera restarts while its picture is playing, or a WebRTC connection stays up but brings no more video, the tile notices and opens it again. Before, it stayed frozen or black, still marked LIVE, until somebody tapped Refresh.
 - **The line about detectors that aren't being watched keeps its reason.** After Home Assistant refused the saved token, it could say "isn't reachable" for a moment each time the screen asked again.
