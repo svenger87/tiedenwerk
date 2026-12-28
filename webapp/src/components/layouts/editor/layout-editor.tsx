@@ -466,9 +466,15 @@ export function LayoutEditor({ layout, homeCards, onReload }: { layout: Layout; 
    * After a conflict the same changes go somewhere else (`to`): over the
    * other save, with the stamp the layout has now, or into a copy of the
    * layout as it is now. Either way a face without changes keeps what the
-   * other person made of it.
+   * other person made of it. Until one of those is chosen, a plain save (the
+   * leave prompt's, or before a copy for another size) can only be refused:
+   * it is not sent, and says what the choices are.
    */
   const save = async (to: "layout" | "over" | "copy" = "layout"): Promise<boolean> => {
+    if (stale && to === "layout") {
+      toast.error(gridChanged ? t("errors.gridChanged") : t("stale"));
+      return false;
+    }
     setError(null);
     const sendSaver = saverHistory.dirty;
     const sendHome = homeHistory.dirty;

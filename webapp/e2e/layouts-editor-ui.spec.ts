@@ -1327,3 +1327,38 @@ test("unsaved changes kept for the tab come back as a conflict when someone save
   expect(savedItem("date")?.x).toBe(x);
   await page.context().close();
 });
+
+test("saving on the way out of a conflict names the choices and sends nothing", async ({ browser }) => {
+  const page = await openEditor(browser);
+  await saveElsewhere();
+  const theirs = saved();
+  await moveDate(page);
+  await page.getByTestId("editor-save").click();
+  await expect(page.getByTestId("editor-stale")).toBeVisible({ timeout: 15_000 });
+  let sent = 0;
+  page.on("request", (r) => {
+    if (r.method() !== "GET" && r.url().includes("/api/layouts")) sent++;
+  });
+  const said = page.locator("[data-sonner-toast]").filter({ hasText: "Save your version as a copy" });
+
+  // Leaving by a link.
+  await page.locator('a[href="/"], a[href="/settings"], a[href="/settings/layouts"]').filter({ visible: true }).first().click();
+  await page.getByTestId("leave-save").click();
+  await expect(said).toBeVisible();
+  await expect(page.getByTestId("leave-dialog")).toHaveCount(0);
+  await expect(said).toHaveCount(0, { timeout: 15_000 });
+
+  // Saving first, for a copy in another size.
+  await page.getByTestId("screen-picker").click();
+  await page.getByRole("option", { name: /1920×1080/ }).first().click();
+  await page.getByTestId("editor-copy").click();
+  await page.getByTestId("copy-save").click();
+  await expect(said).toBeVisible();
+
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "just saved this layout again" })).toHaveCount(0);
+  expect(sent).toBe(0);
+  expect(saved()).toEqual(theirs);
+  expect(new URL(page.url()).pathname).toBe(`/settings/layouts/${layoutId}`);
+  await expect(page.getByTestId("layout-editor")).toHaveAttribute("data-dirty", "true");
+  await page.context().close();
+});
