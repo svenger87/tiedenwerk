@@ -258,7 +258,9 @@ says so. Press Up once from your tool and it carries on.
 **Where the backups go:** into the Docker volume `tiedenwerk-backups`, or, when
 your files are in a folder, beside it (`…/tiedenwerk/backups` next to
 `…/tiedenwerk/storage`). `TIEDENWERK_BACKUP_DIR` names another folder. The last
-five are kept.
+five copies of the database and the config are kept, and the last three of the
+uploaded files, which take the most room. Older ones go only after an update
+that worked. `BACKUP_KEEP` sets one number for all of them.
 
 **Its log:** `docker logs tiedenwerk-updater` (every tool shows a container's
 log), and `updater/update.log` in the config volume or folder.
