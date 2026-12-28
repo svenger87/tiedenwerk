@@ -64,6 +64,11 @@ export function isSafetyBannerSkipPath(pathname: string): boolean {
   );
 }
 
+/** The shopping app, which has to go on working in a shop without reception. */
+export function isOfflineShoppingPath(pathname: string): boolean {
+  return pathname === "/einkaufen" || pathname.startsWith("/einkaufen/");
+}
+
 export function isNoNavPath(pathname: string): boolean {
   return NO_NAV_PATHS.some(
     (p) => pathname === p || pathname.startsWith(p + "/"),
