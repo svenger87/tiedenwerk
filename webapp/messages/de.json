@@ -4661,6 +4661,7 @@
       "birthday": "Einen Geburtstag änderst du auf der Seite „Geburtstage“.",
       "failed": "{title} konnte nicht gespeichert werden und liegt wieder am alten Platz.",
       "changed": "{title} wurde inzwischen woanders geändert. Du siehst jetzt den neuen Stand.",
+      "noUndo": "Das lässt sich nicht mit einem Tipp rückgängig machen, weil einzelne Tage dieses Termins geändert oder gelöscht sind.",
       "moving": "{title} wird verschoben",
       "putBack": "{title} liegt wieder am alten Platz.",
       "keyShift": "Umschalt",

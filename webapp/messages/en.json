@@ -4661,6 +4661,7 @@
       "birthday": "You change a birthday on the Birthdays page.",
       "failed": "{title} could not be saved and is back in its old place.",
       "changed": "{title} was changed somewhere else in the meantime. You now see the new version.",
+      "noUndo": "This move can't be undone in one step, because single days of this event were changed or deleted.",
       "moving": "Moving {title}",
       "putBack": "{title} is back in its old place.",
       "keyShift": "Shift",

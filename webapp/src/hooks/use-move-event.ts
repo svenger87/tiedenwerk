@@ -7,11 +7,13 @@ import { EventChangedError, useUpdateEvent, useUpdateEventSeries, type EventWith
 import type { FamilyTime } from "@/hooks/use-family-time";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useTimeFormat } from "@/hooks/use-time-format";
-import { daysBetween, shiftDays, timesAfterDrag, type EventTimes, type Span } from "@/lib/calendar-drag";
+import { daysBetween, timesAfterDrag, type EventTimes, type Span } from "@/lib/calendar-drag";
 import { lastCoveredInstant, spansSeveralDays, type CalendarEvent } from "@/lib/calendar-event";
 import { createClient } from "@/lib/db/client";
-import { familyNow, fromFamilyWall, toFamilyWall } from "@/lib/family-wall-time";
+import { familyNow, toFamilyWall } from "@/lib/family-wall-time";
 import { formatDay } from "@/lib/format-day";
+import { toLocalDateKey } from "@/lib/local-date";
+import { readFrom, takeBack, type SeriesDays, type SeriesOccurrence } from "@/lib/series-undo";
 import { showUndoToast } from "@/lib/undo-toast";
 import { useFamilyStore } from "@/stores/family-store";
 
@@ -25,12 +27,14 @@ export interface EventMove {
 /** The calendar page's question for a repeating event; `cancel` when it is closed without an answer. */
 export type AskScope = (ask: { kind: "edit"; run: (scope: "this" | "following" | "all") => Promise<void>; cancel: () => void }) => void;
 
+type Undo = () => Promise<void>;
+
 const db = () => createClient();
 
 async function readSeries(id: string) {
   const { data, error } = await db()
     .from("event_series")
-    .select("title, location, person_id, rule, time_zone, first_start_at, first_end_at, revision")
+    .select("title, location, person_id, rule, time_zone, first_start_at, first_end_at, all_day, skipped_days, revision")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -42,39 +46,16 @@ type Series = Awaited<ReturnType<typeof readSeries>>;
 /** What "All events" sends besides the times: the series' own fields, so an occurrence with a title of its own does not rename the rest. */
 const fieldsOf = ({ title, location, person_id }: Series) => ({ title, location, person_id });
 
-/**
- * The change that takes "All events" back: made on the first occurrence the
- * move wrote, by as many days the other way, with the repeat and the times the
- * series had.
- */
-async function wayBack(seriesId: string, series: Series, moved: { from: string; to: string }) {
-  const zone = series.time_zone;
-  const from = toFamilyWall(moved.from, zone);
-  const shift = daysBetween(from, toFamilyWall(moved.to, zone));
-  // planUpdate (lib/event-series.ts): made again from the occurrence, or from today if that is earlier.
-  const today = familyNow(zone);
-  const cut = from < today ? from : today;
-  const firstDay = new Date(cut.getFullYear(), cut.getMonth(), cut.getDate() + Math.min(shift, 0));
+/** The series' days as they are now, as far as a move reaches (lib/series-undo.ts). */
+async function readDays(id: string, from: string): Promise<SeriesDays> {
   const { data, error } = await db()
     .from("events")
-    .select("id, start_at, all_day")
-    .eq("series_id", seriesId)
-    .eq("series_exception", false)
-    .gte("start_at", fromFamilyWall(firstDay, zone).toISOString())
-    .order("start_at")
-    .limit(1);
+    .select("id, series_day, start_at, end_at, series_exception")
+    .eq("series_id", id)
+    .gte("series_day", from)
+    .order("series_day");
   if (error) throw error;
-  const first = data?.[0];
-  if (!first) throw new EventChangedError();
-  const template = { start: toFamilyWall(series.first_start_at, zone), end: toFamilyWall(series.first_end_at, zone) };
-  const was = shiftDays(template, daysBetween(template.start, toFamilyWall(first.start_at, zone)) - shift);
-  return {
-    occurrence_id: first.id,
-    start_at: fromFamilyWall(was.start, zone).toISOString(),
-    end_at: fromFamilyWall(was.end, zone).toISOString(),
-    all_day: !!first.all_day,
-    rule: series.rule,
-  };
+  return { skipped: (await readSeries(id)).skipped_days, rows: data as SeriesOccurrence[] };
 }
 
 /**
@@ -125,17 +106,27 @@ export function useMoveEvent({ familyTime, askScope, showAt, showSaved, onSettle
 
   const moveAll = async (seriesId: string, row: EventWithCalendar, times: EventTimes) => {
     const series = await readSeries(seriesId);
-    const { data: now, error } = await db().from("events").select("start_at, end_at").eq("id", row.id).maybeSingle();
+    const { data: now, error } = await db().from("events").select("start_at, end_at, series_day").eq("id", row.id).maybeSingle();
     if (error) throw error;
-    if (now?.start_at !== row.start_at || now.end_at !== row.end_at) throw new EventChangedError();
+    if (!now?.series_day || now.start_at !== row.start_at || now.end_at !== row.end_at) throw new EventChangedError();
+    const zone = series.time_zone;
+    const shift = daysBetween(toFamilyWall(row.start_at, zone), toFamilyWall(times.start_at, zone));
+    const today = () => toLocalDateKey(familyNow(zone));
+    const from = readFrom(now.series_day, shift, today());
+    const before = await readDays(seriesId, from);
+    const wayBack = async () => takeBack({ series, before, after: await readDays(seriesId, from), shift, from, today: today() });
     const change = { series_id: seriesId, ...fieldsOf(series) };
     await updateSeries.mutateAsync({ ...change, occurrence_id: row.id, start_at: times.start_at, end_at: times.end_at, all_day: times.all_day });
     // An occurrence changed on its own before is left alone by the series: it goes where it was dropped by itself.
     const undoOne = row.series_exception ? await moveOne(row, times) : null;
+    // Saved it is; without a way back to exactly what was there, no undo is offered.
+    if (!(await wayBack().catch(() => null))) return null;
     return async () => {
       if ((await readSeries(seriesId)).revision !== series.revision + 1) throw new EventChangedError();
+      const back = await wayBack();
+      if (!back) throw new EventChangedError();
       await undoOne?.();
-      await updateSeries.mutateAsync({ ...change, ...(await wayBack(seriesId, series, { from: row.start_at, to: times.start_at })) });
+      await updateSeries.mutateAsync({ ...change, ...back });
     };
   };
 
@@ -146,8 +137,8 @@ export function useMoveEvent({ familyTime, askScope, showAt, showSaved, onSettle
       : { ...event, start: familyTime.toWall(times.start_at), end: familyTime.toWall(times.end_at) };
     showAt(shown);
 
-    const save = async (write: () => Promise<() => Promise<void>>) => {
-      let undo: () => Promise<void>;
+    const save = async (write: () => Promise<Undo | null>) => {
+      let undo: Undo | null;
       try {
         // React Query would hold the save until the network is back, and the event with it.
         if (!onlineManager.isOnline()) throw new Error("offline");
@@ -160,25 +151,33 @@ export function useMoveEvent({ familyTime, askScope, showAt, showSaved, onSettle
         void refresh();
         return;
       }
-      showUndoToast({
-        id: `event-moved-${event.id}`,
-        message: whereNow(shown),
-        undoLabel: tCommon("undo"),
-        errorMessage: tCommon("undoFailed"),
-        onUndo: async () => {
-          const back = { ...event };
-          showAt(back);
-          try {
-            await undo();
-          } catch (error) {
-            if (!(error instanceof EventChangedError)) throw error;
-            toast.error(t("changed", { title: event.title }));
-          } finally {
-            await refresh();
-            showSaved(back);
-          }
-        },
-      });
+      const toastId = `event-moved-${event.id}`;
+      if (!undo) {
+        // The undo of the move before this one goes too.
+        toast.dismiss(toastId);
+        toast(whereNow(shown), { description: t("noUndo"), duration: 6000 });
+      } else {
+        const takeItBack = undo;
+        showUndoToast({
+          id: toastId,
+          message: whereNow(shown),
+          undoLabel: tCommon("undo"),
+          errorMessage: tCommon("undoFailed"),
+          onUndo: async () => {
+            const back = { ...event };
+            showAt(back);
+            try {
+              await takeItBack();
+            } catch (error) {
+              if (!(error instanceof EventChangedError)) throw error;
+              toast.error(t("changed", { title: event.title }));
+            } finally {
+              await refresh();
+              showSaved(back);
+            }
+          },
+        });
+      }
       onSettled(shown, false);
       await refresh();
       showSaved(shown);

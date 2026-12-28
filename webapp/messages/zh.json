@@ -4661,6 +4661,7 @@
       "birthday": "生日请在“生日”页面修改。",
       "failed": "“{title}”未能保存，已回到原来的位置。",
       "changed": "“{title}”已在别处被修改。现在显示的是新版本。",
+      "noUndo": "此次移动无法一键撤销，因为该日程的个别日期曾被修改或删除。",
       "moving": "正在移动“{title}”",
       "putBack": "“{title}”已回到原来的位置。",
       "keyShift": "Shift",

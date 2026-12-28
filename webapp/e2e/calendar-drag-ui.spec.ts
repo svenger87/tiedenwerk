@@ -599,4 +599,38 @@ test.describe("a repeating event", () => {
       expect(series()).toBe(template);
     });
   }
+
+  /** A daily one going for three weeks, some days of it deleted, moved two days back with the keys for all. */
+  async function movedBack(page: Page, testInfo: TestInfo, deleted: number[]) {
+    await establishSession(page, joinCode, `${DEVICE}-${testInfo.project.name}`);
+    const day = (days: number) => psql(`SELECT (now() AT TIME ZONE 'Europe/Berlin')::date + ${days}`);
+    await piano(page, day(-21), "FREQ=DAILY");
+    for (const days of deleted) psql(`DELETE FROM events WHERE title = 'Piano' AND series_day = '${day(days)}' AND calendar_id = '${own}'`);
+    const id = psql(`SELECT id FROM events WHERE title = 'Piano' AND series_day = '${day(7)}' AND calendar_id = '${own}'`);
+    const before = { all: occurrences(), template: series() };
+    expect(before.template, "the deleted days are kept").toContain(day(deleted[0]));
+    await open(page, testInfo, "week", day(7));
+    await block(page, id).focus();
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Enter");
+    await page.getByRole("alertdialog").getByRole("button", { name: "All events" }).click();
+    await expect(page.locator("[data-sonner-toast]")).toContainText("Piano is now on");
+    return before;
+  }
+
+  test("all of a daily one with yesterday deleted, moved two days back: undo leaves yesterday deleted and nothing else", async ({ page }, testInfo) => {
+    const before = await movedBack(page, testInfo, [-1]);
+    expect(occurrences()).not.toBe(before.all);
+    await undo(page).click();
+    await expect.poll(occurrences).toBe(before.all);
+    expect(series()).toBe(before.template);
+  });
+
+  test("where the deleted days of both sides fall together there is no way back, and it says so", async ({ page }, testInfo) => {
+    await movedBack(page, testInfo, [-1, 1]);
+    await expect(page.locator("[data-sonner-toast]")).toContainText("This move can't be undone in one step");
+    await expect(undo(page)).toHaveCount(0);
+  });
 });

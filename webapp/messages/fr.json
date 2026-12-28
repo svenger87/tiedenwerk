@@ -4661,6 +4661,7 @@
       "birthday": "Un anniversaire se modifie sur la page Anniversaires.",
       "failed": "{title} n'a pas pu être enregistré et a repris son ancienne place.",
       "changed": "{title} a été modifié ailleurs entre-temps. Voici la nouvelle version.",
+      "noUndo": "Ce déplacement ne peut pas être annulé d'un geste, car certains jours de cet événement ont été modifiés ou supprimés.",
       "moving": "Déplacement de {title}",
       "putBack": "{title} a repris son ancienne place.",
       "keyShift": "Maj",

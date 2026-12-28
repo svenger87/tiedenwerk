@@ -42,7 +42,7 @@ Hold an event and drag it to where it belongs, on every screen: the wall, a tabl
 - **Longer or shorter.** With a finger, let go after the event has lifted without moving it: it gets a handle at the top and at the bottom. With a mouse, pull the lower edge. 15 minutes is the least.
 - **At the edge** the view scrolls, and then goes on to the next or the previous week. Held at the bottom or the top, it shows later or earlier hours. An event in the hours stays within its day: it can end at midnight, not after it.
 - **In the month**, and for the all-day row of the week, only the day changes. The times stay, and an event over several days keeps its length. A phone's month shows dots, so there you move events in the week.
-- **Undo** stands there for six seconds and puts the event back.
+- **Undo** stands there for six seconds and puts the event back. After *all events* it brings back every occurrence as it was. When days you deleted or changed on their own make that impossible, the message says so and offers no Undo.
 - **A repeating event** asks whether you mean *this event* or *all events*, as editing does. *Cancel* puts it back. After *this event* and Undo, the occurrence is back at its old time but still counts as changed on its own: a later change of the time for all events leaves it where it is.
 - **Is that person busy?** When the same person already has something at that time, it says so. You can drop the event there all the same.
 - **What stays put:** events from calendars you can only read, holidays and birthdays. The calendar says why.
