@@ -2503,7 +2503,10 @@ export function useSetting<T>(
 
   return useQuery({
     queryKey: queryKeys.settings(family?.id ?? "", key),
-    queryFn: async () => readSettingTogether<T>(db, requireFamilyId(family), key, defaultValue),
+    // The time zone goes ahead of the others, on its own: until it is here a
+    // page draws its events in this device's zone (hooks/use-family-time.ts).
+    queryFn: async () =>
+      (key === SETTINGS_KEYS.timezone ? fetchSetting<T> : readSettingTogether<T>)(db, requireFamilyId(family), key, defaultValue),
     enabled: !!family?.id && (options.enabled ?? true),
     refetchInterval: options.backstop ? backstop : undefined,
     ...(options.gcTime !== undefined ? { gcTime: options.gcTime } : {}),

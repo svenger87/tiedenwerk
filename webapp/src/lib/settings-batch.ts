@@ -6,16 +6,25 @@ import type { createClient } from "@/lib/db/client";
  * Each `useSetting` is a query of its own, so that a change to one setting
  * reads that one again. Read one request at a time, though, a page load asked
  * for fifteen to thirty of them, on plain http over the five connections the
- * browser has left beside the live stream. The reads that start at the same
- * moment go out as one request here, and each query gets its own answer.
+ * browser has left beside the live stream. The reads that start together go
+ * out as one request here, and each query gets its own answer.
+ *
+ * A first read goes out at the end of the step that asked, with everything
+ * else that render mounted, and not after a timer: while a page
+ * starts, a timer of a few milliseconds waits behind hundreds of milliseconds
+ * of drawing, and the page would show its data before it knows how.
+ *
+ * A setting read before is on the screen already, and is read again by a timer
+ * of its own (a poll, a retry) or in a row of invalidations. Those are
+ * collected for a moment, so they stay one request.
  *
  * A request that fails fails for every setting in it; each query then retries
- * as it always did, and those retries meet here again.
+ * as it always did.
  */
 
 type Db = ReturnType<typeof createClient>;
 
-/** Long enough for everything one render mounts, too short to see. */
+/** How long to collect settings that are read again. */
 const COLLECT_MS = 10;
 
 interface Waiting {
@@ -25,11 +34,13 @@ interface Waiting {
 
 /** By family: what is being collected for the next request. */
 const collecting = new Map<string, Map<string, Waiting[]>>();
+/** Every setting asked for before, by family and key. */
+const askedBefore = new Set<string>();
 
-async function send(db: Db, familyId: string): Promise<void> {
-  const batch = collecting.get(familyId);
+async function send(db: Db, familyId: string, batch: Map<string, Waiting[]>): Promise<void> {
+  // Sent already: several of its settings were first reads, or the timer came after one.
+  if (collecting.get(familyId) !== batch) return;
   collecting.delete(familyId);
-  if (!batch) return;
   try {
     const { data, error } = await db
       .from("settings")
@@ -51,7 +62,13 @@ export async function readSettingTogether<T>(db: Db, familyId: string, key: stri
     if (!batch) {
       batch = new Map();
       collecting.set(familyId, batch);
-      setTimeout(() => void send(db, familyId), COLLECT_MS);
+      setTimeout(() => void send(db, familyId, started), COLLECT_MS);
+    }
+    const started = batch;
+    const id = `${familyId}/${key}`;
+    if (!askedBefore.has(id)) {
+      askedBefore.add(id);
+      queueMicrotask(() => void send(db, familyId, started));
     }
     batch.set(key, [...(batch.get(key) ?? []), { resolve, reject }]);
   });

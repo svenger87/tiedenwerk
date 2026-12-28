@@ -235,6 +235,16 @@ test.describe("a page's settings", () => {
     expect(count("/rest/v1/settings")).toBe(1);
   });
 
+  test("the time zone does not wait for the others: it is asked for first, on its own", async () => {
+    settings = { timezone: "Europe/Berlin" };
+    const { useSetting } = require("../src/hooks/use-queries") as typeof import("../src/hooks/use-queries");
+    const Setting = ({ name }: { name: string }) => createElement("i", null, `${name}=${useSetting<string>(name, "default").data};`);
+    await show(createElement("p", null, ...["one", "timezone", "two"].map((name) => createElement(Setting, { name, key: name }))));
+    expect(await until(() => text() === "one=default;timezone=Europe/Berlin;two=default;")).toBe(true);
+    const asked = requests.filter((r) => r.startsWith("/rest/v1/settings")).map((r) => new URL(r, "http://x").searchParams.get("key"));
+    expect(asked).toEqual(["eq.timezone", "in.(one,two)"]);
+  });
+
   test("a change to one setting reads that one again and leaves the others", async () => {
     settings = { one: "1", three: "3" };
     await page();
