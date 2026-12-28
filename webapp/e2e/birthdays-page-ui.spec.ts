@@ -179,6 +179,26 @@ test.describe("/birthdays", () => {
     await expect(form.getByLabel("Jahr (optional)")).toHaveAttribute("aria-invalid", "true");
     expect(psql(`SELECT count(*) FROM birthdays WHERE family_id = '${FAMILY}' AND name = 'claude-Neu'`)).toBe("0");
   });
+
+  test("a new birthday reminds on the day too; one from before stays as it was", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPage(page, "/birthdays");
+    await page.locator("[data-birthday-row]", { hasText: "claude-Karl" }).click({ timeout: 60_000 });
+    await page.getByTestId("birthday-sheet-edit").click();
+    await expect(page.getByTestId("birthday-remind-on-day")).not.toBeChecked();
+    await page.goto("/birthdays", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2_500);
+    await page.getByRole("button", { name: "Neuer Geburtstag" }).filter({ visible: true }).first().click({ timeout: 60_000 });
+    const form = page.getByTestId("birthday-form");
+    await expect(form.getByTestId("birthday-remind-on-day")).toBeChecked();
+    await form.getByLabel("Name").fill("claude-Neu");
+    await form.getByLabel("Tag", { exact: true }).fill("15");
+    await form.getByLabel("Monat").click();
+    await page.getByRole("option", { name: "März" }).click();
+    await page.getByTestId("birthday-save").click();
+    await expect.poll(() => psql(`SELECT notify_on_day FROM birthdays WHERE family_id = '${FAMILY}' AND name = 'claude-Neu'`)).toBe("t");
+    psql(`DELETE FROM birthdays WHERE family_id = '${FAMILY}' AND name = 'claude-Neu'`);
+  });
 });
 
 test("the calendar shows birthdays behind its Geburtstage chip", async ({ page }) => {
