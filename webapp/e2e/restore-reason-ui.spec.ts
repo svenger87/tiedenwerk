@@ -27,7 +27,7 @@ test("a refused backup shows the server's reason", async ({ page }) => {
   await page.locator('input[type="file"][accept*="application/json"]').setInputFiles({
     name: "kinboard-backup.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ format: "kinboard-export", version: 99, family: {}, data: {} })),
+    buffer: Buffer.from(JSON.stringify({ format: "someone-elses-export", version: 1, family: {}, data: {} })),
   });
   expect((await answered).status()).toBe(400);
 
@@ -55,4 +55,18 @@ test("a refused backup archive shows the server's reason too", async ({ page }) 
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Restore failed" });
   await expect(toast).toBeVisible();
   await expect(toast).toContainText(reason.slice(0, 40));
+});
+
+test("a backup from a newer version is refused in the family's language", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "NEXT_LOCALE", value: "de", url: baseURL ?? "http://localhost:3000" }]);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Familienbereich erstellen", exact: true }).click({ timeout: 30_000 });
+  const answered = page.waitForResponse((r) => r.url().includes("/api/import") && r.request().method() === "POST");
+  await page.locator('input[type="file"][accept*="application/json"]').setInputFiles({
+    name: "tiedenwerk-backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ format: "tiedenwerk-export", version: 3, app_version: "99.0.0", family: {}, data: {} })),
+  });
+  expect((await answered).status()).toBe(409);
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Diese Sicherung stammt aus Version 99.0.0" })).toBeVisible();
 });

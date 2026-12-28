@@ -374,6 +374,55 @@ export function manifestProblems(m) {
   return p;
 }
 
+/** The numbers of a version, then its pre-release parts; null for what is no release ("dev"). */
+function versionParts(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(String(v ?? "").trim());
+  return m && { main: m.slice(1, 4).map(Number), pre: m[4] ? m[4].split(".") : null };
+}
+
+/** SemVer order, as src/lib/version-order.ts: whether release `a` is newer than `b`. */
+export function isNewerRelease(a, b) {
+  const x = versionParts(a);
+  const y = versionParts(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x.main[i] !== y.main[i]) return x.main[i] > y.main[i];
+  if (!x.pre || !y.pre) return !x.pre && !!y.pre;
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const [p, q] = [x.pre[i], y.pre[i]];
+    if (p === undefined || q === undefined) return q === undefined;
+    if (p === q) continue;
+    const [np, nq] = [/^\d+$/.test(p), /^\d+$/.test(q)];
+    if (np && nq) return Number(p) > Number(q);
+    return np === nq ? p > q : nq;
+  }
+  return false;
+}
+
+/**
+ * The refusal of an archive written by a newer Tiedenwerk, in the four
+ * languages the app speaks: whoever restores reads it in a terminal.
+ */
+export function newerMessage(theirs, own) {
+  const v = String(theirs ?? "?").replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 40) || "?";
+  return [
+    `this backup was made with Tiedenwerk ${v}, which is newer than this install (${own}). Nothing was changed. Update this install to ${v} first, then import again.`,
+    `Diese Sicherung stammt aus Tiedenwerk ${v}, und das ist neuer als diese Installation (${own}). Es wurde nichts geändert. Aktualisiere diese Installation zuerst auf ${v} und importiere dann noch einmal.`,
+    `Cette sauvegarde provient de Tiedenwerk ${v}, plus récent que cette installation (${own}). Rien n’a été modifié. Mettez d’abord cette installation à jour vers ${v}, puis relancez l’importation.`,
+    `此备份由 Tiedenwerk ${v} 创建，比当前安装的版本（${own}）更新。未做任何更改。请先将此安装更新到 ${v}，然后重新导入。`,
+  ].join("\n  ");
+}
+
+/** Whether an archive says it was written by a newer version, or in a shape only a newer one writes. */
+export function isNewerArchive(m, own) {
+  if (!FORMATS.includes(m?.format)) return false;
+  return (Number.isInteger(m.formatVersion) && m.formatVersion > FORMAT_VERSION) || isNewerRelease(sourceOf(m)?.version, own);
+}
+
+/** This install's version, from the package.json beside this file. */
+function ownVersion() {
+  return JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "package.json"), "utf8")).version;
+}
+
 /** A relative path with no `..`, no leading `/`, no empty or `.` part. */
 export function safeRelative(path) {
   if (typeof path !== "string" || path === "" || path.startsWith("/") || path.includes("\0") || path.includes("\\")) return false;
@@ -443,7 +492,10 @@ export function targetProblems(manifest, target) {
   const b = mig(target.migrations);
   const onlySource = a.filter((x) => !b.includes(x));
   const onlyTarget = b.filter((x) => !a.includes(x));
-  if (onlySource.length || onlyTarget.length) {
+  if (onlySource.length && !onlyTarget.length) {
+    // The same version number, but a later build of it.
+    p.push(newerMessage(sourceOf(manifest).version, "an earlier build"));
+  } else if (onlySource.length || onlyTarget.length) {
     p.push(
       `the archive is from Tiedenwerk ${sourceOf(manifest).version} and this install runs another version: ` +
       `${onlySource.length} migration(s) only in the archive, ${onlyTarget.length} only here` +
@@ -755,12 +807,12 @@ export function exportArchive({ out, env = process.env, log = (s) => process.std
       writeFileSync(join(work, "secrets", FILE_OF[name]), values[name], { mode: 0o600 });
       secrets.push(name);
     }
-    const pkg = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "package.json"), "utf8"));
+    const version = ownVersion();
     const manifest = {
       format: FORMAT,
       formatVersion: FORMAT_VERSION,
       createdAt: new Date().toISOString(),
-      tiedenwerk: { version: pkg.version, shape: setting("AIO", env) === "1" ? "all-in-one" : "compose" },
+      tiedenwerk: { version, shape: setting("AIO", env) === "1" ? "all-in-one" : "compose" },
       postgres: catalog.server,
       migrations: catalog.migrations,
       tables,
@@ -809,7 +861,7 @@ export function exportArchive({ out, env = process.env, log = (s) => process.std
       throw new Error(`tar failed: ${(r.stderr || "").trim()}`);
     }
     const rows = tables.reduce((n, t) => n + t.rows, 0);
-    log(`exported Tiedenwerk ${pkg.version}: ${tables.length} tables (${rows} rows), ${files.length} file(s), ${secrets.length} secret(s)${out === "-" ? "" : ` to ${out}`}.`);
+    log(`exported Tiedenwerk ${version}: ${tables.length} tables (${rows} rows), ${files.length} file(s), ${secrets.length} secret(s)${out === "-" ? "" : ` to ${out}`}.`);
     log("The archive holds every family's data and the keys that sign their logins: keep it private, and delete it once it is imported.");
     return manifest;
   } finally {
@@ -921,6 +973,8 @@ export function importArchive({ archive, env = process.env, restart = true, log 
     if (ex.status !== 0) throw new Error(`could not extract the archive: ${(ex.stderr || "").trim()}`);
     takeOver(x);
     const manifest = JSON.parse(readPlain(join(x, "manifest.json"), "utf8"));
+    // Before anything else about it: a newer one may look odd in any way.
+    if (isNewerArchive(manifest, ownVersion())) throw new Error(newerMessage(sourceOf(manifest)?.version, ownVersion()));
     const mp = manifestProblems(manifest);
     if (mp.length) throw new Error(`refusing this archive:\n  - ${mp.join("\n  - ")}`);
 

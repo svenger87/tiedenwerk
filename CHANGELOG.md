@@ -476,6 +476,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Page titles no longer stick to the top edge.** From tablet size up, Calendar, Tasks, Shopping, Notes, Meals, Schedule and Recipes start as far down as the other pages.
 - **No more pale strip along the bottom of Home,** and Photos, Pocket money, Games and Videos have the back button the other pages have.
 - **News sources and rooms in Settings:** the link to each news site has a name and is large enough to tap, and the chosen room icon is announced.
+- **A backup from a newer version is always refused, before anything is changed.** Restoring a family's `.zip` or `.json` and `tiedenwerk import` now go by the version that wrote the backup as well as by its database, and say in your language what to do: update this server first, then restore again. A newer backup used to get through when that release had not changed the database, and one with a kind of file this version does not know was called unusable.
 
 ### Security
 
