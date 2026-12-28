@@ -59,6 +59,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Place names for photos are off until you turn them on.** To write "Hannover" under one of your own or an iCloud photo, Tiedenwerk asks a map service outside your home. That now has a switch of its own, *Place names for photos* under Settings → Screensaver. Until it is on, photos, old and new, show no place name and no position leaves the server. The positions stay stored, so the names are back as soon as you turn it on. What is sent is rounded to about 1 km instead of 100 m.
+- **Uploading photos says what is kept.** Settings → Photos now states that Tiedenwerk keeps a compressed copy for display and not your original. Closing the tab while photos are still going up asks first, and iPhone photos in the HEIC format get a note on how to add them after all: from the iPhone itself, or exported as JPEG.
 - **At night the screensaver's clock wanders across the screen.** Every four minutes it fades out and comes back somewhere else, instead of moving by a few pixels, so the digits do not sit in one place on an OLED panel for ten hours.
 - **Home rests while the screensaver covers it.** The photo, stocks and vehicles cards stop turning, quotes are not asked for, and on a wall screen the page underneath is not painted. All of it is back the moment somebody wakes the screen.
 - **Weather effects draw less on very large screens.** The picture they are drawn on has at most as many pixels as a 1920×1200 screen and is scaled up beyond that; on a 4K screen it had more than three times as many. Smaller screens look as before.
