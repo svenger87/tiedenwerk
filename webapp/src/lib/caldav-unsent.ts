@@ -1,3 +1,4 @@
+import type { DbClient } from "@/lib/db/postgrest";
 import type { DAVClient } from "tsdav";
 import {
   CaldavConflictError,
@@ -69,7 +70,7 @@ function caldavRefusal(error: unknown): UnsentError | null {
 /** Send one event's change. Never throws. */
 export async function sendUnsentCaldavEvent(target: CaldavTarget, row: UnsentEvent): Promise<SendResult> {
   const { client, address, timeZone } = target;
-  const db = target.db as any;
+  const db = target.db as DbClient;
   const never = async (reason: UnsentError): Promise<SendResult> => {
     await markNotSent(db, row, reason);
     return { status: "never", reason };
@@ -123,7 +124,7 @@ export async function sendUnsentCaldavEvent(target: CaldavTarget, row: UnsentEve
         .from("events")
         .update({ ...mergedRow({ ...row }, theirs, change, now), caldav_etag: etag, updated_at: now })
         .eq("id", row.id)
-        .eq("unsent_at", row.unsent_at);
+        .eq("unsent_at", row.unsent_at!);
       if (error) throw new Error(error.message);
     } else {
       const { error } = await db.from("events").update({ caldav_etag: etag }).eq("id", row.id);

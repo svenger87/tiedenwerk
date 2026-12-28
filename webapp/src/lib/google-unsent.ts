@@ -1,3 +1,4 @@
+import type { DbClient } from "@/lib/db/postgrest";
 import type { calendar_v3 } from "@/lib/google-apis";
 import {
   createGoogleEvent,
@@ -86,7 +87,7 @@ function patchFor(row: UnsentEvent, fields: readonly UnsentField[], timeZone: st
 /** Send one event's change. Never throws. */
 export async function sendUnsentGoogleEvent(target: GoogleTarget, row: UnsentEvent): Promise<SendResult> {
   const { events, googleCalendarId, timeZone, familyPeople } = target;
-  const db = target.db as any;
+  const db = target.db as DbClient;
   const never = async (reason: UnsentError): Promise<SendResult> => {
     await markNotSent(db, row, reason);
     return { status: "never", reason };
@@ -124,7 +125,7 @@ export async function sendUnsentGoogleEvent(target: GoogleTarget, row: UnsentEve
         .from("events")
         .update({ ...mergedRow({ ...row }, theirs, { left, here: {}, overruled }, now), updated_at: now })
         .eq("id", row.id)
-        .eq("unsent_at", row.unsent_at)
+        .eq("unsent_at", row.unsent_at!)
         .select("id");
       if (error) throw new Error(error.message);
       if ((data ?? []).length === 0) return { status: "changed" };

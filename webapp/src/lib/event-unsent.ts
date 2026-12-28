@@ -1,3 +1,5 @@
+import type { DbClient } from "@/lib/db/postgrest";
+import { asJson } from "@/lib/db/json";
 import { eventRowChanged } from "@/lib/event-sync-write";
 
 /**
@@ -159,7 +161,7 @@ export function sentValues(row: Row, fields: readonly UnsentField[] = UNSENT_FIE
 
 /** The event with its note, if it has one. */
 export async function readEventToSend(dbClient: unknown, eventId: string): Promise<UnsentEvent | null> {
-  const db = dbClient as any;
+  const db = dbClient as DbClient;
   const { data, error } = await db.from("events").select(UNSENT_EVENT_COLUMNS).eq("id", eventId).maybeSingle();
   if (error) throw new Error(`Could not read the event to send: ${error.message}`);
   return (data as UnsentEvent | null) ?? null;
@@ -170,7 +172,7 @@ const PER_RUN = 50;
 
 /** A calendar's events a sync has to send first, the ones not tried yet or longest ago before the others. */
 export async function listUnsentEvents(dbClient: unknown, calendarId: string): Promise<UnsentEvent[]> {
-  const db = dbClient as any;
+  const db = dbClient as DbClient;
   const { data, error } = await db
     .from("events")
     .select(UNSENT_EVENT_COLUMNS)
@@ -194,8 +196,8 @@ export async function markSent(
   sent: Row,
 ): Promise<void> {
   if (!row.unsent_at) return;
-  const db = dbClient as any;
-  const { error } = await db.rpc("event_change_sent", { p_event_id: row.id, p_ticket: row.unsent_at, p_sent: sent });
+  const db = dbClient as DbClient;
+  const { error } = await db.rpc("event_change_sent", { p_event_id: row.id, p_ticket: row.unsent_at, p_sent: asJson(sent) });
   // Sent all the same: the next sync finds both sides alike and clears the note.
   if (error) console.error(`[event-unsent] Could not note event ${row.id} as sent:`, error.message);
 }
@@ -207,7 +209,7 @@ export async function markNotSent(
   reason: UnsentError | null,
 ): Promise<void> {
   if (!row.unsent_at) return;
-  const db = dbClient as any;
+  const db = dbClient as DbClient;
   const { error } = await db
     .from("events")
     .update({ unsent_error: reason, unsent_tried_at: new Date().toISOString() })
