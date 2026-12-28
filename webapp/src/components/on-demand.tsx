@@ -31,6 +31,11 @@ const entityDetailSheet = new OnDemandModule(
 // The overview of pages is there without its live lines, so a miss is no reason to reload.
 const navNote = new OnDemandModule(() => import("@/components/nav-notes").then((m) => m.NavNote), { reloadWhenGone: false });
 
+// The forecast behind a tap on the weather: drawn closed with the widget, so its code is there by the time of a tap.
+const weatherModal = new OnDemandModule(() => import("@/components/widgets/weather-modal").then((m) => m.WeatherModal), {
+  reloadWhenGone: false,
+});
+
 /**
  * The rest of the shell, wanted from the first moment on: it is fetched while
  * the sign-in is being checked, instead of standing between the page and its
@@ -65,6 +70,7 @@ export const Screensaver = onDemand(screensaver);
 export const CameraTakeover = onDemand(cameraTakeover);
 export const EntityDetailSheet = onDemand(entityDetailSheet);
 export const NavNote = onDemand(navNote);
+export const WeatherModal = onDemand(weatherModal);
 export const ShellExtras = onDemand(shellExtras);
 export const WithNavigation = onDemand(withNavigation);
 const AssistantPrompt = onDemand(assistantPrompt);

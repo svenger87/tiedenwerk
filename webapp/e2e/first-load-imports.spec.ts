@@ -44,6 +44,8 @@ test.describe("what every page imports", () => {
 
   test("Home draws no charts, so it does not import a charting library", () => {
     for (const name of ["recharts", "lightweight-charts"]) expect(chainOf("src/app/page.tsx", name)).toBeNull();
+    // Fetched once the weather is on screen, for the tap on it.
+    expect(chainOf("src/app/page.tsx", "src/components/widgets/weather-modal.tsx")).toBeNull();
   });
 
   test("the alarm banner and the ringing timer are in the first load, not fetched when they go off", () => {
