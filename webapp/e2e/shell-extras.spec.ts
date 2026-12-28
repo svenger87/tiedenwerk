@@ -152,6 +152,23 @@ test("a smoke alarm keeps the screensaver away and holds the desktop app's displ
   expect(alerts).toEqual([true]);
 });
 
+for (const path of ["/settings", "/games", "/einkaufen"]) {
+  test(`${path} goes without the screensaver, not without the alarm: the display is held on there too`, async () => {
+    states = [smoke];
+    await mount(path);
+    await until(() => alerts.length > 0);
+    await dom.wait(300);
+    expect(alerts).toEqual([true]);
+  });
+}
+
+test("joining has no family to watch yet: no alarm is followed there", async () => {
+  states = [smoke];
+  await mount("/join");
+  await longIdle();
+  expect(alerts).toEqual([]);
+});
+
 test("the all clear after an alarm keeps the screensaver away and the display on as well", async () => {
   states = [smoke];
   await mount("/calendar");
