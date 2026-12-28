@@ -139,6 +139,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Home no longer jumps while it loads.** The cards filled in one after another and pushed each other up, most of all on a portrait wall screen, so a tap could land on the wrong one. The built-in Home now appears once its cards have their first answers, after four seconds at the latest.
 - **MJPEG and WebRTC cameras also come back after a stop in mid-picture.** When an MJPEG camera restarts while its picture is playing, or a WebRTC connection stays up but brings no more video, the tile notices and opens it again. Before, it stayed frozen or black, still marked LIVE, until somebody tapped Refresh.
 - **The line about detectors that aren't being watched keeps its reason.** After Home Assistant refused the saved token, it could say "isn't reachable" for a moment each time the screen asked again.
 - **A lost Google connection asks for a reconnect at once.** When Google withdrew the access, only a sync noticed. Listing the calendars or saving an event just said "not connected", so with the automatic sync off nobody was told to connect again. Open screens show it without a reload. A short network failure no longer makes the contacts sync ask for a reconnect.

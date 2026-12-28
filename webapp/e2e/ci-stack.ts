@@ -96,6 +96,8 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // Layout, blocking from the start: notification rows, toasts and bottom
   // sheets measured against each other, the nav and the alarm banner (#876).
   "notification-overlaps.spec.ts", "page-edges-layout.spec.ts",
+  // The same: nothing on the built-in Home moves once it can be seen (#912).
+  "home-steady-ui.spec.ts",
   // Names, labels, titles and contrast on the main pages. Blocking from the
   // start: it brings its own family with fixed content, and a report nobody
   // has to read is how the unlabelled fields came back (#915).
@@ -189,7 +191,7 @@ export const WEBKIT: readonly string[] = [
   "birthday-theme-ui.spec.ts", "layouts-screensaver-live.spec.ts", "join-header-layout.spec.ts",
   "pwa-no-service-worker.spec.ts", "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts",
   "vehicles-layout.spec.ts", "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
-  "notification-overlaps.spec.ts", "page-edges-layout.spec.ts",
+  "notification-overlaps.spec.ts", "page-edges-layout.spec.ts", "home-steady-ui.spec.ts",
 ];
 
 /**
