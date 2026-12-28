@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
+import ts from "typescript";
 import { Checkbox } from "../src/components/ui/checkbox";
 import { buttonVariants } from "../src/components/ui/button";
 import { domRender } from "./helpers/dom-render";
@@ -148,6 +149,51 @@ test("button labels are readable in every month, palette and mode", () => {
     }
   }
   expect(failures).toEqual([]);
+});
+
+/** Where a file gives an outline or link button the plain accent as its label, which wins over the variant's own shade. */
+function plainAccentLabels(file: string, source: string): string[] {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  /** Every string in an expression, so both sides of a condition and each cn() argument count. */
+  const strings = (node: ts.Node | undefined): string[] => {
+    if (!node) return [];
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) return [node.text];
+    const out: string[] = [];
+    ts.forEachChild(node, (child) => void out.push(...strings(child)));
+    return out;
+  };
+  const found: string[] = [];
+  const check = (node: ts.Node, props: ts.NodeArray<ts.JsxAttributeLike | ts.ObjectLiteralElementLike>) => {
+    const prop = (name: string) => strings(props.find((p) => p.name?.getText(tree) === name));
+    if (!prop("variant").some((v) => v === "outline" || v === "link")) return;
+    if (prop("className").some((c) => /(?:^|[\s:])text-(?:month-)?primary(?![\w-])/.test(c))) {
+      found.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
+    }
+  };
+  const visit = (node: ts.Node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(tree) === "Button") {
+      check(node, node.attributes.properties);
+    } else if (ts.isCallExpression(node) && node.expression.getText(tree) === "buttonVariants") {
+      const [options] = node.arguments;
+      if (options && ts.isObjectLiteralExpression(options)) check(node, options.properties);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+test("no outline or link button swaps its readable label for the plain accent", () => {
+  const caught = (jsx: string) => plainAccentLabels("x.tsx", jsx).length;
+  expect(caught('<Button variant="outline" className="h-11 text-primary" />')).toBe(1);
+  expect(caught('<Button variant={on ? "default" : "outline"} className={cn("h-11", on && "hover:text-primary/80")} />')).toBe(1);
+  expect(caught('<a className={buttonVariants({ variant: "link", className: "text-month-primary" })} />')).toBe(1);
+  expect(caught('<Button variant="outline" className="text-primary-strong" />')).toBe(0);
+  expect(caught('<Button variant="ghost" className="text-primary" />')).toBe(0);
+
+  const files = readdirSync(join(process.cwd(), "src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"));
+  expect(files.length).toBeGreaterThan(100);
+  expect(files.flatMap((f) => plainAccentLabels(`src/${f}`, read(`src/${f}`)))).toEqual([]);
 });
 
 test("a checked checkbox shows its tick in every month, palette and mode", async () => {
