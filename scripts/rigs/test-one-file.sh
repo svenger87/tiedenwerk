@@ -504,7 +504,8 @@ if want backup; then
     listing="$(docker run --rm -v tiedenwerk-scheduled-backups:/b:ro alpine:3 sh -c 'cd /b && stat -c "dir %a %u:%g" . && for f in *; do stat -c "%n %a %u:%g" "$f"; done')"
     [ "$(sed -n 1p <<<"$listing")" = "dir 700 1001:1001" ] && [ "$(grep -cE '^tiedenwerk-backup-[0-9TZ]+-.*\.tar\.gz 600 1001:1001$' <<<"$listing")" = 1 ] \
       && pass "backup: one file, 0600, in a folder only the server can read" || { fail "backup: the volume holds"; sed 's/^/     /' <<<"$listing"; }
-    docker exec tiedenwerk-webapp sh -c 'ls -A /var/lib/storage /var/lib/storage/files | grep -c export' | grep -qx 0 \
+    # Listed first: with pipefail, a grep that finds nothing would fail the check it passes.
+    left="$(docker exec tiedenwerk-webapp ls -A /var/lib/storage /var/lib/storage/files)" && ! grep -q 'export-' <<<"$left" \
       && pass "backup: nothing of the export left beside the uploads" || fail "backup: an export's folder is left beside the uploads"
 
     # Restored per the wiki (Compose UIs, Backups), into empty volumes.

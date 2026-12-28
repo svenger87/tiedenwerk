@@ -143,7 +143,7 @@ fi
 # household set it; when the server can't write there, the backup fails and
 # Settings says so. The all-in-one image does the same in init-perms.
 hand_over_backups() {
-  b="${1:-/backups}"
+  b="$1"
   [ "$(id -u)" = "0" ] && [ -d "$b" ] && [ ! -L "$b" ] || return 0
   awk -v p="$b" '$5 == p { found = 1 } END { exit !found }' /proc/self/mountinfo 2>/dev/null || return 0
   [ "$(stat -c %u:%g "$b")" = "0:0" ] && [ -z "$(ls -A "$b" 2>/dev/null)" ] || return 0
@@ -153,7 +153,7 @@ hand_over_backups() {
     echo "[entrypoint] could not hand the backup folder $b to $RUN_AS; backups into it may fail" >&2
   fi
 }
-hand_over_backups
+hand_over_backups /backups
 
 # The desktop app finds this server on the home network (announce.mjs). In
 # the background next to the server; it answers until the container stops.
