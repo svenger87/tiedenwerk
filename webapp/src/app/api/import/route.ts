@@ -16,7 +16,8 @@ import {
   dropOldRedemptionAccount,
   personForOldRedemptions,
 } from "@/lib/creatures/backup";
-import { mergeScheduleDays, restorableScheduleChanges, restorableWeekA } from "@/lib/schedule-day";
+import { restorableScheduleChanges, restorableWeekA } from "@/lib/backup/restore-schedule";
+import { mergeScheduleDays } from "@/lib/schedule-day";
 import { remapIdsInJson } from "@/lib/backup/remap-json";
 import { PHOTO_BUCKET, diskFileAccess, linkPhotoFile, restoredPhotoKey, type DiskFileAccess } from "@/lib/backup/photo-files";
 import { MAX_DOCUMENT_BYTES, MAX_JSON_BYTES } from "@/lib/backup/archive";

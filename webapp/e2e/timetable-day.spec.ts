@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { restorableScheduleChanges, restorableWeekA } from "../src/lib/backup/restore-schedule";
 import { addDays } from "../src/lib/local-date";
 import { nextSchoolDay } from "../src/lib/school-day-rule";
-import { restorableScheduleChanges, restorableWeekA } from "../src/lib/schedule-day";
 import { periodRows } from "../src/lib/timetable";
 import {
   anchorFor,

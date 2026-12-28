@@ -20,7 +20,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LessonMark, LessonName } from "@/components/schedule/lesson-mark";
 import { useSubjects } from "@/hooks";
-import { useClearScheduleChange, useSaveScheduleChange } from "@/hooks/use-schedule-changes";
+import { useClearScheduleChange, useSaveScheduleChange } from "@/hooks/use-change-lesson";
 import type { SubjectStyle } from "@/hooks/use-subject-style";
 import type { DayLesson, SchoolWeek } from "@/lib/timetable-day";
 import type { PeriodConfig } from "@/lib/timetable";

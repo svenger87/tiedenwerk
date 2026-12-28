@@ -61,10 +61,10 @@ import {
   useUpdateSubject,
   useDeleteSubject,
   useSchedules,
-  useUpsertSchedule,
   useSetting,
   useUpdateSetting,
 } from "@/hooks";
+import { useUpsertSchedule } from "@/hooks/use-upsert-schedule";
 import type { Subject, Json } from "@/types/database";
 import { DEFAULT_PACK_ITEMS, type PackItemConfig } from "@/lib/schedule-pack-items";
 import { DEFAULT_PERIODS, PERIODS_SETTING_KEY, childPeriods, type PeriodConfig, type PeriodRow } from "@/lib/timetable";
