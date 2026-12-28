@@ -15,9 +15,6 @@
 -- Nothing else in the function differs from 143.
 -- Additive (one column) and idempotent.
 
-BEGIN;
-SELECT pg_advisory_xact_lock(hashtext('tiedenwerk.146_recipes_restored_unedited'));
-
 ALTER TABLE public.recipes ADD COLUMN IF NOT EXISTS content_inserted_at TIMESTAMPTZ;
 
 COMMENT ON COLUMN public.recipes.content_inserted_at IS
@@ -94,5 +91,3 @@ BEGIN
 END $$;
 
 NOTIFY pgrst, 'reload schema';
-
-COMMIT;
