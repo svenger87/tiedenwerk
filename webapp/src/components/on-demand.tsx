@@ -52,10 +52,12 @@ function useOnDemand<T>(module: OnDemandModule<T>, wanted: boolean): T | null {
   return loaded;
 }
 
-function onDemand<P extends object>(module: OnDemandModule<ComponentType<P>>) {
+/** `Waiting` is drawn until the component is loaded; without one, nothing is. */
+export function onDemand<P extends object>(module: OnDemandModule<ComponentType<P>>, Waiting?: ComponentType<P>) {
   return function OnDemand(props: P) {
     const Loaded = useOnDemand(module, true);
-    return Loaded ? <Loaded {...props} /> : null;
+    if (Loaded) return <Loaded {...props} />;
+    return Waiting ? <Waiting {...props} /> : null;
   };
 }
 
@@ -92,7 +94,7 @@ function whenIdle(run: () => void): () => void {
   return () => window.cancelIdleCallback(id);
 }
 
-function usePreload(module: OnDemandModule<unknown>, wanted: boolean) {
+export function usePreload(module: OnDemandModule<unknown>, wanted: boolean) {
   useEffect(() => {
     if (!wanted) return;
     let stop: (() => void) | undefined;
