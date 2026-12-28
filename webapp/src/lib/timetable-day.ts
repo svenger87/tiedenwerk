@@ -18,7 +18,7 @@
  */
 import { addDays } from "@/lib/local-date";
 import { dayOfWeekOf } from "@/lib/school-day-rule";
-import { parseLessons, type Lesson } from "@/lib/timetable";
+import { parseLessons, type Lesson } from "@/lib/lesson";
 
 export type SchoolWeek = "A" | "B";
 

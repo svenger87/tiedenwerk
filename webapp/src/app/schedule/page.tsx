@@ -33,9 +33,9 @@ import {
   focusDay,
   packListFor,
   periodRows,
-  type Lesson,
   type PeriodConfig,
 } from "@/lib/timetable";
+import type { Lesson } from "@/lib/lesson";
 import { dayLessons, takingPlace } from "@/lib/timetable-day";
 import { timetabledChildren } from "@/lib/timetabled-children";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
