@@ -139,7 +139,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **Small boxes on a designed Home show what they should.** Family members no longer lose their names in a box with room for them, meals and notes are at least 48 px tall to tap at every text size, a narrow today strip shows its first event beside the count, and a list at its smallest size always holds an entry. A saved Home with a box below the new smallest size is drawn with that box a little larger.
+- **Small boxes on a designed Home show what they should.** Family members no longer lose their names in a box with room for them, meals and notes are at least 48 px tall to tap at every text size, a narrow today strip shows its first event beside the count, a list at its smallest size always holds an entry, and in a small box with large text the car and the stock price no longer lie over their own title. A saved Home with a box below the new smallest size is drawn with that box a little larger.
 - **Pocket money, Rewards, Games and Videos start at the same height as the other pages** from tablet size up.
 - **A wall screen always gets back to Home after ten minutes, also from unsaved changes in the layout editor.** After an update of the server the browser could ask "Leave site?" there and wait for an answer for good. The changes are kept for when you open the editor again.
 - **Home no longer jumps while it loads.** The cards filled in one after another and pushed each other up, most of all on a portrait wall screen, so a tap could land on the wrong one. The built-in Home now appears once its cards have their first answers, after four seconds at the latest.

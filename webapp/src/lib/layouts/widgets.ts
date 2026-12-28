@@ -64,7 +64,8 @@ export type HomeWidgetKind = WidgetSpec["kind"] | "value+fixed";
  *
  * `head` is the screen's text M: a card's padding and title row are drawn at
  * that whatever the box's own text size (home-widgets/frame.tsx), so a box at
- * S has to be taller than its rows alone would say.
+ * S has to be taller than its rows alone would say. It only ever adds: above M
+ * the frame is counted at the box's own size (see `frame` below).
  */
 export type HomeNeed = (em: number, head?: number) => { w: number; h: number };
 
@@ -106,7 +107,14 @@ const target = (ems: number, em: number) => Math.max(T, ems * em);
  * the padding above and below, and 0.56em under it.
  */
 const PAD = 0.89;
-const headerRow = (em: number, head: number) => Math.max(T - 8, 2.23 * head) + 0.56 * em;
+const headerRow = (em: number, framed: number) => Math.max(T - 8, 2.23 * framed) + 0.56 * em;
+/**
+ * The size a need counts the padding and title row at: as drawn (text M), or
+ * the box's own text where that is larger. At L and XL the content lives on
+ * what the smaller title row leaves: `card`'s em were measured that way, and
+ * with the title row at M a car and a stock price at XL lost their room.
+ */
+const frame = (em: number, head: number) => Math.max(em, head);
 
 /**
  * A list card: its title row, `entries` entries, the 48px "+n", the card's
@@ -119,12 +127,12 @@ const headerRow = (em: number, head: number) => Math.max(T - 8, 2.23 * head) + 0
  */
 const list = (entry: number, entries = 1, lead = 0): HomeNeed => (em, head = em) => ({
   w: listWidth(em, head),
-  h: 2 * PAD * head + 2 + headerRow(em, head) + entries * (Math.max(T + lead * em, entry * em) + 2 + 6) + target(1.3, em),
+  h: 2 * PAD * frame(em, head) + 2 + headerRow(em, frame(em, head)) + entries * (Math.max(T + lead * em, entry * em) + 2 + 6) + target(1.3, em),
 });
 /** A list card's smallest width in em: a title with its count, an entry's text on two lines. */
 const LIST_W = 14;
 /** The same, with the card's padding at the size it is drawn at. */
-const listWidth = (em: number, head: number) => LIST_W * em + 2 * PAD * Math.max(0, head - em);
+const listWidth = (em: number, head: number) => LIST_W * em + 2 * PAD * (frame(em, head) - em);
 /**
  * A fixed card: its arrangement at the text size, `w` by `h` em with its
  * padding, and at least its title row with a line under it (its set-up
@@ -133,8 +141,11 @@ const listWidth = (em: number, head: number) => LIST_W * em + 2 * PAD * Math.max
  * size; at S they are drawn larger than that.
  */
 const card = (w: number, h: number, minW = 0): HomeNeed => (em, head = em) => ({
-  w: Math.max(minW, w * em + 2 * PAD * Math.max(0, head - em)),
-  h: Math.max(h * em + (2 * PAD + 2.23) * Math.max(0, head - em), 2 * PAD * head + 2 + headerRow(em, head) + target(1.2, em)),
+  w: Math.max(minW, w * em + 2 * PAD * (frame(em, head) - em)),
+  h: Math.max(
+    h * em + (2 * PAD + 2.23) * (frame(em, head) - em),
+    2 * PAD * frame(em, head) + 2 + headerRow(em, frame(em, head)) + target(1.2, em),
+  ),
 });
 
 const home = (
