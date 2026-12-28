@@ -222,6 +222,42 @@ test.describe("Google", () => {
     expect(event()).toMatchObject({ person_id: "p-1", unsent_at: null, sync_notice: null });
   });
 
+  // An import gives every person a new id, a person can be in the recycle bin,
+  // and another family on the same Google calendar writes its own people there.
+  test("an id on Google that is nobody in this family is no choice made there: the board's person is sent and kept", async () => {
+    for (const before of [null, "p-2"]) {
+      const { db, tables, event, edit } = database({ person_id: before });
+      tables.people.push({ id: "p-2", family_id: "f", name: "Jan", deleted_at: null });
+      // Without a name on Google that counts, the calendar's own person is taken.
+      tables.calendars[0].person_id = before;
+      const g = googleCalendar(onGoogle({ extendedProperties: { private: { person_id: "p-from-before-the-restore" } } }));
+      await sync(db, g);
+      expect(event().person_id).toBe(before);
+      edit({ person_id: "p-1" });
+      // First while Google cannot be written to: the sync's own merge.
+      const patch = g.sender.patch;
+      g.sender.patch = async () => { throw refusal(503); };
+      await sync(db, g);
+      expect(event()).toMatchObject({ person_id: "p-1", sync_notice: null });
+      expect(event().unsent_at).toBeTruthy();
+      g.sender.patch = patch;
+      await sync(db, g);
+      expect(g.events[GOOGLE_ID].extendedProperties).toEqual({ private: { person_id: "p-1" } });
+      expect(event()).toMatchObject({ person_id: "p-1", unsent_at: null, sync_notice: null });
+    }
+  });
+
+  test("somebody else of the family named on Google meanwhile is a choice made there", async () => {
+    const { db, tables, event, edit } = database({});
+    tables.people.push({ id: "p-2", family_id: "f", name: "Jan", deleted_at: null });
+    const g = googleCalendar(onGoogle({ extendedProperties: { private: { person_id: "p-2" } } }));
+    edit({ person_id: "p-1" });
+    await sync(db, g);
+    expect(g.calls).not.toContain("patch");
+    expect(event()).toMatchObject({ person_id: "p-2", unsent_at: null });
+    expect(event().sync_notice.fields).toEqual(["person_id"]);
+  });
+
   test("which answers are final", () => {
     expect(googleRefusal(refusal(403, "forbidden"))).toBe("refused");
     expect(googleRefusal(refusal(400))).toBe("refused");

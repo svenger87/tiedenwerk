@@ -13,6 +13,7 @@ import {
 } from "@/lib/google-event-create";
 import { readEventToSend, type UnsentEvent } from "@/lib/event-unsent";
 import { sendUnsentGoogleEvent, type GoogleTarget } from "@/lib/google-unsent";
+import { familyPersonIds } from "@/lib/google-sync-person";
 import { providerAlreadyDeleted } from "@/lib/calendar-write-through";
 import { titleForProvider, UNTITLED_EVENT } from "@/lib/untitled-event";
 import { familyTimeZone } from "@/lib/family-time";
@@ -203,7 +204,8 @@ export async function POST(request: NextRequest) {
     const owned = event_id ? await loadOwnedEvent(db, family_id, event_id) : null;
     const row = owned && owned.calendar_id === calendar_id ? await readEventToSend(db, owned.id) : null;
     if (row?.unsent_at) {
-      return await sendNoted({ db, events: calendar.events, googleCalendarId: calendarData.google_calendar_id, timeZone }, row, "create");
+      const familyPeople = await familyPersonIds(db, family_id);
+      return await sendNoted({ db, events: calendar.events, googleCalendarId: calendarData.google_calendar_id, timeZone, familyPeople }, row, "create");
     }
     if (row?.google_event_id) return NextResponse.json({ success: true, google_event_id: row.google_event_id });
 
@@ -310,7 +312,8 @@ export async function PATCH(request: NextRequest) {
 
     const noted = await readEventToSend(db, eventData.id);
     if (noted?.unsent_at) {
-      return await sendNoted({ db, events: calendar.events, googleCalendarId, timeZone }, noted, "update");
+      const familyPeople = await familyPersonIds(db, family_id);
+      return await sendNoted({ db, events: calendar.events, googleCalendarId, timeZone, familyPeople }, noted, "update");
     }
 
     if (!eventData.google_event_id) {

@@ -1,6 +1,6 @@
 import type { calendar_v3 } from "@/lib/google-apis";
 import type { PersonMappingRule } from "@/lib/calendar-person-matcher";
-import { familyMembers, familyPersonIds, syncedEventPersonId } from "@/lib/google-sync-person";
+import { familyMembers, familyPersonIds, familyPersonOnGoogle, syncedEventPersonId } from "@/lib/google-sync-person";
 import { orphanedEventIds, prunableCalendars, type CalendarFetch } from "@/lib/google-sync-prune";
 import { eventRowChanged, readStoredEvents } from "@/lib/event-sync-write";
 import { familyTimeZone } from "@/lib/family-time";
@@ -145,7 +145,7 @@ export async function syncGoogleCalendarEvents(args: {
     try {
       const known = calendarPersonMap.get(googleCalendarId);
       const justSent = args.sender && known
-        ? await sendUnsentGoogleEvents({ db, events: args.sender, googleCalendarId, timeZone }, known.id, logTag)
+        ? await sendUnsentGoogleEvents({ db, events: args.sender, googleCalendarId, timeZone, familyPeople }, known.id, logTag)
         : new Map() as SentFields;
 
       // Every page, not just the first. `maxResults` caps a page at 2500 and
@@ -215,7 +215,7 @@ export async function syncGoogleCalendarEvents(args: {
       const seenInCalendar = new Set<string>();
       const cancelled = new Set<string>();
       const rows = new Map<string, Record<string, unknown>>();
-      /** Who the event is for as Google itself holds it, for a change not sent yet. */
+      /** Which of the family Google itself names, for a change not sent yet. */
       const namedPersons = new Map<string, string | undefined>();
 
       for (const event of items) {
@@ -254,7 +254,7 @@ export async function syncGoogleCalendarEvents(args: {
           updated_at: new Date().toISOString(),
         };
         rows.set(event.id, eventData);
-        namedPersons.set(event.id, event.extendedProperties?.private?.person_id || undefined);
+        namedPersons.set(event.id, familyPersonOnGoogle(event.extendedProperties?.private?.person_id, familyPeople));
       }
 
       // This calendar's rows only. Unscoped, a Google calendar two families

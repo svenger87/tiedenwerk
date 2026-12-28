@@ -7,7 +7,7 @@ import {
   type GoogleEventsWriter,
 } from "@/lib/google-event-create";
 import { forPatch } from "@/lib/google-event-times";
-import { googlePersonProperty } from "@/lib/google-sync-person";
+import { familyPersonOnGoogle, googlePersonProperty } from "@/lib/google-sync-person";
 import { titleForProvider } from "@/lib/untitled-event";
 import {
   columnsOf,
@@ -44,6 +44,8 @@ export interface GoogleTarget {
   events: GoogleEventsSender;
   googleCalendarId: string;
   timeZone: string;
+  /** Ids of the family's people (familyPersonIds): anyone else named on Google counts as nobody. */
+  familyPeople: ReadonlySet<string>;
 }
 
 function status(error: unknown): number | undefined {
@@ -83,7 +85,7 @@ function patchFor(row: UnsentEvent, fields: readonly UnsentField[], timeZone: st
 
 /** Send one event's change. Never throws. */
 export async function sendUnsentGoogleEvent(target: GoogleTarget, row: UnsentEvent): Promise<SendResult> {
-  const { events, googleCalendarId, timeZone } = target;
+  const { events, googleCalendarId, timeZone, familyPeople } = target;
   const db = target.db as any;
   const never = async (reason: UnsentError): Promise<SendResult> => {
     await markNotSent(db, row, reason);
@@ -110,7 +112,8 @@ export async function sendUnsentGoogleEvent(target: GoogleTarget, row: UnsentEve
     const remote = googleEventValues(current, timeZone);
     if (!remote) throw new Error("the event on Google has no time");
 
-    const change = mergeUnsent({ ...row }, { ...remote, person_id: current.extendedProperties?.private?.person_id || undefined });
+    const person = familyPersonOnGoogle(current.extendedProperties?.private?.person_id, familyPeople);
+    const change = mergeUnsent({ ...row }, { ...remote, person_id: person });
     if (change.overruled.length > 0) {
       // Whose version won is written first: once the rest is sent, the note is gone.
       const { left, overruled } = change;
