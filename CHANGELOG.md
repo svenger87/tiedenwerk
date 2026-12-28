@@ -136,6 +136,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Eight database indexes that another index already covers are dropped,** so a calendar sync or a changed setting writes a little less. Nothing to do on your side.
 - **The old addresses for rewards under `/api/pocket-money/` are gone.** They were kept for screens still running a version from before 1.13; nothing current uses them.
 - **The presence-sensor scripts are both in `kiosk/` now,** as `presence-sensor-windows.py` and `presence-sensor-linux.py`. A copy already on your kiosk keeps working. The notification tester moved to `scripts/dev/`.
+- **The nightly clean-up now deletes things the family is done with.** Until now they stayed in the database, and in every backup, for good. Deleted from the first night after the update: messages 90 days after somebody marked them read, timers 7 days after they were dismissed or ran out, and answered requests of an AI assistant after a year. How each day of a repeating task ended is kept as long as the task log (Settings → Task log: 90 days unless you changed it, or for good), and the calendar no longer shows it after that. Never deleted: unread messages, running or paused timers, requests still waiting for an answer, open tasks, and points. To keep the task history, set the task log to *For good* before you update.
 
 ### Fixed
 

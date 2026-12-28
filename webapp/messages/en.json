@@ -3942,7 +3942,7 @@
       "title": "Task log",
       "subtitle": "Every tick and un-tick, and every task created, edited, deleted or restored",
       "retentionHeading": "Keep the log for",
-      "retentionBody": "Entries older than this are removed in the nightly clean-up. The calendar keeps how each day ended either way.",
+      "retentionBody": "Entries older than this are removed in the nightly clean-up. In the calendar, days older than this no longer show how they ended.",
       "keepForever": "For good",
       "oneYear": "A year",
       "days": "{count, plural, one {# day} other {# days}}",

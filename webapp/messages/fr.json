@@ -3942,7 +3942,7 @@
       "title": "Journal des tâches",
       "subtitle": "Chaque coche et décoche, et chaque tâche créée, modifiée, supprimée ou restaurée",
       "retentionHeading": "Conserver le journal",
-      "retentionBody": "Les entrées plus anciennes sont supprimées lors du nettoyage nocturne. Le calendrier garde de toute façon comment chaque jour s'est terminé.",
+      "retentionBody": "Les entrées plus anciennes sont supprimées lors du nettoyage nocturne. Dans le calendrier, les jours plus anciens n’indiquent plus comment ils se sont terminés.",
       "keepForever": "Pour toujours",
       "oneYear": "Un an",
       "days": "{count, plural, one {# jour} other {# jours}}",

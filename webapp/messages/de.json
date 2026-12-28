@@ -3942,7 +3942,7 @@
       "title": "Aufgaben-Protokoll",
       "subtitle": "Jedes Abhaken und Zurücknehmen, und jede angelegte, geänderte, gelöschte oder wiederhergestellte Aufgabe",
       "retentionHeading": "Protokoll aufbewahren für",
-      "retentionBody": "Ältere Einträge werden bei der nächtlichen Bereinigung entfernt. Wie jeder Tag ausgegangen ist, zeigt der Kalender so oder so.",
+      "retentionBody": "Ältere Einträge werden bei der nächtlichen Bereinigung entfernt. Im Kalender zeigen ältere Tage dann nicht mehr, wie sie ausgegangen sind.",
       "keepForever": "Für immer",
       "oneYear": "Ein Jahr",
       "days": "{count, plural, one {# Tag} other {# Tage}}",
