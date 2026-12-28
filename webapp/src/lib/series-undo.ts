@@ -1,5 +1,5 @@
-import { daysBetween, shiftDays } from "@/lib/calendar-drag";
-import { dayFromKey, dayKey, occurrences, parseRepeatRule, wallParts, type WallDay } from "@/lib/event-repeat";
+import { shiftDays } from "@/lib/calendar-drag";
+import { dayFromKey, dayKey, parseRepeatRule, repeatDays, wallParts, type WallDay } from "@/lib/event-repeat";
 import { fromFamilyWall, toFamilyWall } from "@/lib/family-wall-time";
 
 /**
@@ -44,6 +44,13 @@ export function readFrom(seriesDay: string, shift: number, today: string): strin
 
 const sameSet = (a: Iterable<string | number>, b: Iterable<string | number>) => [...new Set(a)].sort().join() === [...new Set(b)].sort().join();
 
+/** The series' times on `day`. */
+function onDay({ time_zone: zone, first_start_at, first_end_at }: SeriesTemplate, day: WallDay) {
+  const first = { start: toFamilyWall(first_start_at, zone), end: toFamilyWall(first_end_at, zone) };
+  const { start, end } = shiftDays(first, day - wallParts(new Date(first_start_at), zone).day);
+  return { start: fromFamilyWall(start, zone).toISOString(), end: fromFamilyWall(end, zone).toISOString() };
+}
+
 /** The occurrence to make the way back on, or null when none brings back exactly `before`. */
 function wayBackFrom(series: SeriesTemplate, before: SeriesDays, after: SeriesDays, shift: number, from: WallDay, today: WallDay) {
   const rule = parseRepeatRule(series.rule);
@@ -56,14 +63,11 @@ function wayBackFrom(series: SeriesTemplate, before: SeriesDays, after: SeriesDa
   const is = read(after);
   // From today on every occurrence is as the repeat makes it; what is older may be from before a change.
   const wasTimes = was.made.filter((r) => r.day < today).map((r) => r.time);
-  const byRule = occurrences({
-    first: { start: new Date(series.first_start_at), end: new Date(series.first_end_at) },
-    allDay: series.all_day,
-    rule,
-    timeZone: series.time_zone,
-    fromDay: from,
-    toDay: today - 1,
-  }).map((o) => ({ day: wallParts(o.start, series.time_zone).day, time: `${o.start.getTime()}-${o.end.getTime()}` }));
+  // Not occurrences(): it is the server's, and would come into the page's first load along with this.
+  const byRule = repeatDays(rule, wallParts(new Date(series.first_start_at), series.time_zone).day, from, today - 1).map((day) => {
+    const { start, end } = onDay(series, day);
+    return { day, time: `${Date.parse(start)}-${Date.parse(end)}` };
+  });
 
   const exact = (cut: WallDay) => {
     const back = (day: WallDay) => (day >= cut ? day - shift : day);
@@ -90,16 +94,8 @@ export function takeBack({ series, before, after, shift, from, today }: {
   from: string;
   today: string;
 }) {
-  const zone = series.time_zone;
   const on = wayBackFrom(series, before, after, shift, dayFromKey(from)!, dayFromKey(today)!);
   if (!on) return null;
-  const template = { start: toFamilyWall(series.first_start_at, zone), end: toFamilyWall(series.first_end_at, zone) };
-  const was = shiftDays(template, daysBetween(template.start, toFamilyWall(on.start_at, zone)) - shift);
-  return {
-    occurrence_id: on.id,
-    start_at: fromFamilyWall(was.start, zone).toISOString(),
-    end_at: fromFamilyWall(was.end, zone).toISOString(),
-    all_day: series.all_day,
-    rule: series.rule,
-  };
+  const was = onDay(series, dayFromKey(on.series_day)! - shift);
+  return { occurrence_id: on.id, start_at: was.start, end_at: was.end, all_day: series.all_day, rule: series.rule };
 }
