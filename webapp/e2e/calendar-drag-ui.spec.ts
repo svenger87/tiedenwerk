@@ -634,3 +634,53 @@ test.describe("a repeating event", () => {
     await expect(undo(page)).toHaveCount(0);
   });
 });
+
+test("a wall screen that is turned: events still move, by hand and with the keys", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "a wall screen is no phone");
+  const id = event("Dentist", "2027-03-16 14:00", "2027-03-16 15:00");
+  const name = `${DEVICE}-wall-${testInfo.project.name}`;
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await establishSession(page, joinCode, name);
+  psql(`UPDATE devices SET is_kiosk = true WHERE hardware_id = 'e2e-${name}'`);
+  const cookie = (await page.context().cookies()).find((c) => c.name === "tiedenwerk-family")!;
+  const value = JSON.parse(decodeURIComponent(cookie.value));
+  value.state.device.is_kiosk = true;
+  await page.context().addCookies([{ ...cookie, value: encodeURIComponent(JSON.stringify(value)) }]);
+  await expect(() => page.goto("/calendar?date=2027-03-16", { waitUntil: "domcontentloaded" })).toPass({ timeout: 90_000 });
+  await page.getByRole("radio", { name: "Week" }).or(page.getByRole("button", { name: "Week", exact: true })).first().click();
+  await readyToDrag(page);
+  await page.waitForTimeout(1200);
+
+  const wall = page.locator("[data-calendar-page][data-wall]");
+  const lifts = async () => {
+    const from = await seen(page, id);
+    await dragMouse(page, from, { x: from.x, y: from.y + 60 }, false);
+    await expect(page.locator("[data-drag-ghost]")).toBeVisible();
+  };
+  const letGo = async () => {
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(page.locator("[data-drag-ghost]")).toHaveCount(0);
+  };
+  await expect(wall).toHaveCount(0);
+  await lifts();
+  await letGo();
+
+  await page.setViewportSize({ width: 1080, height: 1920 });
+  await expect(wall).toHaveCount(1);
+  await page.waitForTimeout(800);
+  await lifts();
+  // Turned while an event is in hand: it is laid down where it was.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(wall).toHaveCount(0);
+  await expect(page.locator("[data-drag-ghost]")).toHaveCount(0);
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  expect(when(id)).toBe("03-16 14:00 - 03-16 15:00");
+
+  await seen(page, id);
+  await block(page, id).focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => when(id)).toBe("03-17 14:00 - 03-17 15:00");
+});

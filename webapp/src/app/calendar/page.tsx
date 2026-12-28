@@ -547,7 +547,8 @@ export default function CalendarPage() {
     scopeAsk?.cancel?.();
   };
   // Moving events by hand (components/calendar/event-drag.tsx).
-  const gridRef = useRef<HTMLDivElement>(null);
+  // The element itself: a kitchen screen that is turned draws the grid in a new one.
+  const [gridRoot, setGridRoot] = useState<HTMLDivElement | null>(null);
   const dragging = useGridDrag();
   const runScope = async (scope: SeriesScope) => {
     const ask = scopeAsk;
@@ -1154,7 +1155,7 @@ export default function CalendarPage() {
     />
   );
   const gridBox = (
-    <div ref={gridRef} data-event-drag>
+    <div ref={setGridRoot} data-event-drag>
       {grid}
     </div>
   );
@@ -1803,7 +1804,7 @@ export default function CalendarPage() {
 
           {dragging.code && (
             <dragging.code.Layer
-              root={gridRef}
+              root={gridRoot}
               events={events}
               rows={eventsData}
               shown={visibleEvents}

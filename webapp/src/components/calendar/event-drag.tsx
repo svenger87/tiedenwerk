@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Lock, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -30,8 +30,8 @@ export interface CalendarPlace {
 }
 
 export interface EventDragLayerProps {
-  /** The box around the grid, the same in every view. */
-  root: RefObject<HTMLDivElement | null>;
+  /** The box around the grid as it is now: turning a kitchen screen makes a new one. */
+  root: HTMLDivElement | null;
   /** Every event of the range, also those a filter hides: they can still clash. */
   events: CalendarEvent[];
   rows: EventWithCalendar[] | undefined;
@@ -257,7 +257,7 @@ function useStays(root: EventDragLayerProps["root"]) {
   const say = (event: CalendarEvent, reason: NonNullable<ReturnType<typeof whyItStays>>) => {
     const calendar = event.calendar_name ?? "";
     toast(reason === "birthday" ? t("birthday") : t(reason, { calendar }), { id: "event-stays" });
-    const box = root.current?.querySelector(`[data-event-id="${CSS.escape(event.id)}"]`)?.getBoundingClientRect();
+    const box = root?.querySelector(`[data-event-id="${CSS.escape(event.id)}"]`)?.getBoundingClientRect();
     if (box) setLock({ left: box.right - 24, top: Math.max(box.top + 2, box.bottom - 24) });
   };
   const mark = lock && (
@@ -308,7 +308,7 @@ export function EventDragLayer(props: EventDragLayerProps) {
     },
   });
 
-  // The listeners are added once and use what the last render knows.
+  // The listeners stay as long as the grid's box does and use what the last render knows.
   const latest = useRef<GestureActions>(null!);
   const actions: GestureActions = {
     lift: (id, how) => {
@@ -324,7 +324,7 @@ export function EventDragLayer(props: EventDragLayerProps) {
       const span = { start: event.start, end: event.end };
       home.current = props.place;
       setBefore(span);
-      props.setHours(drawnHours(props.root.current));
+      props.setHours(drawnHours(props.root));
       props.setHeld(true);
       const open = () => {
         latest.current.release();
@@ -356,8 +356,8 @@ export function EventDragLayer(props: EventDragLayerProps) {
     turn: props.onTurn,
     showDay: (day) => props.onPlace({ currentDate: day, selectedDate: day }),
     setHours: (hours) => {
-      const now = drawnHours(props.root.current);
-      const scroller = props.root.current?.querySelector("[data-week-scroller]");
+      const now = drawnHours(props.root);
+      const scroller = props.root?.querySelector("[data-week-scroller]");
       props.setHours(hours);
       // Hours put on top push the rest down; what was in view stays in view.
       if (now && scroller && hours.start < now.start) {
@@ -400,7 +400,7 @@ export function EventDragLayer(props: EventDragLayerProps) {
     place();
     const id = focusOn.current;
     if (!id || held) return;
-    const el = props.root.current?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(id)}"]`);
+    const el = props.root?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(id)}"]`);
     if (!el || document.querySelector("[role=alertdialog]")) return;
     focusOn.current = null;
     el.focus();
@@ -419,8 +419,8 @@ export function EventDragLayer(props: EventDragLayerProps) {
   });
   const { root } = props;
   useEffect(() => {
-    if (!root.current) return;
-    const stop = listenForDrags(root.current, {
+    if (!root) return;
+    const stop = listenForDrags(root, {
       lift: (...a) => latest.current.lift(...a),
       moveTo: (...a) => latest.current.moveTo(...a),
       drop: () => latest.current.drop(),
@@ -433,7 +433,7 @@ export function EventDragLayer(props: EventDragLayerProps) {
     });
     return () => {
       stop();
-      hold(null);
+      if (heldEvent()) latest.current.release();
     };
   }, [root]);
 
@@ -448,7 +448,7 @@ export function EventDragLayer(props: EventDragLayerProps) {
 
   const text = useHeldText(held, before, props.people);
   const showsText = !!text && held?.phase === "moving";
-  const edgeBox = held?.edge ? props.root.current?.querySelector("[data-week-scroller]")?.getBoundingClientRect() : undefined;
+  const edgeBox = held?.edge ? props.root?.querySelector("[data-week-scroller]")?.getBoundingClientRect() : undefined;
   return createPortal(
     <>
       <style>{GRID_STYLES + (held ? heldStyles(held) : "")}</style>
