@@ -14,6 +14,9 @@ import { withMjpegEnd } from "../src/lib/mjpeg-end";
  * silent; a second server passes it on the way /api/cameras does.
  */
 
+// It needs a browser, not a stack: the job without one installs no browsers, and this puts it into those that do.
+test.skip(!process.env.FAMILY_CODE, "needs a browser: runs in the jobs that have FAMILY_CODE");
+
 const QUIET = 1_500;
 type Kind = "closes" | "cut" | "silent" | "dashes" | "unwrapped";
 
