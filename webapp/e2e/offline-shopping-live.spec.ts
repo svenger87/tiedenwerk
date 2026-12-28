@@ -317,6 +317,13 @@ test("a change the server keeps refusing stays visible, is named, and can be dis
   expect(refused).toBe(3);
   // The list was fetched again meanwhile; the change is still shown.
   await expectDone(page, "Milch");
+  // Asked to sync, it tries once more, and does not call the list up to date.
+  await page.getByTestId("einkaufen-more").click();
+  await page.getByRole("menuitem", { name: "Jetzt abgleichen" }).click();
+  await expect.poll(() => refused).toBe(4);
+  await expect(banner(page).getByRole("button", { name: "Verwerfen" })).toBeVisible();
+  const said = await page.getByText("Die Liste ist aktuell.").waitFor({ timeout: 6_000 }).then(() => true, () => false);
+  expect(said).toBe(false);
   await banner(page).getByRole("button", { name: "Verwerfen" }).click();
   await expect(todo(page, "Milch")).toBeVisible();
   await expect(banner(page)).not.toContainText("Verwerfen");

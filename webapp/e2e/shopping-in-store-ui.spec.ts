@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { establishSession } from "./session";
 import { createOwnFamily, deleteOwnFamilies, type OwnFamily } from "./helpers/own-family";
+import { routeSetting } from "./helpers/route-setting";
 import { dbContainer } from "./whole-database";
 
 /**
@@ -65,13 +66,18 @@ test("nothing moves while several items are ticked; then the list closes up behi
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Noch 4 Artikel");
   await page.waitForTimeout(1_500);
   await box(page, "Möhren").click();
-  // Somebody at home adds and deletes meanwhile.
+  // The finger stays on the glass, so the list is held for as long as this takes.
+  await page.evaluate(() => void window.dispatchEvent(new Event("pointerdown")));
+  // Somebody at home adds, deletes and sorts into another aisle meanwhile.
   psql(`INSERT INTO shopping_items (family_id, name, category, checked) VALUES ('${family.id}', 'Bananen', 'obst_gemuese', false);
-    DELETE FROM shopping_items WHERE family_id = '${family.id}' AND name = 'Tomaten';`);
-  await page.waitForTimeout(1_500);
+    DELETE FROM shopping_items WHERE family_id = '${family.id}' AND name = 'Tomaten';
+    UPDATE shopping_items SET category = 'backwaren', name = 'Butter, gesalzen' WHERE family_id = '${family.id}' AND name = 'Butter';`);
+  // Their change is here, in the place the row had.
+  await expect(box(page, "Butter, gesalzen")).toBeVisible({ timeout: 15_000 });
   expect(await top(page, "Milch")).toBe(milk);
   await expect(box(page, "Äpfel")).toBeChecked();
   await expect(box(page, "Bananen")).toHaveCount(0);
+  await page.evaluate(() => void window.dispatchEvent(new Event("pointerup")));
 
   await expect(box(page, "Äpfel")).toHaveCount(0, { timeout: 10_000 });
   await expect(box(page, "Bananen")).toBeVisible({ timeout: 15_000 });
@@ -136,6 +142,32 @@ test("edit list: the amount from the row, the cross deletes", async ({ page }) =
   await expect.poll(rows).not.toContain("Butter|false");
   await page.getByRole("button", { name: "Zurück", exact: true }).click();
   await expect(box(page, "Tomaten")).toContainText("750 g");
+});
+
+test("'sync now' says the list is up to date only when it is", async ({ page }) => {
+  await routeSetting(page, "bring_settings", () => ({ value: { credentials: { uuid: "claude" }, selectedListId: "claude" } }));
+  let bring = 200;
+  await page.route("**/api/bring/sync", (route) => route.fulfill({ status: bring, json: bring === 200 ? { status: "synced" } : { error: "down" } }));
+  let list = 200;
+  await page.route("**/rest/v1/shopping_items?*", (route) =>
+    route.request().method() === "GET" && list !== 200 ? route.fulfill({ status: list, json: { message: "down" } }) : route.fallback());
+  await open(page);
+  const sync = async (says: string) => {
+    await page.getByTestId("einkaufen-more").click();
+    await page.getByRole("menuitem", { name: "Jetzt abgleichen" }).click();
+    await expect(page.getByText(says, { exact: false })).toBeVisible({ timeout: 20_000 });
+  };
+  const upToDate = page.getByText("Die Liste ist aktuell.");
+
+  list = 400;
+  await sync("Einkaufsliste konnte nicht geladen werden");
+  await expect(upToDate).toHaveCount(0);
+  list = 200;
+  bring = 502;
+  await sync("Bring! war nicht erreichbar.");
+  await expect(upToDate).toHaveCount(0);
+  bring = 200;
+  await sync("Die Liste ist aktuell.");
 });
 
 test("done asks only when something is ticked, and goes back to where one came from", async ({ page }) => {

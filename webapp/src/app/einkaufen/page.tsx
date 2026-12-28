@@ -15,7 +15,7 @@ import { EditItem, Scanner, StoreMenu, usePreloadStoreTools } from "@/components
 import { FinishSheet, PhotoDialog, TickedSheet } from "@/components/shopping/in-store/sheets";
 import { usePullToRefresh } from "@/components/shopping/in-store/use-pull-to-refresh";
 import { useSettledList } from "@/components/shopping/in-store/use-settled-list";
-import { useBringLink } from "@/components/shopping/use-bring-link";
+import { useBringLink, type BringState } from "@/components/shopping/use-bring-link";
 import { useShoppingActions } from "@/components/shopping/use-shopping-actions";
 import { useShoppingEntry } from "@/components/shopping/use-shopping-entry";
 import { useBrowserValue } from "@/hooks/use-browser-value";
@@ -50,15 +50,14 @@ export default function EinkaufenPage() {
   usePreloadStoreTools();
 
   const shopping = useOfflineShopping();
-  const { items, isLoading, error, refetch, isOnline, syncNow, failedItems, discardFailed } = shopping;
+  const { items, isLoading, error, refetch, isOnline, syncNow, checkUpToDate, failedItems, discardFailed } = shopping;
 
   // Synced with Bring! as the page opens and after each change, like
   // /shopping. A failure after a change is told once, quietly: there is no
   // status line for it here.
-  const bring = useBringLink({
-    isOnline,
-    onFailure: (state) => toast.warning(state.kind === "signin" ? tShopping("bring.toastSignIn") : tShopping("bring.toastFailed")),
-  });
+  const bringFailed = (state: BringState) =>
+    void toast.warning(state.kind === "signin" ? tShopping("bring.toastSignIn") : tShopping("bring.toastFailed"));
+  const bring = useBringLink({ isOnline, onFailure: bringFailed });
 
   const unitWord = (id: string, count: number) => tShopping(`units.${id}`, { count });
   const amountLine = (item: OfflineShoppingItem) =>
@@ -112,9 +111,13 @@ export default function EinkaufenPage() {
   const syncAll = async () => {
     if (!(await checkServer())) return void toast.warning(t("syncOffline"));
     await syncNow();
-    await bring.syncNow();
-    await refetch();
-    toast.success(t("syncDone"));
+    const fromBring = await bring.syncNow();
+    const state = await checkUpToDate();
+    // The header already says what still waits or was refused.
+    if (state === "waiting") return;
+    if (state === "unread") toast.warning(canReachServer() ? t("errorTitle") : t("syncOffline"));
+    else if (fromBring && fromBring.kind !== "ok") bringFailed(fromBring);
+    else toast.success(t("syncDone"));
   };
 
   const ticked = items.filter((item) => item.checked).length;
