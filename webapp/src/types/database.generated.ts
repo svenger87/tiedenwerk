@@ -356,6 +356,7 @@ export type Database = {
           caldav_read_only: boolean
           caldav_server_url: string | null
           caldav_url: string | null
+          closes_school: boolean | null
           color: string
           created_at: string | null
           family_id: string
@@ -381,6 +382,7 @@ export type Database = {
           caldav_read_only?: boolean
           caldav_server_url?: string | null
           caldav_url?: string | null
+          closes_school?: boolean | null
           color?: string
           created_at?: string | null
           family_id: string
@@ -406,6 +408,7 @@ export type Database = {
           caldav_read_only?: boolean
           caldav_server_url?: string | null
           caldav_url?: string | null
+          closes_school?: boolean | null
           color?: string
           created_at?: string | null
           family_id?: string

@@ -36,7 +36,7 @@ If you're not in the Google ecosystem, CalDAV is the recommended way to connect 
 4. Click **Connect**. Tiedenwerk lists every calendar the account can see, marking which are read-only.
 5. Tick the ones you want and click **Add**. Each becomes a calendar row in Tiedenwerk, syncs immediately, and then re-syncs every 30 minutes.
 
-Per-calendar colour, the assigned family member, and the holidays/waste-pickup flags are set afterwards with the pencil icon — same options as any other calendar.
+Per-calendar colour, the assigned family member, and the holidays, no-school and waste-pickup switches are set afterwards with the pencil icon — same options as any other calendar.
 
 ## What syncs, and when
 

@@ -83,6 +83,7 @@
     "caldav_read_only",
     "caldav_server_url",
     "caldav_url",
+    "closes_school",
     "color",
     "created_at",
     "family_id",

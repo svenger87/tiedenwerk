@@ -37,7 +37,8 @@ import type {
 } from "@/types/database";
 import { asJson } from "@/lib/db/json";
 import { saveScheduleDay } from "@/lib/schedule-day";
-import { isPinRequired, relockSettings } from "@/lib/pin-session";
+import { isPinRequired, isSettingsPath, relockSettings } from "@/lib/pin-session";
+import { NO_SCHOOL_CALENDARS } from "@/lib/no-school-calendars";
 import { DEVICE_SELECT } from "@/lib/device-columns";
 import { RequestError } from "@/lib/user-error";
 import { overlapFilter } from "@/lib/all-day";
@@ -845,10 +846,8 @@ export function useUpdateCalendar({ meta }: { meta?: typeof ANNOUNCE_FAILURE } =
       color?: string;
       name?: string;
       is_holidays?: boolean;
+      closes_school?: boolean;
       is_waste_collection?: boolean;
-      ics_url?: string | null;
-      ics_etag?: null;
-      ics_last_error?: null;
     }) => {
 
       const { data, error } = await db
@@ -867,33 +866,58 @@ export function useUpdateCalendar({ meta }: { meta?: typeof ANNOUNCE_FAILURE } =
   });
 }
 
+/**
+ * Calendar feeds go through /api/calendar/feeds: their address is written by
+ * the server only, behind the settings PIN. Rejects with `pin_required` when
+ * the PIN has lapsed, so the setup wizard can ask and go on.
+ */
+interface FeedInput {
+  name: string;
+  color: string;
+  ics_url: string;
+  person_id?: string | null;
+  is_holidays?: boolean;
+  closes_school?: boolean;
+  is_waste_collection?: boolean;
+}
+
+async function saveFeed(method: "POST" | "PATCH", body: Record<string, unknown>): Promise<Calendar> {
+  const response = await fetch("/api/calendar/feeds", {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (await isPinRequired(response)) {
+    // Inside Settings the PIN screen comes back up.
+    if (isSettingsPath(window.location.pathname)) relockSettings();
+    throw new Error("pin_required");
+  }
+  if (!response.ok) {
+    const { reason } = (await response.json().catch(() => ({}))) as { reason?: string };
+    throw new RequestError(`saving the calendar feed failed (${response.status})`, { status: response.status, reason });
+  }
+  return ((await response.json()) as { calendar: Calendar }).calendar;
+}
+
 export function useCreateIcsCalendar() {
-  const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async (calendar: {
-      name: string;
-      color: string;
-      ics_url: string;
-      person_id?: string | null;
-      is_holidays?: boolean;
-      is_waste_collection?: boolean;
-    }) => {
-
-      const { data, error } = await db
-        .from("calendars")
-        .insert({
-          ...calendar,
-          family_id: requireFamilyId(family),
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data as Calendar;
+    mutationFn: (calendar: FeedInput) => saveFeed("POST", { family_id: requireFamilyId(family), ...calendar }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["calendars", requireFamilyId(family)] });
     },
+  });
+}
+
+export function useUpdateIcsCalendar() {
+  const queryClient = useQueryClient();
+  const { family } = useFamilyStore();
+
+  return useMutation({
+    mutationFn: (calendar: Partial<FeedInput> & { calendar_id: string }) =>
+      saveFeed("PATCH", { family_id: requireFamilyId(family), ...calendar }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["calendars", requireFamilyId(family)] });
     },
@@ -1043,6 +1067,7 @@ export function useCreateCaldavCalendar() {
       password: string;
       person_id?: string | null;
       is_holidays?: boolean;
+      closes_school?: boolean;
       is_waste_collection?: boolean;
       read_only?: boolean;
     }) =>
@@ -1072,6 +1097,7 @@ export function useUpdateCaldavCalendar() {
       color?: string;
       person_id?: string | null;
       is_holidays?: boolean;
+      closes_school?: boolean;
       is_waste_collection?: boolean;
       username?: string;
       /** Empty string means "keep the stored password". */
@@ -1213,15 +1239,15 @@ export function useEvents(
   options?: {
     enabled?: boolean;
     /**
-     * Only events on calendars flagged `is_holidays`: what decides a school
+     * Only events on calendars whose days have no school: what decides a school
      * day (lib/school-day-rule.ts), without fetching months of everything else.
      */
-    holidayCalendarsOnly?: boolean;
+    noSchoolCalendarsOnly?: boolean;
   },
 ) {
   const db = createClient();
   const { family } = useFamilyStore();
-  const holidaysOnly = options?.holidayCalendarsOnly ?? false;
+  const noSchoolOnly = options?.noSchoolCalendarsOnly ?? false;
   // The range's days are the family's (#700): its zone, or this device's
   // while the family has none (hooks/use-family-time.ts).
   const { data: zoneSetting } = useSetting<unknown>(SETTINGS_KEYS.timezone, null);
@@ -1231,11 +1257,11 @@ export function useEvents(
     // Under ["events", familyId] either way, so realtime and every mutation
     // that invalidates events refetch this one too.
     queryKey: startDate && endDate
-      ? holidaysOnly
-        ? [...queryKeys.eventsByDate(family?.id ?? "", startDate, endDate), zone ?? "", "holiday-calendars"]
+      ? noSchoolOnly
+        ? [...queryKeys.eventsByDate(family?.id ?? "", startDate, endDate), zone ?? "", "no-school-calendars"]
         : [...queryKeys.eventsByDate(family?.id ?? "", startDate, endDate), zone ?? ""]
-      : holidaysOnly
-        ? [...queryKeys.events(family?.id ?? ""), "holiday-calendars"]
+      : noSchoolOnly
+        ? [...queryKeys.events(family?.id ?? ""), "no-school-calendars"]
         : queryKeys.events(family?.id ?? ""),
     queryFn: async () => {
       let query = db
@@ -1250,7 +1276,7 @@ export function useEvents(
         // (lib/google-calendar-reconcile.ts), even in the moment between
         // unticking and its events being deleted.
         .or(VISIBLE_CALENDARS, { referencedTable: "calendar" });
-      if (holidaysOnly) query = query.eq("calendar.is_holidays", true);
+      if (noSchoolOnly) query = query.or(NO_SCHOOL_CALENDARS, { referencedTable: "calendar" });
 
       if (startDate && endDate) {
         // Include events that overlap the range (not just start within it):

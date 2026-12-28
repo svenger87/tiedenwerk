@@ -58,7 +58,7 @@ After changing `.env`, recreate the webapp (`cd webapp/docker && ./start.sh up`)
 3. Sign in to Google in the popup, grant calendar read access
 4. Pick which calendars to sync (toggle them on)
 5. Optional: assign each calendar to a specific person (the per-row "Person" select)
-6. Optional: mark a calendar as a **holidays calendar** (party-popper icon) or **waste-pickup calendar** (recycle icon) — these get special widget treatment
+6. Optional: mark a calendar as a **holidays calendar** (party-popper icon: its events look like holidays), as one whose days have **no school** (school icon) or as a **waste-pickup calendar** (recycle icon) — these get special widget treatment
 
 ### 4. Verify
 

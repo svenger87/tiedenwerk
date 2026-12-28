@@ -14,7 +14,7 @@ The calendar surface unifies events from:
 2. **CalDAV (two-way sync)** — any calendar connected in [Settings → Calendar → CalDAV](CalDAV). Nextcloud, Radicale, Baïkal, Fastmail, iCloud and friends: username + password, events written back on save. The recommended option if you're not in the Google ecosystem.
 3. **iCalendar (`.ics`) feeds (read-only)** — any feed subscribed in [Settings → ICS](Calendar#icalendar-ics-feeds). iCloud Family Sharing, a school's published calendar, a club fixture list. Pulled on a schedule and never written back, because a published `.ics` URL is a snapshot, not an API.
 4. **Local events** — added directly in the Tiedenwerk UI without selecting a Google, CalDAV or ICS calendar. Lives in `public.events` with no external link and never round-trips anywhere.
-5. **Holidays** — calendars marked with the "holidays" badge get rendered with the 🎉 indicator and slightly different styling.
+5. **Holidays** — calendars marked with the "holidays" badge get rendered with the 🎉 indicator and slightly different styling. **No school on its days** is a switch of its own beside it: public holidays with school, or a school calendar whose closing days are ordinary events, are both possible. A calendar you marked before the two were apart keeps doing both.
 6. **Waste-pickup calendars** — calendars marked with the "waste pickup" badge are *hidden* from the calendar view and show up only on the waste widget. Avoids cluttering month view with weekly bin reminders.
 
 ## Month view
