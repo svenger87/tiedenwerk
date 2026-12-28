@@ -6233,7 +6233,8 @@
       "finish": "Finish",
       "item_pin": "Protect Settings with a PIN",
       "hide": "Hide this list",
-      "hideFailed": "The list could not be hidden. Try again."
+      "hideFailed": "The list could not be hidden. Try again.",
+      "item_push": "Turn on notifications"
     },
     "region": {
       "title": "Where do you live?",
@@ -6325,7 +6326,7 @@
     },
     "install": {
       "title": "Set up this install",
-      "description": "Two things that belong to this Tiedenwerk server rather than to your family. You see them because you created its first family. Skip anything; all of it is in Settings later.",
+      "description": "Three things that belong to this Tiedenwerk server rather than to your family. You see them because you created its first family. Skip anything; all of it is in Settings later.",
       "addressLabel": "Address",
       "addressBody": "Tiedenwerk puts this address in links it hands out, such as the calendar subscription link. It's the address this page was opened at. Change it if other devices reach Tiedenwerk under another name.",
       "addressPlaceholder": "http://192.168.1.20:3000",
@@ -6334,20 +6335,36 @@
       "dataTitle": "Where your data lives",
       "dataBody": "Everything stays on this server. Calendars, lists, people and settings are in its database; photos and other uploads are files beside it. Where that is depends on how Tiedenwerk was installed: with <code>compose.yml</code>, in its three Docker volumes or the folders you named for them (<code>TIEDENWERK_DB_DIR</code> and the others); with git and <code>setup.sh</code>, in the data folder (<code>DATA_DIR</code>, <code>./data</code> unless you chose another); as one container, in its <code>/data</code> folder. Back that up, or download a copy any time under Settings → Data & safety.",
       "dataBodyAio": "Everything stays on this server. Calendars, lists, people and settings are in its database; photos and other uploads are files beside it. Both are in the folder you mapped to <code>/data</code> (for example <code>/mnt/user/appdata/tiedenwerk-aio</code> on Unraid). Back up that folder, or download a copy any time under Settings → Data & safety.",
-      "saveError": "Couldn't save the address. Try again."
+      "saveError": "Couldn't save that. Try again."
     },
     "push": {
       "title": "Notifications",
-      "ready": "Push notifications to phones and browsers work already: this install made its own keys.",
-      "needsHttps": "Push notifications need an https address. On this plain http address the browser won't sign up for them; everything else works here.",
-      "notReady": "Push isn't available yet: this server has no push keys. Everything else works without them.",
+      "needsHttps": "On this plain http address the browser won't sign up for notifications. Everything else works here.",
+      "notReady": "This server has no push keys. Everything else works without them.",
       "contactLabel": "Contact for push services (optional)",
       "contactBody": "Push services such as Google's, Apple's and Mozilla's may write to this address if notifications from this server cause trouble. Without one they get admin@example.com.",
       "contactPlaceholder": "you@example.com",
       "contactFromEnvironment": "Set on the server (VAPID_SUBJECT): {value}. That setting wins; change it there.",
       "contactInvalid": "Enter an email address, or an https:// address.",
-      "deviceHint": "Each phone or tablet turns notifications on for itself, in Settings → Notifications.",
-      "saveError": "Couldn't save the contact. Try again."
+      "deviceHint": "Choose which ones, and quiet hours, in Settings → Notifications. Each phone turns them on for itself.",
+      "description": "This device can let you know, even while Tiedenwerk isn't open.",
+      "thisDevice": "On this device",
+      "on": "Turned on",
+      "off": "Still off",
+      "needsHttpsTitle": "This needs an https address",
+      "notReadyTitle": "Not available yet",
+      "blocked": "You turned them down for this site. Allow them in the browser's settings and reload the page, then you can turn them on here.",
+      "wallScreen": "This device is a wall screen and shows everything anyway. Turning notifications on on your phones is usually enough.",
+      "testFailed": "The test didn't get through. Turn notifications off and on again and try once more.",
+      "whatTitle": "What Tiedenwerk tells you",
+      "what_events": "Events",
+      "when_events": "before they start",
+      "what_tasks": "Tasks",
+      "when_tasks": "what's due, in the morning",
+      "what_shopping": "Shopping",
+      "when_shopping": "when something is added",
+      "what_birthdays": "Birthdays",
+      "when_birthdays": "in good time"
     },
     "pin": {
       "title": "Protect Settings with a PIN",
@@ -6360,7 +6377,8 @@
       "saved": "PIN set",
       "already": "This family has a PIN already. You can change it in Settings → Data & safety.",
       "saveError": "Couldn't set the PIN. Try again."
-    }
+    },
+    "skipStepShort": "Skip"
   },
   "einkaufen": {
     "title": "Shopping list",
