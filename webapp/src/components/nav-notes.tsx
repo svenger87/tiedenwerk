@@ -34,10 +34,8 @@ import { useVehicleReadings } from "@/plugins/vehicles/use-vehicle-readings";
  * Fetched after the first load (components/on-demand.tsx): it reaches into
  * most of the app, and the overview works without it.
  */
-const useT = () => useTranslations("nav.live");
-
 function Calendar() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const { data: events, today, zone } = useHomeEvents();
   const { data: people } = usePeople();
   const pills = useTodayStripPills({ events, people, today, zone }, useMinuteClock() * MINUTE_MS);
@@ -45,7 +43,7 @@ function Calendar() {
 }
 
 function Todos() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const { data } = useTodos();
   const open = (data ?? []).filter((todo) => isTodoOpen(todo)).length;
   return open > 0 ? t("todos", { count: open }) : null;
@@ -55,7 +53,7 @@ function Todos() {
 const BIRTHDAY_DAYS = 14;
 
 function Birthdays() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const { data: birthdays } = useBirthdays();
   const { data: people } = usePeople();
   const today = useToday();
@@ -67,21 +65,21 @@ function Birthdays() {
 }
 
 function Shopping() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const { items } = useShoppingItemsWithQueue();
   const open = (items ?? []).filter((item) => !item.checked).length;
   return open > 0 ? t("shopping", { count: open }) : null;
 }
 
 function Meals() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const { todayMeals } = useTodayMeals();
   const titles = todayMeals.map((meal) => meal.recipe?.title || meal.note).filter(Boolean);
   return titles.length > 0 ? t("meals", { title: titles.join(", ") }) : null;
 }
 
 function Lights() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const connected = isHaConnected(useHomeAssistantStatus().data);
   const { data: catalogue } = useCatalogue();
   const ids = useMemo(
@@ -104,7 +102,7 @@ function Energy() {
 }
 
 function Vehicles() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const locale = useIntlLocale();
   const { readings } = useVehicleReadings(useConfiguredCars()[0]);
   const charge = readings.battery?.value;
@@ -116,7 +114,7 @@ function Vehicles() {
 const NO_PLAYERS: never[] = [];
 
 function Media() {
-  const t = useT();
+  const t = useTranslations("nav.live");
   const { data: players = NO_PLAYERS } = useMediaPlayers();
   const states = useMediaPlayerStates(players);
   const playing = players.find((player) => states[player.id]?.status === "playing");
