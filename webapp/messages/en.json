@@ -1014,7 +1014,7 @@
     "importButton": "Import",
     "searchButton": "Chefkoch",
     "newButton": "New recipe",
-    "searchPlaceholder": "Search recipes…",
+    "searchPlaceholder": "Search recipes or ingredients…",
     "filterAll": "All",
     "filterFavorites": "Favorites",
     "sortRecent": "Recent",
@@ -1200,7 +1200,10 @@
       "exit": "Close cooking view (ticks are kept)",
       "finish": "Done",
       "finished": "Enjoy your meal!",
-      "ingredientsHint": "Tap what you have ready."
+      "ingredientsHint": "Tap what you have ready.",
+      "stepName": "Step {step}",
+      "seconds": "{count, plural, one {# sec} other {# sec}}",
+      "startTimer": "Start a timer: {time}"
     },
     "conflict": {
       "title": "Also changed somewhere else",

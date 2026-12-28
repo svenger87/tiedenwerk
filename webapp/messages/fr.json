@@ -1014,7 +1014,7 @@
     "importButton": "Importer",
     "searchButton": "Chefkoch",
     "newButton": "Nouvelle recette",
-    "searchPlaceholder": "Rechercher des recettes…",
+    "searchPlaceholder": "Rechercher une recette ou un ingrédient…",
     "filterAll": "Toutes",
     "filterFavorites": "Favorites",
     "sortRecent": "Récentes",
@@ -1200,7 +1200,10 @@
       "exit": "Fermer le mode cuisine (les coches restent)",
       "finish": "Terminé",
       "finished": "Bon appétit !",
-      "ingredientsHint": "Touchez ce qui est prêt."
+      "ingredientsHint": "Touchez ce qui est prêt.",
+      "stepName": "Étape {step}",
+      "seconds": "{count, plural, one {# s} other {# s}}",
+      "startTimer": "Lancer un minuteur : {time}"
     },
     "conflict": {
       "title": "Aussi modifié ailleurs",

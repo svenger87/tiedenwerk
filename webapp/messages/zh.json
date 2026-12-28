@@ -1014,7 +1014,7 @@
     "importButton": "导入",
     "searchButton": "Chefkoch",
     "newButton": "新食谱",
-    "searchPlaceholder": "搜索食谱…",
+    "searchPlaceholder": "搜索食谱或食材…",
     "filterAll": "全部",
     "filterFavorites": "收藏",
     "sortRecent": "最近",
@@ -1200,7 +1200,10 @@
       "exit": "关闭烹饪视图（保留勾选）",
       "finish": "完成",
       "finished": "请慢用！",
-      "ingredientsHint": "点一下已备好的食材。"
+      "ingredientsHint": "点一下已备好的食材。",
+      "stepName": "步骤 {step}",
+      "seconds": "{count} 秒",
+      "startTimer": "启动计时器：{time}"
     },
     "conflict": {
       "title": "其他设备也做了更改",

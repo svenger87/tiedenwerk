@@ -1014,7 +1014,7 @@
     "importButton": "Importieren",
     "searchButton": "Chefkoch",
     "newButton": "Neues Rezept",
-    "searchPlaceholder": "Rezepte durchsuchen…",
+    "searchPlaceholder": "Rezept oder Zutat suchen…",
     "filterAll": "Alle",
     "filterFavorites": "Favoriten",
     "sortRecent": "Neueste",
@@ -1200,7 +1200,10 @@
       "exit": "Kochansicht schließen (Häkchen bleiben)",
       "finish": "Fertig",
       "finished": "Guten Appetit!",
-      "ingredientsHint": "Tipp an, was bereitsteht."
+      "ingredientsHint": "Tipp an, was bereitsteht.",
+      "stepName": "Schritt {step}",
+      "seconds": "{count, plural, one {# Sek.} other {# Sek.}}",
+      "startTimer": "Timer starten: {time}"
     },
     "conflict": {
       "title": "Inzwischen auch woanders geändert",
