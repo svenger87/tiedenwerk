@@ -36,7 +36,7 @@ import type { LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
+import { SettingsLoadGate, isUnread } from "@/components/settings/settings-load-gate";
 import { PageHeader } from "@/components/page-header";
 import { useSetting, useUpdateSetting, usePeople, useSchedules } from "@/hooks";
 import { timetabledChildren } from "@/lib/timetabled-children";
@@ -186,17 +186,16 @@ export default function WidgetSettingsPage() {
 
         {/* A screen with a designed Home has no compact/classic Home to switch (RFC-022 §7.3). */}
         <UnlessHomeLayout>
-        <SettingsLoadGate queries={[dayCardQuery]}>
         <Card id="day-card" data-setting="day-card" className="mb-3 p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="font-medium">{t("dayCardLabel")}</p>
               <p className="text-sm text-muted-foreground">{t("dayCardDescription")}</p>
             </div>
-            <Switch checked={dayCardOn} onCheckedChange={(show) => updateDayCard.mutate({ key: SETTINGS_KEYS.dayCard, value: { show } })} disabled={updateDayCard.isPending} aria-label={t("dayCardLabel")} />
+            {/* Read with the widgets below: a failure is said there, once for both. */}
+            <Switch className={isUnread(dayCardQuery) ? "invisible" : undefined} checked={dayCardOn} onCheckedChange={(show) => updateDayCard.mutate({ key: SETTINGS_KEYS.dayCard, value: { show } })} disabled={isUnread(dayCardQuery) || updateDayCard.isPending} aria-label={t("dayCardLabel")} />
           </div>
         </Card>
-        </SettingsLoadGate>
         <Card id="compact-home" data-setting="compact-home" className="mb-6 p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -210,7 +209,7 @@ export default function WidgetSettingsPage() {
 
         {/* Widget Cards */}
         <p className="mb-3 text-sm text-muted-foreground">{t("reorderHint")}</p>
-        <SettingsLoadGate queries={[visibilityQuery, scheduleWidgetQuery, pocketMoneyWidgetQuery, taskDisplayQuery]}>
+        <SettingsLoadGate queries={[dayCardQuery, visibilityQuery, scheduleWidgetQuery, pocketMoneyWidgetQuery, taskDisplayQuery]}>
         <Reorder.Group axis="y" values={orderedConfigs.map((widget) => widget.key)} onReorder={saveOrder} className="flex flex-col gap-3">
           {orderedConfigs.map((widget) => {
             const enabled = merged[widget.key];
