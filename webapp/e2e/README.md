@@ -88,12 +88,14 @@ reference when a stack spec behaves differently on your machine.
 Which specs it runs is worked out, not listed (`e2e/ci-stack.ts`,
 `scripts/ci-stack-specs.mjs`). "Boot stack + smoke" and "Boot stack + WebKit
 layout" run a list chosen by hand; first, one at a time, its `*-migration`
-specs. "Stack specs, extended", two halves, runs every other spec that needs
+specs. "Stack specs, extended" runs every other spec that needs
 a stack, phone-only specs in `mobile` among them: a new spec lands there
 without being registered. "Stack specs on a dev server" runs the first run on
 an empty database, then the specs of the `/dev` pages a production build
 doesn't serve, on the family `fixtures/home-lists-seed.sql` makes. A failure
-in any of them fails the run; failed and flaky tests are listed in the job
+in any of them fails the run. Each of the first three is shared out over three
+runners by how long its files took (`e2e/ci-spec-seconds.json`, renewed with
+`node scripts/ci-spec-seconds.mjs <run id>`); failed and flaky tests are listed in the job
 summary and the Playwright report is uploaded.
 
 One that needs something the CI stack doesn't have (keys in
