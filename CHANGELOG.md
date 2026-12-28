@@ -8,6 +8,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A burglar alarm that has been set off is on every screen.** When an alarm panel in Home Assistant is triggered, the red banner that shows smoke and leaks says so and wakes screens from the screensaver. It goes when the alarm stops, with an "all clear" once somebody disarmed it. On by default, with its own switch under Settings → Home Assistant → Burglar alarm (settings PIN). There is no keypad on the banner.
 - **A birthday reminder on the day itself.** The birthday form offers *On the day*, and *Also on the day* beside a reminder ahead: a week before to buy the present, and again in the morning to call. Off for the birthdays you have.
 - **Scheduled jobs that stop working are noticed.** Every job now records its last run. Settings → About → Diagnostics names the ones that have not succeeded for a while, and `/api/health` reports `"jobs": false` and `degraded` (still with a 200). The internal scheduler writes one log line per run instead of three.
 - **A guide for connecting your own programs.** The wiki has a new page, *Integration API*: how to make a token, what each permission allows, three examples to copy (read the day, add a shopping item, follow what happens), what to do about errors, and a list of every call.
@@ -138,6 +139,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The line about detectors that aren't being watched keeps its reason.** After Home Assistant refused the saved token, it could say "isn't reachable" for a moment each time the screen asked again.
 - **A lost Google connection asks for a reconnect at once.** When Google withdrew the access, only a sync noticed. Listing the calendars or saving an event just said "not connected", so with the automatic sync off nobody was told to connect again. Open screens show it without a reload. A short network failure no longer makes the contacts sync ask for a reconnect.
 - **Calendar choices and the Google sync no longer overwrite each other.** Ticking a calendar or saving a person rule at the moment a sync finishes keeps both.
 - **Google events without a title are shown,** as *(untitled)*, like those of ICS and CalDAV calendars. Clearing a title on a phone used to delete the event from the board.
