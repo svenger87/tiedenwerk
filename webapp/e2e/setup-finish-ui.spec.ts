@@ -7,8 +7,8 @@ import { createThrowawayFamily, deleteThrowawayFamily, gotoAfterJoin } from "./t
  * - the PIN is set by tapping, on a phone without its keyboard coming up;
  * - on a 320px phone and a low one the pad fits, its keys are 48px, and a
  *   dialog's buttons stay in sight;
- * - the last page lists the steps, leads to one and back, and shows a device
- *   as soon as it has joined.
+ * - the last page lists the steps, leads to one and back, also by way of
+ *   Google, and shows a device as soon as it has joined.
  *
  * In a family of its own (`claude-finish-*`). SHOT_DIR keeps screenshots.
  */
@@ -84,6 +84,27 @@ test("the PIN is set on the pad, a step is caught up on and led back from, and a
     await page.setViewportSize({ width, height });
     expect(await sideways(page), `${width}px`).toBeLessThanOrEqual(0);
   }
+});
+
+test("connecting Google from a step caught up on comes back to the last page, with the code still there", async ({ page }) => {
+  await page.route("**/api/google/configured", (r) => r.fulfill({ json: { configured: true } }));
+  // Stands in for Google: straight back, the way the callback answers for this start.
+  const starts: (string | null)[] = [];
+  await page.route("**/api/google/auth?**", (r) => {
+    starts.push(new URL(r.request().url()).searchParams.get("from"));
+    return r.fulfill({ status: 200, contentType: "text/html", body: '<script>location.replace("/setup/calendar?from=done&success=true")</script>' });
+  });
+  await gotoAfterJoin(page, "/setup/done");
+  const code = page.getByTestId("setup-join-code");
+  await expect(code).toBeVisible({ timeout: 60_000 });
+  const shown = await code.innerText();
+  await page.getByTestId("setup-summary").locator('[data-step="calendar"]').getByRole("link").click();
+  await page.getByTestId("setup-google").getByRole("button").click({ timeout: 60_000 });
+  await expect.poll(() => starts, { timeout: 60_000 }).toEqual(["setup-done"]);
+  await expect(page).toHaveURL(/\/setup\/calendar\?from=done$/, { timeout: 60_000 });
+  await page.getByTestId("wizard-skip").click();
+  await expect(page).toHaveURL(/\/setup\/done$/, { timeout: 60_000 });
+  await expect(code).toHaveText(shown, { timeout: 60_000 });
 });
 
 test("the pad fits the smallest screens, and a dialog keeps its buttons in sight", async ({ page }) => {

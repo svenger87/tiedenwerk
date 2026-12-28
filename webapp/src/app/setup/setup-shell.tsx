@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { LocaleSwitcher } from "@/components/locale-switcher";
@@ -12,15 +12,56 @@ import { LogOut } from "lucide-react";
  * Whether this visit to the setup is the family's first run: the last page
  * shows the family code then, also on the way back from a step caught up on.
  * It lives as long as the wizard is open and is gone with it, so a wall
- * screen that opens the last page later does not show the code.
+ * screen that opens the last page later does not show the code. Only the trip
+ * to Google and back loads the wizard anew in between: `keepFirstRun` carries
+ * the visit across it, in this tab and for as long as the connection may take.
  */
-const FirstRunVisit = createContext({ firstRun: false, markFirstRun: () => {} });
+const FirstRunVisit = createContext({ firstRun: false, markFirstRun: () => {}, keepFirstRun: () => {} });
 export const useFirstRunVisit = () => useContext(FirstRunVisit);
+
+const KEPT_VISIT_KEY = "tiedenwerk_setup_first_run_until";
+/** As long as the connection itself is good for (GOOGLE_STATE_TTL_S; that module is the server's). */
+const KEPT_VISIT_MS = 30 * 60_000;
+
+function readKeptVisit(): boolean {
+  try {
+    return Number(sessionStorage.getItem(KEPT_VISIT_KEY)) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function dropKeptVisit() {
+  try {
+    sessionStorage.removeItem(KEPT_VISIT_KEY);
+  } catch {
+    /* storage unavailable: nothing was kept */
+  }
+}
 
 export function SetupShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("setup");
-  const [firstRun, setFirstRun] = useState(false);
-  const visit = useMemo(() => ({ firstRun, markFirstRun: () => setFirstRun(true) }), [firstRun]);
+  const [firstRun, setFirstRun] = useState(readKeptVisit);
+  const visit = useMemo(
+    () => ({
+      firstRun,
+      markFirstRun: () => setFirstRun(true),
+      keepFirstRun: () => {
+        if (!firstRun) return;
+        try {
+          sessionStorage.setItem(KEPT_VISIT_KEY, String(Date.now() + KEPT_VISIT_MS));
+        } catch {
+          /* storage unavailable: the last page points to Settings for the code */
+        }
+      },
+    }),
+    [firstRun],
+  );
+  // Good for one way back, and gone when the wizard is left.
+  useEffect(() => {
+    dropKeptVisit();
+    return dropKeptVisit;
+  }, []);
 
   return (
     <main id="main-content" className="min-h-page flex flex-col safe-area-inset relative">

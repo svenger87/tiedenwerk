@@ -5,6 +5,7 @@ import { QueryClientProvider, environmentManager } from "@tanstack/react-query";
 import { AppQueryClient } from "../src/lib/app-query-client";
 import { useFamilyStore } from "../src/stores/family-store";
 import { GET as stateGet } from "../src/app/api/setup/state/route";
+import { GET as vapidKeyGet } from "../src/app/api/notifications/vapid-key/route";
 import { RegionName } from "../src/components/setup/region-name";
 import type { Device, Family } from "../src/types/database";
 import en from "../messages/en.json";
@@ -45,7 +46,7 @@ test.describe("on screen", () => {
     };
     family({ setup_completed: false });
     dom = await domRender();
-    Object.defineProperty(globalThis, "localStorage", { value: dom.window.localStorage, configurable: true });
+    for (const name of ["localStorage", "sessionStorage"] as const) Object.defineProperty(globalThis, name, { value: dom.window[name], configurable: true });
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       const method = init?.method ?? "GET";
@@ -60,6 +61,7 @@ test.describe("on screen", () => {
       if (url.startsWith("/api/setup/instance")) return json(instance);
       if (url.startsWith("/api/notifications/vapid-key")) return json({ configured: true, publicKey: "AAAA" });
       if (url.startsWith("/api/desktop/notifications")) return json({ enabled: false });
+      if (url.startsWith("/api/google/configured")) return json({ configured: true });
       if (url.includes("/rest/v1/devices")) return json(devices);
       if (url.includes("/rest/v1/people")) return json([{ id: "a", name: "Mia", color: "#ff0000" }, { id: "b", name: "Jonas", color: "#00ff00" }]);
       if (url.includes("/rest/v1/calendars")) return json([{ id: "1", name: "A" }, { id: "2", name: "B" }]);
@@ -76,7 +78,7 @@ test.describe("on screen", () => {
   test.afterEach(async () => {
     await dom.render(null);
     dom.close();
-    delete (globalThis as { localStorage?: Storage }).localStorage;
+    for (const name of ["localStorage", "sessionStorage"]) delete (globalThis as Record<string, unknown>)[name];
     client.clear();
     environmentManager.setIsServer(() => typeof window === "undefined" || "Deno" in globalThis);
     globalThis.fetch = realFetch;
@@ -94,7 +96,7 @@ test.describe("on screen", () => {
     const { NextIntlClientProvider } = require("next-intl") as typeof import("next-intl");
     const { AppRouterContext } =
       require("next/dist/shared/lib/app-router-context.shared-runtime") as typeof import("next/dist/shared/lib/app-router-context.shared-runtime");
-    const { PathnameContext } =
+    const { PathnameContext, SearchParamsContext } =
       require("next/dist/shared/lib/hooks-client-context.shared-runtime") as typeof import("next/dist/shared/lib/hooks-client-context.shared-runtime");
     const { SetupShell } = require("../src/app/setup/setup-shell") as typeof import("../src/app/setup/setup-shell");
     const go = (to: string) => void went.push(to);
@@ -103,7 +105,8 @@ test.describe("on screen", () => {
       createElement(NextIntlClientProvider, { locale: "en", messages: en, timeZone: "UTC", onError() {} } as never,
         createElement(AppRouterContext.Provider, { value: router as never },
           createElement(PathnameContext.Provider, { value: "/setup" },
-            createElement(QueryClientProvider, { client }, createElement(SetupShell, null, node))))),
+            createElement(SearchParamsContext.Provider, { value: new URLSearchParams(dom.window.location.search) },
+              createElement(QueryClientProvider, { client }, createElement(SetupShell, null, node)))))),
     );
     await dom.wait(200);
   }
@@ -168,6 +171,31 @@ test.describe("on screen", () => {
       expect(byId("setup-join-code")).toBeNull();
       expect(byId("setup-devices")).toBeNull();
     });
+
+    for (const answer of ["success=true", "error=access_denied"]) {
+      test(`Google connected from a step caught up on leads back to the last page, the code still there (${answer})`, async () => {
+        await show(page("done"));
+        dom.window.history.replaceState({}, "", "/setup/calendar?from=done");
+        await show(page("calendar"));
+        await press([...dom.document.querySelectorAll("button")].find((b) => b.textContent === en.setup.calendar.googleButton)!);
+        // Google's pages: everything is loaded anew, only the tab's storage is as it was left.
+        const kept = { ...dom.window.sessionStorage };
+        await dom.render(null);
+        expect(dom.window.sessionStorage).toHaveLength(0);
+        for (const [key, value] of Object.entries(kept)) dom.window.sessionStorage.setItem(key, value);
+        dom.window.history.replaceState({}, "", `/setup/calendar?from=done&${answer}`);
+        await show(page("calendar"));
+        expect(dom.window.location.pathname + dom.window.location.search).toBe("/setup/calendar?from=done");
+        await press(byId("wizard-continue"));
+        expect(went).toEqual(["/setup/done"]);
+        await show(page("done"));
+        expect(byId("setup-join-code")!.textContent).toBe("ABC234");
+        // Good for that one way back.
+        await dom.render(null);
+        await show(page("done"));
+        expect(byId("setup-join-code")).toBeNull();
+      });
+    }
 
     test("it finishes when React mounts it twice, as it does in development", async () => {
       await show(createElement(StrictMode, null, page("done")));
@@ -337,4 +365,25 @@ test.describe("what the server says about notifications", () => {
     expect(await read(json([]))).toEqual([false, false]);
     expect(await read(json({ message: "down" }, 500))).toEqual([undefined, undefined]);
   });
+});
+
+test("the public push key is handed out only with its private half set, which is never in the answer", async () => {
+  const names = ["VAPID_PUBLIC_KEY", "NEXT_PUBLIC_VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"];
+  const before = names.map((name) => process.env[name]);
+  const answer = async (publicKey?: string, privateKey?: string) => {
+    for (const name of names) delete process.env[name];
+    if (publicKey) process.env.VAPID_PUBLIC_KEY = publicKey;
+    if (privateKey) process.env.VAPID_PRIVATE_KEY = privateKey;
+    return (await vapidKeyGet()).json();
+  };
+  try {
+    expect(await answer("public", "private")).toEqual({ configured: true, publicKey: "public", supported: true });
+    expect(await answer("public")).toEqual({ configured: false });
+    expect(await answer()).toEqual({ configured: false });
+  } finally {
+    names.forEach((name, i) => {
+      if (before[i] === undefined) delete process.env[name];
+      else process.env[name] = before[i];
+    });
+  }
 });

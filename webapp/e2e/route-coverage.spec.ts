@@ -28,7 +28,6 @@ const NOT_NAMED: readonly string[] = [
   "api/immich/photos",
   "api/news/providers",
   "api/notifications/subscription-status",
-  "api/notifications/vapid-key",
   "api/oauth/metadata/authorization-server",
   "api/oauth/metadata/protected-resource",
   "api/pocket-money/catalog/avatars",

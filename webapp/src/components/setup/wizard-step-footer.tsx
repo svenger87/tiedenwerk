@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { FROM_DONE, stepHref, type WizardStep } from "@/lib/first-run";
+import { cameFromDone, stepHref, type WizardStep } from "@/lib/first-run";
 import { useWizardNav } from "@/components/setup/use-wizard-nav";
 
 interface Props {
@@ -20,9 +20,6 @@ interface Props {
   /** Disable the primary button while a save is in flight. */
   disabled?: boolean;
 }
-
-/** Opened with "Catch up" on the last page: every way out of the step leads back there. */
-const cameFromDone = () => window.location.search.slice(1).split("&").includes(FROM_DONE);
 
 export function WizardStepFooter({
   step,

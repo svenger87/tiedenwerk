@@ -123,6 +123,7 @@ export function pushStepTooEarly(state: SetupProgress | undefined, instance: Ins
 
 /** `?from=done` on a step: opened from the last page, which its buttons go back to. */
 export const FROM_DONE = "from=done";
+export const cameFromDone = () => window.location.search.slice(1).split("&").includes(FROM_DONE);
 
 /**
  * The address calendar links are built from: an http(s) origin, nothing
