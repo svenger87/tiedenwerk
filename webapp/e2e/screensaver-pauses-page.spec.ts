@@ -120,7 +120,7 @@ for (const [name, ms, Card] of CARDS) {
       if (url.includes("/api/vehicles")) return json({ vehicles: two((id) => ({ id, nickname: id, driver_id: "generic", config: {} })) });
       if (url.includes("/api/stonks/quote")) return json({ quotes: [] });
       if (url.includes("/api/photos")) return json({ photos: two((id) => ({ id, url: `/${id}.jpg` })), total: 2 });
-      if (url.includes("/settings") && url.includes("photo_source")) return json([{ value: { source: "upload" } }]);
+      if (url.includes("/settings") && url.includes("photo_source")) return json([{ key: "photo_source", value: { source: "upload" } }]);
       return json([]);
     }) as typeof fetch;
     await show(Card);
