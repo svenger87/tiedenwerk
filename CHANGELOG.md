@@ -63,6 +63,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rezepte: ingredients are edited as one line each** ("1,5 kg Kartoffeln, festkochend"), read like an import, with what was understood shown under the line. "1,5", "½" and "1/2" all work, and a save keeps groups, shopping categories, step pictures, an empty difficulty and empty servings; a save without a change writes nothing.
 - **Rezepte: the library is the page.** It scrolls itself, the search has its own line, the filters are one row of chips, *Suchen* is now *Chefkoch*, and empty states say what is empty ("Kein Rezept mit dem Schlagwort Grillen"). Wall screens get larger card text.
 - **A monthly allowance.** Settings → Pocket money → *Allowance every* now offers *Every month*, with the day of the month. In a shorter month it is paid on the last day. If you go back to an earlier version, which does not know this setting, a monthly allowance is not paid there; after updating again, a pay day missed meanwhile is paid once.
+- **Automatic backups for the one-file install (`compose.yml`).** Settings → Data & safety → Automatic backups now works there too: daily or weekly, checked before a backup counts, with *Back up now* and a download, as in the all-in-one image. Off until you switch it on, and Settings says plainly when there is no automatic backup. The current `compose.yml` puts them into the volume `tiedenwerk-scheduled-backups`, or into the folder in `TIEDENWERK_SCHEDULED_BACKUP_DIR`: use a folder on another disk. An install with an older `compose.yml` updates and runs as before; Settings shows the one line to add.
+- **Settings → Devices says when an update of the desktop app failed.** The line under a wall screen's name then shows which version could not be installed. Until now that stood only in the app's own log, and the screen looked fine. Needs the desktop app from this release on.
 
 ### Changed
 
@@ -146,6 +148,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Eight database indexes that another index already covers are dropped,** so a calendar sync or a changed setting writes a little less. Nothing to do on your side.
 - **The old addresses for rewards under `/api/pocket-money/` are gone.** They were kept for screens still running a version from before 1.13; nothing current uses them.
 - **The presence-sensor scripts are both in `kiosk/` now,** as `presence-sensor-windows.py` and `presence-sensor-linux.py`. A copy already on your kiosk keeps working. The notification tester moved to `scripts/dev/`.
+- **The nightly clean-up now deletes things the family is done with.** Until now they stayed in the database, and in every backup, for good. Deleted from the first night after the update: messages 90 days after somebody marked them read, timers 7 days after they were dismissed or ran out, and answered requests of an AI assistant after a year. How each day of a repeating task ended is kept as long as the task log (Settings → Task log: 90 days unless you changed it, or for good), and the calendar no longer shows it after that. Never deleted: unread messages, running or paused timers, requests still waiting for an answer, open tasks, and points. To keep the task history, set the task log to *For good* before you update.
+- **Backups before an update take less room.** The updater keeps the last three copies of the uploaded files instead of five; the last five copies of the database and the config stay. Older ones are removed only after an update that worked, so a failed update never costs you a backup. `BACKUP_KEEP` still sets one number for all of them.
 
 ### Fixed
 
@@ -491,6 +495,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Page titles no longer stick to the top edge.** From tablet size up, Calendar, Tasks, Shopping, Notes, Meals, Schedule and Recipes start as far down as the other pages.
 - **No more pale strip along the bottom of Home,** and Photos, Pocket money, Games and Videos have the back button the other pages have.
 - **News sources and rooms in Settings:** the link to each news site has a name and is large enough to tap, and the chosen room icon is announced.
+- **A backup from a newer version is always refused, before anything is changed.** Restoring a family's `.zip` or `.json` and `tiedenwerk import` now go by the version that wrote the backup as well as by its database, and say in your language what to do: update this server first, then restore again. A newer backup used to get through when that release had not changed the database, and one with a kind of file this version does not know was called unusable.
+- **A migration applies in one piece more reliably.** The words `BEGIN;` in a comment or a string no longer make the runner leave out its transaction.
+- **Daily automatic backups no longer keep deleted pictures on the disk.** The nightly clean-up leaves a file alone that was used in the last day, and took each backup for such a use. With a backup every day, no deleted or replaced picture ever went, and each new backup carried them all. This was so in the all-in-one image; leftovers now go over the next nights.
+- **Joining writes to the server's log when it could not note a known device's visit.** The device joins as before.
 
 ### Security
 
