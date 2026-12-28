@@ -109,7 +109,8 @@ test("connecting Google from a step caught up on comes back to the last page, wi
 
 test("the pad fits the smallest screens, and a dialog keeps its buttons in sight", async ({ page }) => {
   await page.route(/\/api\/pin(\?|$)/, (r) => r.fulfill({ json: r.request().method() === "GET" ? { set: false } : { success: true } }));
-  const keys = () => pad(page).getByRole("button").evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }));
+  // Rounded: a 48 px key can measure 47.99997.
+  const keys = () => pad(page).getByRole("button").evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return Math.round(Math.min(r.width, r.height)); }));
 
   await gotoAfterJoin(page, "/setup/pin");
   await expect(pad(page)).toBeVisible({ timeout: 60_000 });
