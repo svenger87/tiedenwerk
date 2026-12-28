@@ -2067,6 +2067,7 @@
       "screenLandscape": "paysage",
       "desktopApp": "App de bureau {version}",
       "desktopAppMissed": "App de bureau {version}. La version {latest} est sortie et n’est pas encore installée ici",
+      "desktopAppUpdateFailed": "App de bureau {version}. La mise à jour vers {latest} a échoué. L’app réessaie ; si ce message reste, installez-la à la main sur cet ordinateur",
       "copyDeviceIdTooltip": "Copier l'ID de l'appareil",
       "copiedTooltip": "Copié !",
       "presenceTooltipEnable": "Activer le capteur de présence",

@@ -2067,6 +2067,7 @@
       "screenLandscape": "landscape",
       "desktopApp": "Desktop app {version}",
       "desktopAppMissed": "Desktop app {version}. Version {latest} is out and not installed here yet",
+      "desktopAppUpdateFailed": "Desktop app {version}. The update to {latest} didn’t work. The app tries again; if this stays, install it on that computer by hand",
       "copyDeviceIdTooltip": "Copy device ID",
       "copiedTooltip": "Copied!",
       "presenceTooltipEnable": "Enable presence sensor",

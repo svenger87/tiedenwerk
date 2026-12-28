@@ -2067,6 +2067,7 @@
       "screenLandscape": "quer",
       "desktopApp": "Desktop-App {version}",
       "desktopAppMissed": "Desktop-App {version}. Version {latest} ist erschienen und hier noch nicht installiert",
+      "desktopAppUpdateFailed": "Desktop-App {version}. Das Update auf {latest} hat nicht geklappt. Die App versucht es erneut; bleibt der Hinweis, installiere es an diesem Computer von Hand",
       "copyDeviceIdTooltip": "Geräte-ID kopieren",
       "copiedTooltip": "Kopiert!",
       "presenceTooltipEnable": "Präsenzsensor aktivieren",

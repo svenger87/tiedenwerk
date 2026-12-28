@@ -57,6 +57,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rezepte: the library is the page.** It scrolls itself, the search has its own line, the filters are one row of chips, *Suchen* is now *Chefkoch*, and empty states say what is empty ("Kein Rezept mit dem Schlagwort Grillen"). Wall screens get larger card text.
 - **A monthly allowance.** Settings → Pocket money → *Allowance every* now offers *Every month*, with the day of the month. In a shorter month it is paid on the last day. If you go back to an earlier version, which does not know this setting, a monthly allowance is not paid there; after updating again, a pay day missed meanwhile is paid once.
 - **Automatic backups for the one-file install (`compose.yml`).** Settings → Data & safety → Automatic backups now works there too: daily or weekly, checked before a backup counts, with *Back up now* and a download, as in the all-in-one image. Off until you switch it on, and Settings says plainly when there is no automatic backup. The current `compose.yml` puts them into the volume `tiedenwerk-scheduled-backups`, or into the folder in `TIEDENWERK_SCHEDULED_BACKUP_DIR`: use a folder on another disk. An install with an older `compose.yml` updates and runs as before; Settings shows the one line to add.
+- **Settings → Devices says when an update of the desktop app failed.** The line under a wall screen's name then shows which version could not be installed. Until now that stood only in the app's own log, and the screen looked fine. Needs the desktop app from this release on.
 
 ### Changed
 
