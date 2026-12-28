@@ -1,5 +1,6 @@
 import { DAVClient, DAVNamespaceShort, urlEquals } from "tsdav";
 import type { DAVCalendar, DAVCalendarObject } from "tsdav";
+import { caldavFetch } from "@/lib/safe-fetch";
 import {
   parseIcsEvents,
   icsSyncWindow,
@@ -27,7 +28,9 @@ import {
  * RFC 1918 hosts would block the primary use case. The trust boundary is
  * the same one Home Assistant and Immich sit behind: an admin-configured
  * URL in a PIN-gated settings page, not anonymous request input. Scheme is
- * still restricted to http(s) — see assertCaldavUrl.
+ * still restricted to http(s) — see assertCaldavUrl. What stays refused, as for
+ * an ICS feed, are link-local addresses (169.254.0.0/16, fe80::/10), which no
+ * calendar lives on: `caldavFetch` checks every request and redirect.
  */
 
 const CALDAV_TIMEOUT_MS = 30_000;
@@ -125,6 +128,7 @@ export async function createCaldavClient(
     authMethod: "Basic",
     defaultAccountType: "caldav",
     fetchOptions: { signal: AbortSignal.timeout(CALDAV_TIMEOUT_MS) },
+    fetch: caldavFetch,
   });
 
   await client.login();
