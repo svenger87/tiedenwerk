@@ -63,7 +63,7 @@ function wayBackFrom(series: SeriesTemplate, before: SeriesDays, after: SeriesDa
   const is = read(after);
   // From today on every occurrence is as the repeat makes it; what is older may be from before a change.
   const wasTimes = was.made.filter((r) => r.day < today).map((r) => r.time);
-  // Not occurrences(): it is the server's, and would come into the page's first load along with this.
+  // Not occurrences(): the page would load that too, as it shares a file with what the edit form uses.
   const byRule = repeatDays(rule, wallParts(new Date(series.first_start_at), series.time_zone).day, from, today - 1).map((day) => {
     const { start, end } = onDay(series, day);
     return { day, time: `${Date.parse(start)}-${Date.parse(end)}` };
