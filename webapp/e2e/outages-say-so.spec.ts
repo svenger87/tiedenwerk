@@ -328,8 +328,8 @@ test.describe("on screen", () => {
     const layout = { id: "l1", name: "Kitchen", width: 1080, height: 1920, grid: 48, home: [], screensaver: [], updated_at: "", created_at: "" };
     answer = (url) => {
       if (url.pathname.endsWith("/rest/v1/layouts")) return json([layout]);
-      if (url.pathname.endsWith("/rest/v1/settings") && url.searchParams.get("key") === "eq.layout_defaults") {
-        return down ? json({ message: "down" }, 500) : json([{ value: { portrait: "l1", landscape: null } }]);
+      if (url.pathname.endsWith("/rest/v1/settings") && url.searchParams.get("key")?.includes("layout_defaults")) {
+        return down ? json({ message: "down" }, 500) : json([{ key: "layout_defaults", value: { portrait: "l1", landscape: null } }]);
       }
       return undefined;
     };
