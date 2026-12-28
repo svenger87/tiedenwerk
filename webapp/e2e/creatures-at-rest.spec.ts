@@ -52,8 +52,9 @@ test.describe("on screen", () => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.includes("/people")) return json([{ id: "kid", family_id: "fam-rest", name: "Ana", is_child: true, color: "#56B6E8" }]);
       if (url.includes("/creatures")) return json([{ id: "c", family_id: "fam-rest", person_id: "kid", species: "dragon", style: "storybook", look: {}, active: true, grows_with: "points", stage: 1, created_at: "2026-01-01T00:00:00Z" }]);
-      if (url.includes("creature_bedtime")) return json([{ value: bedtime }]);
-      if (url.includes("creatures_on_home")) return json([{ value: true }]);
+      // One setting or several in one request: a row for each one asked for.
+      const settings = Object.entries({ creature_bedtime: bedtime, creatures_on_home: true }).filter(([key]) => url.includes(key));
+      if (settings.length > 0) return json(settings.map(([key, value]) => ({ key, value })));
       if (url.includes("time-zone")) return json({ server: "UTC" });
       if (url.includes("pocket-money")) return json({ accounts: [] });
       return json([]);
