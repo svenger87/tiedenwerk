@@ -14,7 +14,7 @@ export interface Lesson {
   start: string;
   end: string;
   subject: string;
-  room?: string;
+  room?: string | null;
 }
 
 /** One bell time. `num` is an identity that survives deletions, not a position (#246). */
