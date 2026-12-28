@@ -91,7 +91,10 @@
       "statusUnavailableTitle": "Paramètres indisponibles",
       "statusUnavailableBody": "Tiedenwerk n’a pas pu vérifier si un code PIN est défini. Les paramètres restent donc verrouillés. Vérifiez la connexion et réessayez.",
       "pinRequiredAgain": "Saisissez à nouveau le code PIN des paramètres pour effectuer cette modification.",
-      "retryDescription": "Cette modification demande le code PIN des paramètres. Saisissez-le et la modification est effectuée."
+      "retryDescription": "Cette modification demande le code PIN des paramètres. Saisissez-le et la modification est effectuée.",
+      "entered": "Chiffres saisis : {count} sur 4",
+      "padAria": "Pavé numérique",
+      "erase": "Effacer le dernier chiffre"
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -6351,10 +6354,9 @@
       "description": "N'importe qui dans la pièce peut toucher un écran mural. Avec un code à quatre chiffres, les paramètres, les clés et les intégrations restent fermés jusqu'à ce qu'un adulte le saisisse. Tout le reste reste ouvert.",
       "enter": "Choisissez quatre chiffres",
       "confirm": "Saisissez-les à nouveau",
-      "unconfirmed": "Saisissez le code encore une fois pour le définir. Pour continuer sans code, choisissez « Ignorer pour l'instant ».",
+      "unconfirmed": "Saisissez le code PIN encore une fois pour le définir. Ou passez cette étape pour continuer sans code.",
       "mismatch": "Ils ne correspondent pas. Choisissez à nouveau quatre chiffres.",
       "hint": "Chaque appareil le demande avant d'ouvrir les paramètres. Modifiez-le ou supprimez-le dans Paramètres → Données & sécurité.",
-      "digitLabel": "Chiffre {position} du code",
       "saved": "Code PIN défini",
       "already": "Cette famille a déjà un code PIN. Vous pouvez le modifier dans Paramètres → Données & sécurité.",
       "saveError": "Impossible de définir le code PIN. Réessayez."

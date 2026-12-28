@@ -91,7 +91,10 @@
       "statusUnavailableTitle": "Einstellungen nicht verfügbar",
       "statusUnavailableBody": "Tiedenwerk konnte nicht prüfen, ob eine PIN gesetzt ist. Die Einstellungen bleiben deshalb gesperrt. Prüfe die Verbindung und versuche es erneut.",
       "pinRequiredAgain": "Gib die Einstellungs-PIN noch einmal ein, um das zu ändern.",
-      "retryDescription": "Diese Änderung braucht die Einstellungs-PIN. Gib sie ein, dann wird die Änderung ausgeführt."
+      "retryDescription": "Diese Änderung braucht die Einstellungs-PIN. Gib sie ein, dann wird die Änderung ausgeführt.",
+      "entered": "{count} von 4 Ziffern eingegeben",
+      "padAria": "Ziffernfeld",
+      "erase": "Letzte Ziffer löschen"
     },
     "shortcuts": {
       "title": "Tastenkürzel",
@@ -6351,10 +6354,9 @@
       "description": "Einen Wandbildschirm kann jeder im Raum anfassen. Mit einer vierstelligen PIN bleiben Einstellungen, Schlüssel und Integrationen zu, bis ein Erwachsener sie eingibt. Alles andere bleibt offen.",
       "enter": "Wähle vier Ziffern",
       "confirm": "Gib sie noch einmal ein",
-      "unconfirmed": "Gib die PIN noch einmal ein, um sie zu setzen. Ohne PIN weiter: „Vorerst überspringen“.",
+      "unconfirmed": "Gib die PIN noch einmal ein, um sie zu setzen. Oder überspring den Schritt, dann bleibt es ohne PIN.",
       "mismatch": "Die stimmten nicht überein. Wähle noch einmal vier Ziffern.",
-      "hint": "Jedes Gerät fragt danach, bevor es die Einstellungen öffnet. Ändern oder entfernen unter Einstellungen → Daten & Sicherheit.",
-      "digitLabel": "PIN-Ziffer {position}",
+      "hint": "Jedes Gerät fragt danach, bevor es die Einstellungen öffnet. Ändern oder entfernen kannst du sie unter Einstellungen → Daten & Sicherheit.",
       "saved": "PIN gesetzt",
       "already": "Diese Familie hat schon eine PIN. Du kannst sie unter Einstellungen → Daten & Sicherheit ändern.",
       "saveError": "Die PIN konnte nicht gesetzt werden. Versuch es noch einmal."

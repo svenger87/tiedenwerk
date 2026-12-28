@@ -1,13 +1,13 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PinDigits, PinPad, type PinDigitsHandle } from "@/components/settings/pin-digits";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { pinWaitMinutes } from "@/lib/sign-in-failures";
@@ -43,6 +43,9 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
   const [pin, setPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  // One pad for both fields of a first PIN: it fills the first, then the second.
+  const newPinDigits = useRef<PinDigitsHandle>(null);
+  const confirmDigits = useRef<PinDigitsHandle>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -165,35 +168,43 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
         {settingNewPin ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">{t("setPinIntro")}</p>
-            <div>
-              <Label htmlFor="consent-new-pin">{t("newPinLabel")}</Label>
-              <Input
-                id="consent-new-pin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={4}
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value)}
+            <div className="space-y-2">
+              <Label id="consent-new-pin-label" htmlFor="consent-new-pin-0">{t("newPinLabel")}</Label>
+              <PinDigits
+                ref={newPinDigits}
+                idPrefix="consent-new-pin"
+                labelledBy="consent-new-pin-label"
+                pad={false}
+                onChange={setNewPin}
+                onComplete={() => {
+                  if (confirmPin.length < 4) confirmDigits.current?.focus();
+                }}
+                disabled={busy}
               />
             </div>
-            <div>
-              <Label htmlFor="consent-confirm-pin">{t("confirmPinLabel")}</Label>
-              <Input
-                id="consent-confirm-pin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={4}
-                value={confirmPin}
-                onChange={(e) => setConfirmPin(e.target.value)}
+            <div className="space-y-2">
+              <Label id="consent-confirm-pin-label" htmlFor="consent-confirm-pin-0">{t("confirmPinLabel")}</Label>
+              <PinDigits
+                ref={confirmDigits}
+                idPrefix="consent-confirm-pin"
+                labelledBy="consent-confirm-pin-label"
+                pad={false}
+                onChange={setConfirmPin}
+                disabled={busy}
+              />
+            </div>
+            <div className="flex justify-center">
+              <PinPad
+                disabled={busy}
+                onDigit={(digit, focus) => (newPin.length < 4 ? newPinDigits : confirmDigits).current?.press(digit, focus)}
+                onErase={(focus) => (confirmPin ? confirmDigits : newPinDigits).current?.erase(focus)}
               />
             </div>
           </div>
         ) : (
-          <div>
-            <Label htmlFor="consent-pin">{t("pinLabel")}</Label>
-            <Input id="consent-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value)} />
+          <div className="space-y-2">
+            <Label id="consent-pin-label" htmlFor="consent-pin-0">{t("pinLabel")}</Label>
+            <PinDigits idPrefix="consent-pin" labelledBy="consent-pin-label" onChange={setPin} disabled={busy} />
           </div>
         )}
 

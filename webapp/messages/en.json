@@ -91,7 +91,10 @@
       "statusUnavailableTitle": "Settings unavailable",
       "statusUnavailableBody": "Tiedenwerk could not check whether a PIN is set, so Settings stays locked. Check the connection and try again.",
       "pinRequiredAgain": "Enter the settings PIN again to make this change.",
-      "retryDescription": "This change needs the settings PIN. Enter it and the change goes through."
+      "retryDescription": "This change needs the settings PIN. Enter it and the change goes through.",
+      "entered": "{count} of 4 digits entered",
+      "padAria": "Number pad",
+      "erase": "Delete the last digit"
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -6351,10 +6354,9 @@
       "description": "Anyone in the room can touch a wall screen. With a four-digit PIN, Settings, keys and integrations stay shut until a grown-up enters it. Everything else stays open.",
       "enter": "Choose four digits",
       "confirm": "Enter them again",
-      "unconfirmed": "Enter the PIN once more to set it. To go on without one, choose “Skip for now”.",
+      "unconfirmed": "Enter the PIN once more to set it. Or skip this step and go on without one.",
       "mismatch": "Those didn't match. Choose four digits again.",
-      "hint": "Every device asks for it before opening Settings. Change or remove it in Settings → Data & safety.",
-      "digitLabel": "PIN digit {position}",
+      "hint": "Every device asks for it before opening Settings. You can change or remove it in Settings → Data & safety.",
       "saved": "PIN set",
       "already": "This family has a PIN already. You can change it in Settings → Data & safety.",
       "saveError": "Couldn't set the PIN. Try again."
