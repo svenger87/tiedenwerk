@@ -1,5 +1,6 @@
 {
   "chromium": {
+    "a11y-more-pages.spec.ts": 200,
     "a11y-pages.spec.ts": 39,
     "allowance-pay-days-db.spec.ts": 8,
     "assistant-actions-live.spec.ts": 4,

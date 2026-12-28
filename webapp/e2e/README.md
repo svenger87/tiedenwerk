@@ -118,7 +118,7 @@ It comes off the list with the fix.
   `scroll-motion-source.spec.ts` is one: it walks `src/` and fails on any
   smooth scroll that bypasses `scrollBehavior()`. Start such a spec with an
   `// architecture rule:` comment, so a reader knows reading source is the
-  point.
+  point; `source-reading.spec.ts` fails on a new one without it.
 
   It is the wrong tool for *behaviour*, what a function returns or what a
   component shows. Matching `if (date.getDate() > 28)` in the source says the
