@@ -93,6 +93,19 @@ export function isRunning(): boolean {
   return shared().current !== null;
 }
 
+/**
+ * When the last backup ran, for the file sweep (lib/files/sweep.ts): its hard
+ * links move every upload's ctime. Null without one, and for one that was cut
+ * off, whose recorded end is only when that was noticed.
+ */
+export async function lastBackupWindow(): Promise<{ from: number; to: number } | null> {
+  const data = backupDataDir();
+  const last = data ? (await readState(data)).lastAttempt : null;
+  if (!last || last.cutOff) return null;
+  if (last.finishedAt === null) return isRunning() ? { from: Date.parse(last.startedAt), to: Infinity } : null;
+  return { from: Date.parse(last.startedAt), to: Date.parse(last.finishedAt) };
+}
+
 const log = (line: string) => console.log(`[scheduled-backup] ${line}`);
 
 export function timeZone(): string {

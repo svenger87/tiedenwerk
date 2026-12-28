@@ -23,7 +23,7 @@ import {
 } from "../src/lib/scheduled-backup/schedule";
 import { backupDataDir, isMountPoint, readState, resolveBackupDir, listBackupFiles, sameDiskAsData, writeState, BACKUP_NAME } from "../src/lib/scheduled-backup/store";
 import { issueTicket, redeemTicket, scheduledBackupRequest, DOWNLOAD_TTL_MS, type BackupRequestDeps } from "../src/lib/scheduled-backup/request";
-import { LOCKED, runBackup as runScheduled, type ChildResult, type RunDeps } from "../src/lib/scheduled-backup/runner";
+import { LOCKED, lastBackupWindow, runBackup as runScheduled, type ChildResult, type RunDeps } from "../src/lib/scheduled-backup/runner";
 
 /**
  * The all-in-one image's scheduled backups: the schedule and its env
@@ -591,6 +591,35 @@ test.describe("one backup at a time: the lock kinboard-backup.sh shares", () => 
     expect(await runScheduled("schedule", opts, deps)).toMatchObject({ status: "ok", bytes: 1234 });
     expect(state.lastSuccess).toMatchObject({ file: "kinboard-backup-20261128T020000Z-1.18.0.tar.gz", bytes: 1234, dir: "/backups" });
     expect(state.failingSince).toBeNull();
+  });
+
+  test("the file sweep is told when the last backup ran: open while it runs, unknown when it was cut off", async () => {
+    const data = tmp("kb-sb-window-");
+    const before = { aio: process.env.TIEDENWERK_AIO, data: process.env.TIEDENWERK_DATA };
+    Object.assign(process.env, { TIEDENWERK_AIO: "1", TIEDENWERK_DATA: data });
+    try {
+      expect(await lastBackupWindow()).toBeNull();
+      const [from, to] = [at("2026-11-28T02:00:00Z"), at("2026-11-28T02:03:00Z")];
+      let now = from;
+      const child = async (): Promise<ChildResult> => {
+        expect(await lastBackupWindow()).toEqual({ from, to: Infinity });
+        now = to;
+        return { code: 1, result: { ok: false, error: "no room" }, stderrTail: "" };
+      };
+      await runScheduled("manual", { data, location: { dir: "/backups", source: "mount" }, keep: 7, slot: null }, { now: () => now, read: readState, write: writeState, child });
+      expect(await lastBackupWindow()).toEqual({ from, to });
+      const state = await readState(data);
+      await writeState(data, { ...state, lastAttempt: { ...state.lastAttempt!, finishedAt: null, ok: null } });
+      expect(await lastBackupWindow(), "started, but nothing runs").toBeNull();
+      await writeState(data, { ...state, lastAttempt: { ...state.lastAttempt!, cutOff: true } });
+      expect(await lastBackupWindow(), "its end is not known").toBeNull();
+    } finally {
+      for (const [k, v] of [["TIEDENWERK_AIO", before.aio], ["TIEDENWERK_DATA", before.data]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      rmSync(data, { recursive: true, force: true });
+    }
   });
 });
 

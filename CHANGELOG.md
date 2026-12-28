@@ -479,6 +479,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **News sources and rooms in Settings:** the link to each news site has a name and is large enough to tap, and the chosen room icon is announced.
 - **A backup from a newer version is always refused, before anything is changed.** Restoring a family's `.zip` or `.json` and `tiedenwerk import` now go by the version that wrote the backup as well as by its database, and say in your language what to do: update this server first, then restore again. A newer backup used to get through when that release had not changed the database, and one with a kind of file this version does not know was called unusable.
 - **A migration applies in one piece more reliably.** The words `BEGIN;` in a comment or a string no longer make the runner leave out its transaction.
+- **Daily automatic backups no longer keep deleted pictures on the disk.** The nightly clean-up leaves a file alone that was used in the last day, and took each backup for such a use. With a backup every day, no deleted or replaced picture ever went, and each new backup carried them all. This was so in the all-in-one image; leftovers now go over the next nights.
 - **Joining writes to the server's log when it could not note a known device's visit.** The device joins as before.
 
 ### Security
