@@ -8,6 +8,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A timer from the recipe step.** In cooking mode, a step that says "20 bis 25 Minuten" gets a button that starts a timer for it, named after the step and the recipe. It counts down right there, shows on Home and rings like any other timer. German, English, French and Chinese recipes.
+- **Copy the week before in the meal plan.** *⋯ → Copy the week before* plans last week's meals on the same weekdays, with servings and people. Slots you have planned already stay as they are, and *Undo* takes the copies out again. An empty week offers it as a button.
 - **A birthday reminder on the day itself.** The birthday form offers *On the day*, and *Also on the day* beside a reminder ahead: a week before to buy the present, and again in the morning to call. Off for the birthdays you have.
 - **Scheduled jobs that stop working are noticed.** Every job now records its last run. Settings → About → Diagnostics names the ones that have not succeeded for a while, and `/api/health` reports `"jobs": false` and `degraded` (still with a 200). The internal scheduler writes one log line per run instead of three.
 - **A guide for connecting your own programs.** The wiki has a new page, *Integration API*: how to make a token, what each permission allows, three examples to copy (read the day, add a shopping item, follow what happens), what to do about errors, and a list of every call.
@@ -59,6 +61,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The recipe search finds ingredients.** "Zucchini" now shows every recipe with zucchini in it, after those that have it in their name.
 - **Place names for photos are off until you turn them on.** To write "Hannover" under one of your own or an iCloud photo, Tiedenwerk asks a map service outside your home. That now has a switch of its own, *Place names for photos* under Settings → Screensaver. Until it is on, photos, old and new, show no place name and no position leaves the server. The positions stay stored, so the names are back as soon as you turn it on. What is sent is rounded to about 1 km instead of 100 m.
 - **Uploading photos says what is kept.** Settings → Photos now states that Tiedenwerk keeps a compressed copy for display and not your original. Closing the tab while photos are still going up asks first, and iPhone photos in the HEIC format get a note on how to add them after all: from the iPhone itself, or exported as JPEG.
 - **At night the screensaver's clock wanders across the screen.** Every four minutes it fades out and comes back somewhere else, instead of moving by a few pixels, so the digits do not sit in one place on an OLED panel for ten hours.
