@@ -877,9 +877,10 @@ export function exportArchive({ out, env = process.env, log = (s) => process.std
 
 /**
  * Lists an archive and refuses anything but plain files and folders under
- * the four expected names, before a byte of it is extracted.
+ * the four expected names, before a byte of it is extracted. With `anyName`,
+ * a plain entry under another name is no problem (newerDespiteEntries).
  */
-export function archiveEntryProblems(listing) {
+export function archiveEntryProblems(listing, { anyName = false } = {}) {
   const p = [];
   for (const line of listing.split("\n").filter(Boolean)) {
     // busybox `tar -tvzf`: "<mode> <owner> <size> <date> <time> <name>[ -> <target>]"
@@ -892,9 +893,33 @@ export function archiveEntryProblems(listing) {
     if (name === "" || name === ".") continue;
     const clean = name.replace(/\/$/, "");
     if (!safeRelative(clean)) { p.push(`${name}: not a plain relative path`); continue; }
-    if (!TOP_LEVEL.has(clean.split("/")[0])) p.push(`${name}: unexpected entry`);
+    if (!anyName && !TOP_LEVEL.has(clean.split("/")[0])) p.push(`${name}: unexpected entry`);
   }
   return p;
+}
+
+/** The archive's tar run as nobody, so that nothing in it is unpacked as root. */
+const UNPACK = 65534;
+const unpackAs = () => (process.getuid?.() === 0 ? { uid: UNPACK, gid: UNPACK } : {});
+
+/**
+ * The manifest of an archive refused only for entries this version does not
+ * know, when a newer version wrote it; else null. Read to memory: nothing of
+ * the archive is unpacked.
+ */
+function newerDespiteEntries(path, listing) {
+  if (archiveEntryProblems(listing, { anyName: true }).length) return null;
+  const fd = openSync(path, "r");
+  try {
+    const r = spawnSync("tar", ["-xzOf", "-", "manifest.json"], { stdio: [fd, "pipe", "ignore"], encoding: "utf8", maxBuffer: 64 * MB, ...unpackAs() });
+    if (r.status !== 0) return null;
+    const manifest = JSON.parse(r.stdout);
+    return isNewerArchive(manifest, ownVersion()) ? manifest : null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function writeSecretFile(dir, file, value, like) {
@@ -949,6 +974,10 @@ export function importArchive({ archive, env = process.env, restart = true, log 
       throw new Error(`not a readable archive (${(list.stderr || "").trim().replace(/\s*\n\s*/g, "; ")}).${said} Nothing was changed. Export again on the old install and copy the whole file.`);
     }
     const entryProblems = archiveEntryProblems(list.stdout);
+    if (entryProblems.length) {
+      const newer = newerDespiteEntries(path, list.stdout);
+      if (newer) throw new Error(newerMessage(sourceOf(newer)?.version, ownVersion()));
+    }
     if (entryProblems.length) throw new Error(`refusing this archive:\n  - ${entryProblems.slice(0, 10).join("\n  - ")}`);
     // Unpacked into the container's own temporary folder first, not /data.
     const tmpNeed = spaceProblems([{ path: tmpdir(), bytes: listedBytes(list.stdout) + 16 * MB, what: "the archive unpacked" }]);
@@ -958,15 +987,13 @@ export function importArchive({ archive, env = process.env, restart = true, log 
     // of the container's. Then everything is checked once more as it landed.
     const x = mkdtempSync(join(tmpdir(), "tiedenwerk-import-x-"));
     cleanupX = x;
-    const asRoot = process.getuid?.() === 0;
     // The unpacking user is reserved: nothing of Tiedenwerk's runs as it (the
     // all-in-one image refuses PUID 65534), so no process of ours can race it.
-    const UNPACK = 65534;
-    if (asRoot) chownSync(x, UNPACK, UNPACK);
+    if (process.getuid?.() === 0) chownSync(x, UNPACK, UNPACK);
     const archiveFd = openSync(path, "r");
     let ex;
     try {
-      ex = spawnSync("tar", ["-xzof", "-", "-C", x], { stdio: [archiveFd, "pipe", "pipe"], encoding: "utf8", ...(asRoot ? { uid: UNPACK, gid: UNPACK } : {}) });
+      ex = spawnSync("tar", ["-xzof", "-", "-C", x], { stdio: [archiveFd, "pipe", "pipe"], encoding: "utf8", ...unpackAs() });
     } finally {
       closeSync(archiveFd);
     }

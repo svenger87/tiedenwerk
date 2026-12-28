@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -646,6 +646,25 @@ test.describe("kinboard export / import (RFC-024 §4.4)", () => {
       expect(r.status).toBe(1);
       expect(r.stderr).toContain("made with Tiedenwerk 1.53.0, which is newer than this install (1.52.0). Nothing was changed.");
       expect(r.stderr).toContain("Diese Sicherung stammt aus Tiedenwerk 1.53.0");
+      expect(existsSync(join(root, "asked"))).toBe(false);
+
+      // Also when it holds something this version does not know; a link beside it is refused as ever.
+      const importOf = (...entries: string[]) => {
+        expect(spawnSync("tar", ["-czf", join(root, "b.tar.gz"), "-C", root, ...entries]).status).toBe(0);
+        return spawnSync(process.execPath, [join(root, "app", "tiedenwerk-transfer.mjs"), "import", join(root, "b.tar.gz")], {
+          encoding: "utf8",
+          env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, POSTGRES_PASSWORD: "x", FILES_DIR: join(root, "files"), TIEDENWERK_SECRETS_DIR: join(root, "secrets") },
+        }).stderr;
+      };
+      mkdirSync(join(root, "extra"));
+      writeFileSync(join(root, "extra", "a"), "x");
+      symlinkSync("/etc/passwd", join(root, "link"));
+      expect(importOf("extra", "manifest.json")).toContain("Diese Sicherung stammt aus Tiedenwerk 1.53.0");
+      const linked = importOf("extra", "link", "manifest.json");
+      expect(linked).toContain("refusing this archive");
+      expect(linked).not.toContain("1.53.0");
+      writeFileSync(join(root, "manifest.json"), JSON.stringify({ format: "tiedenwerk-export", formatVersion: 1, tiedenwerk: { version: "1.52.0" } }));
+      expect(importOf("extra", "manifest.json")).toContain("extra/: unexpected entry");
       expect(existsSync(join(root, "asked"))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
