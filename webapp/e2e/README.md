@@ -132,6 +132,9 @@ It comes off the list with the fix.
   `throwaway-family.ts` makes a family of its own for a test that needs known
   settings, and deletes it afterwards. Don't change the shared demo family's
   settings: every other spec on that database reads them.
+- **Files.** A spec that calls an upload, backup or restore route in its own
+  process gets a `FILES_DIR` of its own with `ownFiles()` (`helpers/own-files.ts`).
+  In a shared one, specs on two workers see and delete each other's files.
 - **Changing something family-wide** ("Allow AI assistants", the settings
   PIN, the Home Assistant connection): do it in a family of the spec's own.
   `helpers/own-family.ts` inserts one straight into the database (no

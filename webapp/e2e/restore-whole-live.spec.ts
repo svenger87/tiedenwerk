@@ -6,11 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
 import { NextRequest } from "next/server";
+import { ownFiles } from "./helpers/own-files";
 import { hasServiceKey } from "./helpers/service-key";
 import { allowNewFamilies, lanPeer } from "./helpers/test-peer";
 import { createAdminClient } from "../src/lib/db/server";
 import { SESSION_COOKIE } from "../src/lib/session";
-import { filesRoot, putObject, removeObjects } from "../src/lib/files/store";
+import { putObject } from "../src/lib/files/store";
 import { FamilyAppearedError, writeRestoredFamily } from "../src/lib/backup/restore-db";
 import { PART_BYTES } from "../src/lib/backup/upload";
 import { POST as createFamily } from "../src/app/api/session/create/route";
@@ -38,7 +39,7 @@ import { POST as importPart } from "../src/app/api/import/archive/parts/route";
 
 const HAS_STACK = hasServiceKey() && !!process.env.POSTGREST_URL && !!process.env.POSTGRES_PASSWORD;
 const CHILD_DOCUMENT = process.env.RESTORE_CHILD_DOCUMENT;
-test.skip(!HAS_STACK || !process.env.FILES_DIR, "needs a service-role key, POSTGREST_URL, POSTGRES_PASSWORD and FILES_DIR for a running stack");
+test.skip(!HAS_STACK, "needs a service-role key, POSTGREST_URL and POSTGRES_PASSWORD for a running stack");
 test.describe.configure({ mode: "serial" });
 allowNewFamilies();
 
@@ -58,6 +59,7 @@ if (CHILD_DOCUMENT) {
   });
 } else {
   const NAME = `claude-restore-whole-${Date.now()}`;
+  const FILES = ownFiles("restore-whole");
   const made: string[] = [];
   let sql: postgres.Sql;
   let source: { id: string; cookie: string; anna: string; ben: string; cleo: string };
@@ -104,7 +106,7 @@ if (CHILD_DOCUMENT) {
 
   const familiesNamed = async (name: string) => (await sql`SELECT id FROM public.families WHERE name = ${name}`).map((r) => r.id as string);
 
-  const photoFolders = async () => (await readdir(join(filesRoot()!, "family-photos")).catch(() => [] as string[])).sort();
+  const photoFolders = async () => (await readdir(join(FILES, "family-photos")).catch(() => [] as string[])).sort();
 
   /** The backup, large enough to be caught in the middle. */
   function large(name: string) {
@@ -116,11 +118,15 @@ if (CHILD_DOCUMENT) {
     return doc;
   }
 
-  /** The process id of a restore that has written rows it has not committed, once there is one. */
+  /**
+   * The process id of the restore of `large`, once it is writing rows it has
+   * not committed. Told by the four columns large() gives a recipe: another
+   * spec's restore, which has them all, may run at the same moment.
+   */
   async function restoreInTheMiddle(): Promise<number> {
     for (const end = realNow() + 60_000; realNow() < end; ) {
       const [row] = await sql`SELECT pid FROM pg_stat_activity
-        WHERE application_name = 'tiedenwerk-restore' AND query LIKE 'INSERT INTO public."recipes"%' LIMIT 1`;
+        WHERE application_name = 'tiedenwerk-restore' AND query LIKE 'INSERT INTO public."recipes" ("id", "family_id", "title", "instructions")%' LIMIT 1`;
       if (row) return row.pid;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
@@ -188,9 +194,6 @@ if (CHILD_DOCUMENT) {
     if (!sql) return;
     try {
       for (const id of made) {
-        const photos = await sql`SELECT storage_path FROM public.family_photos WHERE family_id = ${id}`;
-        await removeObjects("family-photos", photos.map((p) => p.storage_path as string));
-        await rm(join(filesRoot()!, "family-photos", id), { recursive: true, force: true });
         await createAdminClient().rpc("delete_family", { p_family_id: id });
       }
       await sql`DELETE FROM public.devices WHERE hardware_id = ${NAME}`;
@@ -255,7 +258,7 @@ if (CHILD_DOCUMENT) {
     expect(await sql`SELECT 1 FROM public.recipes WHERE title = 'claude-recipe-0'`).toHaveLength(0);
     // The photo placed for it is gone again (an empty folder may stay).
     for (const folder of await photoFolders()) {
-      if (!folders.includes(folder)) expect(await readdir(join(filesRoot()!, "family-photos", folder))).toEqual([]);
+      if (!folders.includes(folder)) expect(await readdir(join(FILES, "family-photos", folder))).toEqual([]);
     }
     expect(await fingerprint(source.id), "the family that was there before").toEqual(before);
 
@@ -280,15 +283,16 @@ if (CHILD_DOCUMENT) {
         { env: { ...process.env, RESTORE_CHILD_DOCUMENT: file, FILES_DIR: join(dir, "files") }, detached: true, stdio: "ignore" },
       );
       const exited = new Promise<NodeJS.Signals | null>((resolve) => child.once("exit", (_code, signal) => resolve(signal)));
+      let pid = 0;
       try {
-        await restoreInTheMiddle();
+        pid = await restoreInTheMiddle();
       } finally {
         process.kill(-child.pid!, "SIGKILL");
       }
       expect(await exited).toBe("SIGKILL");
       // The database notices when the statement it is running ends.
       await expect
-        .poll(async () => (await sql`SELECT 1 FROM pg_stat_activity WHERE application_name = 'tiedenwerk-restore'`).length, { timeout: 60_000 })
+        .poll(async () => (await sql`SELECT 1 FROM pg_stat_activity WHERE pid = ${pid}`).length, { timeout: 60_000 })
         .toBe(0);
       made.push(...(await familiesNamed(name)));
       expect(await familiesNamed(name)).toEqual([]);
@@ -392,13 +396,13 @@ if (CHILD_DOCUMENT) {
         UNION ALL SELECT name, image_url FROM public.catalogue_items WHERE family_id = ${id}`).map((r) => [r.name, r.image_url]));
       const here = (url: string) => url.replace(source.id, id);
       expect(pictures).toEqual({ "claude-soup": here(soup), "claude-soup-again": here(soup), "claude-lamp": here(lamp), "claude-gone": web("gone") });
-      expect(await readFile(join(filesRoot()!, "recipe-images", id, "claude-soup.webp"), "utf8")).toBe(web("soup"));
-      expect(await readFile(join(filesRoot()!, "device-images", id, "claude-lamp.webp"), "utf8")).toBe(web("lamp"));
+      expect(await readFile(join(FILES, "recipe-images", id, "claude-soup.webp"), "utf8")).toBe(web("soup"));
+      expect(await readFile(join(FILES, "device-images", id, "claude-lamp.webp"), "utf8")).toBe(web("lamp"));
       // Known as kept here too: the next .json has the addresses again.
       const sources = await sql`SELECT local_url, source_url FROM public.kept_images WHERE family_id = ${id} ORDER BY source_url`;
       expect(sources.map((r) => [r.local_url, r.source_url])).toEqual([[here(lamp), web("lamp")], [here(soup), web("soup")]]);
     } finally {
-      for (const { bucket } of kept) for (const id of made) await rm(join(filesRoot()!, bucket, id), { recursive: true, force: true });
+      for (const { bucket } of kept) for (const id of made) await rm(join(FILES, bucket, id), { recursive: true, force: true });
       await sql.begin(async (tx) => {
         await tx`SELECT set_config('kinboard.hard_delete', 'on', true)`;
         await tx`DELETE FROM public.recipes WHERE family_id = ${source.id}`;
@@ -432,7 +436,7 @@ if (CHILD_DOCUMENT) {
     expect(last.json).toMatchObject({ files_restored: 1, warnings: [] });
     expect((await send(3 * PART_BYTES)).json, "the last part again: the same family, not a second one").toEqual(last.json);
     const [photo] = await sql`SELECT storage_path FROM public.family_photos WHERE family_id = ${last.json.family_id}`;
-    const sha = async (key: string) => createHash("sha256").update(await readFile(join(filesRoot()!, "family-photos", key))).digest("hex");
+    const sha = async (key: string) => createHash("sha256").update(await readFile(join(FILES, "family-photos", key))).digest("hex");
     expect(await sha(photo.storage_path)).toBe(await sha(`${source.id}/whole.jpg`));
 
     // Someone else's upload cannot be joined, and a file that is no backup is refused as soon as it is read.
