@@ -37,6 +37,10 @@ test.describe("what every page imports", () => {
     for (const name of ["recharts", "lightweight-charts"]) expect(chainOf("src/app/page.tsx", name)).toBeNull();
   });
 
+  test("a page that shows events does not load the code that sends them to Google and CalDAV", () => {
+    for (const page of ["src/app/calendar/page.tsx", "src/app/page.tsx"]) expect(chainOf(page, "src/lib/event-unsent.ts"), page).toBeNull();
+  });
+
   test("the alarm banner and the ringing timer are in the first load, not fetched when they go off", () => {
     const { files } = reach("src/app/layout.tsx");
     expect(files).toContain("src/components/home-assistant/safety-banner.tsx");

@@ -3,7 +3,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createCaldavClient } from "../src/lib/caldav-client";
 import { sendUnsentCaldavEvent } from "../src/lib/caldav-unsent";
-import { mergeUnsent, readSyncNotice, unsentState, type UnsentEvent } from "../src/lib/event-unsent";
+import { mergeUnsent, type UnsentEvent } from "../src/lib/event-unsent";
+import { readSyncNotice, unsentState } from "../src/lib/event-unsent-state";
 import { syncGoogleCalendarEvents } from "../src/lib/google-calendar-sync";
 import { googleRefusal } from "../src/lib/google-unsent";
 

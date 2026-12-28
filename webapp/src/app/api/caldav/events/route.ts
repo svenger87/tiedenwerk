@@ -10,7 +10,8 @@ import {
 } from "@/lib/caldav-client";
 import { isRecurrenceInstance } from "@/lib/caldav-serialize";
 import { sendUnsentCaldavEvent } from "@/lib/caldav-unsent";
-import { readEventToSend, type UnsentError } from "@/lib/event-unsent";
+import { readEventToSend } from "@/lib/event-unsent";
+import type { UnsentError } from "@/lib/event-unsent-state";
 import { getCaldavCredentials } from "@/lib/caldav-credentials";
 import { familyTimeZone } from "@/lib/family-time";
 

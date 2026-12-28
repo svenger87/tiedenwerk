@@ -25,13 +25,12 @@ import {
   mergeUnsent,
   mergedRow,
   sentValues,
-  UNSENT_FIELDS,
   type MergedChange,
   type SendResult,
   type SentFields,
-  type UnsentError,
   type UnsentEvent,
 } from "@/lib/event-unsent";
+import { UNSENT_FIELDS, type UnsentError } from "@/lib/event-unsent-state";
 
 /**
  * Sending a change that is noted as unsent (lib/event-unsent.ts) to a CalDAV
