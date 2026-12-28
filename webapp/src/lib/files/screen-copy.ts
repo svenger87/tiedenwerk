@@ -13,7 +13,8 @@ import { objectFile, type StoredObject } from "@/lib/files/store";
  * which every wall screen used to download and decode for a panel that shows
  * two. The copy is made the first time a screen asks for it and kept, so
  * photos from before this, and ones that came back with a restore, have it
- * too. It is a cache: no row names it, and it can be deleted at any time.
+ * too. Nobody waits long for one: a screen that asks before it is ready gets
+ * the original, and the copy the next time. It is a cache: no row names it, and it can be deleted at any time.
  *
  * `<FILES_DIR>/.screen-copies/<key>.webp`, beside the buckets, so nothing that
  * goes through those (the file sweep, a backup's list of photos) takes it for
@@ -37,11 +38,18 @@ function copyFile(key: string, root: string): string | null {
 
 const exists = (file: string) => stat(file).then((s) => s.isFile(), () => false);
 
+/** How long a screen waits for a copy before it gets the original. */
+const WAIT_MS = 2_000;
+/** When a photo is given up on, so that one cannot keep all later ones from being made. */
+const MAKE_TIMEOUT_SECONDS = 60;
+
 // One at a time: decoding a photo takes most of a small server's processor,
-// and several screens starting together ask for several photos. On globalThis,
-// so every route's copy of this module shares it.
-const shared = globalThis as unknown as { __tiedenwerkScreenCopies?: { making: Map<string, Promise<boolean>>; last: Promise<unknown> } };
-const queue = (shared.__tiedenwerkScreenCopies ??= { making: new Map(), last: Promise.resolve() });
+// and several screens starting together ask for several photos. There is no
+// queue: a photo asked for meanwhile goes out as it is, and gets its copy when
+// it is shown again. On globalThis, so every route's copy of this module
+// shares it.
+const shared = globalThis as unknown as { __tiedenwerkScreenCopies?: { making: { copy: string; done: Promise<boolean> } | null } };
+const work = (shared.__tiedenwerkScreenCopies ??= { making: null });
 
 async function make(original: string, copy: string): Promise<boolean> {
   const tmp = `${copy}.${randomBytes(6).toString("hex")}.tmp`;
@@ -49,6 +57,7 @@ async function make(original: string, copy: string): Promise<boolean> {
     const image = await sharp(original)
       .resize(SCREEN_EDGE, SCREEN_EDGE, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82 })
+      .timeout({ seconds: MAKE_TIMEOUT_SECONDS })
       .toBuffer();
     await mkdir(path.dirname(copy), { recursive: true });
     await writeFile(tmp, image, { flag: "wx" });
@@ -64,19 +73,25 @@ async function make(original: string, copy: string): Promise<boolean> {
   }
 }
 
-/** The screen-sized copy of a photo, made if there is none; null when there is no photo or no copy can be made. */
-export async function openScreenCopy(key: string, root: string): Promise<StoredObject | null> {
+/**
+ * The screen-sized copy of a photo, made if there is none; null when there is
+ * no photo or no copy can be made, "later" when there may be one next time.
+ */
+export async function openScreenCopy(key: string, root: string, waitMs: number = WAIT_MS): Promise<StoredObject | "later" | null> {
   const original = objectFile(BUCKET, key, root);
   const copy = copyFile(key, root);
   if (!original || !copy || !(await exists(original))) return null;
   if (!(await exists(copy))) {
-    let made = queue.making.get(copy);
-    if (!made) {
-      made = queue.last.then(() => make(original, copy)).finally(() => queue.making.delete(copy));
-      queue.making.set(copy, made);
-      queue.last = made;
-    }
-    if (!(await made)) return null;
+    if (work.making && work.making.copy !== copy) return "later";
+    work.making ??= { copy, done: make(original, copy).finally(() => { work.making = null; }) };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const made = await Promise.race([
+      work.making.done,
+      new Promise<"later">((resolve) => { timer = setTimeout(() => resolve("later"), waitMs); }),
+    ]);
+    clearTimeout(timer);
+    if (made === "later") return "later";
+    if (!made) return null;
   }
   try {
     const stats = await stat(copy);

@@ -43,6 +43,8 @@ let requests: string[];
 /** What the server would answer, by path. */
 let server: Record<string, unknown>;
 let settings: Record<string, unknown>;
+/** Paths that answer 500. */
+let broken: Set<string>;
 const realFetch = globalThis.fetch;
 const realSetInterval = globalThis.setInterval;
 const g = globalThis as { EventSource?: unknown };
@@ -51,6 +53,7 @@ const realSource = g.EventSource;
 test.beforeEach(async () => {
   requests = [];
   settings = {};
+  broken = new Set();
   server = {
     "/api/messages": { messages: [] },
     "/api/timers": { timers: [] },
@@ -68,6 +71,7 @@ test.beforeEach(async () => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input), "http://localhost");
     requests.push(url.pathname + url.search);
+    if (broken.has(url.pathname)) return new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
     let body = server[url.pathname] ?? [];
     if (url.pathname === "/rest/v1/settings") {
       const wanted = /^(?:eq\.|in\.\()(.*?)\)?$/.exec(url.searchParams.get("key") ?? "")![1].split(",").map((k) => k.replaceAll('"', ""));
@@ -182,6 +186,32 @@ test.describe("a wall screen with live updates", () => {
   });
 });
 
+test("a setting a wall screen must not miss is asked for every few minutes, and every minute while live updates are down", async () => {
+  const { useRealtime } = require("../src/hooks/use-realtime") as typeof import("../src/hooks/use-realtime");
+  const { useSetting } = require("../src/hooks/use-queries") as typeof import("../src/hooks/use-queries");
+  const Screen = () => {
+    useRealtime();
+    return createElement("p", null, useSetting<string>("festivals", "default", { backstop: true }).data);
+  };
+  const minutes = (n: number) => dom.wait((n * 60_000) / SPEED);
+  const reads = () => count("/rest/v1/settings");
+  await show(createElement(Screen));
+  expect(await until(() => text() === "default")).toBe(true);
+  await connect();
+  requests = [];
+  await minutes(2.5);
+  expect(reads()).toBeLessThanOrEqual(1);
+  // Slow, never off: a change nobody announced is seen all the same.
+  settings.festivals = "changed";
+  expect(await until(() => text() === "changed", (6 * 60_000) / SPEED)).toBe(true);
+
+  await FakeEventSource.last.send("down");
+  requests = [];
+  await minutes(4.5);
+  expect(reads()).toBeGreaterThanOrEqual(3);
+  expect(reads()).toBeLessThanOrEqual(5);
+});
+
 /** Three settings and the task list, as widgets on one page read them. */
 async function page() {
   const { useRealtime } = require("../src/hooks/use-realtime") as typeof import("../src/hooks/use-realtime");
@@ -249,6 +279,18 @@ test.describe("a page's first live connection", () => {
     await dom.wait(400);
     expect(count("/rest/v1/notes")).toBe(1);
     expect(count("/rest/v1/settings")).toBe(0);
+  });
+
+  test("reads again what failed before it, though nothing changed", async () => {
+    settings = { one: "1" };
+    broken.add("/rest/v1/settings");
+    await page();
+    expect(text()).toContain("one=undefined");
+    broken.clear();
+    requests = [];
+    await connect();
+    expect(await until(() => text().includes("one=1"), 1_500)).toBe(true);
+    expect(count("/rest/v1/notes"), "what was read well is left alone").toBe(0);
   });
 
   for (const [why, recent] of [

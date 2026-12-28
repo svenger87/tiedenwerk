@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 import sharp from "sharp";
 import { GET } from "../src/app/storage/v1/object/sign/[...path]/route";
-import { SCREEN_EDGE, pruneScreenCopies } from "../src/lib/files/screen-copy";
+import { SCREEN_EDGE, openScreenCopy, pruneScreenCopies } from "../src/lib/files/screen-copy";
 import { signedObjectUrl, steadyTtl, verifySignedObject } from "../src/lib/files/signed";
 import { putObject, removeObjects } from "../src/lib/files/store";
 import { toClientPhotos, type FamilyPhotoRow } from "../src/lib/photo-facts";
@@ -48,6 +48,14 @@ const row = (over: Partial<FamilyPhotoRow> = {}): FamilyPhotoRow => ({
 });
 const urls = (over?: Partial<FamilyPhotoRow>) =>
   toClientPhotos([row(over)], (path) => signedObjectUrl("family-photos", path, 3600), new Map())[0];
+/** The smaller picture, once it has been made: until then the original comes. */
+const small = async (url: string) => {
+  for (let tries = 0; ; tries++) {
+    const response = await get(url);
+    if (response.headers.get("content-type") === "image/webp" || tries > 100) return response;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
 const copyOf = (key: string) => join(root, ".screen-copies", `${key}.webp`);
 
 test("the screen gets a smaller picture of the same shape, the original stays as it is", async () => {
@@ -55,10 +63,11 @@ test("the screen gets a smaller picture of the same shape, the original stays as
   await putObject("family-photos", KEY, original);
   const photo = urls();
 
-  const small = await get(photo.screenUrl!);
-  expect(small.status).toBe(200);
-  expect(small.headers.get("content-type")).toBe("image/webp");
-  const body = Buffer.from(await small.arrayBuffer());
+  const response = await small(photo.screenUrl!);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("image/webp");
+  expect(response.headers.get("cache-control")).toBe("private, max-age=3600");
+  const body = Buffer.from(await response.arrayBuffer());
   expect(await sharp(body).metadata()).toMatchObject({ width: SCREEN_EDGE, height: 1920 });
   expect(body.byteLength).toBeLessThan(original.byteLength / 2);
 
@@ -80,6 +89,38 @@ test("a photo no copy can be made of is sent as it is rather than not at all", a
   const response = await get(urls().screenUrl!);
   expect(response.status).toBe(200);
   expect(await response.text()).toBe("not a picture");
+  expect(response.headers.get("cache-control"), "nothing better is coming").toBe("private, max-age=3600");
+});
+
+test("while one copy is being made, another photo is sent as it is, and gets its copy later", async () => {
+  const other = `${FAM}/2-other.jpg`;
+  const originals = new Map<string, Buffer>();
+  for (const key of [KEY, other]) {
+    originals.set(key, await jpeg(4032, 3024));
+    await putObject("family-photos", key, originals.get(key)!);
+  }
+  const url = (key: string) => urls({ storage_path: key }).screenUrl!;
+  const first = openScreenCopy(KEY, root, 60_000);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(await openScreenCopy(other, root, 60_000)).toBe("later");
+  const meanwhile = await get(url(other));
+  expect(existsSync(copyOf(KEY)), "the first copy is still being made").toBe(false);
+  expect(existsSync(copyOf(other))).toBe(false);
+  expect(meanwhile.headers.get("content-type")).toBe("image/jpeg");
+  // Not for an hour, or the screen would keep the big one under the small one's address.
+  expect(meanwhile.headers.get("cache-control")).toBe("private, max-age=60");
+  expect(Buffer.from(await meanwhile.arrayBuffer()).equals(originals.get(other)!)).toBe(true);
+
+  expect(await first).toMatchObject({ contentType: "image/webp" });
+  expect((await small(url(other))).headers.get("content-type")).toBe("image/webp");
+});
+
+test("a copy that takes long is not waited for, and is there the next time", async () => {
+  await putObject("family-photos", KEY, await jpeg(4032, 3024));
+  expect(await openScreenCopy(KEY, root, 1)).toBe("later");
+  expect(existsSync(copyOf(KEY))).toBe(false);
+  await expect.poll(() => existsSync(copyOf(KEY)), { timeout: 30_000 }).toBe(true);
+  expect((await get(urls().screenUrl!)).headers.get("content-type")).toBe("image/webp");
 });
 
 test("the smaller picture needs the same signature, and only photos have one", async () => {
@@ -94,7 +135,7 @@ test("a photo that is gone takes its copy with it, and the other photos keep the
   const other = `${FAM}/2-other.jpg`;
   for (const key of [KEY, other]) {
     await putObject("family-photos", key, await jpeg(3000, 2000));
-    expect((await get(urls({ storage_path: key }).screenUrl!)).status).toBe(200);
+    expect((await small(urls({ storage_path: key }).screenUrl!)).headers.get("content-type")).toBe("image/webp");
   }
   await removeObjects("family-photos", [KEY]);
   expect((await get(urls().screenUrl!)).status, "a copy alone is never sent").toBe(404);
