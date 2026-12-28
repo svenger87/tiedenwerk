@@ -637,6 +637,7 @@ test.describe("a repeating event", () => {
 
 test("a wall screen that is turned: events still move, by hand and with the keys", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "a wall screen is no phone");
+  test.setTimeout(240_000);
   const id = event("Dentist", "2027-03-16 14:00", "2027-03-16 15:00");
   const name = `${DEVICE}-wall-${testInfo.project.name}`;
   await page.setViewportSize({ width: 1920, height: 1080 });

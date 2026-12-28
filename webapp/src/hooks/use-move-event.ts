@@ -120,7 +120,8 @@ export function useMoveEvent({ familyTime, askScope, showAt, showSaved, onSettle
     // An occurrence changed on its own before is left alone by the series: it goes where it was dropped by itself.
     const undoOne = row.series_exception ? await moveOne(row, times) : null;
     // Saved it is; without a way back to exactly what was there, no undo is offered.
-    if (!(await wayBack().catch(() => null))) return null;
+    // A read that fails is tried again: it is no reason to say single days are in the way.
+    if (!(await wayBack().catch(wayBack).catch(() => null))) return null;
     return async () => {
       if ((await readSeries(seriesId)).revision !== series.revision + 1) throw new EventChangedError();
       const back = await wayBack();
