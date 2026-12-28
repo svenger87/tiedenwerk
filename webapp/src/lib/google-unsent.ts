@@ -17,11 +17,13 @@ import {
   mergeUnsent,
   mergedRow,
   sentValues,
+  UNSENT_FIELDS,
   type SendResult,
   type SentFields,
+  type UnsentError,
   type UnsentEvent,
+  type UnsentField,
 } from "@/lib/event-unsent";
-import { UNSENT_FIELDS, type UnsentError, type UnsentField } from "@/lib/event-unsent-state";
 
 /**
  * Sending a change that is noted as unsent (lib/event-unsent.ts) to Google:

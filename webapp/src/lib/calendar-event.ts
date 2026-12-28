@@ -1,6 +1,6 @@
 import type { EventWithCalendar } from "@/hooks/use-queries";
 import { eventLocalRange } from "@/lib/all-day";
-import { readSyncNotice, unsentState, type UnsentError, type UnsentField } from "@/lib/event-unsent-state";
+import { readSyncNotice, unsentState, type UnsentError, type UnsentField } from "@/lib/event-unsent";
 
 /**
  * An event as the calendar draws it: the Calendar page and the Calendar
