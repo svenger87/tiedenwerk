@@ -32,8 +32,9 @@ export function Aisles({ rows, listRef, ...row }: AislesProps) {
   const tCategories = useTranslations("shoppingCategories");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const byId = new Map(rows.map((r) => [r.item.id, r]));
-  // Grouped as if nothing were ticked, or a ticked row would go to the end of its aisle.
-  const groups = groupByShopOrder(rows.map((r) => ({ ...r.item, checked: false })));
+  // Grouped as if nothing were ticked, or a ticked row would go to the end of its aisle,
+  // and by the place it was held in: somebody else may have moved it to another aisle.
+  const groups = groupByShopOrder(rows.map((r) => ({ ...r.place, checked: false })));
 
   const toggle = (key: string) =>
     setCollapsed((current) => {
@@ -76,7 +77,7 @@ export function Aisles({ rows, listRef, ...row }: AislesProps) {
   );
 }
 
-function Row({ item, done, gone, editing, isOnline, amountLine, tick, remove, edit, showPhoto }: SettledRow & Omit<AislesProps, "rows" | "listRef">) {
+function Row({ item, done, gone, editing, isOnline, amountLine, tick, remove, edit, showPhoto }: Omit<SettledRow, "place"> & Omit<AislesProps, "rows" | "listRef">) {
   const t = useTranslations("einkaufen");
   const photo = useProductPhoto(item.image_url, isOnline);
   const meta = amountLine(item);

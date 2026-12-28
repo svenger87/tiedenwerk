@@ -9,6 +9,8 @@ export const SETTLE_MS = 2_500;
 
 export interface SettledRow {
   item: OfflineShoppingItem;
+  /** The item as the list was held with it: this, not `item`, says where the row stands. */
+  place: OfflineShoppingItem;
   /** Ticked, or no longer on the list. */
   done: boolean;
   /** Deleted, here or by somebody else: it only keeps its place. */
@@ -20,11 +22,11 @@ export function settledRows(
   held: readonly OfflineShoppingItem[] | null,
   items: readonly OfflineShoppingItem[],
 ): SettledRow[] {
-  if (!held) return items.filter((item) => !item.checked).map((item) => ({ item, done: false, gone: false }));
+  if (!held) return items.filter((item) => !item.checked).map((item) => ({ item, place: item, done: false, gone: false }));
   const now = new Map(items.map((item) => [item.id, item]));
   return held.map((was) => {
     const item = now.get(was.id);
-    return { item: item ?? was, done: !item || !!item.checked, gone: !item };
+    return { item: item ?? was, place: was, done: !item || !!item.checked, gone: !item };
   });
 }
 

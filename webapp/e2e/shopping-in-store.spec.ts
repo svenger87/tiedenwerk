@@ -1,9 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { act, createElement, useRef } from "react";
+import { act, createElement, useRef, type ComponentProps } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import de from "../messages/de.json";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import type { OfflineShoppingItem } from "../src/hooks/use-offline-shopping";
+import { Aisles } from "../src/components/shopping/in-store/aisles";
 import { SETTLE_MS, useSettledList } from "../src/components/shopping/in-store/use-settled-list";
 import { SHOPPING_PHOTO_CACHE } from "../src/lib/shopping-photos";
 import { useFamilyStore } from "../src/stores/family-store";
@@ -43,6 +46,40 @@ test("rows keep their place while somebody ticks, and close up once it is quiet"
     expect(shown(dom)).toBe("a bx c-");
     await dom.wait(1_200);
     expect(shown(dom)).toBe("new a");
+  } finally {
+    dom.close();
+  }
+});
+
+/** The page's list itself, by the names on it: aisle by aisle, ticked ones with an x. */
+function Shop({ items }: { items: OfflineShoppingItem[] }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const { rows, hold } = useSettledList(items, listRef);
+  const none = () => {};
+  const intl: Omit<ComponentProps<typeof NextIntlClientProvider>, "children"> = { locale: "de", messages: de, timeZone: "UTC" };
+  // eslint-disable-next-line react-hooks/refs -- createElement hands the ref on, it does not read it
+  return createElement(NextIntlClientProvider, intl as ComponentProps<typeof NextIntlClientProvider>, createElement(Aisles, {
+    rows, listRef, editing: false, isOnline: true, amountLine: () => "", tick: hold, remove: none, edit: none, showPhoto: none,
+  }));
+}
+const aisles = (dom: DomRender) =>
+  [...dom.document.querySelectorAll("section")].map((section) =>
+    [section.dataset.category, ...[...section.querySelectorAll("[role=checkbox]")].map((row) => row.textContent + (row.getAttribute("aria-checked") === "true" ? "x" : ""))].join(" "));
+
+test("another aisle or a new date from somebody else moves no row either while the list is held", async () => {
+  const row = (name: string, category: string, minute: number, checked = false) =>
+    ({ ...item(name, checked), category, created_at: `2026-01-01T10:0${minute}:00Z` }) as OfflineShoppingItem;
+  const dom = await domRender();
+  try {
+    await dom.render(createElement(Shop, { items: [row("apple", "obst_gemuese", 1), row("carrot", "obst_gemuese", 2), row("tomato", "obst_gemuese", 3), row("milk", "milchprodukte", 4)] }));
+    const before = ["obst_gemuese apple carrot tomato", "milchprodukte milk"];
+    expect(aisles(dom)).toEqual(before);
+    await act(async () => dom.document.querySelector<HTMLElement>("[role=checkbox]")!.click());
+    // The tomato changes aisles, the carrot was deleted and put back.
+    await dom.render(createElement(Shop, { items: [row("apple", "obst_gemuese", 1, true), row("carrot", "obst_gemuese", 9), row("tomato", "milchprodukte", 3), row("milk", "milchprodukte", 4)] }));
+    expect(aisles(dom)).toEqual(["obst_gemuese applex carrot tomato", "milchprodukte milk"]);
+    await dom.wait(SETTLE_MS + 200);
+    expect(aisles(dom)).toEqual(["obst_gemuese carrot", "milchprodukte tomato milk"]);
   } finally {
     dom.close();
   }
