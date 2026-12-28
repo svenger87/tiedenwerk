@@ -240,10 +240,27 @@ test.describe("every place that asks takes the PIN from the pad", () => {
       await act(async () => approve().click());
       await dom.wait(50);
       expect(posted[0].body).toMatchObject(pinSet ? { pin: "4711" } : { newPin: "4711" });
+      // Refused: empty again, so that the pad takes the next try.
+      expect(values()).toBe(pinSet ? "|||" : "|||||||");
+      expect(dom.document.activeElement).toBe(fields()[0]);
+      expect(approve().disabled).toBe(true);
+      if (!pinSet) {
+        await enter("08150816");
+        await act(async () => approve().click());
+        await dom.wait(50);
+        expect(posted, "two that differ are not sent").toHaveLength(1);
+        expect(dom.document.querySelector('[role="alert"]')!.textContent).toBe(en.oauthConsent.pinMismatch);
+        expect(values()).toBe("|||||||");
+        expect(dom.document.activeElement).toBe(fields()[0]);
+      }
+      await enter(pinSet ? "0815" : "08150815");
+      await act(async () => approve().click());
+      await dom.wait(50);
+      expect(posted[1].body).toMatchObject(pinSet ? { pin: "0815" } : { newPin: "0815" });
     }
   });
 
-  // Reads the source: a prompt added later with a field of its own would have no pad, and no rendered test would know of it.
+  // architecture rule: only PinDigits has the PIN's fields. A prompt added later with a field of its own would have no pad, and no rendered test would know of it.
   test("no other field in the app asks for it", () => {
     const src = join(process.cwd(), "src");
     const own = (readdirSync(src, { recursive: true }) as string[])

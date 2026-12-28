@@ -43,6 +43,7 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
   const [pin, setPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  const pinDigits = useRef<PinDigitsHandle>(null);
   // One pad for both fields of a first PIN: it fills the first, then the second.
   const newPinDigits = useRef<PinDigitsHandle>(null);
   const confirmDigits = useRef<PinDigitsHandle>(null);
@@ -66,11 +67,18 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
   usePageTitle(data && t("title", { client: data.clientName }));
   const existingPinValid = PIN_DIGITS.test(pin);
 
+  // Full fields take no more taps: a refused PIN has to go before the next try.
+  function askAgain() {
+    confirmDigits.current?.clear();
+    (settingNewPin ? newPinDigits : pinDigits).current?.reset();
+  }
+
   async function decide(decision: "approve" | "deny") {
     if (decision === "approve" && settingNewPin) {
       if (!newPinsValid) return;
       if (newPin !== confirmPin) {
         setError(t("pinMismatch"));
+        askAgain();
         return;
       }
     }
@@ -106,6 +114,7 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
           : t("failed"),
       );
       setBusy(false);
+      if (["pin_invalid", "rate_limited", "new_pin_invalid", "pin_changed"].includes(body.error ?? "")) askAgain();
     } catch {
       setError(t("failed"));
       setBusy(false);
@@ -204,7 +213,7 @@ export default function ConsentPage({ params }: { params: Promise<{ request: str
         ) : (
           <div className="space-y-2">
             <Label id="consent-pin-label" htmlFor="consent-pin-0">{t("pinLabel")}</Label>
-            <PinDigits idPrefix="consent-pin" labelledBy="consent-pin-label" onChange={setPin} disabled={busy} />
+            <PinDigits ref={pinDigits} idPrefix="consent-pin" labelledBy="consent-pin-label" onChange={setPin} disabled={busy} />
           </div>
         )}
 
