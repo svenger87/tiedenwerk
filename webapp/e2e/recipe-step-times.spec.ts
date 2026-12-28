@@ -62,6 +62,11 @@ const FOUND: [string, number[]][] = [
   ["1小时零5分", [65 * MIN]],
   // A number after the hour that is not its minutes.
   ["Mijoter 1 heure 30 g de beurre", [H]],
+  ["After 1 hour 12 oz of cheese", [H]],
+  ["After 1 hour 10 ounces of milk", [H]],
+  ["Nach 1 Stunde 50 Milliliter Wasser zugeben", [H]],
+  ["Nach 1 Stunde 10 Esslöffel Wasser zugeben", [H]],
+  ["Après 1 heure 10 cuillères de lait", [H]],
   ["Simmer 1 hour and a half cup of milk", [H]],
   ["Am nächsten Tag 20 Minuten backen", [20 * MIN]],
   ["Laisser 1 heure. 30 minutes plus tard, servir", [H, 30 * MIN]],

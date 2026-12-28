@@ -24,7 +24,7 @@ const HOUR = String.raw`(?:(?:stunden?|(?:stdn?|hrs?|h)${END}\.?|hours?|heures?)
 const MINUTE = String.raw`(?:(?:minuten?|minutes?|(?:mins?|mn)${END}\.?)${END}|分(?![之熟满])钟?)`;
 /** A single "s" only after a short number: "30 s", not "1930s". */
 const SECOND = String.raw`(?:(?:sekunden?|seconde?s?|(?:sek|secs?)${END}\.?|(?<!\d{3}\s?)s(?!['’]))${END}|秒钟?)`;
-const MEASURE = String.raw`\s*(?:°|%|(?:g|gr|gramm|grams?|grammes?|kg|ml|cl|dl|l|cm|mm|el|tl|cups?|tbsp|tsp|teaspoons?|tablespoons?|pounds?)${END})`;
+const MEASURE = String.raw`\s*(?:°|%|(?:g|gr|gramm|grams?|grammes?|kg|ml|cl|dl|l|cm|mm|el|tl|oz|ounces?|lbs?|(?:milli)?lit(?:er|re)s?|esslöffel|teelöffel|cuill[eè]res?|grad|degrees?|degrés?|cups?|tbsp|tsp|teaspoons?|tablespoons?|pounds?)${END})`;
 /** "1 h 30", "1 heure 30"; not "1 h 30 g", and not the start of "1 hour 20-25 minutes". */
 const BARE_MINUTES = String.raw`\s?(?<bare>[0-5]\d)(?!\d|[.,:\/]\d|${MEASURE}|${RANGE}?[\s-]*(?:${MINUTE}|${SECOND}))`;
 /** "1 heure et demie", "an hour and a half"; not "an hour and half an hour", which is two times. */
