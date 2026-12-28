@@ -4684,6 +4684,7 @@
       "weekly": "Wöchentlich",
       "biweekly": "Alle 2 Wochen",
       "monthly": "Monatlich",
+      "monthlyWeekday": "Monatlich an einem Wochentag",
       "yearly": "Jährlich",
       "interval": "Eigener Abstand",
       "custom": "Eigene Tage"
@@ -4695,6 +4696,23 @@
     "repeatPickDay": "Wähle mindestens einen Tag für die Wiederholung.",
     "repeatEvery": "Wie oft",
     "repeatUnitLabel": "Einheit",
+    "repeatNthLabel": "Welcher im Monat",
+    "repeatWeekdayLabel": "Wochentag",
+    "repeatNth": {
+      "first": "Am ersten",
+      "second": "Am zweiten",
+      "third": "Am dritten",
+      "fourth": "Am vierten",
+      "last": "Am letzten"
+    },
+    "repeatOrdinal": {
+      "first": "ersten",
+      "second": "zweiten",
+      "third": "dritten",
+      "fourth": "vierten",
+      "last": "letzten"
+    },
+    "repeatFirstOn": "Der erste Termin ist am {date}.",
     "repeatBadInterval": "Gib für die Wiederholung eine ganze Zahl von 1 bis 99 ein.",
     "repeatUnit": {
       "daily": "Tage",
@@ -4713,6 +4731,7 @@
       "weekly": "Wiederholt sich wöchentlich",
       "biweekly": "Wiederholt sich alle 2 Wochen",
       "monthly": "Wiederholt sich monatlich",
+      "monthlyWeekday": "Wiederholt sich monatlich am {nth} {day}",
       "yearly": "Wiederholt sich jährlich",
       "custom": "Wiederholt sich wöchentlich am {days}"
     },

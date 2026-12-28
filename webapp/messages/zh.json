@@ -4684,6 +4684,7 @@
       "weekly": "每周",
       "biweekly": "每 2 周",
       "monthly": "每月",
+      "monthlyWeekday": "每月第几个星期几",
       "yearly": "每年",
       "interval": "自定义间隔",
       "custom": "自定义星期"
@@ -4695,6 +4696,23 @@
     "repeatPickDay": "为重复至少选择一天。",
     "repeatEvery": "频率",
     "repeatUnitLabel": "单位",
+    "repeatNthLabel": "当月第几个",
+    "repeatWeekdayLabel": "星期",
+    "repeatNth": {
+      "first": "第一个",
+      "second": "第二个",
+      "third": "第三个",
+      "fourth": "第四个",
+      "last": "最后一个"
+    },
+    "repeatOrdinal": {
+      "first": "第一个",
+      "second": "第二个",
+      "third": "第三个",
+      "fourth": "第四个",
+      "last": "最后一个"
+    },
+    "repeatFirstOn": "第一次是 {date}。",
     "repeatBadInterval": "请为重复输入 1 到 99 之间的整数。",
     "repeatUnit": {
       "daily": "天",
@@ -4713,6 +4731,7 @@
       "weekly": "每周重复",
       "biweekly": "每 2 周重复",
       "monthly": "每月重复",
+      "monthlyWeekday": "每月{nth}{day}重复",
       "yearly": "每年重复",
       "custom": "每周在 {days} 重复"
     },

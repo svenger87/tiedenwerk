@@ -8,6 +8,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Repeat on the first Monday of the month.** An event in one of Tiedenwerk's own calendars can repeat *Monthly on a weekday*: the first to fourth, or the last, Monday to Sunday of every month. If the day you picked is not one of them, the form says when the first event is.
 - **A birthday reminder on the day itself.** The birthday form offers *On the day*, and *Also on the day* beside a reminder ahead: a week before to buy the present, and again in the morning to call. *Also on the day* is ticked for a new birthday, and off for the birthdays you have.
 - **Scheduled jobs that stop working are noticed.** Every job now records its last run. Settings → About → Diagnostics names the ones that have not succeeded for a while, and `/api/health` reports `"jobs": false` and `degraded` (still with a 200). The internal scheduler writes one log line per run instead of three.
 - **A guide for connecting your own programs.** The wiki has a new page, *Integration API*: how to make a token, what each permission allows, three examples to copy (read the day, add a shopping item, follow what happens), what to do about errors, and a list of every call.

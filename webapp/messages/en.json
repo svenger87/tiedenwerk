@@ -4684,6 +4684,7 @@
       "weekly": "Weekly",
       "biweekly": "Every 2 weeks",
       "monthly": "Monthly",
+      "monthlyWeekday": "Monthly on a weekday",
       "yearly": "Yearly",
       "interval": "Other interval",
       "custom": "Custom days"
@@ -4695,6 +4696,23 @@
     "repeatPickDay": "Pick at least one day for the repeat.",
     "repeatEvery": "How often",
     "repeatUnitLabel": "Unit",
+    "repeatNthLabel": "Which one in the month",
+    "repeatWeekdayLabel": "Weekday",
+    "repeatNth": {
+      "first": "On the first",
+      "second": "On the second",
+      "third": "On the third",
+      "fourth": "On the fourth",
+      "last": "On the last"
+    },
+    "repeatOrdinal": {
+      "first": "first",
+      "second": "second",
+      "third": "third",
+      "fourth": "fourth",
+      "last": "last"
+    },
+    "repeatFirstOn": "The first one is on {date}.",
     "repeatBadInterval": "Enter a whole number from 1 to 99 for the repeat.",
     "repeatUnit": {
       "daily": "days",
@@ -4713,6 +4731,7 @@
       "weekly": "Repeats weekly",
       "biweekly": "Repeats every 2 weeks",
       "monthly": "Repeats monthly",
+      "monthlyWeekday": "Repeats monthly on the {nth} {day}",
       "yearly": "Repeats yearly",
       "custom": "Repeats weekly on {days}"
     },

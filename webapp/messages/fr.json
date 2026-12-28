@@ -4684,6 +4684,7 @@
       "weekly": "Hebdomadaire",
       "biweekly": "Toutes les 2 semaines",
       "monthly": "Mensuelle",
+      "monthlyWeekday": "Mensuelle, un jour de la semaine",
       "yearly": "Annuelle",
       "interval": "Autre intervalle",
       "custom": "Jours choisis"
@@ -4695,6 +4696,23 @@
     "repeatPickDay": "Choisissez au moins un jour pour la répétition.",
     "repeatEvery": "Fréquence",
     "repeatUnitLabel": "Unité",
+    "repeatNthLabel": "Lequel du mois",
+    "repeatWeekdayLabel": "Jour de la semaine",
+    "repeatNth": {
+      "first": "Le premier",
+      "second": "Le deuxième",
+      "third": "Le troisième",
+      "fourth": "Le quatrième",
+      "last": "Le dernier"
+    },
+    "repeatOrdinal": {
+      "first": "premier",
+      "second": "deuxième",
+      "third": "troisième",
+      "fourth": "quatrième",
+      "last": "dernier"
+    },
+    "repeatFirstOn": "Le premier aura lieu le {date}.",
     "repeatBadInterval": "Saisissez un nombre entier de 1 à 99 pour la répétition.",
     "repeatUnit": {
       "daily": "jours",
@@ -4713,6 +4731,7 @@
       "weekly": "Se répète chaque semaine",
       "biweekly": "Se répète toutes les 2 semaines",
       "monthly": "Se répète chaque mois",
+      "monthlyWeekday": "Se répète chaque mois le {nth} {day}",
       "yearly": "Se répète chaque année",
       "custom": "Se répète chaque semaine le {days}"
     },
