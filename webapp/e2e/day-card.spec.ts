@@ -113,19 +113,48 @@ test.describe("appointments", () => {
     expect(card.big.map(says)).toEqual(["running", "next"]);
     expect(card.big.map((e) => e.kind === "event" && e.minutesAway)).toEqual([null, 80]);
   });
-  test("whole days stand on a line, on every day they cover; bins and holidays are not appointments", () => {
+  test("a whole day covers every day of it; bins and holidays are not appointments", () => {
     const events = [
       wholeDay("Oma da", "2027-01-10", MON), wholeDay("vorbei", "2027-01-10"),
       { ...wholeDay("Restmüll", MON), calendar: { is_waste_collection: true } }, { ...wholeDay("Neujahr", MON), calendar: { is_holidays: true } },
     ];
-    expect(show(source(MON, "14:00", { events }))).toMatchObject({ big: [], lines: ["whole day Oma da"] });
+    expect(show(source(MON, "14:00", { events }))).toMatchObject({ big: ["whole day Oma da"], lines: [] });
   });
   test("a trip of several days counts as a whole day in the middle of it", () => {
     const trip = { id: "Trip", title: "Trip", start_at: new Date(at("2027-01-10", "16:00")).toISOString(), end_at: new Date(at(TUE, "15:00")).toISOString() };
-    expect(show(source(MON, "14:00", { events: [trip] })).lines).toEqual(["whole day Trip"]);
+    expect(show(source(MON, "14:00", { events: [trip] })).big).toEqual(["whole day Trip"]);
     // Last night's party is not today's.
     const party = { id: "Party", title: "Party", start_at: new Date(at("2027-01-10", "20:00")).toISOString(), end_at: new Date(at(MON, "05:00")).toISOString() };
     expect(show(source(MON, "04:30", { events: [party] }))).toMatchObject({ big: [], lines: [] });
+  });
+  test("a whole day is large when nothing else is, ahead of tasks, bins and weather", () => {
+    const waste = [{ id: "b:rest", title: "Rest", type: "rest" as const, daysUntil: 1 }];
+    const forecast = { hourly: [{ at: at(MON, "16:00"), conditionMain: "Rain", precipProbability: 80 }], daily: [] };
+    const events = [wholeDay("Hochzeit", MON)];
+    expect(show(source("2027-01-09", "09:00", { events: [wholeDay("Oma da", "2027-01-09")] }))).toMatchObject({ title: "wholeDay", big: ["whole day Oma da"], lines: [] });
+    expect(show(source(MON, "14:00", { events, waste, forecast, openTodos: 3 }))).toMatchObject({ big: ["whole day Hochzeit"], lines: ["todos 3", "waste tonight Rest", "rain 16"] });
+    expect(show(source(MON, "18:00", { events })).big).toEqual(["whole day Hochzeit"]);
+    expect(show(source("2027-01-10", "18:00", { events })).big).toEqual(["whole day Hochzeit tomorrow"]);
+  });
+  test("beside school or dinner alone a whole day has the first line; beside an appointment it comes after the bins", () => {
+    const dinner = { id: "d", title: "Lasagne", minutes: null };
+    const waste = [{ id: "b:rest", title: "Rest", type: "rest" as const, daysUntil: 1 }];
+    const events = [wholeDay("Hochzeit", MON), wholeDay("Messe", MON)];
+    expect(show(source(MON, "18:00", { events, dinner, waste, schedules: week("mia", "08:00"), openTodos: 2 }))).toMatchObject({
+      big: ["dinner", "school 08:00 Mia"], lines: ["whole day Hochzeit", "waste tonight Rest", "todos 2", "whole day Messe"],
+    });
+    expect(show(source(MON, "14:00", { events: [events[0], event("Klavier", MON, "15:00", "16:00")], waste }))).toMatchObject({
+      big: ["Klavier"], lines: ["waste tonight Rest", "whole day Hochzeit"],
+    });
+  });
+  test("in the evening a trip that starts tonight, or is under way, is named once and not again as tomorrow's", () => {
+    const FRI = "2027-01-08";
+    const until = (day: string, from: string) => ({ id: "Trip", title: "Trip", start_at: new Date(at(day, from)).toISOString(), end_at: new Date(at("2027-01-10", "18:00")).toISOString() });
+    const events = [event("Chor", FRI, "18:00", "19:00"), until(FRI, "20:00"), event("Brunch", "2027-01-09", "11:00", "13:00")];
+    expect(show(source(FRI, "17:30", { events }))).toMatchObject({ big: ["Chor", "Brunch tomorrow"], lines: ["Trip"] });
+    expect(show(source(FRI, "19:30", { events: [until("2027-01-07", "20:00")] }))).toMatchObject({ big: ["whole day Trip"], lines: [] });
+    // Tapped at noon: what starts before the evening is not tonight's, but tomorrow it is still on.
+    expect(show(source(FRI, "12:00", { events: [until(FRI, "15:00")] }), "evening").big).toEqual(["whole day Trip tomorrow"]);
   });
   test("a free morning shows the day's first appointments, and says so in the title", () => {
     const events = [event("Kino", "2027-01-09", "16:00", "18:00")];

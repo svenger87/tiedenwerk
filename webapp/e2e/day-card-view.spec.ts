@@ -45,6 +45,15 @@ test("an empty day is one friendly line, for today and for tomorrow", async () =
   expect((await draw({ ...base, title: "tomorrowMorning" })).text).toBe(en.dayCard.emptyTomorrow);
 });
 
+test("a day with only a whole-day appointment names it and never says there are none", async () => {
+  const wedding: DayItem = { ...(dentist as Extract<DayItem, { kind: "event" }>), title: "Wedding", allDay: true, tomorrow: false };
+  const { text } = await draw({ ...base, tab: "evening", title: "evening", big: [wedding as never], lines: [{ kind: "todos", key: "t", count: 2 }] });
+  expect(text).toContain("Weddingall day");
+  expect(text).not.toContain(en.dayCard.noAppointments);
+  expect(text).not.toContain(en.dayCard.empty);
+  expect((await draw({ ...base, tab: "evening", title: "evening", big: [{ ...wedding, tomorrow: true } as never] })).text).toBe("Weddingtomorrow");
+});
+
 test("a source that failed is named, and never reads as an empty day", async () => {
   expect((await draw(base, ["events", "todos"])).text).toBe("Not loaded: events, tasks");
   const todos: DayItem = { kind: "todos", key: "t", count: 1 };

@@ -116,9 +116,12 @@ function useDayWords(card: DayCard | null) {
   // The evening has today and tomorrow on one card: there an item says that it is tomorrow's.
   const both = card?.title === "evening";
 
-  const big = (item: BigItem): { lead: string; dish?: boolean; people: DayPerson[]; what: string; sub: string } => {
+  const big = (item: BigItem): { lead: string; name?: boolean; people: DayPerson[]; what: string; sub: string } => {
     if (item.kind === "dinner") {
-      return { lead: item.title, dish: true, people: [], what: t("dinner"), sub: item.minutes ? t("cookingTime", { time: prepTimeLabel(item.minutes) }) : "" };
+      return { lead: item.title, name: true, people: [], what: t("dinner"), sub: item.minutes ? t("cookingTime", { time: prepTimeLabel(item.minutes) }) : "" };
+    }
+    if (item.kind === "event" && item.allDay) {
+      return { lead: item.title, name: true, people: item.person ? [item.person] : [], what: both && item.tomorrow ? t("tomorrow") : t("allDay"), sub: item.person?.name ?? "" };
     }
     if (item.kind === "event") {
       const sub = item.minutesAway !== null ? t("inMinutes", { count: item.minutesAway }) : item.person?.name;
@@ -173,8 +176,8 @@ function useDayWords(card: DayCard | null) {
   return { big, line };
 }
 
-/** Up to how many characters a dish is drawn on one large line; longer ones take two smaller ones. */
-const SHORT_DISH = 12;
+/** Up to how many characters a dish or a whole day's appointment is drawn on one large line; longer ones take two smaller ones. */
+const SHORT_NAME = 12;
 
 function Big({ words, href, narrow, quiet, sub, className }: {
   words: ReturnType<ReturnType<typeof useDayWords>["big"]>;
@@ -184,15 +187,15 @@ function Big({ words, href, narrow, quiet, sub, className }: {
   sub: boolean;
   className?: string;
 }) {
-  const longDish = words.dish && words.lead.length > SHORT_DISH;
+  const longName = words.name && words.lead.length > SHORT_NAME;
   return (
     <Link href={href} prefetch={false} data-day-big className={cn("block min-w-0 rounded-xl transition-colors hover:bg-accent/50", FOCUS, className)}>
       <span className={cn("flex items-center font-semibold tabular-nums", narrow ? "h-[2.2em]" : "h-[2.5em]", quiet ? "text-foreground/75" : "text-primary")}>
         <span
           className={cn(
             "min-w-0",
-            longDish ? "line-clamp-2 leading-[1.1] [overflow-wrap:anywhere]" : "truncate leading-[1.2]",
-            longDish ? (narrow ? "text-[1em]" : "text-[1.15em]") : words.dish ? (narrow ? "text-[1.3em]" : "text-[1.95em]") : narrow ? "text-[1.65em]" : quiet ? "text-[1.95em]" : "text-[2.3em]",
+            longName ? "line-clamp-2 leading-[1.1] [overflow-wrap:anywhere]" : "truncate leading-[1.2]",
+            longName ? (narrow ? "text-[1em]" : "text-[1.15em]") : words.name ? (narrow ? "text-[1.3em]" : "text-[1.95em]") : narrow ? "text-[1.65em]" : quiet ? "text-[1.95em]" : "text-[2.3em]",
           )}
         >
           {words.lead}

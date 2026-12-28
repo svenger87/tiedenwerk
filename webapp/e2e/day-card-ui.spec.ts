@@ -120,6 +120,18 @@ test("as tall while loading, when the appointments fail and on an empty day; a f
   expect(await height(page)).toBe(full);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
+  // Only a whole-day appointment: it is the large item, however long its name.
+  const wedding = {
+    id: "00000000-0000-4000-8000-00000000da11", title: "Wedding of Aunt Margarethe and Uncle Friedrich in Oldenburg", all_day: true,
+    starts_on: DAY, ends_on: DAY, start_at: `${DAY}T00:00:00Z`, end_at: `${DAY}T23:00:00Z`, calendar: null, calendar_id: null, person_id: null,
+  };
+  await home(page, "18:40", () => page.route("**/rest/v1/events?**", (route) => route.fulfill({ json: [wedding] })));
+  await ready(page);
+  await expect(body(page)).toContainText("Wedding of Aunt Margarethe");
+  await expect(body(page)).not.toContainText("No appointments");
+  expect(await height(page)).toBe(full);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
   await home(page, "14:40", () => page.route("**/rest/v1/events?**", (route) => route.fulfill({ status: 400, json: { message: "down" } })));
   // The client asks a few times before it gives up.
   await expect(body(page)).toContainText("Not loaded: events", { timeout: 60_000 });

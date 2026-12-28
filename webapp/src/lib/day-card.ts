@@ -111,13 +111,18 @@ export type DayItem =
 
 export type BigItem = Extract<DayItem, { kind: "school" | "event" | "dinner" }>;
 
+type EventItem = Extract<DayItem, { kind: "event" }>;
+
 export interface DayCard {
   tab: DayTab;
   /** "thisMorning" and "tomorrowMorning" become "wholeDay" and "tomorrow" when a free day only starts at noon. */
   title: "beforeSchool" | "thisMorning" | "wholeDay" | "tomorrowMorning" | "tomorrow" | "today" | "tomorrowAfternoon" | "evening";
   /** Late in the evening and at night: the same card, drawn quieter. */
   quiet: boolean;
-  /** At most two, with a large time or name. */
+  /**
+   * At most two, with a large time or name. Empty only when the part of the
+   * day has no appointment at all, whole days included: the card says so then.
+   */
   big: BigItem[];
   /** The rest, most urgent first; the card shows as many as fit, LINES at most. */
   lines: DayItem[];
@@ -169,8 +174,8 @@ function oneSchool(school: ReturnType<typeof schoolOn>): ReturnType<typeof schoo
  * at noon: its starting time is not one of today's.
  */
 function eventsOn(src: DaySources, day: string, tomorrow: boolean) {
-  const timed: Extract<DayItem, { kind: "event" }>[] = [];
-  const allDay: Extract<DayItem, { kind: "event" }>[] = [];
+  const timed: EventItem[] = [];
+  const allDay: EventItem[] = [];
   const noon = new Date(`${day}T12:00:00`).getTime();
   for (const event of src.events) {
     if (event.calendar?.is_waste_collection || event.calendar?.is_holidays || isOver(event, src.now)) continue;
@@ -230,6 +235,18 @@ const dinnerItem = (src: DaySources): Extract<DayItem, { kind: "dinner" }>[] =>
 const startOf = (item: BigItem): string => (item.kind === "school" ? item.time : item.kind === "event" ? timeOf(item.start) : "");
 const byStart = (a: BigItem, b: BigItem) => startOf(a).localeCompare(startOf(b));
 
+/**
+ * Where whole days go. With nothing else to show large they are the large
+ * items. Otherwise they stand between the two groups of lines, but the first
+ * one leads when no other appointment is on the card: only LINES are drawn,
+ * and an appointment must not lose its place to tasks and weather.
+ */
+function withWholeDays(big: BigItem[], allDay: EventItem[], before: DayItem[], after: DayItem[]): Pick<DayCard, "big" | "lines"> {
+  if (big.length === 0) return { big: allDay.slice(0, BIG_ITEMS), lines: [...before, ...allDay.slice(BIG_ITEMS), ...after] };
+  const leads = [...big, ...before].some((item) => item.kind === "event") ? 0 : 1;
+  return { big, lines: [...allDay.slice(0, leads), ...before, ...allDay.slice(leads), ...after] };
+}
+
 function morning(src: DaySources, tomorrow: boolean): Pick<DayCard, "title" | "big" | "lines"> {
   const today = toLocalDateKey(src.wall);
   const day = tomorrow ? addDays(today, 1) : today;
@@ -241,17 +258,19 @@ function morning(src: DaySources, tomorrow: boolean): Pick<DayCard, "title" | "b
   const school = tomorrow && early.length > 0 ? oneSchool(starts) : starts;
   const events = early.length > 0 || school.length > 0 ? early : timed.slice(0, BIG_ITEMS);
   const picked: BigItem[] = [...school, ...events];
-  const later = picked.length > 0 && school.length === 0 && early.length === 0;
+  const later = school.length === 0 && early.length === 0 && (picked.length > 0 || allDay.length > 0);
   return {
     title: tomorrow ? (later ? "tomorrow" : "tomorrowMorning") : school.length > 0 ? "beforeSchool" : later ? "wholeDay" : "thisMorning",
-    big: picked.slice(0, BIG_ITEMS).sort(byStart),
-    lines: [
-      ...picked.slice(BIG_ITEMS),
-      ...wasteLine(src, tomorrow ? 1 : 0, tomorrow ? "tomorrow" : "today"),
-      ...(tomorrow ? temperatureLine(src, day) : rainLine(src)),
-      ...allDay,
-      ...(tomorrow ? [] : todosLine(src)),
-    ],
+    ...withWholeDays(
+      picked.slice(0, BIG_ITEMS).sort(byStart),
+      allDay,
+      [
+        ...picked.slice(BIG_ITEMS),
+        ...wasteLine(src, tomorrow ? 1 : 0, tomorrow ? "tomorrow" : "today"),
+        ...(tomorrow ? temperatureLine(src, day) : rainLine(src)),
+      ],
+      tomorrow ? [] : todosLine(src),
+    ),
   };
 }
 
@@ -261,46 +280,40 @@ function afternoon(src: DaySources, tomorrow: boolean, ahead: boolean): Pick<Day
   const { timed, allDay } = eventsOn(src, day, tomorrow);
   const events = timed.filter((e) => !(tomorrow || ahead) || e.start.getHours() >= HOURS.afternoon);
   if (tomorrow) {
-    return { big: events.slice(0, BIG_ITEMS), lines: [...events.slice(BIG_ITEMS), ...allDay, ...temperatureLine(src, day)] };
+    return withWholeDays(events.slice(0, BIG_ITEMS), allDay, events.slice(BIG_ITEMS), temperatureLine(src, day));
   }
   const picked: BigItem[] = [...events.slice(0, BIG_ITEMS), ...dinnerItem(src)];
-  return {
-    big: picked.slice(0, BIG_ITEMS),
-    lines: [
-      ...events.slice(BIG_ITEMS),
-      ...todosLine(src),
-      ...picked.slice(BIG_ITEMS),
-      ...wasteLine(src, 1, "tonight"),
-      ...rainLine(src),
-      ...allDay,
-    ],
-  };
+  return withWholeDays(
+    picked.slice(0, BIG_ITEMS),
+    allDay,
+    [...events.slice(BIG_ITEMS), ...todosLine(src), ...picked.slice(BIG_ITEMS), ...wasteLine(src, 1, "tonight"), ...rainLine(src)],
+    [],
+  );
 }
 
 function evening(src: DaySources, ahead: boolean): Pick<DayCard, "big" | "lines"> {
   const today = toLocalDateKey(src.wall);
   const next = addDays(today, 1);
-  const tonight = eventsOn(src, today, false).timed.filter((e) => !ahead || e.start.getHours() >= HOURS.evening);
+  const { timed, allDay: wholeToday } = eventsOn(src, today, false);
+  const tonight = timed.filter((e) => !ahead || e.start.getHours() >= HOURS.evening);
   const dinner = src.wall.getHours() < DINNER_UNTIL ? dinnerItem(src) : [];
   // One place for school tomorrow, so the evening keeps the other.
   const school = oneSchool(schoolOn(src, next, true));
-  const { timed: events, allDay } = eventsOn(src, next, true);
+  const { timed: events, allDay: wholeTomorrow } = eventsOn(src, next, true);
+  // What is on tonight and still under way tomorrow is named once, as tonight's.
+  const named = new Set([...tonight, ...wholeToday].map((e) => e.id));
+  const allDay = [...wholeToday, ...wholeTomorrow.filter((e) => !named.has(e.id))];
   const here: BigItem[] = [...tonight, ...dinner];
   const there: BigItem[] = [...school, ...events];
   const tonightFirst = here.slice(0, there.length > 0 ? 1 : BIG_ITEMS);
   const big = [...tonightFirst, ...there.slice(0, BIG_ITEMS - tonightFirst.length).sort(byStart)];
   const left = (list: BigItem[]) => list.filter((item) => !big.includes(item));
-  return {
+  return withWholeDays(
     big,
-    lines: [
-      ...left(here),
-      ...wasteLine(src, 1, "tonight"),
-      ...left(there).slice(0, 1),
-      ...todosLine(src),
-      ...allDay,
-      ...temperatureLine(src, next),
-    ],
-  };
+    allDay,
+    [...left(here), ...wasteLine(src, 1, "tonight"), ...left(there).slice(0, 1), ...todosLine(src)],
+    temperatureLine(src, next),
+  );
 }
 
 /**

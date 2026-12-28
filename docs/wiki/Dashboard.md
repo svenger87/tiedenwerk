@@ -30,6 +30,7 @@ One card at a fixed place above the others. Its content changes with the time of
 
 - **Tabs.** *Morning*, *Afternoon* and *Evening* show another part of the day; one that is over today shows tomorrow's. A minute after the last touch the card is back at the present.
 - **Tap** an appointment, school, a dish, the bins or the tasks to open them.
+- **Whole-day appointments**, and trips of several days that are under way, are large when there is nothing else to show large. Beside school or dinner the first one is on the first short line, and next to an appointment with a time they come after the more urgent lines.
 - **What it reads.** School comes from the [timetable](Schedule) of people marked as a child, minus weekends, holidays and school breaks; what to pack from the packing list there; dinner from the meal plan; the bins from the same entries as the waste collection card. Open tasks are those due today or overdue. If something could not be loaded, the card names it.
 
 It is on by default on every screen that has no layout of its own. **Settings → Widgets → Day card on Home** switches it off for the whole family; the today strip, a row under the clock with today's remaining appointments, is then back. On a [designed Home](Layouts#home) it is a widget you place yourself.
