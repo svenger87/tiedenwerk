@@ -161,6 +161,8 @@ test.describe("/birthdays", () => {
     await page.getByTestId("birthday-save").click();
     await expect(page.getByTestId("birthday-sheet-remind")).toHaveText("Am Tag selbst", { timeout: 20_000 });
     expect(stored()).toBe("0 false");
+    // As it was before: the next test reads this row as one from before the change.
+    psql(`UPDATE birthdays SET notify_days_before = 7, notify_on_day = false WHERE family_id = '${FAMILY}' AND name = 'claude-Karl'`);
   });
 
   test("a two-digit year is refused at the field and nothing is saved", async ({ page }) => {
