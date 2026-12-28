@@ -4612,6 +4612,23 @@
       "deleteFailed": "无法在 Google 日历上删除活动",
       "moveFailed": "活动未移动：Google 日历未接受该活动"
     },
+    "unsent": {
+      "retry": "下次同步时会发送。",
+      "never": "已保存在此处，并标记为“未发送”。",
+      "overruledToast": "另一个日历中同时做了更改，已保留那边的版本。",
+      "waiting": "尚未发送到所属日历，下次同步时会发送。",
+      "gone": "未发送：该活动已在另一个日历中删除。您的版本保留在此处。",
+      "recurring": "未发送：这是重复活动中的一次，只能在其来源日历中更改。您的版本保留在此处。",
+      "refused": "未发送：另一个日历不接受此更改。您的版本保留在此处。",
+      "notice": "{date} 在另一个日历中也更改了：{fields}。已保留那边的版本。"
+    },
+    "unsentField": {
+      "title": "标题",
+      "description": "备注",
+      "location": "地点",
+      "times": "时间",
+      "person_id": "人员"
+    },
     "title": "日历",
     "newEventButton": "新建日程",
     "familyZoneHint": "家庭时间：{zone}",

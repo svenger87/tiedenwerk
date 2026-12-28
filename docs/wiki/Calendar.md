@@ -61,6 +61,8 @@ The blue "+ New event" button opens a dialog:
 
 Events show up immediately for everyone in the family. If you picked a Google calendar, the event lands on Google within a few seconds and the next sync round-trip cements it. Edits and deletes also propagate.
 
+If Google or the CalDAV server cannot be reached, the change is saved on the board and the event says *Not sent to its calendar yet*. The next sync sends it, and does not put the old version back meanwhile. When the same field was changed in the other calendar too, that calendar's version is kept and the event says so. A change the other calendar never accepts stays on the board, marked *Not sent* with the reason.
+
 Tap any existing event → edit dialog with the same fields. Another **Calendar** moves the event there: it is made in the new calendar and deleted from the old one. If Google or the CalDAV server does not take it, the event stays where it was. A repeating event stays in its calendar. Delete via the trash icon — a confirmation dialog guards it, and an "Undo" toast appears afterward to restore it. For an event from Google or a CalDAV server, Undo makes the event there again; what only that service knew, such as guests or reminders set on a phone, does not come back. If it cannot be sent, a message says so.
 
 ## Repeating events
@@ -101,7 +103,6 @@ The **Birthdays** chip beside the person chips shows and hides them. It is on by
 
 - **"What's on this week"** → tap any day in the current week, then arrow through
 - **"Find an event"** → use the search field in the calendar's control row — see [Event search & links](#event-search--links) below
-- **"Add a recurring event"** → not directly supported in the local-event editor. Add as a recurring event in Google Calendar and it'll sync in.
 
 ## Event search & links
 

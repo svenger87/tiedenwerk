@@ -4612,6 +4612,23 @@
       "deleteFailed": "Could not delete the event on Google Calendar",
       "moveFailed": "Event not moved: Google Calendar did not accept it"
     },
+    "unsent": {
+      "retry": "The next sync sends it.",
+      "never": "It is kept here and marked “not sent”.",
+      "overruledToast": "This was changed in the other calendar at the same time. That version was kept.",
+      "waiting": "Not sent to its calendar yet. The next sync sends it.",
+      "gone": "Not sent: this event was deleted in the other calendar. Your version is kept here.",
+      "recurring": "Not sent: this is one date of a repeating event, which can only be changed in the calendar it comes from. Your version is kept here.",
+      "refused": "Not sent: the other calendar does not accept the change. Your version is kept here.",
+      "notice": "Also changed in the other calendar on {date}: {fields}. That version was kept."
+    },
+    "unsentField": {
+      "title": "title",
+      "description": "notes",
+      "location": "location",
+      "times": "time",
+      "person_id": "person"
+    },
     "title": "Calendar",
     "newEventButton": "New event",
     "familyZoneHint": "Family time: {zone}",

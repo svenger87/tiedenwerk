@@ -1203,12 +1203,29 @@ function findCachedCalendar(
     ?.find((c) => c.id === calendarId);
 }
 
+/** What became of a change sent to an event's other calendar (/api/google/events, /api/caldav/events). */
+interface PushOutcome {
+  /** Null when it arrived. */
+  error: string | null;
+  /** It can never be sent; else the next sync tries again (lib/event-unsent.ts). */
+  never?: boolean;
+  /** A field was changed on both sides, and the other calendar's version was kept. */
+  overruled?: boolean;
+}
+
+async function pushOutcome(response: Response, fallback: string): Promise<PushOutcome> {
+  const data = (await response.json().catch(() => ({}))) as { error?: string; never_sent?: string; overruled?: unknown[] };
+  return response.ok
+    ? { error: null, overruled: (data.overruled ?? []).length > 0 }
+    : { error: data.error ?? fallback, never: !!data.never_sent };
+}
+
 /**
  * Push one event mutation to a CalDAV server.
  *
- * Returns the failure message instead of throwing: the local write has
+ * Returns the failure instead of throwing: the local write has
  * already succeeded by the time this runs, so a server that's down must
- * not roll back the UI. Callers surface the message as a toast — unlike
+ * not roll back the UI. Callers say so in a toast — unlike
  * the Google path's silent console.warn, because a self-hosted CalDAV
  * server being unreachable is common enough that the user needs to know
  * their edit hasn't propagated yet.
@@ -1216,18 +1233,16 @@ function findCachedCalendar(
 async function pushToCaldav(
   method: "POST" | "PATCH" | "DELETE",
   body: Record<string, unknown>,
-): Promise<string | null> {
+): Promise<PushOutcome> {
   try {
     const response = await fetch("/api/caldav/events", {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (response.ok) return null;
-    const data = (await response.json().catch(() => ({}))) as { error?: string };
-    return data.error ?? `CalDAV sync failed (HTTP ${response.status})`;
+    return await pushOutcome(response, `CalDAV sync failed (HTTP ${response.status})`);
   } catch (err) {
-    return err instanceof Error ? err.message : "CalDAV sync failed";
+    return { error: err instanceof Error ? err.message : "CalDAV sync failed" };
   }
 }
 
@@ -1332,6 +1347,7 @@ export function useCreateEvent() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
   const tCaldav = useTranslations("calendar.caldavToast");
+  const tUnsent = useTranslations("calendar.unsent");
   const tGoogle = useTranslations("calendar.googleToast");
 
   return useMutation({
@@ -1394,20 +1410,20 @@ export function useCreateEvent() {
         throw removeError ?? new Error(reason);
       };
       if (pushTarget === "caldav") {
-        const caldavError = await pushToCaldav("POST", {
+        const { error: caldavError, never } = await pushToCaldav("POST", {
           family_id: requireFamilyId(family),
           event_id: createdEvent.id,
           calendar_id: event.calendar_id,
         });
+        if (caldavError) console.warn("Failed to push event to the CalDAV server:", caldavError);
         if (caldavError && mustReachProvider) {
           toast.error(tCaldav("moveFailed"), { description: caldavError });
           return takeBack(caldavError);
         }
         // Deliberately not thrown: the event exists locally and must
         // still appear. The toast tells the user it hasn't reached the
-        // server; the next sync will retry nothing, so the repair path
-        // in PATCH /api/caldav/events picks it up on the next edit.
-        if (caldavError) toast.error(tCaldav("pushFailed"), { description: caldavError });
+        // server; the event notes it, and the next sync sends it.
+        if (caldavError) toast.error(tCaldav("pushFailed"), { description: tUnsent(never ? "never" : "retry") });
         return createdEvent;
       }
       if (pushTarget === "none") return createdEvent;
@@ -1445,11 +1461,12 @@ export function useCreateEvent() {
           // only logged, so an event that never reached the phone looked
           // exactly like one that did.
           console.warn("Failed to push event to Google Calendar");
-          if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
+          const { never } = await pushOutcome(response, "");
+          if (!mustReachProvider) toast.warning(tGoogle("pushFailed"), { description: tUnsent(never ? "never" : "retry") });
         }
       } catch (err) {
         console.warn("Error pushing event to Google:", err);
-        if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
+        if (!mustReachProvider) toast.warning(tGoogle("pushFailed"), { description: tUnsent("retry") });
       }
       if (mustReachProvider && !pushed) {
         toast.error(tGoogle("moveFailed"));
@@ -1562,6 +1579,7 @@ export function useUpdateEvent() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
   const tCaldav = useTranslations("calendar.caldavToast");
+  const tUnsent = useTranslations("calendar.unsent");
   const tGoogle = useTranslations("calendar.googleToast");
 
   return useMutation({
@@ -1585,11 +1603,14 @@ export function useUpdateEvent() {
         updatedEvent.calendar_id,
       );
       if (calendar?.caldav_url) {
-        const caldavError = await pushToCaldav("PATCH", {
+        const { error: caldavError, never, overruled } = await pushToCaldav("PATCH", {
           family_id: requireFamilyId(family),
           event_id: id,
         });
-        if (caldavError) toast.error(tCaldav("updateFailed"), { description: caldavError });
+        if (caldavError) {
+          console.warn("Failed to update event on the CalDAV server:", caldavError);
+          toast.error(tCaldav("updateFailed"), { description: tUnsent(never ? "never" : "retry") });
+        } else if (overruled) toast.warning(tUnsent("overruledToast"));
         return updatedEvent;
       }
 
@@ -1615,13 +1636,14 @@ export function useUpdateEvent() {
               person_id: updates.person_id,
             }),
           });
+          const { never, overruled } = await pushOutcome(response, "");
           if (!response.ok) {
             console.warn("Failed to update event on Google Calendar");
-            toast.warning(tGoogle("updateFailed"));
-          }
+            toast.warning(tGoogle("updateFailed"), { description: tUnsent(never ? "never" : "retry") });
+          } else if (overruled) toast.warning(tUnsent("overruledToast"));
         } catch (err) {
           console.warn("Error updating event on Google:", err);
-          toast.warning(tGoogle("updateFailed"));
+          toast.warning(tGoogle("updateFailed"), { description: tUnsent("retry") });
         }
       }
 
@@ -1656,7 +1678,7 @@ export function useDeleteEvent() {
       const pushTarget = eventPushTarget(calendar);
 
       if (pushTarget === "caldav") {
-        const caldavError = await pushToCaldav("DELETE", {
+        const { error: caldavError } = await pushToCaldav("DELETE", {
           family_id: requireFamilyId(family),
           event_id: id,
         });

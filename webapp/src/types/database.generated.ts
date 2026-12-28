@@ -965,7 +965,12 @@ export type Database = {
           series_id: string | null
           start_at: string
           starts_on: string | null
+          sync_notice: Json | null
           title: string
+          unsent_at: string | null
+          unsent_base: Json | null
+          unsent_error: string | null
+          unsent_tried_at: string | null
           updated_at: string | null
         }
         Insert: {
@@ -987,7 +992,12 @@ export type Database = {
           series_id?: string | null
           start_at: string
           starts_on?: string | null
+          sync_notice?: Json | null
           title: string
+          unsent_at?: string | null
+          unsent_base?: Json | null
+          unsent_error?: string | null
+          unsent_tried_at?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -1009,7 +1019,12 @@ export type Database = {
           series_id?: string | null
           start_at?: string
           starts_on?: string | null
+          sync_notice?: Json | null
           title?: string
+          unsent_at?: string | null
+          unsent_base?: Json | null
+          unsent_error?: string | null
+          unsent_tried_at?: string | null
           updated_at?: string | null
         }
         Relationships: [
@@ -3886,6 +3901,14 @@ export type Database = {
           starts_on: string
           ends_on: string
         }
+      }
+      event_change_sent: {
+        Args: {
+          p_event_id: string
+          p_ticket: string
+          p_sent: Json
+        }
+        Returns: undefined
       }
       event_series_end: {
         Args: {

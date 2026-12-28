@@ -16,7 +16,7 @@
 
 ## What it does not
 
-- Doesn't write to Google calendars Google itself marks read-only (subscribed public calendars, calendars shared to you with view-only permission). Those round-trip is suppressed; you'll see an error toast if you try.
+- Doesn't write to Google calendars Google itself marks read-only (subscribed public calendars, calendars shared to you with view-only permission). A change you make to such an event stays on the board and is marked *Not sent*.
 - Doesn't sync attendees, attachments, or recurring-event exceptions beyond the basics.
 - Doesn't dedupe across overlapping subscribed calendars (if two of your enabled calendars include the same event, it shows twice).
 

@@ -4612,6 +4612,23 @@
       "deleteFailed": "Termin konnte in Google Kalender nicht gelöscht werden",
       "moveFailed": "Termin nicht verschoben: Google Kalender hat ihn nicht angenommen"
     },
+    "unsent": {
+      "retry": "Die nächste Synchronisierung sendet es.",
+      "never": "Es bleibt hier gespeichert und ist als „nicht gesendet“ markiert.",
+      "overruledToast": "Das wurde gleichzeitig im anderen Kalender geändert. Dessen Fassung gilt.",
+      "waiting": "Noch nicht an den Kalender gesendet. Die nächste Synchronisierung sendet es.",
+      "gone": "Nicht gesendet: Der Termin wurde im anderen Kalender gelöscht. Deine Fassung bleibt hier.",
+      "recurring": "Nicht gesendet: Das ist ein einzelner Tag eines Serientermins. Er lässt sich nur im ursprünglichen Kalender ändern. Deine Fassung bleibt hier.",
+      "refused": "Nicht gesendet: Der andere Kalender nimmt die Änderung nicht an. Deine Fassung bleibt hier.",
+      "notice": "Am {date} auch im anderen Kalender geändert: {fields}. Dessen Fassung gilt."
+    },
+    "unsentField": {
+      "title": "Titel",
+      "description": "Notizen",
+      "location": "Ort",
+      "times": "Zeit",
+      "person_id": "Person"
+    },
     "title": "Kalender",
     "newEventButton": "Neuer Termin",
     "familyZoneHint": "Familienzeit: {zone}",

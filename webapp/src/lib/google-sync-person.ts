@@ -1,4 +1,5 @@
 import type { createAdminClient } from "@/lib/db/server";
+import type { calendar_v3 } from "@/lib/google-apis";
 import { jsonObject } from "@/lib/db/json";
 import {
   matchPersonForEvent,
@@ -92,4 +93,9 @@ export function syncedEventPersonId(args: {
   if (typeof fromGoogle === "string" && familyPeople.has(fromGoogle)) return fromGoogle;
   if (calendarPersonId) return calendarPersonId;
   return matchPersonForEvent(title ?? "", mappingRules, people) || undefined;
+}
+
+/** Google's private extended property carrying the assignee. */
+export function googlePersonProperty(personId: string | null): calendar_v3.Schema$Event["extendedProperties"] {
+  return { private: { person_id: personId ?? "" } };
 }

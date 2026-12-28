@@ -140,6 +140,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A calendar change made while Google or the CalDAV server is out of reach arrives later.** It used to be saved on the board only, and the next Google sync put the old version back within 15 minutes; an event whose first send failed never got to anyone's phone. Now the event says *Not sent to its calendar yet*, the next sync sends it before it reads anything, and nothing overwrites it meanwhile. If the same field was changed in the other calendar too, that version is kept and the event says so. A change the other calendar never accepts stays on the board, marked with the reason. Events that got stuck before this update are sent when you next edit them. Applies to assistants and the Integration API as well.
 - **A lost Google connection asks for a reconnect at once.** When Google withdrew the access, only a sync noticed. Listing the calendars or saving an event just said "not connected", so with the automatic sync off nobody was told to connect again. Open screens show it without a reload. A short network failure no longer makes the contacts sync ask for a reconnect.
 - **Calendar choices and the Google sync no longer overwrite each other.** Ticking a calendar or saving a person rule at the moment a sync finishes keeps both.
 - **Google events without a title are shown,** as *(untitled)*, like those of ICS and CalDAV calendars. Clearing a title on a phone used to delete the event from the board.

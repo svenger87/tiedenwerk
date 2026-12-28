@@ -4612,6 +4612,23 @@
       "deleteFailed": "Impossible de supprimer l'événement dans Google Agenda",
       "moveFailed": "Événement non déplacé : Google Agenda ne l'a pas accepté"
     },
+    "unsent": {
+      "retry": "La prochaine synchronisation l'enverra.",
+      "never": "Conservé ici et marqué « non envoyé ».",
+      "overruledToast": "Modifié en même temps dans l'autre calendrier. C'est cette version qui a été gardée.",
+      "waiting": "Pas encore envoyé à son calendrier. La prochaine synchronisation l'enverra.",
+      "gone": "Non envoyé : cet événement a été supprimé dans l'autre calendrier. Votre version est conservée ici.",
+      "recurring": "Non envoyé : c'est une date d'un événement récurrent, qui ne se modifie que dans son calendrier d'origine. Votre version est conservée ici.",
+      "refused": "Non envoyé : l'autre calendrier n'accepte pas la modification. Votre version est conservée ici.",
+      "notice": "Aussi modifié dans l'autre calendrier le {date} : {fields}. C'est cette version qui a été gardée."
+    },
+    "unsentField": {
+      "title": "titre",
+      "description": "notes",
+      "location": "lieu",
+      "times": "horaire",
+      "person_id": "personne"
+    },
     "title": "Calendrier",
     "newEventButton": "Nouvel événement",
     "familyZoneHint": "Heure de la famille : {zone}",
