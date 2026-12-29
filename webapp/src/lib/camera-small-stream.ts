@@ -70,6 +70,18 @@ export function withoutAway(address: string): string {
   return `${path}?${kept.join("&")}`;
 }
 
+/**
+ * The two addresses as the dialog saves them. `&away=` moves to the small
+ * stream's own field only with a change: a version before that field, gone
+ * back to, knows the small stream only from the address.
+ */
+export function savedStreams(before: Streams | null, large: string, small: string): Pick<Streams, "stream_url" | "small_stream_url"> {
+  if (before && large === withoutAway(before.stream_url) && small === (smallStreamOf(before) ?? "")) {
+    return { stream_url: before.stream_url, small_stream_url: before.small_stream_url };
+  }
+  return { stream_url: large, small_stream_url: small || undefined };
+}
+
 export interface SmallStreamSuggestion {
   maker: "hikvision" | "dahua";
   address: string;

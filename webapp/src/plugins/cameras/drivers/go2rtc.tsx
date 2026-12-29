@@ -56,7 +56,7 @@ import { EntitySelector } from "@/components/home-assistant/entity-selector";
 import { addressProblem, passwordNeededAgain } from "@/lib/camera-login";
 import { DOORBELL_DOMAINS, doorbellEntityId, takenDoorbells } from "@/lib/camera-takeover";
 import { normalizeStunServer } from "@/lib/camera-stun";
-import { namedStream, newSmallStreamProblem, smallStreamOf, takesSmallStream, withoutAway } from "@/lib/camera-small-stream";
+import { namedStream, newSmallStreamProblem, savedStreams, smallStreamOf, takesSmallStream, withoutAway } from "@/lib/camera-small-stream";
 import { SmallStreamField } from "@/components/settings/small-stream-field";
 import type { CameraConfig, CameraSettings, CameraStreamType, HAEntity } from "@/types/home-assistant";
 
@@ -234,7 +234,7 @@ function Go2rtcConfigForm() {
     setEditingCamera(camera);
     setName(camera.name);
     setStreamType(camera.stream_type);
-    // A small stream named in the address itself (`&away=`) is shown, and saved, in its own field.
+    // A small stream named in the address itself (`&away=`) is shown in its own field.
     setStreamUrl(withoutAway(camera.stream_url));
     setSmallUrl(camera.small_stream_url || (smallStreamOf(camera) ?? ""));
     setSnapshotUrl(camera.snapshot_url || "");
@@ -308,6 +308,7 @@ function Go2rtcConfigForm() {
     const updates = {
       name: name.trim(),
       ...addressesWith(smallUrl),
+      ...savedStreams(editingCamera, streamUrl.trim(), canHaveSmall ? smallUrl.trim() : ""),
       webrtc_config: webrtcConfig,
       room_id: roomId,
       doorbell_entity_id: doorbellId,

@@ -63,7 +63,17 @@ test("a named camera's &away= is in the field, and stays its small stream when s
   await expect(dialog.getByLabel("Small stream (optional)")).toHaveValue("yard_small");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  expect(saves[0]).toMatchObject({ stream_url: "/api/cameras/webrtc?src=yard", small_stream_url: "yard_small" });
+  // Not rewritten: an older version, after going back to one, knows it only from there.
+  expect(saves[0].stream_url).toBe("/api/cameras/webrtc?src=yard&away=yard_small");
+  expect(saves[0].small_stream_url).toBeUndefined();
+});
+
+test("and moves to the field of its own when it is changed there", async ({ page }) => {
+  const { dialog, saves } = await openDialog(page, camera({ stream_type: "webrtc", stream_url: "/api/cameras/webrtc?src=yard&away=yard_small" }));
+  await dialog.getByLabel("Small stream (optional)").fill("yard_tiny");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect(saves[0]).toMatchObject({ stream_url: "/api/cameras/webrtc?src=yard", small_stream_url: "yard_tiny" });
 });
 
 test("no field for an MJPEG camera", async ({ page }) => {

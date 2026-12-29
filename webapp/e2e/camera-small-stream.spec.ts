@@ -4,12 +4,13 @@ import { NextRequest } from "next/server";
 import { POST as offerPost } from "../src/app/api/cameras/webrtc/route";
 import { POST as testPost } from "../src/app/api/cameras/test/route";
 import { GET as settingsGet, PUT as settingsPut } from "../src/app/api/settings/route";
-import { smallSource, smallStreamOf, suggestSmallStream, withoutAway } from "../src/lib/camera-small-stream";
+import { savedStreams, smallSource, smallStreamOf, suggestSmallStream, withoutAway } from "../src/lib/camera-small-stream";
 import { moveCameraLogin } from "../src/lib/camera-login";
 import { splitSecrets } from "../src/lib/integration-secrets";
 import { jpegSize } from "../src/lib/jpeg-size";
 import { SESSION_ROW, STUB_FAMILY, installRouteDbStub, routeDbAnswer, rows, stubCookie } from "./helpers/route-db-stub";
 import { lanPeer } from "./helpers/test-peer";
+import type { CameraConfig } from "../src/types/home-assistant";
 
 /**
  * A camera's optional small stream: what counts as one, that its login is
@@ -45,6 +46,16 @@ test.describe("what a small stream is", () => {
     ]) {
       expect(smallStreamOf(camera as never), JSON.stringify(camera)).toBeNull();
     }
+  });
+  test("saved without a change to them, a camera's addresses stay as they are", () => {
+    const old = named("src=yard&away=yard_small") as never as CameraConfig;
+    const large = withoutAway(old.stream_url);
+    expect(savedStreams(old, large, "yard_small")).toEqual({ stream_url: old.stream_url, small_stream_url: undefined });
+    // Changed, the small one moves to the field of its own; emptied, it is gone.
+    expect(savedStreams(old, large, "yard_tiny")).toEqual({ stream_url: large, small_stream_url: "yard_tiny" });
+    expect(savedStreams(old, large, "")).toEqual({ stream_url: large, small_stream_url: undefined });
+    expect(savedStreams(old, "/api/cameras/webrtc?src=door", "yard_small")).toEqual({ stream_url: "/api/cameras/webrtc?src=door", small_stream_url: "yard_small" });
+    expect(savedStreams(null, large, "yard_small")).toEqual({ stream_url: large, small_stream_url: "yard_small" });
   });
   test("the dialog shows a named camera's &away= in the field of its own", () => {
     expect(withoutAway("/api/cameras/webrtc?src=yard&away=yard_small")).toBe("/api/cameras/webrtc?src=yard");
