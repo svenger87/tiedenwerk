@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MusicSettings, PlayerAccess } from "./music-assistant";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Music, Plus } from "lucide-react";
@@ -40,7 +41,7 @@ export default function MediaPlayersSettingsPage() {
         <PageHeader icon={Music} title={t("settingsTitle")} subtitle={t("settingsDescription")} />
 
         <Card className="p-3 sm:p-5">
-          <SettingsLoadGate queries={[playersQuery, haStatusQuery]}>
+          <SettingsLoadGate queries={[playersQuery]}>
             <ul className="mb-5 flex flex-col gap-3 empty:hidden">
               {players.map((p) => (
                 <li
@@ -49,6 +50,7 @@ export default function MediaPlayersSettingsPage() {
                 >
                   <Music className="size-9 shrink-0 rounded-xl bg-primary/10 p-2 text-primary" aria-hidden="true" />
                   <span id={`player-name-${p.id}`} className="min-w-0 flex-1 basis-32 font-semibold">{p.nickname}</span>
+                  {p.driver === "music_assistant" && <PlayerAccess player={p} />}
                   <ConfirmDestructive
                     title={t("removeDialogTitle")}
                     description={t("confirmRemove", { name: p.nickname })}
@@ -82,6 +84,7 @@ export default function MediaPlayersSettingsPage() {
               </div>
             )}
 
+            <h2 className="mb-2 font-semibold">Home Assistant</h2>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
               <select
                 className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm"
@@ -119,6 +122,7 @@ export default function MediaPlayersSettingsPage() {
             </div>
           </SettingsLoadGate>
         </Card>
+        <MusicSettings players={players} />
       </div>
     </main>
   );

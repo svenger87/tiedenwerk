@@ -18,6 +18,7 @@ export type Capability =
   | "mute"
   | "sources"
   | "browse"
+  | "search" | "favorites" | "queue" | "group" | "transfer" | "ungroup" | "stop"
   | "playUrl";
 
 export type MediaStatus = "playing" | "paused" | "idle" | "off" | "unavailable";
@@ -40,6 +41,7 @@ export interface MediaPlayerState {
   source?: string;
   sourceList?: string[];
   capabilities: Capability[];
+  targets?: { id: string; name: string; group: boolean; transfer: boolean }[];
 }
 
 /**
@@ -67,6 +69,8 @@ export interface BrowseNode {
 /** The commands a driver may be asked to perform. */
 export type MediaCommand =
   | { kind: "power"; on: boolean }
+  | { kind: "stop" | "ungroup" }
+  | { kind: "group" | "transfer"; target: string }
   | { kind: "playPause" }
   | { kind: "next" }
   | { kind: "previous" }
