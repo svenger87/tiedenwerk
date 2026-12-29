@@ -381,7 +381,7 @@ export default function IntegrationsPage() {
           return (
             <Card key={token.id} className={`p-4 ${revoked ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-[1_1_16rem]">
                   <p className="font-medium [overflow-wrap:anywhere]">
                     {token.name}
                     {revoked && (
