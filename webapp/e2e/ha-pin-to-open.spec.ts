@@ -275,6 +275,49 @@ test.describe("what is in a scene, a script or an automation decides", () => {
     ).toBe("goes");
   });
 
+  test("a step that names a lock, an alarm or a gate for another integration's service asks", async () => {
+    ha.put("group.doors", "off", { entity_id: ["light.hall", "lock.front"] });
+    const names: unknown[] = [
+      { action: "zwave_js.set_value", target: { entity_id: "lock.front" }, data: { command_class: 98, property: "targetMode", value: 0 } },
+      { action: "zwave_js.set_value", entity_id: "alarm_control_panel.house" },
+      { service: "python_script.unlock", data: { entity_id: "lock.front" } },
+      { service: "python_script.unlock", data_template: { doors: ["light.hall", " Lock.Front "] } },
+      { action: "pyscript.move", data: { steps: [{ which: "light.hall, cover.garage" }] } },
+      { action: "somebody.apply", data: { states: { "lock.front": "unlocked" } } },
+      { action: "somebody.open", target: { entity_id: "cover.unnamed" } },
+      { action: "somebody.open", target: { entity_id: "group.doors" } },
+    ];
+    for (const step of names) expect(await script([step]), JSON.stringify(step)).toBe("403 pin_required");
+    const harmless: unknown[] = [
+      { action: "homeassistant.update_entity", target: { entity_id: "lock.front" } },
+      { action: "zwave_js.refresh_value", data: { entity_id: "lock.front" } },
+      { action: "zwave_js.ping", target: { entity_id: "lock.front" } },
+      { action: "logbook.log", data: { name: "Tür", message: "zu", entity_id: "lock.front" } },
+      { action: "notify.mobile_app_phone", data: { message: "Zu", data: { entity_id: "lock.front" } } },
+      { action: "input_text.set_value", target: { entity_id: "input_text.last" }, data: { value: "lock.front" } },
+      // Reaches the lights of the group, never its lock.
+      { action: "light.turn_off", target: { entity_id: "group.doors" } },
+      { action: "somebody.open", target: { entity_id: "cover.blind" } },
+      { action: "somebody.say", data: { message: "lock.front is locked" } },
+    ];
+    for (const step of harmless) expect(await script([step]), JSON.stringify(step)).toBe("goes");
+  });
+
+  // The limit the settings and the wiki state. If one of these starts asking, change those texts too.
+  test("a step that opens by another way and names nothing that opens does not ask", async () => {
+    const unseen: unknown[] = [
+      { action: "shell_command.open_gate" },
+      { action: "rest_command.gate", data: { command: "open" } },
+      { action: "mqtt.publish", data: { topic: "gate/set", payload: "OPEN" } },
+      { action: "zwave_js.set_value", target: { device_id: "abc" }, data: { value: 0 } },
+      { action: "python_script.unlock", data: { entity_id: "{{ door }}" } },
+      { action: "switch.turn_on", target: { entity_id: "switch.gate" } },
+      { action: "button.press", target: { entity_id: "button.gate" } },
+      { event: "open_the_gate", event_data: { entity_id: "lock.front" } },
+    ];
+    for (const step of unseen) expect(await script([step]), JSON.stringify(step)).toBe("goes");
+  });
+
   test("a script that closes up, or only waits for a door, does not", async () => {
     expect(
       await script([

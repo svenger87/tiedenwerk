@@ -2428,7 +2428,7 @@
       "pinToOpenHeading": "Opening needs the PIN",
       "pinToOpenLabel": "Ask for the PIN",
       "pinToOpenHint": "Unlocking a lock, disarming an alarm and opening a garage door or gate on a screen ask for the settings PIN every time. So do scenes and scripts that do it. Locking, arming and closing never ask.",
-      "pinToOpenLimits": "A cover whose kind Home Assistant doesn't state is treated like a gate; set it to a blind there with \"Show as\". Switches and buttons don't ask, even if they move a door.",
+      "pinToOpenLimits": "A cover whose kind Home Assistant doesn't state is treated like a gate; set it to a blind there with \"Show as\". Switches and buttons don't ask, even if they move a door. Nor does a script that opens in another way, for example with a shell or REST command, over MQTT or with an event.",
       "pinToOpenNoPin": "This needs a settings PIN first.",
       "pinToOpenSetPin": "Set a PIN"
     },

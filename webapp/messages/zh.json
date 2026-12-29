@@ -2428,7 +2428,7 @@
       "pinToOpenHeading": "打开需要 PIN",
       "pinToOpenLabel": "要求输入 PIN",
       "pinToOpenHint": "在屏幕上开锁、解除警报、打开车库门或大门时，每次都需要输入设置 PIN。包含这些操作的场景和脚本也一样。上锁、布防和关闭从不需要 PIN。",
-      "pinToOpenLimits": "Home Assistant 未说明类型的遮盖设备会按大门处理；可在那里用“显示为”将其设为卷帘。开关和按钮不会询问，即使它们控制的是门。",
+      "pinToOpenLimits": "Home Assistant 未说明类型的遮盖设备会按大门处理；可在那里用“显示为”将其设为卷帘。开关和按钮不会询问，即使它们控制的是门。通过其他方式开门的脚本也不会询问，例如使用 Shell 或 REST 命令、MQTT 或事件。",
       "pinToOpenNoPin": "请先设置“设置 PIN”。",
       "pinToOpenSetPin": "设置 PIN"
     },

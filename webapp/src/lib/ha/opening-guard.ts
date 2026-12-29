@@ -13,10 +13,13 @@
  * chose to trust it.
  *
  * A scene, a script and an automation are looked into. One that opens
- * something, or that cannot be looked into, asks. Not covered, because Home
- * Assistant does not say what they do: a switch or a button that happens to
- * drive a door, and a scene that belongs to a device of its own (a Hue
- * bridge's scenes are the usual case).
+ * something, or that cannot be looked into, asks, and so does a step that
+ * names a lock, an alarm or a gate for another integration's service. Not
+ * covered, because Home Assistant does not say what they do: a switch or a
+ * button that happens to drive a door, a step that opens by another way and
+ * names none of these (a shell or REST command, MQTT, an event), and a scene
+ * that belongs to a device of its own (a Hue bridge's scenes are the usual
+ * case).
  */
 
 import { NextResponse } from "next/server";
@@ -24,6 +27,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { haWebSocketCommand } from "@/lib/ha-websocket";
 import { haFetch, haUrl, readJsonAtMost, type HaState } from "@/lib/home/ha-client";
 import { getSnapshot } from "@/lib/ha/snapshot";
+import { SCREEN_SERVICES } from "@/lib/ha/allowed-services";
 import { isHarmlessCover, opensSomething, runsOf, type OpeningCall } from "@/lib/ha/opening";
 import type { SessionContext } from "@/lib/session";
 import { familyHasPin, requirePin } from "@/lib/settings-pin";
@@ -105,6 +109,41 @@ const DEVICE_OPENS: Readonly<Record<string, readonly string[]>> = {
   alarm_control_panel: ["disarm"],
   cover: ["open", "open_tilt", "set_position", "set_tilt_position"],
 };
+
+/** Domains whose services say, note or show something, and move nothing. */
+const ONLY_TELL: ReadonlySet<string> = new Set([
+  "assist_satellite", "calendar", "group", "image", "logbook", "logger", "notify",
+  "persistent_notification", "recorder", "system_log", "todo", "tts",
+]);
+/** The same for single services of an integration that can also move something. */
+const ONLY_READ: ReadonlySet<string> = new Set(["zwave_js.ping", "zwave_js.refresh_notifications", "zwave_js.refresh_value"]);
+
+/**
+ * Could this service open a lock, an alarm or a gate it is given by name? One
+ * of Home Assistant's own kinds of device reaches entities of its kind only
+ * (light.turn_off with a group leaves the group's lock alone), and what opens
+ * among them has rules of its own (lib/ha/opening.ts). Every other service,
+ * an integration's own or a script of somebody's, may.
+ */
+const mayOpenByName = (domain: string, service: string) =>
+  !Object.hasOwn(SCREEN_SERVICES, domain) && !ONLY_TELL.has(domain) && !ONLY_READ.has(`${domain}.${service}`);
+
+/** Every entity written in a step's target or data, wherever it is in there. */
+function* namedIn(value: unknown): Generator<string> {
+  if (typeof value === "string") {
+    for (const part of value.split(",")) {
+      const id = part.trim().toLowerCase();
+      if (SERVICE.test(id)) yield id;
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) yield* namedIn(item);
+  } else if (isObject(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      yield* namedIn(key);
+      yield* namedIn(item);
+    }
+  }
+}
 
 /** Looks into scenes, scripts and automations for something that opens. */
 class Inspection {
@@ -196,6 +235,9 @@ class Inspection {
       const data: Record<string, unknown> = Object.assign({}, ...parts.slice(0, 2).filter(isObject));
       const service_data = { ...data, target: inOnePiece ?? node.target ?? data.target };
       if (await this.opens({ domain, service, entity_id: node.entity_id, service_data }, depth + 1)) return true;
+      if (mayOpenByName(domain, service)) {
+        for (const id of namedIn([node.entity_id, ...parts])) if (this.canOpen(id)) return true;
+      }
       if (domain === "scene" && service === "apply") {
         const { entities } = data;
         if (inOnePiece !== undefined || !isObject(entities)) return true;

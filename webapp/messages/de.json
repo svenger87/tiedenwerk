@@ -2428,7 +2428,7 @@
       "pinToOpenHeading": "Öffnen nur mit PIN",
       "pinToOpenLabel": "PIN verlangen",
       "pinToOpenHint": "Wer am Bildschirm ein Schloss aufschließt, eine Alarmanlage ausschaltet oder Garage oder Tor öffnet, gibt jedes Mal die Einstellungs-PIN ein. Das gilt auch für Szenen und Skripte, die das tun. Abschließen, Scharfschalten und Schließen geht immer ohne PIN.",
-      "pinToOpenLimits": "Einen Antrieb, von dem Home Assistant nicht sagt, was er bewegt, behandelt Tiedenwerk wie ein Tor. Mit „Anzeigen als“ machst du ihn dort zum Rollladen. Schalter und Taster fragen nicht, auch wenn sie eine Tür bewegen.",
+      "pinToOpenLimits": "Einen Antrieb, von dem Home Assistant nicht sagt, was er bewegt, behandelt Tiedenwerk wie ein Tor. Mit „Anzeigen als“ machst du ihn dort zum Rollladen. Schalter und Taster fragen nicht, auch wenn sie eine Tür bewegen. Auch ein Skript fragt nicht, wenn es auf einem anderen Weg öffnet, zum Beispiel mit einem Shell- oder REST-Befehl, über MQTT oder mit einem Ereignis.",
       "pinToOpenNoPin": "Dafür brauchst du zuerst eine Einstellungs-PIN.",
       "pinToOpenSetPin": "PIN festlegen"
     },

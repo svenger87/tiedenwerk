@@ -2428,7 +2428,7 @@
       "pinToOpenHeading": "Ouvrir avec le code PIN",
       "pinToOpenLabel": "Demander le code PIN",
       "pinToOpenHint": "Déverrouiller une serrure, désarmer une alarme et ouvrir un garage ou un portail sur un écran demandent à chaque fois le code PIN des paramètres, tout comme les scènes et les scripts qui le font. Verrouiller, armer et fermer ne le demandent jamais.",
-      "pinToOpenLimits": "Un volet dont Home Assistant n'indique pas le type est traité comme un portail ; « Afficher comme » permet d'y indiquer un store. Les interrupteurs et les boutons ne demandent rien, même s'ils actionnent une porte.",
+      "pinToOpenLimits": "Un volet dont Home Assistant n'indique pas le type est traité comme un portail ; « Afficher comme » permet d'y indiquer un store. Les interrupteurs et les boutons ne demandent rien, même s'ils actionnent une porte. Un script qui ouvre autrement ne demande rien non plus, par exemple avec une commande shell ou REST, par MQTT ou par un événement.",
       "pinToOpenNoPin": "Il faut d'abord un code PIN des paramètres.",
       "pinToOpenSetPin": "Définir un code PIN"
     },
