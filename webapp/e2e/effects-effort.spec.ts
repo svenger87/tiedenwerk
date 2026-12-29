@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { act, createElement } from "react";
+import { act, createElement, type FunctionComponent } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { WeatherEffect } from "../src/lib/weather-effects";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { freshModules } from "./helpers/fresh-modules";
 
 /**
  * The moving scenes step down on a device whose frames stay late
@@ -12,6 +15,7 @@ import { domRender, type DomRender } from "./helpers/dom-render";
 type Effort = typeof import("../src/lib/effects-effort");
 let dom: DomRender;
 let effort: Effort;
+let oldModules: () => void;
 
 /** The module as a page that has just loaded has it. */
 function load(): Effort {
@@ -20,6 +24,7 @@ function load(): Effort {
 }
 
 test.beforeEach(async () => {
+  oldModules = freshModules(/effects-effort|weather-effects/);
   dom = await domRender();
   (globalThis as { localStorage?: Storage }).localStorage = dom.window.localStorage;
   dom.window.localStorage.clear();
@@ -29,6 +34,7 @@ test.afterEach(async () => {
   await dom.render(null);
   dom.window.localStorage.clear();
   dom.close();
+  oldModules();
 });
 
 /** Draws for `seconds`, `gap(i)` ms apart, as the scene does; returns the time after. */
@@ -173,4 +179,69 @@ test("Settings says so on that device, and has the way back; nothing on one that
     dom.window.dispatchEvent(new dom.window.CustomEvent("tiedenwerk:motion-change"));
   });
   expect(text()).toBe("");
+});
+
+test("a scene that runs gets its flakes back with full effects, and none of them appears or goes at once", async () => {
+  /** How strongly each flake of the last picture was drawn. */
+  let flakes: number[] = [];
+  const contextOf = (canvas: HTMLCanvasElement) => {
+    const known: Record<string, unknown> = {
+      globalAlpha: 1,
+      clearRect: () => canvas.dataset.testid === "weather-effects-motion" && (flakes = []),
+      drawImage: () => canvas.dataset.testid === "weather-effects-motion" && flakes.push(known.globalAlpha as number),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+    };
+    return new Proxy(known, { get: (all, name: string) => all[name] ?? (() => {}) });
+  };
+  const contexts = new WeakMap<HTMLCanvasElement, unknown>();
+  dom.window.HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+    if (!contexts.has(this)) contexts.set(this, contextOf(this));
+    return contexts.get(this);
+  } as never;
+  dom.window.localStorage.setItem(effort.EFFECTS_STORAGE_KEY, "1");
+  load();
+  const { WeatherEffects } = require("../src/components/weather-effects") as typeof import("../src/components/weather-effects");
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const scene = createElement(WeatherEffects as FunctionComponent<{ preview: WeatherEffect[] }>, { preview: ["snow"] });
+  await dom.render(
+    createElement(QueryClientProvider, { client }, createElement(NextIntlClientProvider, { locale: "de", messages: {}, timeZone: "Europe/Berlin" } as never, scene)),
+  );
+  await dom.wait(200);
+  const few = flakes.length;
+  expect(few).toBeGreaterThan(20);
+
+  await act(async () => effort.chooseFullEffects());
+  await dom.wait(100);
+  // Twice as many, the new ones still faint (a flake is drawn at 0.25 at least).
+  expect(flakes.length).toBeGreaterThanOrEqual(few * 2 - 2);
+  expect(flakes.filter((alpha) => alpha < 0.2).length).toBeGreaterThanOrEqual(few - 2);
+  const settled = async (done: () => boolean) => {
+    // A busy machine draws fewer pictures, and the scene's clock runs slower then.
+    for (let i = 0; i < 50 && !done(); i++) await dom.wait(100);
+  };
+  await dom.wait(1_500);
+  await settled(() => flakes.every((alpha) => alpha >= 0.2));
+  expect(flakes.filter((alpha) => alpha < 0.2)).toEqual([]);
+  const all = flakes.length;
+
+  // Down a step and back before the flakes have gone: as many as before in the end, not more.
+  await act(async () => {
+    dom.window.localStorage.setItem(effort.EFFECTS_STORAGE_KEY, "1");
+    dom.window.dispatchEvent(new dom.window.StorageEvent("storage", { key: effort.EFFECTS_STORAGE_KEY }));
+  });
+  await dom.wait(500);
+  await act(async () => effort.chooseFullEffects());
+  await dom.wait(1_500);
+  await settled(() => flakes.length === all);
+  expect(flakes).toHaveLength(all);
+  // Down for good: half of them, once the others have faded.
+  await act(async () => {
+    dom.window.localStorage.setItem(effort.EFFECTS_STORAGE_KEY, "1");
+    dom.window.dispatchEvent(new dom.window.StorageEvent("storage", { key: effort.EFFECTS_STORAGE_KEY }));
+  });
+  await dom.wait(1_500);
+  await settled(() => flakes.length === all / 2);
+  expect(flakes).toHaveLength(all / 2);
+  client.clear();
 });

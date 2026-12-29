@@ -474,12 +474,12 @@ interface Particle {
   age: number;
   sprite?: HTMLCanvasElement;
   far?: boolean;
-  /** Fading out for good, by this much alpha a second. */
-  leaving?: number;
+  /** On its way to this alpha, by so much a second; at 0 it is gone for good. */
+  fade?: { to: number; by: number };
 }
 
-/** How long the particles too many for a slow device take to fade, s. */
-const LEAVE_S = 1.5;
+/** How long particles take to fade when a device steps down, or gets its full effects back, s. */
+const FADE_S = 1.5;
 
 /**
  * The weather's layer of the scene: everything it draws behind the widgets,
@@ -497,7 +497,7 @@ function weatherLayer(
 ) {
   const has = new Set(effects);
   let thinned = effortLevel() >= FEWER;
-  const share = (intensity === "normal" ? 1 : 0.6) * (thinned ? 0.5 : 1);
+  const share = intensity === "normal" ? 1 : 0.6;
   let width = 0;
   let height = 0;
   const resize = () => {
@@ -557,8 +557,28 @@ function weatherLayer(
   };
 
   const particles: Particle[] = [];
+  /** How many of each kind there are at full effects. */
+  const full: Array<[Kind, number]> = [];
   const add = (kind: Kind, n: number) => {
-    for (let i = 0; i < Math.round(n * share); i++) particles.push(spawn(kind, true));
+    full.push([kind, Math.round(n * share)]);
+    for (let i = 0; i < Math.round(n * share * (thinned ? 0.5 : 1)); i++) particles.push(spawn(kind, true));
+  };
+  /** Every second one fades away. */
+  const thin = () => {
+    particles.forEach((p, i) => {
+      // One that is still faint itself goes at the same pace, not slower.
+      if (i % 2 === 1) p.fade = { to: 0, by: -Math.max(p.alpha, 0.3) / FADE_S };
+    });
+  };
+  /** The missing ones fade in where they are; those on their way out still go. */
+  const refill = () => {
+    for (const [kind, count] of full) {
+      const staying = particles.filter((p) => p.kind === kind && p.fade?.to !== 0).length;
+      for (let i = staying; i < count; i++) {
+        const p = spawn(kind, true);
+        particles.push({ ...p, alpha: 0, fade: { to: p.alpha, by: p.alpha / FADE_S } });
+      }
+    }
   };
   if (has.has("snow")) {
     add("flake", 55);
@@ -686,11 +706,10 @@ function weatherLayer(
 
   const drawFrame = (t: number, dt: number, level: Effort) => {
     ctx.clearRect(0, 0, width, height);
-    if (level >= FEWER && !thinned) {
-      thinned = true;
-      particles.forEach((p, i) => {
-        if (i % 2 === 1) p.leaving = p.alpha / LEAVE_S;
-      });
+    if (level >= FEWER !== thinned) {
+      thinned = !thinned;
+      if (thinned) thin();
+      else refill();
     }
 
     if (has.has("heat")) {
@@ -712,17 +731,28 @@ function weatherLayer(
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      if (p.leaving) {
-        p.alpha -= p.leaving * dt;
-        if (p.alpha <= 0 || offscreen(p)) {
+      if (p.fade) {
+        const { to, by } = p.fade;
+        p.alpha += by * dt;
+        if (to === 0 && p.alpha <= 0) {
           particles.splice(i--, 1);
           continue;
+        }
+        if (by > 0 && p.alpha >= to) {
+          p.alpha = to;
+          p.fade = undefined;
         }
       }
       p.x += (p.vx + (p.kind === "flake" || p.kind === "speck" ? Math.sin(t / 1100 + p.phase) * 16 : 0)) * dt;
       p.y += (p.vy + (p.kind === "leaf" ? Math.sin(t / 420 + p.phase) * 45 : 0)) * dt;
       p.angle += p.spin * dt;
-      if (p.kind === "mist" && p.x - (p.sprite!.width * p.size) / 2 > width) {
+      // Out of sight before it had faded: gone as well, no new one for it.
+      const mistOut = p.kind === "mist" && p.x - (p.sprite!.width * p.size) / 2 > width;
+      if (p.fade?.to === 0 && (mistOut || offscreen(p))) {
+        particles.splice(i--, 1);
+        continue;
+      }
+      if (mistOut) {
         particles[i] = spawn("mist", false);
       } else if (offscreen(p)) {
         if (p.kind === "drop" && !p.far && splashes.length < (level >= FEWER ? 8 : 24)) splashes.push(spawn("splash", false));
