@@ -7,6 +7,10 @@ import { feedIsCurrent } from "@/lib/realtime/feed-state";
 import { useFamilyStore } from "@/stores/family-store";
 import { useLiveBackstop } from "./use-live-backstop";
 
+/** The first wait after a request that failed while nothing is known yet; it doubles from there, up to a minute. */
+const RETRY_MS = 5_000;
+const RETRY_MAX_MS = 60_000;
+
 /** What the navigation shows of the family's data (lib/nav-summary.ts), kept fresh by the change feed (hooks/use-realtime.ts). */
 export function useNavSummary() {
   const familyId = useFamilyStore((s) => s.family?.id);
@@ -15,7 +19,10 @@ export function useNavSummary() {
   return useQuery({
     queryKey: navSummaryKey(familyId),
     enabled: Boolean(familyId),
-    refetchInterval: backstop,
+    // Without a first answer most entries are missing (a server that was just
+    // restarting), so that is not left until the next backstop.
+    refetchInterval: ({ state }) =>
+      state.data === undefined && state.errorUpdateCount > 0 ? Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** (state.errorUpdateCount - 1)) : backstop,
     queryFn: async (): Promise<NavSummary> => {
       const r = await fetch("/api/nav-summary");
       if (!r.ok) throw new Error(`nav-summary: ${r.status}`);

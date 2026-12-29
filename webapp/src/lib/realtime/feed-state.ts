@@ -12,7 +12,7 @@ const HEARD_WITHIN_MS = 35_000;
 let following = false;
 let heardAt = 0;
 
-/** The stream is open, and what changed before it was has been asked for. */
+/** The server has said that it hears every change, and what changed before has been asked for. An open stream alone does not say so. */
 export function feedFollows(now = Date.now()): void {
   following = true;
   heardAt = now;

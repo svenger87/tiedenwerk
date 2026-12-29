@@ -55,7 +55,7 @@ export function useVisibleNavItems(includeUserHidden = false): NavEntry[] {
   const { data: haSettings, isPending: haPending } = useHomeAssistantStatus();
   const navOrder = useNavOrder();
   const hiddenItems = useHiddenNavItems();
-  const { data: summary, isPending: summaryPending } = useNavSummary();
+  const { data: summary } = useNavSummary();
 
   // Call every plugin's useOwnDataCount in stable registry order.
   // PLUGINS is module-level + readonly (see plugins/registry.ts), so
@@ -88,8 +88,8 @@ export function useVisibleNavItems(includeUserHidden = false): NavEntry[] {
 
     if (item.href === SCHEDULE_HREF) {
       // Shown while loading, and when it could not be read: no flicker-hide.
-      if (summaryPending || summary?.subjects === null || summary?.schedules === null) return true;
-      return (summary?.subjects ?? 0) > 0 || (summary?.schedules ?? 0) > 0;
+      if (summary?.subjects == null || summary.schedules == null) return true;
+      return summary.subjects > 0 || summary.schedules > 0;
     }
 
     // Plugin-contributed nav items: first check if the plugin is enabled

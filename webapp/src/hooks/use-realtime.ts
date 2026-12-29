@@ -567,22 +567,26 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
         // everything is read once more. The batch never cancels a read still
         // under way, so a query whose first fetch has not come back is not
         // asked twice.
+        // An open stream is not yet a feed to rely on (feedFollows): the
+        // server may not be hearing the database, or not yet. `recent` or
+        // `resync` says that it does.
         stopWaiting();
         if (openedBefore) {
           resyncRef.current();
-          feedFollows();
           return;
         }
         openedBefore = true;
         waitingForRecent = setTimeout(() => {
           waitingForRecent = null;
           resyncRef.current();
-          feedFollows();
         }, RECENT_WAIT_MS);
       };
 
       es.addEventListener("recent", (event) => {
-        if (disposed || !waitingForRecent) return;
+        if (disposed) return;
+        feedFollows();
+        // A later stream, or an answer after the wait: everything is being read again already.
+        if (!waitingForRecent) return;
         stopWaiting();
         let recent: unknown = null;
         try {
@@ -591,7 +595,6 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
           // Unreadable: read everything.
         }
         catchUpRef.current(recent);
-        feedFollows();
       });
 
       // This device's own sensor saw somebody come or go (hooks/use-presence.ts).

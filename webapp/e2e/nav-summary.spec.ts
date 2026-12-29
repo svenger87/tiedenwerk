@@ -44,6 +44,8 @@ let dom: DomRender;
 let client: QueryClient;
 let requests: string[];
 let summary: NavSummary;
+/** GET /api/nav-summary answers 500. */
+let broken = false;
 let notes: unknown[];
 /** Added to the clock. */
 let later = 0;
@@ -58,6 +60,7 @@ test.describe("in the browser", () => {
     summary = { ...NOTHING };
     notes = [];
     later = 0;
+    broken = false;
     Date.now = () => realNow() + later;
     g.EventSource = FakeEventSource;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family, device: { id: "d", family_id: FAMILY } as Device });
@@ -65,6 +68,7 @@ test.describe("in the browser", () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = new URL(String(input instanceof Request ? input.url : input), "http://localhost");
       requests.push(url.pathname);
+      if (broken && url.pathname === "/api/nav-summary") return new Response("{}", { status: 500 });
       const body =
         url.pathname === "/api/nav-summary" ? summary
         : url.pathname === "/rest/v1/notes" ? notes
@@ -169,6 +173,24 @@ test.describe("in the browser", () => {
     expect(text()).toContain("/schedule");
   });
 
+  test("the first request failing as a whole hides no timetable, and is made again soon", async () => {
+    summary = { ...NOTHING, subjects: 3, vehicles: 1 };
+    broken = true;
+    await show(createElement(App, { view: "home" }));
+    // The live updates themselves are fine: the poll alone would come after five minutes.
+    await connect();
+    await until(() => count("/api/nav-summary") >= 1);
+    await dom.wait(100);
+    expect(text()).toContain("/schedule");
+    broken = false;
+    expect(await until(() => text().includes("/vehicles"), 12_000)).toBe(true);
+    expect(text()).toContain("/schedule");
+    // Read: from here on it is as rare as ever.
+    const asked = count("/api/nav-summary");
+    await dom.wait(6_000);
+    expect(count("/api/nav-summary")).toBe(asked);
+  });
+
   test("something saved here shows in the navigation without the change feed too", async () => {
     await show(createElement(App, { view: "home" }));
     await until(() => count("/api/nav-summary") === 1);
@@ -200,6 +222,54 @@ test.describe("in the browser", () => {
     await show(createElement(App, { view: "home" }));
     await show(createElement(App, { view: "notes" }));
     expect(await until(() => count("/rest/v1/notes") === 2)).toBe(true);
+  });
+
+  /** Whether this screen takes the feed for running: a save is not followed by a read, nor are notes 102 s old. */
+  const reliesOnFeed = async () => {
+    await show(createElement(App, { view: "home" }));
+    await dom.wait(50);
+    requests = [];
+    await act(async () => dom.document.querySelector("button")!.click());
+    await dom.wait(100);
+    const afterSave = count("/api/nav-summary");
+    later += 102_000;
+    await FakeEventSource.last.send("ping");
+    await show(createElement(App, { view: "notes" }));
+    await dom.wait(100);
+    expect(count("/rest/v1/notes"), "a save and an old list go by the same rule").toBe(afterSave);
+    return afterSave === 0;
+  };
+
+  test("a stream on a server that hears nothing is not relied on, however long it is open, until the server says it is back", async () => {
+    await show(createElement(App, { view: "notes" }));
+    await until(() => count("/rest/v1/notes") === 1);
+    await FakeEventSource.last.open();
+    await FakeEventSource.last.send("down");
+    // Past the moment at which the page stops waiting for `recent`.
+    await dom.wait(2_500);
+    expect(await reliesOnFeed()).toBe(false);
+    await FakeEventSource.last.send("resync");
+    await dom.wait(400);
+    expect(await reliesOnFeed()).toBe(true);
+  });
+
+  test("an open stream alone does not show that the server hears the changes: not the first, not a later one", async () => {
+    await show(createElement(App, { view: "notes" }));
+    await until(() => count("/rest/v1/notes") === 1);
+    // The server is still connecting to its database: neither `down` nor `recent`.
+    await FakeEventSource.last.open();
+    await dom.wait(2_500);
+    expect(await reliesOnFeed()).toBe(false);
+    await FakeEventSource.last.send("resync");
+    await dom.wait(400);
+    expect(await reliesOnFeed()).toBe(true);
+
+    await act(async () => FakeEventSource.last.onerror?.());
+    await FakeEventSource.last.open();
+    await dom.wait(400);
+    expect(await reliesOnFeed()).toBe(false);
+    await FakeEventSource.last.send("recent", { coversMs: 100, tables: {} });
+    expect(await reliesOnFeed()).toBe(true);
   });
 
   test("a change made while the page was not open is there when it opens", async () => {
