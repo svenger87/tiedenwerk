@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 implemented: the Home Assistant driver, shipped in 1.9.0 (#248, power #258). Of M3, the Home Assistant library browsing shipped in 1.9.0 too (#259). The rest, M2's native drivers (UPnP renderer, Frontier Silicon, manual add, dedup grouping) and M3's Frontier Silicon nav lists, is won't do (owner, 2026-12-03) |
+| **Status** | M1 implemented: the Home Assistant driver, shipped in 1.9.0 (#248, power #258). Of M3, the Home Assistant library browsing shipped in 1.9.0 too (#259). The rest, M2's native drivers (UPnP renderer, Frontier Silicon, manual add, dedup grouping) and M3's Frontier Silicon nav lists, is won't do (owner, 2026-12-03). Added since: a direct Music Assistant driver with its library, queue, grouping and transfer (December 2026) |
 | **Date** | 2026-09-07 |
 | **Target release** | unscheduled |
 | **Depends on** | the plugin contract (`src/plugins/types.ts`), the Home Assistant integration |
@@ -356,8 +356,8 @@ Two browser-level guards, run under **WebKit as well as Chromium**:
 
 - The discovery sidecar (§4, tier 2) — after the plugin works.
 - Chromecast, Echo, Apple native support (§6).
-- Multi-room grouping. It needs a room concept Kinboard does not have, and the
-  chosen widget behaviour (one device at a time) does not require one.
+- Multi-room grouping for Home Assistant players. (Music Assistant players can
+  be grouped since December 2026: that server keeps the groups.)
 - Starting playback from the dashboard (decision 4).
 
 ## 11. Delivery order
