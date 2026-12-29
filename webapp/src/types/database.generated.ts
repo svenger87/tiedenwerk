@@ -362,6 +362,7 @@ export type Database = {
           family_id: string
           google_calendar_id: string | null
           history_from: string | null
+          history_full_sync_at: string | null
           history_reads_left: number | null
           ics_etag: string | null
           ics_last_error: string | null
@@ -390,6 +391,7 @@ export type Database = {
           family_id: string
           google_calendar_id?: string | null
           history_from?: string | null
+          history_full_sync_at?: string | null
           history_reads_left?: number | null
           ics_etag?: string | null
           ics_last_error?: string | null
@@ -418,6 +420,7 @@ export type Database = {
           family_id?: string
           google_calendar_id?: string | null
           history_from?: string | null
+          history_full_sync_at?: string | null
           history_reads_left?: number | null
           ics_etag?: string | null
           ics_last_error?: string | null

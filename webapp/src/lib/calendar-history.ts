@@ -31,26 +31,44 @@ export interface HistoryState {
   /** The first day this calendar's events are held from; null before its past was read. */
   history_from?: string | null;
   history_reads_left?: number | null;
+  /** last_full_sync_at as the last full read that keeps the past left it (lib/calendar-full-read.ts). */
+  history_full_sync_at?: string | null;
+  last_full_sync_at?: string | null;
 }
 
+const instant = (value: string | null | undefined): number | null => (value ? Date.parse(value) : null);
+
+/**
+ * Whether the last full read was an older version's, which deletes everything
+ * before its window and does not know these columns: after going back to one
+ * and updating again, the past on record is not there any more.
+ */
+const pastLost = (state: HistoryState): boolean => instant(state.last_full_sync_at) !== instant(state.history_full_sync_at);
+
 const triesLeft = (state: HistoryState | null | undefined): number =>
-  Math.min(HISTORY_READ_TRIES, Math.max(0, state?.history_reads_left ?? HISTORY_READ_TRIES));
+  !state || (state.history_from && pastLost(state))
+    ? HISTORY_READ_TRIES
+    : Math.min(HISTORY_READ_TRIES, Math.max(0, state.history_reads_left ?? HISTORY_READ_TRIES));
 
 /** Whether the calendar's past is still to be read, for which "nothing changed" is no answer. */
 export function historyDue(state: HistoryState | null | undefined): boolean {
-  return !state?.history_from && triesLeft(state) > 0;
+  return (!state?.history_from || pastLost(state)) && triesLeft(state) > 0;
 }
 
 export function firstReadFrom(now: Date): Date {
   return new Date(now.getTime() - CALENDAR_FIRST_READ_PAST_DAYS * DAY_MS);
 }
 
-/** What to record after a read: `from` is where the past read now begins, null when that read failed. */
-export function afterHistoryRead(state: HistoryState | null | undefined, from: Date | null, windowStart: Date): HistoryState {
+/**
+ * What to record after a read: `from` is where the past read now begins, null
+ * when that read failed, "undecided" when it said nothing and is to be done again.
+ */
+export function afterHistoryRead(state: HistoryState | null | undefined, from: Date | null | "undecided", windowStart: Date): HistoryState {
   if (!historyDue(state)) return {};
+  if (from === "undecided") return { history_from: null, history_reads_left: triesLeft(state) };
   const left = triesLeft(state) - 1;
   if (from) return { history_from: from.toISOString().slice(0, 10), history_reads_left: 0 };
-  return left > 0 ? { history_reads_left: left } : { history_from: windowStart.toISOString().slice(0, 10), history_reads_left: 0 };
+  return left > 0 ? { history_from: null, history_reads_left: left } : { history_from: windowStart.toISOString().slice(0, 10), history_reads_left: 0 };
 }
 
 /** The newest FIRST_READ_MAX_EVENTS of a first read's past, and the day they begin. */
@@ -68,6 +86,10 @@ export function pastOf<E extends IcsEvent>(feed: SourceFeed<E>, from: Date, wind
 
 /** An event as it is stored: what is needed of it here. */
 export interface StoredPast {
+  title?: unknown;
+  all_day?: unknown;
+  starts_on?: unknown;
+  ends_on?: unknown;
   start_at?: unknown;
   end_at?: unknown;
 }
@@ -77,30 +99,43 @@ const seriesOf = (uid: string) => uid.replace(/__\d{4}-\d\d-\d\dT[\d:.]+Z$/, "")
 
 const time = (value: unknown): number => (typeof value === "string" ? Date.parse(value) : NaN);
 
+/** The same event whatever its id: an all-day one by its dates, because its times are the server's here and the family's there. */
+const contentOf = (row: StoredPast): string =>
+  JSON.stringify(row.all_day && row.starts_on ? [row.title, row.starts_on, row.ends_on] : [row.title, time(row.start_at), time(row.end_at)]);
+
 /**
  * Of the stored events the read did not bring: which are gone (`gone`), and
  * which events from before the window the source has instead (`past`).
  *
  * `missing` are by the source's own id. `replaced`: the calendar has another
  * address now and nothing in common with what is stored, so none of it is
- * this calendar's past.
+ * this calendar's past. `undecided`: it answered without a single event, which
+ * tells neither, so nothing that took place goes yet.
+ *
+ * `read` is everything the read brought. Some sources give their events new
+ * ids each time; a stored event that came again under another id is replaced
+ * by it, or every sync would leave a copy while it is at the window's edge.
  */
 export function reconcilePast<E extends IcsEvent>({
   missing,
+  read,
   feed,
   windowStart,
   now,
   replaced = false,
+  undecided = false,
 }: {
   missing: ReadonlyMap<string, StoredPast>;
+  read: Iterable<StoredPast>;
   feed: SourceFeed<E>;
   windowStart: Date;
   now: Date;
   replaced?: boolean;
+  undecided?: boolean;
 }): { past: E[]; gone: Set<string> } {
   // A day of margin: an all-day event ends at the family's midnight here and
   // at the server's there, and must not count as deleted for the hours between.
-  const until = new Date(windowStart.getTime() + DAY_MS);
+  const until = undecided ? now : new Date(windowStart.getTime() + DAY_MS);
   // One day short of what the clean-up removes, or a series would bring it back every time.
   const horizon = now.getTime() - (CALENDAR_HISTORY_DAYS - 1) * DAY_MS;
   const isPast = (row: StoredPast) => time(row.end_at) < until.getTime();
@@ -108,6 +143,7 @@ export function reconcilePast<E extends IcsEvent>({
   const byEvent = new Map<string, [string, StoredPast][]>();
   for (const [uid, row] of missing) byEvent.set(seriesOf(uid), [...(byEvent.get(seriesOf(uid)) ?? []), [uid, row]]);
 
+  const again = new Set([...read].map(contentOf));
   const past: E[] = [];
   const gone = new Set<string>();
   for (const [event, rows] of byEvent) {
@@ -121,7 +157,7 @@ export function reconcilePast<E extends IcsEvent>({
     const uids = new Set(listed?.map((e) => e.uid));
     for (const [uid, row] of rows) {
       if (uids.has(uid)) continue;
-      if (!isPast(row) || replaced || (listed && time(row.start_at) >= from)) gone.add(uid);
+      if (!isPast(row) || replaced || again.has(contentOf(row)) || (listed && time(row.start_at) >= from)) gone.add(uid);
     }
   }
   return { past, gone };

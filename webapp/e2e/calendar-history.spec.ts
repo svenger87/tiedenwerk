@@ -37,6 +37,25 @@ const single = (uid: string, days: number, title = `Termin ${uid}`) => ({
   uid, from: days, to: days,
   text: ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, `DTSTART:${stamp(at(days))}`, `DTEND:${stamp(at(days, 10))}`, "END:VEVENT"].join("\r\n"),
 });
+const allDay = (uid: string, days: number, title: string) => {
+  const date = (d: number) => at(d).toISOString().slice(0, 10).replaceAll("-", "");
+  return { uid, from: days, to: days, text: ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, `DTSTART;VALUE=DATE:${date(days)}`, `DTEND;VALUE=DATE:${date(days + 1)}`, "END:VEVENT"].join("\r\n") };
+};
+/** Runs `body` with the clock `ms` ahead. */
+async function later<T>(ms: number, body: () => Promise<T>): Promise<T> {
+  const RealDate = Date;
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [RealDate.now() + ms]) as [number]));
+    }
+    static now() { return RealDate.now() + ms; }
+  } as DateConstructor;
+  try {
+    return await body();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
 const weekly = (uid: string, firstDay: number, { hour = 15, title = "Turnen", until = 100, more = "" } = {}) => ({
   uid, from: firstDay, to: until,
   text: ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, `DTSTART:${stamp(at(firstDay, hour))}`, `DTEND:${stamp(at(firstDay, hour + 1))}`,
@@ -180,12 +199,13 @@ for (const { name, prefix, row, sync } of SOURCES) {
 
     test("a series moved to another time leaves none of its old dates, in the past either", async () => {
       alreadyRead();
-      source = [weekly("w", -100)];
+      // From day -102, so that no date falls on the day the window begins or ends on.
+      source = [weekly("w", -102)];
       await sync();
-      for (let d = -100; d < -30; d += 7) stored(`w__${at(d, 15).toISOString()}`, d, { start_at: at(d, 15).toISOString(), end_at: at(d, 16).toISOString() });
+      for (let d = -102; d < -30; d += 7) stored(`w__${at(d, 15).toISOString()}`, d, { start_at: at(d, 15).toISOString(), end_at: at(d, 16).toISOString() });
       expect(hours()).toEqual([15]);
       const dates = days();
-      source = [weekly("w", -100, { hour: 17, title: "Schwimmen" })];
+      source = [weekly("w", -102, { hour: 17, title: "Schwimmen" })];
       expect(await sync()).toMatchObject({ success: true });
       expect(hours()).toEqual([17]);
       expect(days()).toEqual(dates);
@@ -207,6 +227,38 @@ for (const { name, prefix, row, sync } of SOURCES) {
       source = [];
       await sync();
       expect(days()).toEqual([-86, -79]);
+    });
+
+    test("a source that gives its events new ids every time leaves one copy when they leave the window", async () => {
+      alreadyRead();
+      const list = (n: number, prefix: string) => [single(`${prefix}-a-${n}`, -29, "Training"), allDay(`${prefix}-b-${n}`, -29, "Papiertonne")];
+      for (let hours = 0; hours <= 96; hours += 3) {
+        source = list(hours, "x");
+        expect(await later(hours * 3_600_000, sync)).toMatchObject({ success: true });
+        expect(tables.events.map((e) => e.title).sort(), `${hours} hours on`).toEqual(["Papiertonne", "Training"]);
+      }
+    });
+
+    test("an older version that read in full in between has the year read again", async () => {
+      source = [single("spring", -100), single("soon", 5)];
+      await sync();
+      expect(days()).toEqual([-100, 5]);
+      // It deletes what is older than the window, and records its read as it knows how to.
+      tables.events = tables.events.filter((e) => e.title !== "Termin spring");
+      calendar().last_full_sync_range_days = 60;
+      calendar().last_full_sync_at = new Date(Date.now() + 1000).toISOString();
+      oldestAnswered = 60;
+      if (name === "CalDAV") {
+        await sync();
+        expect(calendar(), "a year the server did not answer is still due").toMatchObject({ history_from: null, history_reads_left: HISTORY_READ_TRIES - 1 });
+      }
+      oldestAnswered = Infinity;
+      await sync();
+      expect(days()).toEqual([-100, 5]);
+      expect(calendar().history_reads_left).toBe(0);
+      tables.events = tables.events.filter((e) => e.title !== "Termin spring");
+      await sync();
+      expect(days(), "once").toEqual([5]);
     });
 
     test("an event whose change was never sent, and one without an id there, stay", async () => {
@@ -241,6 +293,37 @@ test("ICS: another address takes the old calendar's past along, a renewed link t
   source = [single("e-5", -5), single("new", 3)];
   await syncIcsCalendar(CAL, `${FEED}/b.ics`, null, null, []);
   expect(titles()).toEqual(["ics:e-5", "ics:e-500", "ics:new"]);
+});
+
+test("ICS: an empty answer from a new address does not decide whose past this is", async () => {
+  const start = () => {
+    tables = { calendars: [{ id: CAL, family_id: FAMILY, person_id: null, ics_url: `${FEED}/b.ics`, caldav_url: null, history_from: null, history_reads_left: null }], events: [], settings: [] };
+    for (const d of [-500, -5, 5]) tables.events.push({ id: `o${d}`, calendar_id: CAL, google_event_id: `ics:e${d}`, title: "Alt", unsent_at: null, start_at: at(d).toISOString(), end_at: at(d, 10).toISOString(), all_day: false });
+    source = [];
+  };
+  const sync = () => syncIcsCalendar(CAL, `${FEED}/b.ics`, null, null, []);
+  const ids = () => tables.events.map((e) => e.google_event_id).sort();
+  start();
+  for (let i = 0; i <= HISTORY_READ_TRIES; i++) {
+    expect(await sync()).toMatchObject({ success: true });
+    expect(ids(), "what is ahead goes, what took place waits").toEqual(["ics:e-5", "ics:e-500"]);
+    expect(calendar().history_from, "the year is still to be read").toBeNull();
+  }
+  // The same calendar: it shares an event, though it lists the oldest no more.
+  source = [single("e-5", -5), single("e5", 5), single("e-100", -100)];
+  await sync();
+  expect(ids()).toEqual(["ics:e-100", "ics:e-5", "ics:e-500", "ics:e5"]);
+  expect(calendar().history_from).not.toBeNull();
+  // Read once, an empty answer means empty: inside the window everything goes.
+  source = [];
+  await sync();
+  expect(ids()).toEqual(["ics:e-100", "ics:e-500"]);
+
+  start();
+  await sync();
+  source = [single("new", 3)];
+  await sync();
+  expect(ids(), "another calendar").toEqual(["ics:new"]);
 });
 
 test("CalDAV: a server that does not manage a year still gives what is ahead, and is asked a few times only", async () => {

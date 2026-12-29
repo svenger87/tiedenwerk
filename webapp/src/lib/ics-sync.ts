@@ -46,7 +46,7 @@ async function fullReadState(
 ): Promise<(FullReadState & HistoryState) | null> {
   const { data } = await db
     .from("calendars")
-    .select("last_full_sync_at, last_full_sync_range_days, sync_write_failures, history_from, history_reads_left")
+    .select("last_full_sync_at, last_full_sync_range_days, sync_write_failures, history_from, history_reads_left, history_full_sync_at")
     .eq("id", calendarId)
     .maybeSingle();
   return data ?? null;
@@ -166,14 +166,18 @@ export async function syncIcsCalendar(
   // Only what came from the feed, not an event without its id.
   const fromFeed = [...(stored?.bySourceId ?? [])].filter(([id]) => id.startsWith(ICS_ID_PREFIX));
   const uidOf = (sourceId: string) => sourceId.slice(ICS_ID_PREFIX.length);
+  // No past on record: a new calendar, or one whose address was changed
+  // (/api/calendar/feeds). A renewed private link lists the same events, but
+  // its export may still be empty: then the next answer decides.
+  const undecided = readPast && feed.uids.size === 0;
   const { past, gone } = reconcilePast({
     missing: new Map(fromFeed.filter(([id]) => !rows.has(id)).map(([id, row]) => [uidOf(id), row])),
+    read: rows.values(),
     feed,
     windowStart,
     now: new Date(now),
-    // No past on record: a new calendar, or one whose address was changed
-    // (/api/calendar/feeds). A renewed private link lists the same events.
-    replaced: !state?.history_from && !sharesEvents(fromFeed.map(([id]) => uidOf(id)), feed),
+    undecided,
+    replaced: readPast && !undecided && !sharesEvents(fromFeed.map(([id]) => uidOf(id)), feed),
   });
   for (const ev of past) if (!rows.has(`${ICS_ID_PREFIX}${ev.uid}`)) rows.set(`${ICS_ID_PREFIX}${ev.uid}`, toRow(ev));
 
@@ -207,7 +211,7 @@ export async function syncIcsCalendar(
       ics_etag: fetchResult.etag,
       ics_last_error: notSaved > 0 ? EVENTS_NOT_SAVED : null,
       ...afterFullRead(notSaved, state?.sync_write_failures, futureDays, now),
-      ...afterHistoryRead(state, first && notSaved === 0 ? first.from : null, windowStart),
+      ...afterHistoryRead(state, undecided ? "undecided" : first && notSaved === 0 ? first.from : null, windowStart),
     })
     .eq("id", calendarId);
   failed(recordError);

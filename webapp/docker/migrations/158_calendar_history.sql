@@ -11,6 +11,9 @@
 -- it at their next sync.
 -- history_reads_left: how often that read is still tried when the server does
 -- not answer it. NULL: it was not tried yet.
+-- history_full_sync_at: last_full_sync_at once more, written by the versions
+-- that keep the past. When the two differ, an older version read the calendar
+-- in full in between and deleted its past, which is then read again.
 --
 -- Never removed: an event made here that its calendar's server never got, one
 -- with a change that was not sent, and one that began long ago and still runs.
@@ -20,11 +23,14 @@
 
 ALTER TABLE public.calendars ADD COLUMN IF NOT EXISTS history_from DATE;
 ALTER TABLE public.calendars ADD COLUMN IF NOT EXISTS history_reads_left SMALLINT;
+ALTER TABLE public.calendars ADD COLUMN IF NOT EXISTS history_full_sync_at TIMESTAMPTZ;
 
 COMMENT ON COLUMN public.calendars.history_from IS
   'First day this ICS/CalDAV calendar''s events are held from; NULL until its past was read once.';
 COMMENT ON COLUMN public.calendars.history_reads_left IS
   'How often reading an ICS/CalDAV calendar''s past is still tried; NULL: not tried yet.';
+COMMENT ON COLUMN public.calendars.history_full_sync_at IS
+  'last_full_sync_at as a version that keeps the past wrote it; another value there means an older version read since.';
 
 CREATE OR REPLACE FUNCTION public.purge_calendar_history()
 RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$

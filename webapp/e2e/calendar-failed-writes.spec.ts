@@ -261,7 +261,7 @@ for (const source of SOURCES) {
       expect(calendar().last_synced_at).toBeFalsy();
 
       // The weekly read tries once, not three more times.
-      calendar().last_full_sync_at = new Date(Date.now() - 8 * 86_400_000).toISOString();
+      calendar().last_full_sync_at = calendar().history_full_sync_at = new Date(Date.now() - 8 * 86_400_000).toISOString();
       expect(await reads(source.scheduled)).toBe(true);
       expect(await reads(source.scheduled)).toBe(false);
 

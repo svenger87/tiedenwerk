@@ -245,6 +245,7 @@ export async function syncCaldavCalendar(
   const uidOf = (sourceId: string) => sourceId.slice(CALDAV_ID_PREFIX.length);
   const { past, gone } = reconcilePast({
     missing: new Map(fromServer.filter(([id]) => !rows.has(id)).map(([id, row]) => [uidOf(id), row])),
+    read: rows.values(),
     feed: read.feed,
     windowStart: window.start,
     now: new Date(now),
@@ -318,7 +319,7 @@ export async function syncCaldavCalendar(
 }
 
 const CALDAV_COLUMNS =
-  "id, family_id, caldav_url, caldav_server_url, caldav_ctag, caldav_read_only, person_id, last_full_sync_at, last_full_sync_range_days, sync_write_failures, history_from, history_reads_left";
+  "id, family_id, caldav_url, caldav_server_url, caldav_ctag, caldav_read_only, person_id, last_full_sync_at, last_full_sync_range_days, sync_write_failures, history_from, history_reads_left, history_full_sync_at";
 
 /** Per-family mapping rules (see familyMappingRules). Throws on a database error. */
 export async function getMappingRules(familyId: string): Promise<PersonMappingRule[]> {
