@@ -170,6 +170,8 @@
     "last_used_at",
     "revoked_at",
     "settings_unlocked_until",
+    "task_points_approved",
+    "task_points_approved_until",
     "token_hash",
     "user_agent"
   ],

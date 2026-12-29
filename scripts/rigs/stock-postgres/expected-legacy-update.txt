@@ -114,3 +114,7 @@
 # 158_calendar_history.sql: the nightly clean-up of what a subscribed calendar
 # keeps for two years, callable by the server only (calendar-history-db.spec.ts).
 > ^procacl\|public\.purge_calendar_history\(\)\|service_role\|EXECUTE\|f\|t$
+
+# 159_task_points_limit.sql: the trigger function behind the points limit of a
+# task (task-points-limit-db.spec.ts). No screen may call it.
+> ^procacl\|public\.todo_points_limit\(\)\|service_role\|EXECUTE\|f\|t$

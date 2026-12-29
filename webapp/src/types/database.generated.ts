@@ -705,6 +705,8 @@ export type Database = {
           last_used_at: string | null
           revoked_at: string | null
           settings_unlocked_until: string | null
+          task_points_approved: number | null
+          task_points_approved_until: string | null
           token_hash: string
           user_agent: string | null
         }
@@ -717,6 +719,8 @@ export type Database = {
           last_used_at?: string | null
           revoked_at?: string | null
           settings_unlocked_until?: string | null
+          task_points_approved?: number | null
+          task_points_approved_until?: string | null
           token_hash: string
           user_agent?: string | null
         }
@@ -729,6 +733,8 @@ export type Database = {
           last_used_at?: string | null
           revoked_at?: string | null
           settings_unlocked_until?: string | null
+          task_points_approved?: number | null
+          task_points_approved_until?: string | null
           token_hash?: string
           user_agent?: string | null
         }
