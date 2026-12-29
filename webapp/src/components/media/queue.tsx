@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { ArrowUp, ArrowDown, Trash2, Volume2 } from "lucide-react";
-import { playerRequest } from "@/hooks/use-media-player-state";
+import { LIVE_POLL_MS, playerRequest, useMediaLive } from "@/hooks/use-media-player-state";
 import { Button } from "@/components/ui/button";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
@@ -11,10 +11,11 @@ type Item = { queue_item_id: string; name: string; artist?: string; current: boo
 
 export function Queue({ id }: { id: string }) {
   const t = useTranslations("media");
+  const live = useMediaLive();
   const queue = useQuery<{ items: Item[]; remaining: number }>({
     queryKey: ["media-queue", id],
     queryFn: () => playerRequest(id, { kind: "queue" }),
-    refetchInterval: 10000,
+    refetchInterval: live ? LIVE_POLL_MS : 10_000,
   });
   const edit = useMutation({
     mutationFn: (command: object) => playerRequest(id, command),

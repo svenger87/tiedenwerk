@@ -48,6 +48,16 @@ export interface MediaPlayerState {
   targets?: { id: string; name: string; group: boolean; transfer: boolean }[];
 }
 
+/** One Music Assistant player as GET /api/media-players/states answers it. */
+export type MediaPlayerReading = MediaPlayerState & { id: string; name: string; driver: string };
+
+/** The family's players after a change, sent over GET /api/realtime. */
+export interface MediaLivePush {
+  players: MediaPlayerReading[];
+  /** The players whose queue has changed. */
+  queues: string[];
+}
+
 /**
  * One level of a player's library, flattened into a shape every driver can
  * produce. RFC-003 §7: "Browse is one uniform tree ... with each driver

@@ -134,6 +134,14 @@ This is adequate for a household with a handful of players and would not be for
 dozens. If that ever bites, the fix is HA's WebSocket state stream (§5.1) rather
 than a faster poll — the same connection browsing needs.
 
+**Music Assistant is not polled at these rates.** While a screen is connected,
+the server keeps one connection per family open, gathers Music Assistant's
+events, reads the players once and sends them over `GET /api/realtime`
+(`plugins/media/server/live.ts`). The screens then ask every 60s as a check
+behind that. The rates above, and 20s while no player is reachable, apply when
+that connection or the stream is down. Home Assistant's players follow its own
+live connection (`lib/ha/live`).
+
 ### 2.4 Capabilities are state, not configuration
 
 `capabilities` is in the state payload, not a static property of the driver,

@@ -28,6 +28,13 @@ streams audio directly to the speakers. Tiedenwerk uses its
 at `/ws` for authentication, commands and change events. After a disconnect,
 Tiedenwerk reconnects and reads the players again. It does not retry commands.
 
+While a screen is open, the server stays connected and passes changes on: a new
+song, the volume, a jump in the song or a changed queue shows on every screen in
+well under a second, also when it was made in Music Assistant itself. The
+screens then ask only once a minute, as a check. While the server cannot reach
+Music Assistant, the players show **Not reachable** and the screens ask every 20
+seconds.
+
 **Browse** lists tracks, albums, artists, playlists and radio. Favorites filter
 the selected category. Search uses the connected music providers. Selecting a
 result replaces the queue and starts playback. **+** appends it. **Queue** shows

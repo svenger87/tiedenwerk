@@ -32,6 +32,7 @@ const COMMAND_MS = 20000;
 const READ_MS = 5000;
 const LIBRARY_MS = 10000;
 const PONG_MS = 3000;
+const IDLE_MS = 120000;
 const limitOf = (command: string) =>
   command.startsWith("music/") ? LIBRARY_MS : isWrite(command) ? COMMAND_MS : READ_MS;
 const isWrite = (command: string) =>
@@ -39,6 +40,18 @@ const isWrite = (command: string) =>
   (command.startsWith("player_queues/") &&
     command !== "player_queues/all" &&
     command !== "player_queues/items");
+
+/** Follows one family's server, over whichever socket serves it (live.ts). */
+export interface Watcher {
+  /** While set, the socket is not closed for being idle. */
+  held: boolean;
+  up(): void;
+  lost(): void;
+  /** `id` is the player or queue it is about. */
+  event(name: string, id: unknown): void;
+  /** Another address or token, or none. */
+  changed(): void;
+}
 
 // A socket belongs to one family and one credential pair. Never replay a
 // write on reconnect: the first attempt might have reached the speaker.
@@ -54,7 +67,10 @@ export class MusicSocket {
   private snapshots = new Map<string, { at: number; value: Promise<unknown> }>();
   private probe?: NodeJS.Timeout;
   private logged?: Failure;
-  constructor(readonly config: Connection) {}
+  constructor(
+    readonly config: Connection,
+    private readonly watcher: () => Watcher | undefined = () => undefined,
+  ) {}
   /** One line per change, with the host only: the address and the token stay out of the log. */
   private log(failure?: Failure) {
     if (failure === this.logged || this.closed) return;
@@ -103,6 +119,7 @@ export class MusicSocket {
         this.ready = undefined;
         this.snapshots.clear();
         if (!this.closed) {
+          this.watcher()?.lost();
           this.retry = setTimeout(() => {
             void this.connect().catch(() => {});
           }, this.delay);
@@ -125,6 +142,7 @@ export class MusicSocket {
                 this.delay = 500;
                 this.log();
                 resolve();
+                this.watcher()?.up();
                 if (!this.snapshots.has("players/all")) {
                   void this.players().catch(() => ws.terminate());
                   void this.queues().catch(() => {});
@@ -140,6 +158,7 @@ export class MusicSocket {
           // changes and coalesce the next read into a single authoritative sync.
           if (data.event) {
             if (/^(player|queue)/.test(data.event)) this.snapshots.clear();
+            if (!this.closed) this.watcher()?.event(String(data.event), data.object_id);
             return;
           }
           const entry = this.pending.get(data.message_id);
@@ -199,9 +218,10 @@ export class MusicSocket {
   touch(onIdle: () => void) {
     clearTimeout(this.idle);
     this.idle = setTimeout(() => {
+      if (this.watcher()?.held) return this.touch(onIdle);
       this.close();
       onIdle();
-    }, 120000);
+    }, IDLE_MS);
     this.idle.unref();
   }
   close() {
@@ -213,17 +233,28 @@ export class MusicSocket {
   }
 }
 // App Router may bundle the same module separately for different routes.
-const shared = globalThis as typeof globalThis & { musicSockets?: Map<string, MusicSocket> };
+const shared = globalThis as typeof globalThis & {
+  musicSockets?: Map<string, MusicSocket>;
+  musicWatchers?: Map<string, Watcher>;
+};
 const sockets = (shared.musicSockets ??= new Map<string, MusicSocket>());
-export function disconnect(family: string) {
-  sockets.get(family)?.close();
+export const watchers = (shared.musicWatchers ??= new Map<string, Watcher>());
+function drop(family: string) {
+  const socket = sockets.get(family);
+  if (!socket) return;
   sockets.delete(family);
+  socket.close();
+  watchers.get(family)?.lost();
+}
+export function disconnect(family: string) {
+  drop(family);
+  watchers.get(family)?.changed();
 }
 export function connection(family: string, config: Connection) {
   let socket = sockets.get(family);
   if (!socket || socket.config.url !== config.url || socket.config.token !== config.token) {
-    disconnect(family);
-    socket = new MusicSocket(config);
+    drop(family);
+    socket = new MusicSocket(config, () => watchers.get(family));
     sockets.set(family, socket);
   }
   socket.touch(() => sockets.delete(family));
