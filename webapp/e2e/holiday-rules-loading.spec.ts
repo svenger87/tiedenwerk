@@ -111,7 +111,7 @@ test("no day is called a school day before the country's rules are known", async
   const app = createElement(
     QueryClientProvider,
     { client },
-    createElement(NextIntlClientProvider, { locale: "de", messages: require("../messages/de.json"), timeZone: "Europe/Berlin", children: createElement(Breaks) }),
+    createElement(NextIntlClientProvider, { locale: "de", messages: require("../messages/de.json"), timeZone: "Europe/Berlin" } as never, createElement(Breaks)),
   );
   await dom.render(app);
   await says(" true true false");

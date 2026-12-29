@@ -5,7 +5,7 @@ import { resolveRegion } from "./region";
 
 /**
  * The holiday rules in memory, one country at a time. A family lives in one
- * country; the rules of all 38 and the code that reads them were 60 kB in the
+ * country; the rules of all 38 and the code that reads them were 136 kB in the
  * first load of every page with a date on it.
  *
  * lib/holidays/adapter.ts computes from what is here, at once, on every
