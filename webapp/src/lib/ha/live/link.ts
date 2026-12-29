@@ -81,7 +81,7 @@ export class HaLink {
   private link = "";
   private seq = 0;
   private base: UsedEntityBase | null = null;
-  /** What the screens have, by entity, as it was sent. */
+  /** What the screens have, by entity, as it was sent; "" when that is not known. */
   private readonly sent = new Map<string, string>();
   private readonly pending = new Set<string>();
   private list: HaState[] | null = null;
@@ -102,6 +102,10 @@ export class HaLink {
   snapshot(key: string): Snapshot | null {
     if (this.state !== "up" || key !== this.key || !this.socket) return null;
     this.list ??= Array.from(this.socket.states.values());
+    // This reading is ahead of the stream. Whoever gets it has to hear of what is
+    // still waiting even if that goes back before it is sent. Not forgotten but
+    // blanked: one that is gone by then is told as removed.
+    for (const id of this.pending) this.sent.set(id, "");
     const position = this.position();
     return { states: this.list, fetchedAt: Date.now(), tokenRejected: false, ...(position ? { live: position } : {}) };
   }

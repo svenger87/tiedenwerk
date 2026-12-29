@@ -141,6 +141,46 @@ test("readings that never stand still are gathered", async () => {
   expect(deltas()[1].entities[0].state).toBe("219");
 });
 
+test("what a reading showed in between is taken back, though the screens' stream never had it", async () => {
+  start({}, { fast: 400 });
+  used[FAMILY].push("light.new");
+  const lamp = (brightness: number) => ha.change("light.kitchen", "on", { friendly_name: "Küche", brightness });
+  const seen = async (id: string) => (await read()).states.find((s) => s.entity_id === id);
+  live.addScreen(FAMILY);
+  await until(up);
+  lamp(20);
+  await until(() => deltas().length === 1);
+
+  // All of it within the wait for the next message: there, read, and back.
+  const smoke = ha.states.get("binary_sensor.smoke");
+  lamp(90);
+  ha.change("light.new", "on");
+  ha.remove("binary_sensor.smoke");
+  await expect.poll(async () => [(await seen("light.kitchen"))?.attributes.brightness, !!(await seen("light.new")), !!(await seen("binary_sensor.smoke"))], { intervals: [5] }).toEqual([90, true, false]);
+  expect(deltas()).toHaveLength(1);
+  lamp(20);
+  ha.remove("light.new");
+  ha.change("binary_sensor.smoke", "off", smoke?.a);
+
+  await until(() => deltas().length === 2);
+  expect(deltas()[1].entities.find((e) => e.entity_id === "light.kitchen")?.attributes.brightness).toBe(20);
+  expect(deltas()[1].entities.map((e) => e.entity_id).sort()).toEqual(["binary_sensor.smoke", "light.kitchen"]);
+  expect(deltas()[1].removed).toEqual(["light.new"]);
+});
+
+test("a device that goes while a reading is out goes from the screens that did not read", async () => {
+  start({}, { fast: 400 });
+  live.addScreen(FAMILY);
+  await until(up);
+  ha.change("light.kitchen", "on");
+  await until(() => deltas().length === 1);
+  ha.remove("light.kitchen");
+  await expect.poll(async () => (await read()).states.some((s) => s.entity_id === "light.kitchen"), { intervals: [5] }).toBe(false);
+  expect(deltas()).toHaveLength(1);
+  await until(() => deltas().length === 2);
+  expect(deltas()[1].removed).toEqual(["light.kitchen"]);
+});
+
 test("what places somebody stays on the server", async () => {
   ha.put("person.anna", "home", { friendly_name: "Anna", latitude: 52.1, longitude: 9.7 });
   used[FAMILY] = ["person.anna"];
