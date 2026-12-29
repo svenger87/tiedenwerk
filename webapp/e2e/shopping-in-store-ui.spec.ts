@@ -158,6 +158,8 @@ test("'sync now' says the list is up to date only when it is", async ({ page }) 
     // A click in the instant the menu is taken off the page can open it and close it again at once.
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page.getByText(says, { exact: false })).toBeVisible({ timeout: 20_000 });
+    // A tap while the menu is still closing does not open it again.
+    await expect(page.getByRole("menu")).toHaveCount(0);
   };
   const upToDate = page.getByText("Die Liste ist aktuell.");
 
