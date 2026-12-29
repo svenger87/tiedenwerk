@@ -240,10 +240,15 @@ function readParts(lower: string, words: WasteWords): { found: { type: WasteType
 
 /** A calendar entry that may be a collection, told from its title alone. "Dr. Müller" is none. */
 const LOOKS_LIKE_COLLECTION = [
-  /(?:müll|muell)(?!er)|abfall|abfuhr|tonnen?(?!\p{L})|wertstoff|altglas|altkleider|altmetall|sperrgut|schadstoff|gr(?:ü|ue)nschnitt/iu,
+  /(?:müll|muell)(?!er|heim)|abfall|abfuhr|tonnen?(?!\p{L})|wertstoff|altglas|altkleider|altmetall|sperrgut|schadstoff|gr(?:ü|ue)nschnitt/iu,
   /(?<!\p{L})(?:bins?|refuse|rubbish|trash|garbage|waste|recycling|poubelles?|déchets?|dechets?|encombrants)(?!\p{L})/iu,
   /垃圾|回收/u,
 ];
+
+/** What is collected beside the bins, each a word of its own: next to a known bin "Glas" is one, "Glashütte" is a town. */
+const COLLECTED = /(?<!\p{L})(?:glas|metall|schrott|elektro\p{L}*|laub|windeln?|grüngut|gruengut|christb(?:ä|ae)ume?|weihnachtsb(?:ä|ae)ume?|textilien|glass|metal|garden|verre|métal|textiles?)(?!\p{L})/iu;
+/** "LVP", "PPK". */
+const ABBREVIATION = /^\p{Lu}{2,5}$/u;
 
 /** Words around a bin's name that say nothing about which bin it is. */
 const FILLER = /(?<!\p{L})(?:abholung|abfuhr|leerung|entleerung|collection|pickup|collecte|der|die|das|des|von|the|of|for|du|de|la)(?!\p{L})/giu;
@@ -254,7 +259,9 @@ const PLACE_OR_TIME = /\s[-–—]\s.*|[([].*|\d.*|(?<!\p{L})(?:tour|bezirk|gebi
  * The word of an entry that names no bin the app knows, to give to one: "LVP"
  * for "Restmüll, LVP Tour 4". Null when the entry is read in full. Without a
  * waste calendar (`waste` false) only a title that looks like a collection is
- * asked about, so a dentist's appointment is not.
+ * asked about, so a dentist's appointment is not. Beside a bin the app knows,
+ * what else the title says is often a place ("Restmüll, Musterstadt"), so there
+ * only what sounds like a collection or is an abbreviation is.
  *
  * Adding the answer to a bin makes the entry known: when the short form would
  * not be found in the title, the title itself is the word.
@@ -266,13 +273,18 @@ export function unknownWasteWord(title: string, words: WasteWords, waste: boolea
   if (!waste && (found.length > 0 || !LOOKS_LIKE_COLLECTION.some((r) => r.test(lower)))) return null;
   // A list that names no bin at all is one name to the family ("Glas und Metall").
   const bare = (text: string) => text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/\s+/g, " ");
-  const part = bare(found.length > 0 ? unknown[0] : lower);
-  const short = bare(part.replace(PLACE_OR_TIME, " ").replace(FILLER, " "));
+  const shorten = (text: string) => bare(text.replace(PLACE_OR_TIME, " ").replace(FILLER, " "));
+  const original = tidyText(title);
+  // As the calendar writes it.
+  const written = (word: string) => (original.length === lower.length ? original.slice(lower.indexOf(word), lower.indexOf(word) + word.length) : word);
+  // A title all in capitals does not tell an abbreviation from a place.
+  const abbreviated = (text: string) => original !== original.toUpperCase() && ABBREVIATION.test(written(shorten(text)));
+  const named = (text: string) => [...LOOKS_LIKE_COLLECTION, BIN_WORD, COLLECTED].some((r) => r.test(text)) || abbreviated(text);
+  const missing = found.length > 0 ? unknown.find(named) : lower;
+  if (missing === undefined) return null;
+  const part = bare(missing);
+  const short = shorten(part);
   const usable = (word: string) => word.length >= 2 && word.length <= MAX_WASTE_WORD && allMatches(lower, { rest: [word] }).some((m) => m.keyword === word);
   const word = [short, part, lower].find(usable) ?? null;
-  if (!word) return null;
-  // As the calendar writes it.
-  const at = lower.indexOf(word);
-  const original = tidyText(title);
-  return original.length === lower.length ? original.slice(at, at + word.length) : word;
+  return word && written(word);
 }

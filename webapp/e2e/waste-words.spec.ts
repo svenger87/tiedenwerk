@@ -72,6 +72,20 @@ test("an entry without a bin offers the word that is missing, and giving it make
   }
 });
 
+test("beside a bin the app knows, a place is not offered as a missing word", () => {
+  for (const title of ["Restmüll, Musterstadt", "Restmüll, Müllheim", "Papier / Glashütte", "Biotonne, OT Süd", "Restmüll und Oma anrufen", "RESTMÜLL, ULM"]) {
+    expect(unknownWasteWord(title, {}, true), title).toBeNull();
+  }
+  const cases: [string, string][] = [
+    ["Restmüll, Musterstadt, LVP", "LVP"],
+    ["Papier und Glas", "Glas"],
+    ["Restmüll, Windelsack", "Windelsack"],
+    ["Biotonne, Grünschnitt", "Grünschnitt"],
+    ["Restmüll, Altkleidersammlung", "Altkleidersammlung"],
+  ];
+  for (const [title, word] of cases) expect(unknownWasteWord(title, {}, true), title).toBe(word);
+});
+
 test("without a waste calendar only what sounds like a collection is asked about", () => {
   expect(unknownWasteWord("Sperrmüll", {}, false)).toBe("Sperrmüll");
   expect(unknownWasteWord("Bulky waste", {}, false)).toBe("Bulky waste");
