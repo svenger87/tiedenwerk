@@ -14,19 +14,23 @@ import {
   KEYED_SECRET_LISTS,
 } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { requireSettingsUnlock } from "@/lib/settings-pin";
+import { familyHasPin, requireSettingsUnlock } from "@/lib/settings-pin";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
 import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
 import { newAddressProblem, passwordNeededAgain, type AddressProblem } from "@/lib/camera-login";
+import { newSmallStreamProblem } from "@/lib/camera-small-stream";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
 import { withSettingLock } from "@/lib/setting-lock";
 import { withStoredSyncStatus } from "@/lib/google-sync-status";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
+import { forgetHaContact } from "@/lib/ha/contact";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
+import { isTaskPointsLimit, MAX_TASK_POINTS_LIMIT } from "@/lib/task-points-limit";
+import { isWasteWords, MAX_WASTE_WORD, MAX_WASTE_WORDS, MIN_WASTE_WORD, WASTE_TYPE_IDS } from "@/lib/waste-words";
 import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } from "@/lib/timer-presets";
 
 // Every verb here reads or writes one family's settings row, and the family
@@ -103,9 +107,13 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // going off reaches any screen, and a child's tablet must not be able to
 // turn that off.
 //
+// "Opening needs the PIN" likewise: whoever may not open the door must not be
+// able to switch the question off.
+//
 // Which games are on the shelf is a parent's choice too (#282): a child who
-// may not change Settings must not be able to put the games back.
-const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.hiddenGames]);
+// may not change Settings must not be able to put the games back. And so is
+// how many points a task may get without the PIN.
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.haPinToOpen, SETTINGS_KEYS.hiddenGames, SETTINGS_KEYS.taskPointsLimit]);
 
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
@@ -260,11 +268,17 @@ export async function PUT(request: NextRequest) {
 
   // On or off, nothing else: a stray value would be read as "on"
   // (safetyAlertsOn), so the family would never know its switch did nothing.
-  if ((key === SETTINGS_KEYS.haSafetyAlerts || key === SETTINGS_KEYS.haBurglarAlerts) && typeof value !== "boolean") {
+  if ((key === SETTINGS_KEYS.haSafetyAlerts || key === SETTINGS_KEYS.haBurglarAlerts || key === SETTINGS_KEYS.haPinToOpen) && typeof value !== "boolean") {
     return NextResponse.json(
       { error: `${key} must be true or false` },
       { status: 400 }
     );
+  }
+
+  // Without a PIN there is nothing to ask for, and a switch that is on but does
+  // nothing would be taken for protection.
+  if (key === SETTINGS_KEYS.haPinToOpen && value === true && !(await familyHasPin(family_id))) {
+    return NextResponse.json({ error: "set a settings PIN first" }, { status: 400 });
   }
 
   // The hidden games are known game ids, each once: anything else would be
@@ -282,6 +296,22 @@ export async function PUT(request: NextRequest) {
   if (key === SETTINGS_KEYS.timerWidget && !isTimerWidgetSettings(value)) {
     return NextResponse.json(
       { error: `timer_widget must be { presets: [...] }: 1 to ${MAX_TIMER_PRESETS} different whole minutes, each from 1 to ${MAX_TIMER_PRESET_MINUTES}` },
+      { status: 400 }
+    );
+  }
+
+  if (key === SETTINGS_KEYS.taskPointsLimit && !isTaskPointsLimit(value)) {
+    return NextResponse.json(
+      { error: `task_points_limit must be a whole number from 0 to ${MAX_TASK_POINTS_LIMIT}` },
+      { status: 400 }
+    );
+  }
+
+  // A word that would be passed over when read is refused, so that the family
+  // is not left with one that finds nothing.
+  if (key === SETTINGS_KEYS.wasteWords && !isWasteWords(value)) {
+    return NextResponse.json(
+      { error: `waste_words must be lists of words by bin (${WASTE_TYPE_IDS.join(", ")}): up to ${MAX_WASTE_WORDS} each, ${MIN_WASTE_WORD} to ${MAX_WASTE_WORD} characters, no word twice` },
       { status: 400 }
     );
   }
@@ -318,6 +348,13 @@ async function storeSetting(family_id: string, key: string, value: any): Promise
           option: "an option after the # in this address can send the login to another host; remove it (names and numbers such as video=h264 are possible, and for transport tcp, udp or ws:// with the same host)",
         };
         return NextResponse.json({ error: `"${refused.camera}": ${why[refused.problem]}` }, { status: 400 });
+      }
+      const small = newSmallStreamProblem(value, previous);
+      if (small !== null) {
+        return NextResponse.json(
+          { error: `"${small}": the small stream has to be an address such as rtsp://host/path, or the name of a stream from go2rtc.yaml` },
+          { status: 400 }
+        );
       }
       const camera = passwordNeededAgain(value, previous, SECRET_SENTINEL);
       if (camera !== null) {
@@ -445,6 +482,7 @@ async function removeSetting(family_id: string, key: string): Promise<NextRespon
   }
 
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
+  if (key === SETTINGS_KEYS.homeAssistant) await forgetHaContact(family_id);
   // The screens' used set reads this setting (USED_ENTITY_KEYS).
   if (usesEntities(key)) invalidateUsedEntities(family_id);
 
