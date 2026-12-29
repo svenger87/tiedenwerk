@@ -149,12 +149,12 @@ A certificate you signed yourself has to be known to the Tiedenwerk container (`
 
 Locking, arming, closing and stopping never ask. The server checks it, so it holds for the tiles, the Home menu, favourites and the details alike. Having Settings open on that screen does not replace the PIN.
 
-Scenes, scripts and automations are looked into: one that does any of this asks, one that locks up does not. If Home Assistant does not show what is in a script (a blueprint, or a token without administrator rights for scenes), it asks. So does a command or a step for covers, scenes, scripts or automations that does not name its target: a whole area, a label, "all" or a template. Groups are looked into as well. A step that hands a lock, an alarm panel or such a cover to another integration's service by its entity ID (`zwave_js.set_value` on `lock.front`) asks too.
+Scenes, scripts and automations are looked into: one that does any of this asks, one that locks up does not. If Home Assistant does not show what is in a script (a blueprint, or a token without administrator rights for scenes), it asks. So does a command or a step for covers, scenes, scripts or automations that does not name its target: a whole area, a label, "all" or a template. Groups are looked into as well. A step that hands a lock, an alarm panel or such a cover to another integration's service by its entity ID (`zwave_js.set_value` on `lock.front`) asks too, even if it locks: Tiedenwerk cannot tell which way such a service turns. A service that arms an alarm (`alarmo.arm`) does not ask.
 
 **What does not ask**, because Home Assistant does not say what it does:
 
 - a switch or a button that drives a door,
-- a script or an automation that opens in another way than with a lock, alarm or cover command and does not name the lock, alarm or cover: a shell or REST command, an MQTT message, an integration's own service, or an event something else reacts to,
+- a script or an automation that opens in another way than with a lock, alarm or cover command and has no step that itself names the lock, alarm or cover: a shell or REST command, an MQTT message, an integration's own service, or an event something else reacts to. An entity ID that reaches the step through a variable, a script's field, a loop or a template is not seen,
 - a scene of another system, such as a Hue bridge.
 
 If your gate opens that way, the PIN does not protect it. Make it a cover in Home Assistant (a [template cover](https://www.home-assistant.io/integrations/template/#cover) can wrap a command), show that one in Tiedenwerk, and leave the script or button off the screens.

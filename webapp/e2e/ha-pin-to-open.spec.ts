@@ -286,6 +286,9 @@ test.describe("what is in a scene, a script or an automation decides", () => {
       { action: "somebody.apply", data: { states: { "lock.front": "unlocked" } } },
       { action: "somebody.open", target: { entity_id: "cover.unnamed" } },
       { action: "somebody.open", target: { entity_id: "group.doors" } },
+      { action: "alarmo.disarm", data: { entity_id: "alarm_control_panel.house" } },
+      // Arming is known for an alarm only: what "arm" does to a door, nobody says.
+      { action: "somebody.arm", data: { entity_id: ["alarm_control_panel.house", "lock.front"] } },
     ];
     for (const step of names) expect(await script([step]), JSON.stringify(step)).toBe("403 pin_required");
     const harmless: unknown[] = [
@@ -299,6 +302,9 @@ test.describe("what is in a scene, a script or an automation decides", () => {
       { action: "light.turn_off", target: { entity_id: "group.doors" } },
       { action: "somebody.open", target: { entity_id: "cover.blind" } },
       { action: "somebody.say", data: { message: "lock.front is locked" } },
+      { action: "alarmo.arm", data: { entity_id: "alarm_control_panel.house", mode: "night" } },
+      { action: "totalconnect.arm_home_instant", target: { entity_id: "alarm_control_panel.house" } },
+      { action: "browser_mod.more_info", data: { entity: "lock.front" } },
     ];
     for (const step of harmless) expect(await script([step]), JSON.stringify(step)).toBe("goes");
   });
@@ -314,6 +320,10 @@ test.describe("what is in a scene, a script or an automation decides", () => {
       { action: "switch.turn_on", target: { entity_id: "switch.gate" } },
       { action: "button.press", target: { entity_id: "button.gate" } },
       { event: "open_the_gate", event_data: { entity_id: "lock.front" } },
+      // Named, but not by the step itself: in a variable, a loop or inside a template.
+      [{ variables: { door: "lock.front" } }, { action: "zwave_js.set_value", target: { entity_id: "{{ door }}" } }],
+      { repeat: { for_each: ["lock.front"], sequence: [{ action: "zwave_js.set_value", target: { entity_id: "{{ repeat.item }}" } }] } },
+      { action: "zwave_js.set_value", target: { entity_id: "{{ 'lock.front' }}" } },
     ];
     for (const step of unseen) expect(await script([step]), JSON.stringify(step)).toBe("goes");
   });
