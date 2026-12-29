@@ -2424,7 +2424,13 @@
       "burglarAlertsHeading": "防盗警报",
       "burglarAlertsHint": "当 Home Assistant 中的警报面板被触发时，每块屏幕都会唤醒并在顶部显示，直到警报结束。在那里无法关闭提示，也无法撤防。",
       "safetyAlertsSaveFailed": "无法保存。请重试。",
-      "lastReachedLabel": "上次连接成功"
+      "lastReachedLabel": "上次连接成功",
+      "pinToOpenHeading": "打开需要 PIN",
+      "pinToOpenLabel": "要求输入 PIN",
+      "pinToOpenHint": "在屏幕上开锁、解除警报、打开车库门或大门时，每次都需要输入设置 PIN。包含这些操作的场景和脚本也一样。上锁、布防和关闭从不需要 PIN。",
+      "pinToOpenLimits": "Home Assistant 未说明类型的遮盖设备会按大门处理；可在那里用“显示为”将其设为卷帘。开关和按钮不会询问，即使它们控制的是门。",
+      "pinToOpenNoPin": "请先设置“设置 PIN”。",
+      "pinToOpenSetPin": "设置 PIN"
     },
     "homeassistantRooms": {
       "backAria": "返回",
@@ -4688,7 +4694,8 @@
       "screensaver_photo-info": "照片信息，拍摄日期，时间，地点，位置，说明，元数据",
       "screensaver_photo-place-names": "地名，照片地点，拍摄位置，GPS，地图服务，OpenStreetMap，Photon，Nominatim，隐私",
       "navigation_notification-bell": "铃铛，通知，未读，圆点，数字，角标，隐藏，导航栏",
-      "notifications_overview": "概览，列表，查看，未读，全部已读，铃铛，此设备"
+      "notifications_overview": "概览，列表，查看，未读，全部已读，铃铛，此设备",
+      "homeassistant_pin-to-open": "PIN，门锁，开锁，车库，大门，警报，撤防，儿童锁"
     }
   },
   "calendar": {
@@ -5811,7 +5818,8 @@
       }
     },
     "lastReached": "上次连接成功：{when}。",
-    "liveNote": "变化会立即显示"
+    "liveNote": "变化会立即显示",
+    "pinToOpen": "操作“{name}”需要设置 PIN。"
   },
   "catalogue": {
     "title": "家里的物品",

@@ -10,3 +10,10 @@ export function detailSheetAtOnce(): void {
   const { EntityDetailSheet } = require("../../src/components/home-assistant/entity-detail-sheet");
   onDemand.EntityDetailSheet = EntityDetailSheet;
 }
+
+/** The same for the number pad before something opens. */
+export function openingPadAtOnce(): void {
+  const onDemand = require("../../src/components/on-demand") as { OpeningPinDialog: unknown };
+  const { OpeningPinDialog } = require("../../src/components/home-assistant/opening-pin-dialog");
+  onDemand.OpeningPinDialog = OpeningPinDialog;
+}

@@ -2424,7 +2424,13 @@
       "burglarAlertsHeading": "Alarme anti-intrusion",
       "burglarAlertsHint": "Quand une centrale d'alarme se déclenche dans Home Assistant, chaque écran se réveille et l'affiche en haut jusqu'à la fin de l'alarme. Impossible de fermer l'alerte ou de désarmer l'alarme à cet endroit.",
       "safetyAlertsSaveFailed": "Échec de l'enregistrement. Réessayez.",
-      "lastReachedLabel": "Joint pour la dernière fois"
+      "lastReachedLabel": "Joint pour la dernière fois",
+      "pinToOpenHeading": "Ouvrir avec le code PIN",
+      "pinToOpenLabel": "Demander le code PIN",
+      "pinToOpenHint": "Déverrouiller une serrure, désarmer une alarme et ouvrir un garage ou un portail sur un écran demandent à chaque fois le code PIN des paramètres, tout comme les scènes et les scripts qui le font. Verrouiller, armer et fermer ne le demandent jamais.",
+      "pinToOpenLimits": "Un volet dont Home Assistant n'indique pas le type est traité comme un portail ; « Afficher comme » permet d'y indiquer un store. Les interrupteurs et les boutons ne demandent rien, même s'ils actionnent une porte.",
+      "pinToOpenNoPin": "Il faut d'abord un code PIN des paramètres.",
+      "pinToOpenSetPin": "Définir un code PIN"
     },
     "homeassistantRooms": {
       "backAria": "Retour",
@@ -4688,7 +4694,8 @@
       "creatures_rewards": "récompenses, points, points de tâches, échanger, cadeaux",
       "theme_festivals": "fêtes, Noël, Avent, Saint-Nicolas, Saint-Martin, lanternes, traîneau, Père Noël, décorations, festif, Saint-Sylvestre, feu d'artifice, confettis",
       "navigation_notification-bell": "cloche, notifications, non lues, point, compteur, badge, masquer, barre de navigation",
-      "notifications_overview": "aperçu, liste, consulter, non lues, tout marquer comme lu, cloche, cet appareil"
+      "notifications_overview": "aperçu, liste, consulter, non lues, tout marquer comme lu, cloche, cet appareil",
+      "homeassistant_pin-to-open": "PIN, serrure, porte, déverrouiller, garage, portail, alarme, désarmer"
     }
   },
   "calendar": {
@@ -5811,7 +5818,8 @@
       }
     },
     "lastReached": "Joint pour la dernière fois {when}.",
-    "liveNote": "Les changements apparaissent aussitôt"
+    "liveNote": "Les changements apparaissent aussitôt",
+    "pinToOpen": "{name} demande le code PIN des paramètres."
   },
   "catalogue": {
     "title": "Les objets de la maison",

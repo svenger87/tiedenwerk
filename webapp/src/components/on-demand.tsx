@@ -28,6 +28,12 @@ const entityDetailSheet = new OnDemandModule(
   { reloadWhenGone: false },
 );
 
+// The number pad before something opens. Its command has not gone out yet: a miss must not reload the page over it.
+const openingPinDialog = new OnDemandModule(
+  () => import("@/components/home-assistant/opening-pin-dialog").then((m) => m.OpeningPinDialog),
+  { reloadWhenGone: false },
+);
+
 // The overview of pages is there without its live lines, so a miss is no reason to reload.
 const navNote = new OnDemandModule(() => import("@/components/nav-notes").then((m) => m.NavNote), { reloadWhenGone: false });
 
@@ -69,6 +75,7 @@ export function onDemand<P extends object>(module: OnDemandModule<ComponentType<
 export const Screensaver = onDemand(screensaver);
 export const CameraTakeover = onDemand(cameraTakeover);
 export const EntityDetailSheet = onDemand(entityDetailSheet);
+export const OpeningPinDialog = onDemand(openingPinDialog);
 export const NavNote = onDemand(navNote);
 export const WeatherModal = onDemand(weatherModal);
 export const ShellExtras = onDemand(shellExtras);
@@ -130,5 +137,6 @@ export function OnDemandPreload() {
   usePreload(navNote, joined);
   usePreload(screensaver, joined && (!handheld || !!device?.is_kiosk));
   usePreload(entityDetailSheet, joined && !!homeAssistant?.url);
+  usePreload(openingPinDialog, joined && !!homeAssistant?.url);
   return null;
 }

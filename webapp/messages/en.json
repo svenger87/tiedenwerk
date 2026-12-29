@@ -2424,7 +2424,13 @@
       "burglarAlertsHeading": "Burglar alarm",
       "burglarAlertsHint": "When an alarm panel in Home Assistant is triggered, every screen wakes up and shows it at the top until the alarm stops. It can't be dismissed or disarmed there.",
       "safetyAlertsSaveFailed": "Couldn't save. Try again.",
-      "lastReachedLabel": "Last reached"
+      "lastReachedLabel": "Last reached",
+      "pinToOpenHeading": "Opening needs the PIN",
+      "pinToOpenLabel": "Ask for the PIN",
+      "pinToOpenHint": "Unlocking a lock, disarming an alarm and opening a garage door or gate on a screen ask for the settings PIN every time. So do scenes and scripts that do it. Locking, arming and closing never ask.",
+      "pinToOpenLimits": "A cover whose kind Home Assistant doesn't state is treated like a gate; set it to a blind there with \"Show as\". Switches and buttons don't ask, even if they move a door.",
+      "pinToOpenNoPin": "This needs a settings PIN first.",
+      "pinToOpenSetPin": "Set a PIN"
     },
     "homeassistantRooms": {
       "backAria": "Back",
@@ -4688,7 +4694,8 @@
       "creatures_rewards": "rewards, points, task points, redeem, prizes, treats",
       "theme_festivals": "festivals, Christmas, Advent, St Nicholas, Nikolaus, St Martin, lanterns, sleigh, Santa, decorations, holidays, seasonal, New Year's Eve, fireworks, confetti",
       "navigation_notification-bell": "bell, notifications, unread, dot, count, badge, hide, navigation bar",
-      "notifications_overview": "overview, list, look up, unread, mark all read, bell, this device"
+      "notifications_overview": "overview, list, look up, unread, mark all read, bell, this device",
+      "homeassistant_pin-to-open": "PIN, lock, door, unlock, garage, gate, alarm, disarm, child lock"
     }
   },
   "calendar": {
@@ -5811,7 +5818,8 @@
       }
     },
     "lastReached": "Last reached {when}.",
-    "liveNote": "Changes appear at once"
+    "liveNote": "Changes appear at once",
+    "pinToOpen": "{name} needs the settings PIN."
   },
   "catalogue": {
     "title": "Things in your house",

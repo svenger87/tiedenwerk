@@ -2424,7 +2424,13 @@
       "burglarAlertsHeading": "Einbruchalarm",
       "burglarAlertsHint": "Löst eine Alarmanlage in Home Assistant aus, wacht jeder Bildschirm auf und zeigt es oben an, bis der Alarm vorbei ist. Wegklicken lässt es sich dort nicht, und die Anlage lässt sich dort nicht deaktivieren.",
       "safetyAlertsSaveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal.",
-      "lastReachedLabel": "Zuletzt erreicht"
+      "lastReachedLabel": "Zuletzt erreicht",
+      "pinToOpenHeading": "Öffnen nur mit PIN",
+      "pinToOpenLabel": "PIN verlangen",
+      "pinToOpenHint": "Wer am Bildschirm ein Schloss aufschließt, eine Alarmanlage ausschaltet oder Garage oder Tor öffnet, gibt jedes Mal die Einstellungs-PIN ein. Das gilt auch für Szenen und Skripte, die das tun. Abschließen, Scharfschalten und Schließen geht immer ohne PIN.",
+      "pinToOpenLimits": "Einen Antrieb, von dem Home Assistant nicht sagt, was er bewegt, behandelt Tiedenwerk wie ein Tor. Mit „Anzeigen als“ machst du ihn dort zum Rollladen. Schalter und Taster fragen nicht, auch wenn sie eine Tür bewegen.",
+      "pinToOpenNoPin": "Dafür brauchst du zuerst eine Einstellungs-PIN.",
+      "pinToOpenSetPin": "PIN festlegen"
     },
     "homeassistantRooms": {
       "backAria": "Zurück",
@@ -4688,7 +4694,8 @@
       "creatures_rewards": "Belohnungen, Punkte, Aufgabenpunkte, einlösen, Preise, Prämien",
       "theme_festivals": "Feste, Weihnachten, Advent, Nikolaus, Sankt Martin, Martinstag, Laternen, Schlitten, Weihnachtsmann, Schmuck, Dekoration, festlich, Silvester, Feuerwerk, Konfetti",
       "navigation_notification-bell": "Glocke, Benachrichtigungen, ungelesen, Punkt, Zahl, Badge, ausblenden, Navigationsleiste",
-      "notifications_overview": "Übersicht, Liste, nachlesen, ungelesen, alle gelesen, Glocke, dieses Gerät"
+      "notifications_overview": "Übersicht, Liste, nachlesen, ungelesen, alle gelesen, Glocke, dieses Gerät",
+      "homeassistant_pin-to-open": "PIN, Schloss, Tür, aufschließen, Garage, Tor, Alarmanlage, Kindersicherung"
     }
   },
   "calendar": {
@@ -5811,7 +5818,8 @@
       }
     },
     "lastReached": "Zuletzt erreicht {when}.",
-    "liveNote": "Änderungen erscheinen sofort"
+    "liveNote": "Änderungen erscheinen sofort",
+    "pinToOpen": "Für {name} wird die Einstellungs-PIN gebraucht."
   },
   "catalogue": {
     "title": "Dinge im Haus",

@@ -30,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { HomeAssistantUrlHint } from "@/components/settings/home-assistant-url-hint";
+import { PinToOpenCard } from "@/components/settings/pin-to-open-card";
 import { SecretField } from "@/components/settings/secret-field";
 import {
   Dialog,
@@ -508,6 +509,8 @@ export default function HomeAssistantSettingsPage() {
             </div>
           </Card>
         )}
+
+        {isConnected && <PinToOpenCard />}
 
         {/* The live safety banner on every screen: the detectors, and the burglar alarm, each with its own switch */}
         {isConnected && (

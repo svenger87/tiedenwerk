@@ -14,7 +14,7 @@ import {
   KEYED_SECRET_LISTS,
 } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
-import { requireSettingsUnlock } from "@/lib/settings-pin";
+import { familyHasPin, requireSettingsUnlock } from "@/lib/settings-pin";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
@@ -104,9 +104,12 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // going off reaches any screen, and a child's tablet must not be able to
 // turn that off.
 //
+// "Opening needs the PIN" likewise: whoever may not open the door must not be
+// able to switch the question off.
+//
 // Which games are on the shelf is a parent's choice too (#282): a child who
 // may not change Settings must not be able to put the games back.
-const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.hiddenGames]);
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.haPinToOpen, SETTINGS_KEYS.hiddenGames]);
 
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
@@ -261,11 +264,17 @@ export async function PUT(request: NextRequest) {
 
   // On or off, nothing else: a stray value would be read as "on"
   // (safetyAlertsOn), so the family would never know its switch did nothing.
-  if ((key === SETTINGS_KEYS.haSafetyAlerts || key === SETTINGS_KEYS.haBurglarAlerts) && typeof value !== "boolean") {
+  if ((key === SETTINGS_KEYS.haSafetyAlerts || key === SETTINGS_KEYS.haBurglarAlerts || key === SETTINGS_KEYS.haPinToOpen) && typeof value !== "boolean") {
     return NextResponse.json(
       { error: `${key} must be true or false` },
       { status: 400 }
     );
+  }
+
+  // Without a PIN there is nothing to ask for, and a switch that is on but does
+  // nothing would be taken for protection.
+  if (key === SETTINGS_KEYS.haPinToOpen && value === true && !(await familyHasPin(family_id))) {
+    return NextResponse.json({ error: "set a settings PIN first" }, { status: 400 });
   }
 
   // The hidden games are known game ids, each once: anything else would be
