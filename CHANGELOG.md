@@ -58,6 +58,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The car on a designed screensaver no longer shrinks while it charges.** The charging power stood beside the charge as a second figure, so everything in the box was drawn at about half the size. It now takes the place of the range while the car charges, as on Home, with the label "… charging", and the box keeps its size.
 - **Messages at the edge of the screen follow the dark theme.** They were white boxes in a font of their own; now they have the theme's colours and the app's font, and success, warning and error stay easy to tell apart.
 - **A device that leaves the family keeps none of its data.** The offline copy of the shopping list, pictures and what was last looked at stayed in the browser after *Leave family* or after the device was removed. They are deleted now; the device's own choices such as theme and language stay.
 - **Yellow, lime and other light colours are readable as text.** A lesson in a light subject colour, or anything else written in a colour lighter than the ones offered for people, was too pale on a light screen; very dark colours were too dark on a dark one.
