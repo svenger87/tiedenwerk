@@ -27,6 +27,7 @@ import { withStoredSyncStatus } from "@/lib/google-sync-status";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
+import { isWasteWords, MAX_WASTE_WORD, MAX_WASTE_WORDS, MIN_WASTE_WORD, WASTE_TYPE_IDS } from "@/lib/waste-words";
 import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } from "@/lib/timer-presets";
 
 // Every verb here reads or writes one family's settings row, and the family
@@ -282,6 +283,15 @@ export async function PUT(request: NextRequest) {
   if (key === SETTINGS_KEYS.timerWidget && !isTimerWidgetSettings(value)) {
     return NextResponse.json(
       { error: `timer_widget must be { presets: [...] }: 1 to ${MAX_TIMER_PRESETS} different whole minutes, each from 1 to ${MAX_TIMER_PRESET_MINUTES}` },
+      { status: 400 }
+    );
+  }
+
+  // A word that would be passed over when read is refused, so that the family
+  // is not left with one that finds nothing.
+  if (key === SETTINGS_KEYS.wasteWords && !isWasteWords(value)) {
+    return NextResponse.json(
+      { error: `waste_words must be lists of words by bin (${WASTE_TYPE_IDS.join(", ")}): up to ${MAX_WASTE_WORDS} each, ${MIN_WASTE_WORD} to ${MAX_WASTE_WORD} characters, no word twice` },
       { status: 400 }
     );
   }

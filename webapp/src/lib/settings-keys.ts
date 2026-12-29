@@ -39,6 +39,9 @@ export const SETTINGS_KEYS = {
   // { presets: number[] }, the timer widget's buttons in whole minutes;
   // absent means 3, 5, 10 and 15 (lib/timer-presets.ts).
   timerWidget: "timer_widget",
+  // { recyclable: ["LVP"], … }: the family's own words for its bins, beside
+  // the built-in ones (lib/waste-words.ts).
+  wasteWords: "waste_words",
   countdowns: "countdowns",
   taskDisplay: "task_display",
   // { show }: the card at the top of the built-in Home with what matters at
