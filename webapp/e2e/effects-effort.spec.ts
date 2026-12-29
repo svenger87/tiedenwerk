@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { domRender, type DomRender } from "./helpers/dom-render";
 
@@ -104,6 +104,11 @@ test("one that stays late goes down one step at a time, and stops at a still pic
   expect(effort.effortLevel()).toBe(3);
 });
 
+test("one so slow that it stops for a second now and then goes down all the same", () => {
+  play(begun(), 0, 70, (i) => (i % 8 ? 110 : 1500));
+  expect(effort.effortLevel()).toBeGreaterThan(0);
+});
+
 test("two scenes on one page are one step, not two", () => {
   const [weather, creatures] = [begun(), begun()];
   let now = 0;
@@ -151,22 +156,21 @@ test("Settings says so on that device, and has the way back; nothing on one that
     dom.render(createElement(NextIntlClientProvider, { locale: "de", messages: require("../messages/de.json"), timeZone: "Europe/Berlin" } as never, createElement(EffectsEffortNote)));
   const text = () => dom.document.body.textContent ?? "";
   const press = async () => {
-    dom.document.querySelector("button")!.click();
-    await dom.wait(20);
+    await act(async () => dom.document.querySelector("button")!.click());
   };
   await show();
   expect(text()).toBe("");
-  play(begun(), 0, 30, () => 70);
-  await dom.wait(20);
+  await act(async () => void play(begun(), 0, 30, () => 70));
   expect(text()).toContain("weniger Flocken");
   await press();
   expect(text()).toContain("immer die vollen Effekte");
   expect(effort.effectsState().full).toBe(true);
   await press();
   expect(text()).toBe("");
-  play(begun(), 0, 30, () => 70);
-  dom.window.localStorage.setItem("tiedenwerk_motion", "reduced");
-  dom.window.dispatchEvent(new dom.window.CustomEvent("tiedenwerk:motion-change"));
-  await dom.wait(20);
+  await act(async () => {
+    play(begun(), 0, 30, () => 70);
+    dom.window.localStorage.setItem("tiedenwerk_motion", "reduced");
+    dom.window.dispatchEvent(new dom.window.CustomEvent("tiedenwerk:motion-change"));
+  });
   expect(text()).toBe("");
 });

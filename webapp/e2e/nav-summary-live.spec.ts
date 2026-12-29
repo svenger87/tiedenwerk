@@ -61,9 +61,9 @@ test("counts what the family has, and leaves out the recycle bin and everything 
     pendingRedemptions: 0,
     openTasks: 2,
   });
-  expect(summary.repeatingTasks.map((task) => task.recurrence)).toEqual(["daily"]);
-  expect(summary.birthdays.map((b) => b.name)).toEqual(["Oma"]);
-  expect(summary.members.map((m) => m.name)).toEqual(["Mia"]);
+  expect(summary.repeatingTasks!.map((task) => task.recurrence)).toEqual(["daily"]);
+  expect(summary.birthdays!.map((b) => b.name)).toEqual(["Oma"]);
+  expect(summary.members!.map((m) => m.name)).toEqual(["Mia"]);
 
   // Switched off, a creature stays in the database and its page leaves the navigation.
   psql(`UPDATE creatures SET enabled = false WHERE person_id = '${mia}'`);

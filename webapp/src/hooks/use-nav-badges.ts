@@ -34,7 +34,7 @@ export function useNavBadges(): NavBadges {
     }
 
     // Birthdays today, family members' included, as the page lists them.
-    const birthdaysToday = birthdayEntries(summary?.birthdays as Birthday[], summary?.members as Person[], new Date(today)).filter((e) => e.daysUntil === 0).length;
+    const birthdaysToday = birthdayEntries(summary?.birthdays as Birthday[] | null, summary?.members as Person[] | null, new Date(today)).filter((e) => e.daysUntil === 0).length;
     if (birthdaysToday > 0) {
       badges["/birthdays"] = birthdaysToday;
     }

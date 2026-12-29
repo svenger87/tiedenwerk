@@ -73,8 +73,8 @@ export async function readNavSummary(db: DbClient, familyId: string): Promise<Na
     pendingWithdrawals,
     pendingRedemptions,
     openTasks: todos ? open.length - repeating.length : null,
-    repeatingTasks: repeating,
-    birthdays: (birthdays?.data ?? []) as NavSummary["birthdays"],
-    members: (people?.data ?? []) as NavSummary["members"],
+    repeatingTasks: todos ? repeating : null,
+    birthdays: (birthdays?.data ?? null) as NavSummary["birthdays"],
+    members: (people?.data ?? null) as NavSummary["members"],
   };
 }

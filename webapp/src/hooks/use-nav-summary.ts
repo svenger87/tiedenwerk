@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { navSummaryKey, type NavSummary } from "@/lib/nav-summary";
+import { keepKnown, navSummaryKey, type NavSummary } from "@/lib/nav-summary";
 import { feedIsCurrent } from "@/lib/realtime/feed-state";
 import { useFamilyStore } from "@/stores/family-store";
 import { useLiveBackstop } from "./use-live-backstop";
@@ -10,6 +10,7 @@ import { useLiveBackstop } from "./use-live-backstop";
 /** What the navigation shows of the family's data (lib/nav-summary.ts), kept fresh by the change feed (hooks/use-realtime.ts). */
 export function useNavSummary() {
   const familyId = useFamilyStore((s) => s.family?.id);
+  const queryClient = useQueryClient();
   const backstop = useLiveBackstop(60_000, 5 * 60_000);
   return useQuery({
     queryKey: navSummaryKey(familyId),
@@ -18,7 +19,7 @@ export function useNavSummary() {
     queryFn: async (): Promise<NavSummary> => {
       const r = await fetch("/api/nav-summary");
       if (!r.ok) throw new Error(`nav-summary: ${r.status}`);
-      return (await r.json()) as NavSummary;
+      return keepKnown((await r.json()) as NavSummary, queryClient.getQueryData<NavSummary>(navSummaryKey(familyId)));
     },
   });
 }
@@ -42,11 +43,10 @@ export function useNavSummaryAfterSaves() {
 
 type Counted = "tickers" | "vehicles" | "mediaPlayers" | "pocketMoneyAccounts";
 
-/** For a plugin's `useOwnDataCount`. One that could not be read counts as still loading: the entry is not taken away for it. */
+/** For a plugin's `useOwnDataCount`. */
 function useCount(what: Counted): { count: number | undefined; loading: boolean } {
   const { data, isPending } = useNavSummary();
-  const count = data?.[what];
-  return { count: count ?? undefined, loading: isPending || count === null };
+  return { count: data?.[what] ?? undefined, loading: isPending };
 }
 
 export const useTickersCount = () => useCount("tickers");

@@ -91,12 +91,6 @@ export const chooseFullEffects = () => set({ level: 0, full: true });
 /** Full effects, and down again if the device cannot keep up. */
 export const chooseMeasuredEffects = () => set(ALL);
 
-function stepDownFrom(level: Effort) {
-  const now = effectsState();
-  // Two scenes on one page can both find it slow: one step.
-  if (!now.full && now.level === level && level < STILL) set({ level: (level + 1) as Effort, full: false });
-}
-
 /** The time between two draws. */
 export const effortFrameMs = (level: Effort): number => (level >= SLOWER ? 1000 / 15 : FRAME_MS);
 
@@ -139,6 +133,7 @@ export function frameMeter(): FrameMeter {
     drawn(now) {
       const gap = now - last;
       last = now;
+      // Another scene on the page has stepped down: this one starts over, so that is one step, not two.
       if (level !== effortLevel()) {
         level = effortLevel();
         clear();
@@ -146,7 +141,7 @@ export function frameMeter(): FrameMeter {
         warmUntil = now + SCENE_WARM_MS;
       }
       if (now < warmUntil || effectsState().full || level === STILL) return;
-      if (gap > PAUSE_MS) return clear();
+      if (gap > PAUSE_MS) return;
       gaps.push(gap);
       measured += gap;
       if (measured < WINDOW_MS) return;
@@ -154,7 +149,7 @@ export function frameMeter(): FrameMeter {
       const typical = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
       clear();
       lateWindows = typical > LATE_MS[level] ? lateWindows + 1 : 0;
-      if (lateWindows >= LATE_WINDOWS) stepDownFrom(level);
+      if (lateWindows >= LATE_WINDOWS) set({ level: (level + 1) as Effort, full: false });
     },
   };
 }

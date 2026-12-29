@@ -151,12 +151,21 @@ test.describe("in the browser", () => {
     await show(createElement(App, { view: "home" }));
     expect(await until(() => text().includes("/todos") && !text().includes("/schedule"))).toBe(true);
     await connect();
-    summary = { ...summary, creatures: 1, schedules: 1 };
+    summary = { ...summary, creatures: 1, schedules: 1, openTasks: 3 };
     await FakeEventSource.last.send("change", { table: "creatures", eventType: "INSERT", new: {}, old: {} });
     expect(await until(() => text().includes("/rewards") && text().includes("/schedule"))).toBe(true);
-    summary = { ...summary, subjects: null, schedules: null };
+    summary = { ...summary, creatures: null, schedules: null, openTasks: null };
     await FakeEventSource.last.send("change", { table: "subjects", eventType: "UPDATE", new: {}, old: {} });
     expect(await until(() => count("/api/nav-summary") === 3)).toBe(true);
+    await dom.wait(50);
+    for (const entry of ["/schedule", "/rewards", "/todos(3)"]) expect(text()).toContain(entry);
+  });
+
+  test("a timetable that has never been read is shown, as while it loads", async () => {
+    summary = { ...NOTHING, subjects: null };
+    await show(createElement(App, { view: "home" }));
+    await until(() => count("/api/nav-summary") === 1);
+    await dom.wait(100);
     expect(text()).toContain("/schedule");
   });
 
@@ -259,6 +268,7 @@ test.describe("GET /api/nav-summary", () => {
     tables = { tickers: null, vehicles: 1 };
     const body = (await (await get(stubCookie)).json()) as NavSummary;
     expect(body.tickers).toBeNull();
+    expect(body.birthdays).toEqual([]);
     expect(body.vehicles).toBe(1);
   });
 });

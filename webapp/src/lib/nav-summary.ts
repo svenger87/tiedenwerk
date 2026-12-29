@@ -6,7 +6,7 @@ import type { Birthday, Person } from "@/types/database";
  * have something behind them, and the numbers on them. One small answer
  * (GET /api/nav-summary) instead of thirteen whole lists on every page.
  *
- * A count is null when it could not be read: not known, which is not none.
+ * What could not be read is null: not known, which is not none.
  */
 export interface NavSummary {
   subjects: number | null;
@@ -24,10 +24,17 @@ export interface NavSummary {
   /** One-off tasks that are not done. */
   openTasks: number | null;
   /** Repeating tasks, as rows: whether one is due depends on the day, and the day changes on an open screen. */
-  repeatingTasks: RecurringFields[];
+  repeatingTasks: RecurringFields[] | null;
   /** For "birthdays today", which depends on the day too. */
-  birthdays: Pick<Birthday, "id" | "name" | "date" | "person_id" | "year_known">[];
-  members: Pick<Person, "id" | "name" | "birth_date">[];
+  birthdays: Pick<Birthday, "id" | "name" | "date" | "person_id" | "year_known">[] | null;
+  members: Pick<Person, "id" | "name" | "birth_date">[] | null;
+}
+
+/** The new answer; what it does not know stays as the one before had it. */
+export function keepKnown(answer: NavSummary, before: NavSummary | undefined): NavSummary {
+  if (!before) return answer;
+  const known = Object.entries(answer).filter(([, value]) => value !== null);
+  return { ...before, ...Object.fromEntries(known) };
 }
 
 /** Every column the rule for a repeating task reads; the type keeps it complete. */
