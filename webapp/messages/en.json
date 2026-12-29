@@ -4914,7 +4914,8 @@
     "searchOpen": "Search events",
     "searchClose": "Close search",
     "searchPast": "Past",
-    "shortHistory": "{names}: only the last {days} days are kept here. Older events are in the original calendar.",
+    "shortHistory": "Events are missing further back: {calendars}. Older ones are in the original calendar.",
+    "shortHistoryCalendar": "{name} starts on {date}",
     "searchMore": "{count, plural, one {Show # more} other {Show # more}}",
     "dayList": {
       "overlap": "Overlap {time}",

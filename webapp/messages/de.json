@@ -4914,7 +4914,8 @@
     "searchOpen": "Termine suchen",
     "searchClose": "Suche schließen",
     "searchPast": "Vergangen",
-    "shortHistory": "{names}: Hier bleiben nur die letzten {days} Tage. Ältere Termine stehen im Originalkalender.",
+    "shortHistory": "Weiter zurück fehlen hier Termine: {calendars}. Ältere stehen im Originalkalender.",
+    "shortHistoryCalendar": "{name} beginnt am {date}",
     "searchMore": "{count, plural, one {# weiteren anzeigen} other {# weitere anzeigen}}",
     "dayList": {
       "overlap": "Überschneidung {time}",

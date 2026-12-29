@@ -361,6 +361,8 @@ export type Database = {
           created_at: string | null
           family_id: string
           google_calendar_id: string | null
+          history_from: string | null
+          history_reads_left: number | null
           ics_etag: string | null
           ics_last_error: string | null
           ics_url: string | null
@@ -387,6 +389,8 @@ export type Database = {
           created_at?: string | null
           family_id: string
           google_calendar_id?: string | null
+          history_from?: string | null
+          history_reads_left?: number | null
           ics_etag?: string | null
           ics_last_error?: string | null
           ics_url?: string | null
@@ -413,6 +417,8 @@ export type Database = {
           created_at?: string | null
           family_id?: string
           google_calendar_id?: string | null
+          history_from?: string | null
+          history_reads_left?: number | null
           ics_etag?: string | null
           ics_last_error?: string | null
           ics_url?: string | null
@@ -4096,6 +4102,10 @@ export type Database = {
           p_cost: number
         }
         Returns: Json
+      }
+      purge_calendar_history: {
+        Args: never
+        Returns: number
       }
       purge_deleted: {
         Args: {
