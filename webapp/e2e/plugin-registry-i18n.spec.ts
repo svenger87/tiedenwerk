@@ -7,11 +7,9 @@ import { PLUGINS } from "../src/plugins/registry";
 /**
  * Every registered plugin and widget must have copy in every language.
  *
- * The Photos plugin shipped in 1.9.0-rc.7 without `settings.plugins.label.photos`,
- * and next-intl renders a missing key as the key — so the plugins page listed
- * a switch labelled `label.photos` on a kitchen wall. Nothing failed: the page
- * rendered, the switch worked, and the only symptom was a name no one had
- * written.
+ * next-intl renders a missing key as the key: without
+ * `settings.plugins.label.photos` the plugins page lists a switch labelled
+ * `label.photos`. Nothing fails, the page renders and the switch works.
  *
  * The bundles are checked as data rather than through the app, because the
  * failure is a *missing* key and there is no screen that proves the absence of

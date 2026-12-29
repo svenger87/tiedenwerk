@@ -20,12 +20,11 @@ import { withdrawRedemption, type WithdrawStore } from "../src/lib/pocket-money/
 import { decideWithdrawalOnce, type PocketMoneyClient } from "../src/lib/pocket-money/runs";
 
 /**
- * The Taschengeld page redesign (page audit 2026-12-11), the parts that are
- * rules rather than looks: how a typed amount becomes cents, today's interest
- * by the family's day, the 10 s undo of a parent's booking, the guard against
- * a double tap asking twice, `?child=` from Home, and the PIN on a parent's
- * Ja / Nein. No stack: pocket-money-redesign-ui.spec.ts proves the stored
- * values in a browser.
+ * The Taschengeld page, the parts that are rules rather than looks: how a
+ * typed amount becomes cents, today's interest by the family's day, the 10 s
+ * undo of a parent's booking, the guard against a double tap asking twice,
+ * `?child=` from Home, and the PIN on a parent's Ja / Nein. No stack:
+ * pocket-money-redesign-ui.spec.ts proves the stored values in a browser.
  */
 
 const ROOT = join(__dirname, "..");
