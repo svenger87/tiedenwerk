@@ -23,6 +23,11 @@ export default function MediaPlayersSettingsPage() {
   const playersQuery = useMediaPlayers();
   const { data: players = [] } = playersQuery;
   const haStatusQuery = useHomeAssistantStatus();
+  // One tap asks again for both, instead of one error coming up behind the other.
+  const retryBoth = () => {
+    void playersQuery.refetch();
+    if (haStatusQuery.isError) void haStatusQuery.refetch();
+  };
   const { data: haStatus } = haStatusQuery;
   const haConnected = !!haStatus?.url && !!haStatus?.access_token;
   const { data: entities = [] } = useHomeAssistantEntities("media_player", haConnected);
@@ -41,7 +46,7 @@ export default function MediaPlayersSettingsPage() {
         <PageHeader icon={Music} title={t("settingsTitle")} subtitle={t("settingsDescription")} />
 
         <Card className="p-3 sm:p-5">
-          <SettingsLoadGate queries={[playersQuery]}>
+          <SettingsLoadGate queries={[{ ...playersQuery, refetch: retryBoth }]}>
             <ul className="mb-5 flex flex-col gap-3 empty:hidden">
               {players.map((p) => (
                 <li
