@@ -4543,6 +4543,14 @@
     "insecureTransport": {
       "title": "Opened over plain http from the internet",
       "body": "This page came over an unencrypted connection from outside your home network. Anyone along the way can read what is sent, so sign-ins and access tokens are refused from here. Put the server behind an https reverse proxy, or use it from your home network."
+    },
+    "effectsEffort": {
+      "fewer": "This device could not keep up with the weather, festivals and creatures. It shows fewer flakes, drops and sparks.",
+      "slower": "This device could not keep up with the weather, festivals and creatures. It shows fewer flakes, drops and sparks, and fewer pictures a second.",
+      "still": "This device could not keep up with the weather, festivals and creatures. It shows only a still picture of them.",
+      "full": "This device always shows full effects, even when the picture stutters.",
+      "fullButton": "Show full effects",
+      "measureButton": "Adjust by itself again"
     }
   },
   "settingsSearch": {
