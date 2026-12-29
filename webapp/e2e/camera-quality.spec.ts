@@ -157,7 +157,7 @@ test.describe("back to the large stream", () => {
 
 test.describe("choices and what does not come", () => {
   test("the first connection leaves it to the server, High and Low do not", () => {
-    expect((["auto", "high", "low"] as const).map((c) => requestedQuality(startQuality(c, 0), 0))).toEqual(["auto", "high", "low"]);
+    expect((["auto", "high", "low"] as const).map((c) => requestedQuality(startQuality(c, 0)))).toEqual(["auto", "high", "low"]);
   });
   test("High stays large however bad it gets; Low goes small at once", () => {
     let high = on("large", 0, "high");
@@ -173,18 +173,58 @@ test.describe("choices and what does not come", () => {
     for (const wait of [60_000, 120_000]) {
       const at = state.smallAgainAt;
       state = nextQuality(state, { type: "missed", stream: "small", at });
-      expect([wantedStream(state, at + wait - 1), requestedQuality(state, at + 1), wantedStream(state, at + wait)]).toEqual(["large", "high", "small"]);
+      expect([wantedStream(state, at + wait - 1), requestedQuality(state), wantedStream(state, at + wait)]).toEqual(["large", "high", "small"]);
     }
     expect(nextQuality(state, { type: "shown", stream: "small", at: 999_999, picture: true }).smallTries).toBe(0);
   });
   test("a connection that ran and is lost opens as it was; one that never got going opens as the other", () => {
-    const lost = (at: number) => requestedQuality(nextQuality({ ...on("large", 10_000), awakeAt: 0 }, { type: "lost", stream: "large", at }), at);
+    const lost = (at: number) => requestedQuality(nextQuality({ ...on("large", 10_000), awakeAt: 0 }, { type: "lost", stream: "large", at }));
     expect([lost(45_000), lost(15_000)]).toEqual(["high", "low"]);
     const small = nextQuality(on("small", 10_000), { type: "lost", stream: "small", at: 15_000 });
-    expect(requestedQuality(small, 15_000)).toBe("high");
+    expect(requestedQuality(small)).toBe("high");
+    // One that ran and does not come back is not asked for for ever, whatever the choice.
+    for (const choice of ["auto", "low", "high"] as const) {
+      for (const [ran, other] of [["small", "high"], ["large", "low"]] as const) {
+        const own = ran === "small" ? "low" : "high";
+        const once = nextQuality({ ...on(ran, 0, choice), awakeAt: -9_000 }, { type: "lost", stream: ran, at: 60_000 });
+        expect(requestedQuality(once), `${choice}, ${ran} once`).toBe(own);
+        const twice = nextQuality(once, { type: "lost", stream: ran, at: 64_000 });
+        expect(requestedQuality(twice), `${choice}, ${ran} twice`).toBe(other);
+        // The other one does not come either: turn about, until one does.
+        const thrice = nextQuality(twice, { type: "lost", stream: ran === "small" ? "large" : "small", at: 72_000 });
+        expect(requestedQuality(thrice), `${choice}, ${ran} and the other`).toBe(own);
+      }
+    }
     // The page was away: that is nobody's fault.
     const away = nextQuality(on("large", 10_000), { type: "awake", at: 15_000 });
-    expect(requestedQuality(nextQuality(away, { type: "lost", stream: "large", at: 15_001 }), 15_001)).toBe("high");
+    expect(requestedQuality(nextQuality(away, { type: "lost", stream: "large", at: 15_001 }))).toBe("high");
+  });
+  test("the one that did not come back waits like any other that was missed; an outage of both counts for nothing", () => {
+    const lose = (state: QualityState, streams: CameraStream[]) =>
+      streams.reduce((s, stream, i) => nextQuality(s, { type: "lost", stream, at: 60_000 + i * 4_000 }), { ...state, awakeAt: -9_000 });
+    const low = nextQuality(lose(on("small", 0, "low"), ["small", "small"]), { type: "shown", stream: "large", at: 70_000 });
+    expect([low.smallTries, wantedStream(low, 129_999), wantedStream(low, 130_000)]).toEqual([1, "large", "small"]);
+    // The camera was off for a while: the large one is back, or is tried after the usual minute.
+    const off: CameraStream[] = ["large", "large", "small", "large", "small", "large", "small"];
+    const back = nextQuality(lose(on("large"), off), { type: "shown", stream: "large", at: 100_000 });
+    expect([back.largeTries, back.smallTries, back.weak, wantedStream(back, 100_000)]).toEqual([0, 0, false, "large"]);
+    const small = nextQuality(lose(on("large"), off.slice(0, 6)), { type: "shown", stream: "small", at: 100_000 });
+    expect([small.weak, wantedStream(small, 159_999), wantedStream(small, 160_000)]).toEqual([false, "small", "large"]);
+  });
+  test("High with a large stream that does not come: the small one stays, and the tries get rarer", () => {
+    let state = nextQuality(on("small"), { type: "choose", choice: "high", at: 1_000 });
+    let at = 1_000;
+    for (const wait of [2_000, 4_000, 8_000, 15_000, 30_000, 30_000]) {
+      expect(wantedStream(state, at)).toBe("large");
+      state = nextQuality(state, { type: "missed", stream: "large", at });
+      expect([wantedStream(state, at + wait - 1), requestedQuality(state)], `${wait} ms`).toEqual(["small", "low"]);
+      at += wait;
+    }
+    // Chosen again, or once it came, there is no wait.
+    const auto = nextQuality(state, { type: "choose", choice: "auto", at });
+    expect(wantedStream(nextQuality(auto, { type: "choose", choice: "high", at }), at)).toBe("large");
+    const came = nextQuality(state, { type: "shown", stream: "large", at, picture: true });
+    expect([came.largeTries, wantedStream(came, at)]).toEqual([0, "large"]);
   });
   test("coming back to the page starts the measuring afresh", () => {
     let state = on("large", 0);

@@ -172,6 +172,7 @@
       "qualityAutoStartHint": "D'abord la petite image ; la grande suit si la connexion suffit",
       "qualityHigh": "Élevée",
       "qualityHighHint": "Toujours la grande image",
+      "qualityHighMissingHint": "La grande image n'arrive pas pour l'instant, voici donc la petite",
       "qualityLow": "Basse",
       "qualityLowHint": "Toujours la petite image, économise des données",
       "qualityLowMissingHint": "La petite image n'arrive pas pour l'instant, voici donc la grande",

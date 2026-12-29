@@ -77,7 +77,7 @@ Used when your go2rtc instance is already configured with named camera entries (
 
 Most people do not need this: an RTSP camera reaches WebRTC on its own now. Named streams are still worth it when several viewers watch one camera that only allows a single RTSP session, or when you want ffmpeg options such as hardware transcoding on a specific stream.
 
-A named camera can have a [small stream](#a-small-stream-for-slow-connections) too: enter the name of another entry in `go2rtc.yaml`. An address that carries it as `&away=<name>`, for example `/api/cameras/webrtc?src=hikvision&away=hikvision_wan`, keeps working; that name is the small stream, and the camera's dialog shows it in the field.
+A named camera can have a [small stream](#a-small-stream-for-slow-connections) too: enter the name of another entry in `go2rtc.yaml`. An address that carries it as `&away=<name>`, for example `/api/cameras/webrtc?src=hikvision&away=hikvision_wan`, keeps working; that name is the small stream, and the camera's dialog shows it in the field. The address is only rewritten when you change the field.
 
 The shipped go2rtc.yaml has placeholder entries you customize for your hardware:
 
@@ -118,7 +118,7 @@ The small stream signs in like the large one. A login typed into its address is 
 **In the live view** a camera with a small stream has a button next to *Refresh*:
 
 - **Automatic**: the large picture as long as the connection is good enough.
-- **High**: always the large picture.
+- **High**: always the large picture. While it doesn't come at all, the small one is shown and the large one tried again, at most every 30 seconds.
 - **Low**: always the small picture. Saves data.
 
 The choice applies to all cameras on that device, and each device remembers its own.
@@ -127,7 +127,7 @@ The choice applies to all cameras on that device, and each device remembers its 
 
 - Every second Tiedenwerk looks at lost packets, freezes and the number of pictures arriving. Three bad looks within six seconds, and it changes to the small stream. The old picture stays until the new one is there; if the connection is too weak for both at once, the last picture stands still in between.
 - After a quiet minute it tries the large stream again, out of sight, and shows it only once it runs well. If that fails, it waits two minutes before the next try, then four, up to half an hour, so the picture doesn't keep changing.
-- If the small stream doesn't come, the large one stays.
+- If the small stream doesn't come, the large one stays. The same if it stops coming later: Tiedenwerk asks for it once more and then shows the large one.
 - Nothing is measured while the page is in the background.
 
 On a very bad connection that loses a few percent of all packets, the small picture can stall as well: go2rtc does not send lost packets again.

@@ -64,6 +64,7 @@ test.describe("a camera with a small stream", () => {
   let dom: DomRender;
   /** Every request, in order. */
   let asked: string[];
+  let askedAt: number[];
   /** What the proxy says to an offer for "high", "low" or "auto". */
   let answer: (quality: string | null) => { status: number; stream?: string };
   const real = { fetch: globalThis.fetch, log: console.log, error: console.error };
@@ -74,12 +75,14 @@ test.describe("a camera with a small stream", () => {
   test.beforeEach(() => {
     FakePeer.all = [];
     asked = [];
+    askedAt = [];
     answer = (quality) => ({ status: 200, stream: quality === "low" ? "small" : "large" });
     g.RTCPeerConnection = FakePeer;
     console.log = console.error = () => {};
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       asked.push(url);
+      askedAt.push(performance.now());
       const { status, stream } = answer(new URL(url, "http://localhost").searchParams.get("quality"));
       return new Response(JSON.stringify(status === 200 ? { type: "answer", sdp: "v=0", stream } : { error: "no", stream }), { status });
     }) as typeof fetch;
@@ -191,6 +194,107 @@ test.describe("a camera with a small stream", () => {
     expect([second.closed, large.closed]).toEqual([true, false]);
     expect(onScreen()).toBe(large);
     expect(asked.map((url) => url.split("quality=")[1])).toEqual(["auto", "low"]);
+  });
+
+  /** The connection on screen ends, as when the camera or go2rtc closes it. */
+  const drop = (pc: FakePeer) =>
+    act(async () => {
+      pc.iceConnectionState = "failed";
+      pc.oniceconnectionstatechange?.();
+    });
+  const qualities = () => asked.map((url) => url.split("quality=")[1]);
+  const choose = async (choice: "auto" | "high" | "low") => {
+    const { setQualityChoice } = require("../src/lib/camera-quality-choice") as typeof import("../src/lib/camera-quality-choice");
+    await act(async () => setQualityChoice(choice));
+  };
+
+  for (const [choice, ran] of [["auto", "low"], ["low", "low"], ["auto", "high"]] as const) {
+    test(`${choice}: a ${ran === "low" ? "small" : "large"} stream that ran and then is gone gives way to the other`, async () => {
+      test.setTimeout(90_000);
+      const other = ran === "low" ? "high" : "low";
+      const streamOf = (quality: string) => (quality === "low" ? "small" : "large");
+      let gone = false;
+      answer = (quality) => {
+        const asks = quality === "auto" || quality === null ? ran : quality;
+        return { status: gone && asks === ran ? 500 : 200, stream: streamOf(asks) };
+      };
+      await mount({ stream_type: "webrtc", stream_url: "/api/cameras/webrtc?src=yard&away=yard_small" }, choice);
+      await dom.wait(31_500);
+      expect(asked).toHaveLength(1);
+      gone = true;
+      await drop(FakePeer.all[0]);
+      await until(() => asked.length === 3);
+      await dom.wait(3_000);
+      expect(qualities()).toEqual([choice, ran, other]);
+      expect(FakePeer.open).toHaveLength(1);
+      expect(onScreen()).toBe(FakePeer.all[2]);
+    });
+  }
+
+  test("High with a large stream that is refused keeps the small picture, asks less and less often, and says so", async () => {
+    test.setTimeout(90_000);
+    answer = (quality) => (quality === "high" ? { status: 500, stream: "large" } : { status: 200, stream: "small" });
+    await mount(small);
+    const [first] = FakePeer.all;
+    await dom.wait(1_500);
+    await choose("high");
+    await until(() => asked.length >= 5, 40_000);
+    expect(qualities()).toEqual(["auto", "high", "high", "high", "high"]);
+    // At once, then after 2, 4 and 8 seconds.
+    const waits = askedAt.slice(2).map((at, i) => at - askedAt[i + 1]);
+    for (const [i, least] of [2_000, 4_000, 8_000].entries()) expect(waits[i]).toBeGreaterThanOrEqual(least - 20);
+    expect([onScreen(), first.closed]).toEqual([first, false]);
+    await act(async () => void qualityButton()!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await until(() => dom.document.querySelector('[role="menu"]') !== null, 2_000);
+    expect(dom.document.querySelector('[role="menu"]')?.textContent).toContain(words.qualityHighMissingHint);
+    // It comes after all.
+    answer = () => ({ status: 200, stream: "large" });
+    await until(() => onScreen() !== first, 20_000);
+    expect(first.closed).toBe(true);
+  });
+
+  test("a large stream too much for the line gives the small one back that made room for it", async () => {
+    test.setTimeout(60_000);
+    answer = (quality) => ({ status: 200, stream: quality === "high" ? "large" : "small" });
+    await mount(small);
+    await dom.wait(1_500);
+    await choose("high");
+    await until(() => FakePeer.all.length === 2);
+    // Packets, but never a whole picture.
+    FakePeer.all[1].fps = 0;
+    await until(() => asked.length === 3, 25_000);
+    expect(qualities()).toEqual(["auto", "high", "low"]);
+  });
+
+  test("closed while a still stands in: nothing is left running", async () => {
+    test.setTimeout(60_000);
+    const timers = new Set<unknown>();
+    const { setTimeout: set, clearTimeout: clear } = globalThis;
+    await mount(small);
+    await dom.wait(1_500);
+    // The ten seconds a still stays at most (use-camera-quality.ts).
+    globalThis.setTimeout = ((run: () => void, ms?: number) => {
+      const id = set(run, ms);
+      if (ms === 10_000) timers.add(id);
+      return id;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((id?: Parameters<typeof clear>[0]) => {
+      timers.delete(id);
+      clear(id);
+    }) as typeof clearTimeout;
+    try {
+      await choose("low");
+      await until(() => FakePeer.all.length === 2);
+      FakePeer.all[1].fps = 0;
+      // The old connection made room.
+      await until(() => FakePeer.all[0].closed);
+      expect([FakePeer.all[0].closed, FakePeer.all[1].closed]).toEqual([true, false]);
+      await dom.render(null);
+      expect(FakePeer.open).toHaveLength(0);
+      expect(timers.size).toBe(0);
+    } finally {
+      Object.assign(globalThis, { setTimeout: set, clearTimeout: clear });
+    }
   });
 
   test("a choice made elsewhere on the device counts at once; High is not measured", async () => {

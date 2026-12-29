@@ -172,6 +172,7 @@
       "qualityAutoStartHint": "Erst das kleine Bild, das große folgt, wenn die Verbindung reicht",
       "qualityHigh": "Hoch",
       "qualityHighHint": "Immer das große Bild",
+      "qualityHighMissingHint": "Das große Bild kommt gerade nicht, darum das kleine",
       "qualityLow": "Niedrig",
       "qualityLowHint": "Immer das kleine Bild, spart Daten",
       "qualityLowMissingHint": "Das kleine Bild kommt gerade nicht, darum das große",

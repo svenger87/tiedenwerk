@@ -1,3 +1,5 @@
+import { retryDelay } from "@/lib/camera-live";
+
 /**
  * Which of a camera's two streams to show: the large one, or the small one for
  * a connection that cannot carry it (lib/camera-small-stream.ts).
@@ -132,7 +134,11 @@ export interface QualityState {
   /** Tries of the small stream in a row that brought no picture, and when the next one may be. */
   smallTries: number;
   smallAgainAt: number;
-  /** Which stream the next connection asks for; null leaves the first one to the server. */
+  /** The same for the large stream when the choice is High. */
+  largeAgainAt: number;
+  /** The connection on screen was lost and none is up yet: what it carried, and whether it had run for a while. */
+  reopening: { stream: CameraStream; ran: boolean } | null;
+  /** Which stream the viewer's next connection asks for; null leaves the first one to the server. */
   next: CameraStream | null;
   awakeAt: number;
 }
@@ -152,7 +158,8 @@ export type QualityEvent =
 export function startQuality(choice: QualityChoice, at: number): QualityState {
   return {
     choice, shown: null, shownAt: at, meter: freshMeter(at), badAt: at, weak: false, largeTries: 0, trying: false,
-    smallTries: 0, smallAgainAt: 0, next: null, awakeAt: at,
+    smallTries: 0, smallAgainAt: 0, largeAgainAt: 0, reopening: null, awakeAt: at,
+    next: choice === "auto" ? null : choice === "low" ? "small" : "large",
   };
 }
 
@@ -161,28 +168,41 @@ export function quietNeeded(tries: number): number {
   return Math.min(QUALITY.quietMs * 2 ** Math.min(tries, 10), QUALITY.quietMaxMs);
 }
 
+const otherStream = (stream: CameraStream): CameraStream => (stream === "small" ? "large" : "small");
+
 export function nextQuality(state: QualityState, event: QualityEvent): QualityState {
   switch (event.type) {
-    case "choose":
+    case "choose": {
       // A choice is a wish for now: old waits do not hold it up.
+      const fresh = startQuality(event.choice, event.at);
       return {
-        ...startQuality(event.choice, event.at),
+        ...fresh,
         shown: state.shown, shownAt: state.shownAt, awakeAt: state.awakeAt,
-        next: event.choice === "auto" ? state.shown : null,
+        next: fresh.next ?? state.shown,
         // Automatic from the small stream: the large one is tried at once.
         badAt: event.at - QUALITY.quietMs,
       };
+    }
 
-    case "shown":
+    case "shown": {
+      // After a loss the other stream came up: now it is known that the first
+      // one did not. A large one that had run in Automatic is tried again
+      // after the usual minute all the same: the camera may just have been off.
+      const gone = state.reopening?.stream === event.stream ? null : state.reopening;
+      const outage = gone?.ran && gone.stream === "large" && state.choice === "auto";
+      const before = gone && !outage ? nextQuality(state, { type: "missed", stream: gone.stream, at: event.at }) : state;
+      const lasts = event.stream === "large" && event.picture && state.choice === "high";
       return {
-        ...state,
+        ...before,
+        reopening: null,
         shown: event.stream, shownAt: event.at, next: event.stream, meter: freshMeter(event.at), badAt: event.at,
-        weak: event.stream === "small" && state.weak,
+        weak: event.stream === "small" && before.weak,
         trying: event.stream === "large" && state.shown === "small",
         // It came up, looked good, and did not last.
-        smallTries: event.stream === "small" && event.picture ? 0 : state.smallTries,
-        largeTries: state.largeTries + (event.stream === "small" && state.trying && state.choice === "auto" ? 1 : 0),
+        smallTries: event.stream === "small" && event.picture ? 0 : before.smallTries,
+        largeTries: lasts ? 0 : before.largeTries + (event.stream === "small" && before.trying && state.choice === "auto" ? 1 : 0),
       };
+    }
 
     case "measured": {
       const meter = measure(state.meter, event.sample);
@@ -205,18 +225,26 @@ export function nextQuality(state: QualityState, event: QualityEvent): QualitySt
         : {
             ...state,
             largeTries: state.largeTries + 1, badAt: event.at, trying: false,
+            largeAgainAt: event.at + retryDelay(state.largeTries),
             weak: state.weak || state.choice === "auto",
             next: event.at >= state.smallAgainAt ? "small" : "large",
           };
 
-    case "lost":
+    case "lost": {
+      if (event.stream === null) return state;
+      // The one opened in its place failed too: turn about from here on.
+      // Which stream is at fault shows only once one of them is up.
+      if (state.reopening) return { ...state, next: otherStream(event.stream) };
       // A long-running connection that dropped says nothing against its
       // stream, nor does one that ended while nobody was looking.
-      if (event.stream === null) return state;
-      if (event.at - state.awakeAt < 1_000 || (event.stream === state.shown && event.at - state.shownAt >= QUALITY.ranMs)) {
-        return { ...state, next: event.stream, smallTries: event.stream === "small" ? 0 : state.smallTries };
-      }
-      return nextQuality(state, { type: "missed", stream: event.stream, at: event.at });
+      const ran = event.at - state.awakeAt < 1_000 || (event.stream === state.shown && event.at - state.shownAt >= QUALITY.ranMs);
+      return {
+        ...state,
+        reopening: { stream: event.stream, ran },
+        next: ran ? event.stream : otherStream(event.stream),
+        smallTries: ran && event.stream === "small" ? 0 : state.smallTries,
+      };
+    }
 
     case "awake":
       return { ...state, meter: freshMeter(event.at), badAt: event.at, awakeAt: event.at };
@@ -226,18 +254,18 @@ export function nextQuality(state: QualityState, event: QualityEvent): QualitySt
 /** The stream that should be on screen now. The same as `shown` leaves things alone. */
 export function wantedStream(state: QualityState, at: number): CameraStream | null {
   const smallMay = at >= state.smallAgainAt;
-  if (state.choice === "high") return "large";
+  // Not coming: what is there stays until the next try.
+  if (state.choice === "high") return at >= state.largeAgainAt ? "large" : state.shown;
   if (state.choice === "low") return smallMay ? "small" : "large";
   if (state.shown === "large") return isWeak(state.meter) && smallMay ? "small" : "large";
   if (state.shown === "small") return at - state.badAt >= quietNeeded(state.largeTries) ? "large" : "small";
   return null;
 }
 
-/** What a new connection asks the server for. */
-export function requestedQuality(state: QualityState, at: number): QualityChoice {
-  const stream = state.choice === "auto" ? state.next : wantedStream(state, at);
-  if (stream === null) return "auto";
-  return stream === "small" ? "low" : "high";
+/** What the viewer's own next connection asks the server for. */
+export function requestedQuality({ next }: QualityState): QualityChoice {
+  if (next === null) return "auto";
+  return next === "small" ? "low" : "high";
 }
 
 /** The fields read from an `RTCStatsReport` entry, whose values are untyped. */

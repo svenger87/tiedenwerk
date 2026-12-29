@@ -17,12 +17,12 @@ import { cn } from "@/lib/utils";
 /** Automatic, High or Low in the full-screen view of a camera with a small stream. */
 export function CameraQualityMenu({ quality }: { quality: QualityView }) {
   const t = useTranslations("components.cameraViewer");
-  const { choice, choose, shown, weak, smallMissing } = quality;
+  const { choice, choose, shown, weak, smallMissing, largeMissing } = quality;
   const names = { auto: t("qualityAuto"), high: t("qualityHigh"), low: t("qualityLow") };
   const hints = {
     // What Automatic shows right now, and why.
     auto: choice !== "auto" || shown !== "small" ? t("qualityAutoHint") : weak ? t("qualityAutoWeakHint") : t("qualityAutoStartHint"),
-    high: t("qualityHighHint"),
+    high: choice === "high" && shown === "small" && largeMissing ? t("qualityHighMissingHint") : t("qualityHighHint"),
     low: choice === "low" && shown === "large" && smallMissing ? t("qualityLowMissingHint") : t("qualityLowHint"),
   };
   return (

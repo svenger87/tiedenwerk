@@ -26,6 +26,8 @@ export interface QualityView {
   weak: boolean;
   /** The small stream did not come when it was last asked for. */
   smallMissing: boolean;
+  /** The same for the large one, with High. */
+  largeMissing: boolean;
 }
 
 /** How long a cover stays at most when the browser never says that the video painted: past the point where a frozen picture is given up (camera-live.ts). */
@@ -63,8 +65,8 @@ function openCandidate(url: string, stunServer: string | undefined): Candidate {
  */
 export function useCameraQuality({ enabled, signalingUrl, stunServer, viewer }: Options) {
   const choice = useSyncExternalStore(subscribeQualityChoice, readQualityChoice, () => "auto" as const);
-  const [view, setView] = useState<{ shown: CameraStream | null; weak: boolean; smallMissing: boolean }>({
-    shown: null, weak: false, smallMissing: false,
+  const [view, setView] = useState<{ shown: CameraStream | null; weak: boolean; smallMissing: boolean; largeMissing: boolean }>({
+    shown: null, weak: false, smallMissing: false, largeMissing: false,
   });
   // The still over the video while a connection changes: the last picture,
   // drawn here. Shown by hand, not by a render: it has to be there before the
@@ -117,7 +119,7 @@ export function useCameraQuality({ enabled, signalingUrl, stunServer, viewer }: 
         uncovering = stop;
       },
       visible: () => document.visibilityState === "visible",
-      changed: (state) => setView({ shown: state.shown, weak: state.weak, smallMissing: state.smallTries > 0 }),
+      changed: (state) => setView({ shown: state.shown, weak: state.weak, smallMissing: state.smallTries > 0, largeMissing: state.largeTries > 0 }),
       now: () => performance.now(),
     });
     switchRef.current = control;
@@ -128,8 +130,9 @@ export function useCameraQuality({ enabled, signalingUrl, stunServer, viewer }: 
     return () => {
       document.removeEventListener("visibilitychange", seen);
       unsubscribe();
-      uncovering?.();
       control.dispose();
+      // Stopping a change may have started it.
+      uncovering?.();
       switchRef.current = null;
     };
   }, [enabled, signalingUrl, stunServer]);

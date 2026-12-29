@@ -100,7 +100,7 @@ export function createStreamSwitch(choice: QualityChoice, hooks: SwitchHooks): S
   const tell = (event: QualityEvent) => {
     const before = state;
     state = nextQuality(state, event);
-    if (before.choice !== state.choice || before.shown !== state.shown || before.weak !== state.weak || before.smallTries !== state.smallTries) {
+    if (before.choice !== state.choice || before.shown !== state.shown || before.weak !== state.weak || before.smallTries !== state.smallTries || before.largeTries !== state.largeTries) {
       hooks.changed(state);
     }
   };
@@ -117,6 +117,12 @@ export function createStreamSwitch(choice: QualityChoice, hooks: SwitchHooks): S
     run.pc.close();
     if (run.bridged) hooks.uncover();
     return run.bridged;
+  };
+
+  /** After a change that closed the old connection: no stream failed, so this is no loss. */
+  const reopen = () => {
+    asked = null;
+    hooks.restart();
   };
 
   async function change(target: CameraStream) {
@@ -184,7 +190,7 @@ export function createStreamSwitch(choice: QualityChoice, hooks: SwitchHooks): S
     pc.close();
     tell({ type: "missed", stream: target, at: hooks.now() });
     if (run.bridged) {
-      hooks.restart();
+      reopen();
       hooks.uncover();
     }
   }
@@ -220,11 +226,11 @@ export function createStreamSwitch(choice: QualityChoice, hooks: SwitchHooks): S
       if (next === state.choice) return;
       const closed = stop();
       tell({ type: "choose", choice: next, at: hooks.now() });
-      if (closed) hooks.restart();
+      if (closed) reopen();
       else void look();
     },
     request() {
-      const quality = requestedQuality(state, hooks.now());
+      const quality = requestedQuality(state);
       asked = quality === "auto" ? null : quality === "low" ? "small" : "large";
       return quality;
     },

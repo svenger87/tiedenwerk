@@ -172,6 +172,7 @@
       "qualityAutoStartHint": "先显示小画面，连接足够好时切换到大画面",
       "qualityHigh": "高",
       "qualityHighHint": "始终显示大画面",
+      "qualityHighMissingHint": "大画面暂时无法获取，因此显示小画面",
       "qualityLow": "低",
       "qualityLowHint": "始终显示小画面，节省流量",
       "qualityLowMissingHint": "小画面暂时无法获取，因此显示大画面",
