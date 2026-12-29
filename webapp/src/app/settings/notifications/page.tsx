@@ -1,13 +1,12 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Bell, CheckCheck, ShoppingCart, Moon, Send, Loader2, AlertCircle, CheckCircle2, ListTodo, CalendarClock, Cake, ChefHat, Gift } from "lucide-react";
+import { Bell, CheckCheck, ShoppingCart, Moon, Send, AlertCircle, CheckCircle2, ListTodo, CalendarClock, Cake, ChefHat, Gift } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { BusyIcon } from "@/components/busy-icon";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -20,7 +19,6 @@ import { PageHeader } from "@/components/page-header";
 import { IntegrationConfigHint } from "@/components/integration-config-hint";
 import { useState } from "react";
 import {
-  usePushNotifications,
   usePushServerConfigured,
   sendTestNotification,
 } from "@/hooks/use-push-notifications";
@@ -31,17 +29,14 @@ import {
 } from "@/hooks/use-notification-preferences";
 import { useFamilyStore } from "@/stores/family-store";
 import { HTTPS_GUIDE_URL } from "@/lib/https-guide";
-import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
+import { useDevicePush } from "@/hooks/use-device-push";
 import { useDeviceNotifications, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
 import { NotificationOverviewList } from "@/components/notifications/notification-list";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function NotificationSettingsPage() {
   const t = useTranslations("settings.notifications");
   const { family, device } = useFamilyStore();
-  const webPush = usePushNotifications();
-  // Inside the desktop app (RFC-025 §14) the app shows the notifications
-  // itself: the same switch and event choices, none of web push's needs.
-  const desktop = useDesktopNotifications(t("desktopFailed"));
   const {
     isSupported,
     unsupportedReason,
@@ -51,22 +46,13 @@ export default function NotificationSettingsPage() {
     error: pushError,
     subscribe,
     unsubscribe,
-  } = desktop.available
-    ? {
-        isSupported: true,
-        unsupportedReason: null,
-        permission: "granted" as const,
-        isSubscribed: desktop.isSubscribed,
-        isLoading: desktop.isLoading,
-        error: desktop.error,
-        subscribe: desktop.subscribe,
-        unsubscribe: desktop.unsubscribe,
-      }
-    : webPush;
+    desktop,
+  } = useDevicePush(t("desktopFailed"));
 
   const serverConfigured = usePushServerConfigured();
 
-  const { data: preferences, isLoading: prefsLoading } = useNotificationPreferences();
+  const prefsQuery = useNotificationPreferences();
+  const { data: preferences } = prefsQuery;
   const updatePreferences = useUpdateNotificationPreferences();
 
   const [testSending, setTestSending] = useState(false);
@@ -102,13 +88,12 @@ export default function NotificationSettingsPage() {
 
   const prefs = preferences ?? DEFAULT_NOTIFICATION_PREFERENCES;
 
-  if (prefsLoading) {
+  if (isUnread(prefsQuery)) {
     return (
       <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-        <div className="relative z-10 max-w-3xl mx-auto flex flex-col gap-6">
-          <Skeleton className="h-12 w-48" />
-          <Skeleton className="h-32 w-full rounded-xl" />
-          <Skeleton className="h-48 w-full rounded-xl" />
+        <div className="relative z-10 max-w-3xl mx-auto">
+          <PageHeader icon={Bell} title={t("title")} subtitle={t("subtitle")} className="mb-5" />
+          <SettingsLoadGate queries={[prefsQuery]} />
         </div>
       </main>
     );
@@ -121,7 +106,7 @@ export default function NotificationSettingsPage() {
           icon={Bell}
           title={t("title")}
           subtitle={t("subtitle")}
-          className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] max-[400px]:[&_h1]:text-lg [&_h1+div]:whitespace-normal"
+          className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] max-[400px]:[&_h1]:text-lg"
         />
 
         {/* Server-side push config: VAPID keys missing in .env. Independent
@@ -141,10 +126,7 @@ export default function NotificationSettingsPage() {
         <NotificationOverviewSection />
 
         {/* Push Subscription Status */}
-        <motion.div id="push" data-setting="push"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
+        <div id="push" data-setting="push"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -277,11 +259,7 @@ export default function NotificationSettingsPage() {
                         onClick={handleTestNotification}
                         disabled={testSending}
                       >
-                        {testSending ? (
-                          <Loader2 className="size-4 mr-2 animate-spin" />
-                        ) : (
-                          <Send className="size-4 mr-2" />
-                        )}
+                        <BusyIcon busy={testSending} icon={Send} className="size-4 mr-2" />
                         {t("testButton")}
                       </Button>
                       {testResult?.success && (
@@ -302,13 +280,10 @@ export default function NotificationSettingsPage() {
               </div>
             )}
           </Card>
-        </motion.div>
+        </div>
 
         {/* Shopping Notifications */}
-        <motion.div id="shopping" data-setting="shopping"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+        <div id="shopping" data-setting="shopping"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -357,13 +332,10 @@ export default function NotificationSettingsPage() {
               </div>
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Todo Notifications */}
-        <motion.div id="tasks" data-setting="tasks"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
+        <div id="tasks" data-setting="tasks"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -412,13 +384,10 @@ export default function NotificationSettingsPage() {
               </div>
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Calendar Reminders */}
-        <motion.div id="calendar" data-setting="calendar"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.28 }}
+        <div id="calendar" data-setting="calendar"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -475,13 +444,10 @@ export default function NotificationSettingsPage() {
               )}
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Birthday Reminders */}
-        <motion.div id="birthdays" data-setting="birthdays"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.29 }}
+        <div id="birthdays" data-setting="birthdays"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -508,15 +474,10 @@ export default function NotificationSettingsPage() {
               />
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Meal-plan preview */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.295 }}
-          className="mb-6"
-        >
+        <div className="mb-6">
           <Card className={`p-4 ${!isSubscribed ? "bg-muted/40" : ""}`}>
             <div className="flex items-center justify-between gap-3 [overflow-wrap:anywhere]">
               <div className="flex items-center gap-3">
@@ -538,15 +499,12 @@ export default function NotificationSettingsPage() {
               />
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Reward requests (RFC-017): a child asked, or a child's request was
             answered. One switch for both, per device: a parent's phone gets
             the first, a child's own device the second. */}
-        <motion.div id="rewards" data-setting="rewards"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.298 }}
+        <div id="rewards" data-setting="rewards"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -574,13 +532,10 @@ export default function NotificationSettingsPage() {
               />
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Quiet Hours */}
-        <motion.div id="quiet-hours" data-setting="quiet-hours"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
+        <div id="quiet-hours" data-setting="quiet-hours"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -638,14 +593,10 @@ export default function NotificationSettingsPage() {
               )}
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Info Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
+        <div>
           <Card className="p-4">
             <h3 className="font-medium mb-2">{t("infoHeading")}</h3>
             <ul className="text-sm text-muted-foreground flex flex-col gap-1.5">
@@ -667,7 +618,7 @@ export default function NotificationSettingsPage() {
               </li>
             </ul>
           </Card>
-        </motion.div>
+        </div>
       </div>
     </main>
   );
@@ -684,10 +635,7 @@ function NotificationOverviewSection() {
   const { unread } = useDeviceNotifications();
   const mark = useMarkNotificationsRead();
   return (
-    <motion.div id="overview" data-setting="overview"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.05 }}
+    <div id="overview" data-setting="overview"
       className="mb-6"
     >
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
@@ -705,6 +653,6 @@ function NotificationOverviewSection() {
           <NotificationOverviewList />
         </div>
       </Card>
-    </motion.div>
+    </div>
   );
 }

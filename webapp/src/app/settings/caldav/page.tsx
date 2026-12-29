@@ -1,27 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations } from "next-intl";
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { presetColorName } from "@/lib/preset-colors";
 import {
   Server,
   Plus,
-  Pencil,
-  Trash2,
   Loader2,
   Info,
   RefreshCw,
   Lock,
   AlertTriangle,
 } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -50,9 +46,12 @@ import {
 } from "@/hooks";
 import type { DiscoveredCaldavCalendar } from "@/hooks";
 import type { Calendar } from "@/types/database";
+import { EVENTS_NOT_SAVED, FAMILY_SETTINGS_UNREADABLE } from "@/lib/ics-failure";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { errorMessageKey, RequestError } from "@/lib/user-error";
-import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { closesSchool } from "@/lib/no-school-calendars";
+import { CalendarSourceList } from "@/components/settings/calendar-source-list";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /** The discovery failures the page has a sentence for (api/caldav/discover). */
 const CALDAV_DISCOVER_REASONS: Record<string, string> = {
@@ -96,6 +95,7 @@ interface EditForm {
   color: string;
   person_id: string | null;
   is_holidays: boolean;
+  closes_school: boolean;
   is_waste_collection: boolean;
   password: string;
 }
@@ -114,9 +114,11 @@ export default function CaldavSettingsPage() {
   const tComponents = useTranslations("components");
   const { clockLocale } = useTimeFormat();
 
-  const { data: allCalendars = [], isLoading } = useCalendars();
+  const calendarsQuery = useCalendars();
+  const { data: allCalendars = [] } = calendarsQuery;
   const { data: people = [] } = usePeople();
   const discover = useCaldavDiscover();
+  const showSaved = useShowSaved();
   const createCalendar = useCreateCaldavCalendar();
   const updateCalendar = useUpdateCaldavCalendar();
   const deleteCalendar = useDeleteCaldavCalendar();
@@ -164,8 +166,10 @@ export default function CaldavSettingsPage() {
         new Set(calendars.filter((c) => !alreadyAddedUrls.has(c.url)).map((c) => c.url)),
       );
     } catch (err) {
+      // The PIN screen is back up.
+      if (err instanceof Error && err.message === "pin_required") return;
       console.error("CalDAV discovery failed", err);
-      setDiscoverError(t(errorMessageKey(err, { reasons: CALDAV_DISCOVER_REASONS, fallback: "discoverErrors.unknown" })));
+      setDiscoverError(t(errorMessageKey(err, { reasons: CALDAV_DISCOVER_REASONS, statuses: { 429: "discoverErrors.rateLimited" }, fallback: "discoverErrors.unknown" })));
     }
   };
 
@@ -222,6 +226,7 @@ export default function CaldavSettingsPage() {
       color: cal.color,
       person_id: cal.person_id,
       is_holidays: cal.is_holidays ?? false,
+      closes_school: closesSchool(cal),
       is_waste_collection: cal.is_waste_collection ?? false,
       password: "",
     });
@@ -236,12 +241,13 @@ export default function CaldavSettingsPage() {
         color: editForm.color,
         person_id: editForm.person_id,
         is_holidays: editForm.is_holidays,
+        closes_school: editForm.closes_school,
         is_waste_collection: editForm.is_waste_collection,
         ...(editForm.password ? { password: editForm.password } : {}),
       },
       {
         onSuccess: () => {
-          toast.success(t("toastUpdated"));
+          showSaved(editing.id, t("toastUpdated"));
           setEditing(null);
         },
         onError: (err) => {
@@ -267,7 +273,9 @@ export default function CaldavSettingsPage() {
   const handleSyncNow = async () => {
     try {
       const result = await caldavSync.mutateAsync();
-      toast.success(t("syncSuccessTitle"), {
+      // Some or all calendars failed: each row says why.
+      const partly = result.failed > 0;
+      toast[partly ? "warning" : "success"](t(partly ? "syncPartialTitle" : "syncSuccessTitle"), {
         description: t("syncSuccessBody", {
           succeeded: result.succeeded,
           failed: result.failed,
@@ -333,108 +341,64 @@ export default function CaldavSettingsPage() {
           }
         />
 
-        {isLoading ? (
-          <Card className="p-4 space-y-3">
-            {[1, 2].map((i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-lg" />
-            ))}
-          </Card>
-        ) : caldavCalendars.length === 0 ? (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-            <Card className="p-10 text-center">
-              <div className="flex flex-col items-center gap-3">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  <Server className="size-8 text-primary" strokeWidth={1.5} />
-                </div>
-                <p className="font-medium">{t("emptyTitle")}</p>
-                <p className="text-sm text-muted-foreground max-w-xs">
-                  {t("emptyDescription")}
-                </p>
-                <Button onClick={openAddDialog} className="mt-2">
-                  <Plus className="size-4 mr-2" />
-                  {t("addButton")}
-                </Button>
-              </div>
-            </Card>
-          </motion.div>
+        {isUnread(calendarsQuery) ? (
+          <SettingsLoadGate queries={[calendarsQuery]} />
         ) : (
-          <Card className="gap-0 divide-y divide-border/50 py-0">
-            <AnimatePresence initial={false}>
-              {caldavCalendars.map((cal) => (
-                <motion.div
-                  key={cal.id}
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
-                >
-                  <div
-                    className="mt-1 size-4 rounded-full shrink-0"
-                    style={{ backgroundColor: cal.color }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-medium [overflow-wrap:anywhere]">{cal.name}</p>
-                      {cal.caldav_read_only && (
-                        <Badge variant="secondary" className="text-xs shrink-0">
-                          <Lock className="size-3 mr-1" />
-                          {t("readOnlyBadge")}
-                        </Badge>
-                      )}
-                      {cal.is_holidays && (
-                        <Badge variant="secondary" className="text-xs shrink-0">
-                          {t("holidaysBadge")}
-                        </Badge>
-                      )}
-                      {cal.is_waste_collection && (
-                        <Badge variant="secondary" className="text-xs shrink-0">
-                          {t("wasteBadge")}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {formatLastSynced(cal.last_synced_at)}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5 font-mono">
-                      {cal.caldav_server_url ?? cal.caldav_url}
-                    </p>
-                    {cal.caldav_last_error && (
-                      <p className="text-xs text-destructive mt-1 flex items-start gap-1.5">
-                        <AlertTriangle className="size-3.5 shrink-0 mt-px" />
-                        <span className="min-w-0">{cal.caldav_last_error}</span>
-                      </p>
-                    )}
-                  </div>
-                  <div className="col-span-full flex items-center justify-end gap-1 border-t border-border/50 pt-2 sm:col-span-1 sm:border-0 sm:pt-0">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-11"
-                      onClick={() => openEditDialog(cal)}
-                      aria-label={t("editAria", { name: cal.name })}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <ConfirmDestructive
-                      title={t("deleteTitle")}
-                      description={t("deleteDescription")}
-                      confirmLabel={t("deleteConfirm")}
-                      onConfirm={() => handleDelete(cal.id)}
-                    >
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-11 text-destructive hover:text-destructive"
-                        aria-label={t("deleteAria", { name: cal.name })}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </ConfirmDestructive>
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </Card>
+          <CalendarSourceList
+            t={t}
+            icon={Server}
+            calendars={caldavCalendars}
+            onAdd={openAddDialog}
+            onEdit={openEditDialog}
+            onDelete={handleDelete}
+            badges={(cal) => (
+              <>
+                {cal.caldav_read_only && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    <Lock className="size-3 mr-1" />
+                    {t("readOnlyBadge")}
+                  </Badge>
+                )}
+                {cal.is_holidays && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    {t("holidaysBadge")}
+                  </Badge>
+                )}
+                {closesSchool(cal) && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    {t("noSchoolBadge")}
+                  </Badge>
+                )}
+                {cal.is_waste_collection && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    {t("wasteBadge")}
+                  </Badge>
+                )}
+              </>
+            )}
+            details={(cal) => (
+              <>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {formatLastSynced(cal.last_synced_at)}
+                </p>
+                <p className="text-xs text-muted-foreground truncate mt-0.5 font-mono">
+                  {cal.caldav_server_url ?? cal.caldav_url}
+                </p>
+                {cal.caldav_last_error && (
+                  <p className="text-xs text-destructive mt-1 flex items-start gap-1.5">
+                    <AlertTriangle className="size-3.5 shrink-0 mt-px" />
+                    <span className="min-w-0">
+                      {cal.caldav_last_error === EVENTS_NOT_SAVED
+                        ? t("notSaved")
+                        : cal.caldav_last_error === FAMILY_SETTINGS_UNREADABLE
+                          ? t("settingsUnread")
+                          : cal.caldav_last_error}
+                    </span>
+                  </p>
+                )}
+              </>
+            )}
+          />
         )}
       </div>
 
@@ -669,6 +633,20 @@ export default function CaldavSettingsPage() {
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">{t("isHolidaysHint")}</p>
+                <div className="flex items-center justify-between gap-4">
+                  <Label htmlFor="caldav-no-school" className="font-normal">
+                    {t("closesSchoolLabel")}
+                  </Label>
+                  <Switch
+                    aria-label={t("closesSchoolLabel")}
+                    id="caldav-no-school"
+                    checked={editForm.closes_school}
+                    onCheckedChange={(v) =>
+                      setEditForm((f) => f && { ...f, closes_school: v })
+                    }
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{t("closesSchoolHint")}</p>
                 <div className="flex items-center justify-between gap-4">
                   <Label htmlFor="caldav-waste" className="font-normal">
                     {t("isWasteLabel")}

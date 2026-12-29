@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
 import type { GoogleReturn } from "@/lib/google-return";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 
@@ -131,6 +132,7 @@ export function useGoogleCalendarStatus() {
 
 // Hook to get list of Google Calendars
 export function useGoogleCalendars(isConnected = true) {
+  const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useQuery({
@@ -140,7 +142,12 @@ export function useGoogleCalendars(isConnected = true) {
 
       const response = await fetch(`/api/google/calendars?family_id=${family.id}`);
       if (!response.ok) {
-        if (response.status === 401) return [];
+        if (response.status === 401) {
+          // The server may just have noted that Google wants a reconnect, and
+          // the status on screen was read before this list was asked for.
+          void queryClient.invalidateQueries({ queryKey: ["google-calendar-status", family.id] });
+          return [];
+        }
         throw new Error("Failed to fetch calendars");
       }
       const data = await response.json();
@@ -312,6 +319,10 @@ export function useUpdateMappingRules() {
       });
 
       if (!response.ok) {
+        if (await isPinRequired(response)) {
+          relockSettings();
+          throw new Error("pin_required");
+        }
         throw new Error("Failed to update mapping rules");
       }
 
@@ -329,6 +340,7 @@ export function useUpdateAutoSync() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async (enabled: boolean) => {
       if (!family?.id) throw new Error("No family");
 
@@ -352,6 +364,10 @@ export function useUpdateAutoSync() {
       });
 
       if (!response.ok) {
+        if (await isPinRequired(response)) {
+          relockSettings();
+          throw new Error("pin_required");
+        }
         throw new Error("Failed to update auto-sync setting");
       }
 
@@ -363,8 +379,8 @@ export function useUpdateAutoSync() {
   });
 }
 
-// Get OAuth URL for connecting. "setup" leads back to the first-run wizard
-// instead of Settings (lib/google-return.ts).
+// Get OAuth URL for connecting. "setup" and "setup-done" lead back to the
+// first-run wizard instead of Settings (lib/google-return.ts).
 export function getGoogleAuthUrl(familyId: string, from?: GoogleReturn): string {
   return `/api/google/auth?family_id=${encodeURIComponent(familyId)}${from ? `&from=${from}` : ""}`;
 }

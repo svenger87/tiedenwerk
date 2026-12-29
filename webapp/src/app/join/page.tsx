@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { BusyIcon } from "@/components/busy-icon";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -27,18 +28,15 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath } from "@/components/auth-guard";
-import {
-  useJoinFamily,
-  useCreateFamilyWithDevice,
-  useFindRecognizedDevice,
-  useQuickRejoin,
-} from "@/hooks";
+import { useJoinFamily, useCreateFamilyWithDevice, useFindRecognizedDevice, useQuickRejoin } from "@/hooks/use-queries";
+import { codeFromHash } from "@/lib/join-link";
 import { postLocale } from "@/lib/locale-client";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { BrandLogo } from "@/components/brand-logo";
 import { joinFailureMessageKey } from "@/lib/sign-in-failures";
 import { projectLinks } from "@/lib/project-links";
 import { restoreLines } from "@/lib/backup/restore-report";
+import { uploadArchive } from "@/lib/backup/upload-client";
 import { useRestoreReport } from "@/stores/restore-report";
 import { usePageTitle } from "@/hooks/use-page-title";
 
@@ -141,6 +139,18 @@ export default function JoinPage() {
     };
   }, [recognize]);
 
+  // Scanned from a QR code (lib/join-link.ts): the form, with the code filled
+  // in. Joining still takes a tap, and the code leaves the address bar and
+  // the history. {} rather than the old state: Next.js then takes the new
+  // address over, and does not write the old one back later.
+  useEffect(() => {
+    const code = codeFromHash(window.location.hash);
+    if (!code) return;
+    window.history.replaceState({}, "", window.location.pathname + window.location.search);
+    setCodeCells([...code]);
+    setModeChosen(true);
+  }, []);
+
   // Detect fresh install — flip to "create" mode if no families exist
   useEffect(() => {
     let cancelled = false;
@@ -234,7 +244,7 @@ export default function JoinPage() {
     setRestoring(true);
     try {
       // A backup archive (.zip, Download backup since #698) goes up as it
-      // is, streamed, with its progress shown; a .json backup from before
+      // is, in parts, with its progress shown; a .json backup from before
       // goes the way it always went.
       const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
       const isArchive = head[0] === 0x50 && head[1] === 0x4b; // "PK"
@@ -242,22 +252,7 @@ export default function JoinPage() {
       let answer: string;
       if (isArchive) {
         setRestoreSent(0);
-        ({ status, answer } = await new Promise<{ status: number; answer: string }>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          xhr.open("POST", "/api/import/archive");
-          xhr.setRequestHeader("Content-Type", "application/zip");
-          xhr.upload.onprogress = (ev) => {
-            if (ev.lengthComputable) setRestoreSent(ev.loaded / ev.total);
-          };
-          xhr.upload.onload = () => setRestoreSent(null);
-          // Node gives a whole request five minutes; a slower upload is cut
-          // off with a 408 or a dropped connection.
-          const tooSlow = "The upload took longer than the server allows (five minutes). Restore from a device on the same network as the server.";
-          xhr.onload = () =>
-            resolve({ status: xhr.status, answer: xhr.status === 408 ? JSON.stringify({ message: tooSlow }) : xhr.responseText });
-          xhr.onerror = () => reject(new Error(`The connection broke off while the backup was uploading. ${tooSlow}`));
-          xhr.send(file);
-        }));
+        ({ status, answer } = await uploadArchive(file, setRestoreSent));
       } else {
         const text = await file.text();
         let parsed: unknown;
@@ -290,6 +285,9 @@ export default function JoinPage() {
         // carries a sentence for a person in `message`; prefer it to the code.
         // A table that would not go in also carries the correlation id of
         // the server log line that says why.
+        if (body?.error === "backup_newer") {
+          throw new RestoreError(t("restoreNewer", { version: String(body.version || "?") }));
+        }
         const reason = [body?.message ?? body?.error, body?.table && `(${body.table})`, body?.correlationId && `[${body.correlationId}]`]
           .filter(Boolean)
           .join(" ");
@@ -408,10 +406,7 @@ export default function JoinPage() {
       <div className="page-gradient" />
       {header}
       <div className="flex flex-1 items-center justify-center pt-6">
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
+        <div
           // max-w-md is a phone measure. On a 1080x1920 portrait panel it left
           // roughly 70% of the first screen anyone ever sees empty (audit KB-45).
           className={`relative z-10 w-full min-w-0 ${showWelcome ? "max-w-6xl" : "max-w-lg"}`}
@@ -489,7 +484,7 @@ export default function JoinPage() {
                         disabled={loading}
                         aria-describedby="demo-notice"
                       >
-                        {loading ? <Loader2 className="size-5 animate-spin" /> : <Play className="size-5" />}
+                        <BusyIcon busy={loading} icon={Play} className="size-5" />
                         {t(loading ? "joinSubmitting" : "demoStart")}
                       </Button>
                       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -800,11 +795,7 @@ export default function JoinPage() {
                 disabled={loading || restoring}
                 onClick={() => restoreInputRef.current?.click()}
               >
-                {restoring ? (
-                  <Loader2 className="size-4 mr-2 animate-spin" />
-                ) : (
-                  <Upload className="size-4 mr-2" />
-                )}
+                <BusyIcon busy={restoring} icon={Upload} className="size-4 mr-2" />
                 {t("restoreButton")}
               </Button>
               {restoring && (
@@ -824,21 +815,16 @@ export default function JoinPage() {
             !isCheckingDevice &&
             recognizedDevices.length === 0 &&
             mode === "join" && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.4 }}
-                className="mt-6"
-              >
+              <div className="mt-6">
                 <Card className="p-4 bg-muted/20">
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {t("recoveryHint")}
                   </p>
                 </Card>
-              </motion.div>
+              </div>
             )}
 
-        </motion.div>
+        </div>
       </div>
     </main>
   );

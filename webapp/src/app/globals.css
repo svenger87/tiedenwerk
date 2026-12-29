@@ -125,7 +125,6 @@ body[data-font-style-cjk="zcool-kuaile"] {
        between the two. Both sides must read the same value — when they were
        independent (auto-width block vs. a hardcoded 10.5rem pad) a 27px slot
        opened up and "Stundenplan" showed through it as a bare "an". */
-    --nav-home-pin: 8.5rem;
 
     /* Default neutral palette = Sand / Papier. Salbei is opt-in (.palette-salbei). */
     --background: 38 37% 88%;
@@ -137,6 +136,10 @@ body[data-font-style-cjk="zcool-kuaile"] {
 
     /* primary = current month accent (June default). Overridden by .theme-* */
     --primary: 192 75% 33%;
+    /* The accent as text on its own tint (outline buttons) or on the page:
+       clears 4.5:1 there in every palette, hover included. Like the status
+       -strong tokens below (e2e/palette-tint.spec.ts). */
+    --primary-strong: 192 75% 26%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 38 46% 91%;
@@ -153,9 +156,14 @@ body[data-font-style-cjk="zcool-kuaile"] {
        component needing to know the theme — the old fixed "18% toward black"
        moved dark-mode text toward its own background (audit KB-09).
        34% is the computed minimum to clear 4.5:1 across the palette; 38% ships
-       for headroom on custom colours. */
+       for headroom on custom colours. Colours lighter or darker than the
+       palette's take one of the other three (textAmount there): yellow and
+       lime go further here, navy in the dark theme. */
     --person-text-mix: #000000;
     --person-text-amount: 38%;
+    --person-text-amount-light: 49%;
+    --person-text-amount-lightest: 58%;
+    --person-text-amount-dark: 38%;
 
     /* Device / entity state (audit KB-12).
        The Home Assistant card family reached for raw Tailwind palette classes —
@@ -260,7 +268,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
 
   /* Nav items step up to 48px at lg, so the bar grows with them. */
   @media (min-width: 1024px) {
-    :root { --desktop-nav-height: calc(4.5rem + 1px); --nav-home-pin: 10.5rem; }
+    :root { --desktop-nav-height: calc(4.5rem + 1px); }
   }
 
   .dark {
@@ -276,6 +284,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --popover-foreground: 38 42% 91%;
 
     --primary: 190 62% 56%;
+    --primary-strong: 190 62% 56%;
     --primary-foreground: 160 30% 10%;
 
     --secondary: 32 24% 18%;
@@ -286,6 +295,9 @@ body[data-font-style-cjk="zcool-kuaile"] {
     /* Calendar pills also sit on top of a tinted weekend or selected day. */
     --person-text-mix: #ffffff;
     --person-text-amount: 46%;
+    --person-text-amount-light: 46%;
+    --person-text-amount-lightest: 46%;
+    --person-text-amount-dark: 58%;
 
     --state-on: 155 41% 55%;
     --state-light: 45 85% 60%;
@@ -336,41 +348,41 @@ body[data-font-style-cjk="zcool-kuaile"] {
 
   /* ===== Monthly Themes — rotate ONE hue across primary/month/ring ===== */
   /* January — Frost-Blau */
-  .theme-january{ --primary:210 70% 45%; --month-primary:210 70% 45%; --month-accent:210 70% 45%; --ring:210 70% 45%; }
-  .dark.theme-january{ --primary:205 75% 62%; --month-primary:205 75% 62%; --month-accent:205 75% 62%; --ring:205 75% 62%; }
+  .theme-january{ --primary:210 70% 45%; --primary-strong:210 70% 36%; --month-primary:210 70% 45%; --month-accent:210 70% 45%; --ring:210 70% 45%; }
+  .dark.theme-january{ --primary:205 75% 62%; --primary-strong:205 75% 62%; --month-primary:205 75% 62%; --month-accent:205 75% 62%; --ring:205 75% 62%; }
   /* February — Rosé */
-  .theme-february{ --primary:338 55% 48%; --month-primary:338 55% 48%; --month-accent:338 55% 48%; --ring:338 55% 48%; }
-  .dark.theme-february{ --primary:338 65% 65%; --month-primary:338 65% 65%; --month-accent:338 65% 65%; --ring:338 65% 65%; }
+  .theme-february{ --primary:338 55% 48%; --primary-strong:338 55% 40%; --month-primary:338 55% 48%; --month-accent:338 55% 48%; --ring:338 55% 48%; }
+  .dark.theme-february{ --primary:338 65% 65%; --primary-strong:338 65% 69%; --month-primary:338 65% 65%; --month-accent:338 65% 65%; --ring:338 65% 65%; }
   /* March — Frühlingsgrün */
-  .theme-march{ --primary:145 50% 36%; --month-primary:145 50% 36%; --month-accent:145 50% 36%; --ring:145 50% 36%; }
-  .dark.theme-march{ --primary:150 50% 55%; --month-primary:150 50% 55%; --month-accent:150 50% 55%; --ring:150 50% 55%; }
+  .theme-march{ --primary:145 50% 35%; --primary-strong:145 50% 27%; --month-primary:145 50% 35%; --month-accent:145 50% 35%; --ring:145 50% 35%; }
+  .dark.theme-march{ --primary:150 50% 55%; --primary-strong:150 50% 55%; --month-primary:150 50% 55%; --month-accent:150 50% 55%; --ring:150 50% 55%; }
   /* April — Kirschblüte */
-  .theme-april{ --primary:348 58% 52%; --month-primary:348 58% 52%; --month-accent:348 58% 52%; --ring:348 58% 52%; }
-  .dark.theme-april{ --primary:348 70% 70%; --month-primary:348 70% 70%; --month-accent:348 70% 70%; --ring:348 70% 70%; }
+  .theme-april{ --primary:348 58% 52%; --primary-strong:348 58% 41%; --month-primary:348 58% 52%; --month-accent:348 58% 52%; --ring:348 58% 52%; }
+  .dark.theme-april{ --primary:348 70% 70%; --primary-strong:348 70% 71%; --month-primary:348 70% 70%; --month-accent:348 70% 70%; --ring:348 70% 70%; }
   /* May — Flieder */
-  .theme-may{ --primary:272 42% 52%; --month-primary:272 42% 52%; --month-accent:272 42% 52%; --ring:272 42% 52%; }
-  .dark.theme-may{ --primary:272 55% 68%; --month-primary:272 55% 68%; --month-accent:272 55% 68%; --ring:272 55% 68%; }
+  .theme-may{ --primary:272 42% 52%; --primary-strong:272 42% 45%; --month-primary:272 42% 52%; --month-accent:272 42% 52%; --ring:272 42% 52%; }
+  .dark.theme-may{ --primary:272 55% 68%; --primary-strong:272 55% 71%; --month-primary:272 55% 68%; --month-accent:272 55% 68%; --ring:272 55% 68%; }
   /* June — Ozean */
-  .theme-june{ --primary:192 75% 33%; --month-primary:192 75% 33%; --month-accent:192 75% 33%; --ring:192 75% 33%; }
-  .dark.theme-june{ --primary:190 62% 56%; --month-primary:190 62% 56%; --month-accent:190 62% 56%; --ring:190 62% 56%; }
+  .theme-june{ --primary:192 75% 33%; --primary-strong:192 75% 26%; --month-primary:192 75% 33%; --month-accent:192 75% 33%; --ring:192 75% 33%; }
+  .dark.theme-june{ --primary:190 62% 56%; --primary-strong:190 62% 56%; --month-primary:190 62% 56%; --month-accent:190 62% 56%; --ring:190 62% 56%; }
   /* July — Sonnenblume */
-  .theme-july{ --primary:45 78% 36%; --month-primary:45 78% 36%; --month-accent:45 78% 36%; --ring:45 78% 36%; }
-  .dark.theme-july{ --primary:45 82% 60%; --month-primary:45 82% 60%; --month-accent:45 82% 60%; --ring:45 82% 60%; }
+  .theme-july{ --primary:45 78% 32%; --primary-strong:45 78% 25%; --month-primary:45 78% 32%; --month-accent:45 78% 32%; --ring:45 78% 32%; }
+  .dark.theme-july{ --primary:45 82% 60%; --primary-strong:45 82% 60%; --month-primary:45 82% 60%; --month-accent:45 82% 60%; --ring:45 82% 60%; }
   /* August — Koralle */
-  .theme-august{ --primary:18 68% 47%; --month-primary:18 68% 47%; --month-accent:18 68% 47%; --ring:18 68% 47%; }
-  .dark.theme-august{ --primary:20 80% 64%; --month-primary:20 80% 64%; --month-accent:20 80% 64%; --ring:20 80% 64%; }
+  .theme-august{ --primary:18 68% 45%; --primary-strong:18 68% 35%; --month-primary:18 68% 45%; --month-accent:18 68% 45%; --ring:18 68% 45%; }
+  .dark.theme-august{ --primary:20 80% 64%; --primary-strong:20 80% 64%; --month-primary:20 80% 64%; --month-accent:20 80% 64%; --ring:20 80% 64%; }
   /* September — Bernstein */
-  .theme-september{ --primary:36 72% 42%; --month-primary:36 72% 42%; --month-accent:36 72% 42%; --ring:36 72% 42%; }
-  .dark.theme-september{ --primary:38 85% 58%; --month-primary:38 85% 58%; --month-accent:38 85% 58%; --ring:38 85% 58%; }
+  .theme-september{ --primary:36 72% 36%; --primary-strong:36 72% 28%; --month-primary:36 72% 36%; --month-accent:36 72% 36%; --ring:36 72% 36%; }
+  .dark.theme-september{ --primary:38 85% 58%; --primary-strong:38 85% 58%; --month-primary:38 85% 58%; --month-accent:38 85% 58%; --ring:38 85% 58%; }
   /* October — Kürbis */
-  .theme-october{ --primary:24 66% 45%; --month-primary:24 66% 45%; --month-accent:24 66% 45%; --ring:24 66% 45%; }
-  .dark.theme-october{ --primary:26 78% 58%; --month-primary:26 78% 58%; --month-accent:26 78% 58%; --ring:26 78% 58%; }
+  .theme-october{ --primary:24 66% 43%; --primary-strong:24 66% 33%; --month-primary:24 66% 43%; --month-accent:24 66% 43%; --ring:24 66% 43%; }
+  .dark.theme-october{ --primary:26 78% 58%; --primary-strong:26 78% 58%; --month-primary:26 78% 58%; --month-accent:26 78% 58%; --ring:26 78% 58%; }
   /* November — Burgund */
-  .theme-november{ --primary:355 54% 45%; --month-primary:355 54% 45%; --month-accent:355 54% 45%; --ring:355 54% 45%; }
-  .dark.theme-november{ --primary:355 64% 64%; --month-primary:355 64% 64%; --month-accent:355 64% 64%; --ring:355 64% 64%; }
+  .theme-november{ --primary:355 54% 45%; --primary-strong:355 54% 41%; --month-primary:355 54% 45%; --month-accent:355 54% 45%; --ring:355 54% 45%; }
+  .dark.theme-november{ --primary:355 64% 64%; --primary-strong:355 64% 70%; --month-primary:355 64% 64%; --month-accent:355 64% 64%; --ring:355 64% 64%; }
   /* December — Tanne */
-  .theme-december{ --primary:158 46% 32%; --month-primary:158 46% 32%; --month-accent:158 46% 32%; --ring:158 46% 32%; }
-  .dark.theme-december{ --primary:158 48% 52%; --month-primary:158 48% 52%; --month-accent:158 48% 52%; --ring:158 48% 52%; }
+  .theme-december{ --primary:158 46% 32%; --primary-strong:158 46% 27%; --month-primary:158 46% 32%; --month-accent:158 46% 32%; --ring:158 46% 32%; }
+  .dark.theme-december{ --primary:158 48% 52%; --primary-strong:158 48% 52%; --month-primary:158 48% 52%; --month-accent:158 48% 52%; --ring:158 48% 52%; }
 
   /* ── Neutral palettes ──────────────────────────────────────────────
      Override ONLY the neutral tokens; the accent (--primary), month
@@ -460,7 +472,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --background:45 33.3% 95.3%; --foreground:165 4.4% 17.6%;
     --card:0 0% 100%; --card-foreground:165 4.4% 17.6%;
     --popover:0 0% 100%; --popover-foreground:165 4.4% 17.6%;
-    --primary:171 42.6% 21.2%; --primary-foreground:45 33.3% 95.3%;
+    --primary:171 42.6% 21.2%; --primary-strong:171 42.6% 21.2%; --primary-foreground:45 33.3% 95.3%;
     --secondary:39 27% 87.6%; --secondary-foreground:165 4.4% 17.6%;
     --muted:39 27% 87.6%; --muted-foreground:152 8.4% 35.1%; --label-foreground:152 8.4% 35.1%;
     --accent:39 27% 87.6%; --accent-foreground:165 4.4% 17.6%;
@@ -474,7 +486,7 @@ body[data-font-style-cjk="zcool-kuaile"] {
     --background:162 21.3% 12%; --foreground:45 33.3% 95.3%;
     --card:158 18.6% 16.9%; --card-foreground:45 33.3% 95.3%;
     --popover:158 18.6% 16.9%; --popover-foreground:45 33.3% 95.3%;
-    --primary:136 18.6% 71.6%; --primary-foreground:162 21.3% 12%;
+    --primary:136 18.6% 71.6%; --primary-strong:136 18.6% 71.6%; --primary-foreground:162 21.3% 12%;
     --secondary:153 16.1% 24.3%; --secondary-foreground:45 33.3% 95.3%;
     --muted:153 16.1% 24.3%; --muted-foreground:143 12.9% 75.7%; --label-foreground:143 12.9% 75.7%;
     --accent:153 16.1% 24.3%; --accent-foreground:45 33.3% 95.3%;
@@ -791,39 +803,14 @@ body[data-font-style-cjk="zcool-kuaile"] {
       Shopping, Meals, Notes, Schedule and Recipes put their header on the
       top edge of a phone. Phones now keep the wrapper's own padding.
 
-      From md up the wrappers keep the top they had (0 on a non-<main>
-      wrapper; md:p-8 lost to the old rule there too), so the wall display
-      and desktop look exactly as before.
+      From md up it kept that 0, so those pages had their title on the top
+      edge while the rest started 2rem down. Now every page's own padding
+      counts, at every size; only the built-in Home, which is anchored to the
+      bottom of the screen, still starts at the top (.home-column).
     */
-    @media (min-width: 768px) {
-      &:not(main) {
-        padding-top: 0;
-      }
-    }
     /* padding-bottom handled centrally by PageShell via --nav-spacing */
     padding-left: max(1rem, env(safe-area-inset-left, 0));
     padding-right: max(1rem, env(safe-area-inset-right, 0));
-  }
-
-
-  /* Hide browser URL status bar on hover - covers bottom left corner */
-  /* Only show on desktop/kiosk - hidden on mobile where navbar is present */
-  /* z-index 40 keeps it below nav (z-50) and screensaver (z-100) */
-  @media (min-width: 768px) {
-    .hide-status-bar::after {
-      content: "";
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      width: 50%;
-      height: 28px;
-      /* Opaque rather than blurred: this strip exists only to mask the
-         browser's link-status tooltip, and blur is banned on kiosk surfaces
-         for ARM GPUs — a rule this file states four times (audit KB-29). */
-      background: hsl(var(--card));
-      z-index: 40;
-      pointer-events: none;
-    }
   }
 
   /* Soft warm elevation (no glass for ARM-GPU kiosk surfaces) */
@@ -1124,6 +1111,20 @@ html[data-screensaver] nav {
   display: none !important;
 }
 
+/* A wall screen's page isn't painted under the saver either: it stays laid out,
+   so everything on it is where it was on wake. Only once the saver has faded
+   in (screensaver-fade-in, 1s); it is back at once when the saver goes.
+   Opacity, not visibility: that is inherited, and with animations reduced every
+   element has a 0.01ms transition, so the page would come back one level of
+   nesting per frame. Only on a wall screen, nobody types there. */
+html[data-kiosk] main {
+  transition: none;
+}
+html[data-kiosk][data-screensaver] main {
+  opacity: 0;
+  transition: opacity 0s linear 1.1s;
+}
+
 /* The saver is a fixed overlay, but the document behind it stays
    scrollable, and on a device that is not flagged as a kiosk its
    scrollbar stays visible too (the suppression further up is
@@ -1193,6 +1194,99 @@ html[data-screensaver] body {
   animation: none !important;
   stroke-dashoffset: 0 !important;
 }
+
+/* A page comes in as a whole, once (components/route-transition.tsx). */
+@keyframes fade-whole-in { from { opacity: 0; } }
+@keyframes fade-whole-out { to { opacity: 0; } }
+.page-enter { animation: fade-whole-in 0.2s ease-out; }
+:root:not([data-motion="full"]) .page-enter { animation: none; }
+
+/* What is pressed answers at once, everywhere, with a tint under the finger
+   instead of a size: hover never comes on a touch screen. The innermost
+   control answers; a row takes the tint as a whole (.press-row, for whatever
+   is pressed in it), and a link
+   around a card hands it to the card. `.no-press` leaves pictures and games
+   alone. A colour is no motion: it stays with animations off. */
+:root { --press: hsl(var(--primary) / 0.13); }
+.bg-primary, .bg-destructive { --press: hsl(var(--primary-foreground) / 0.2); }
+:is(button, a[href], [role="button"], [role="option"], .press-row):active:not(:disabled, .no-press, .no-press *, .press-row *, :has(> .card-surface)):not(:has(:is(button, a[href], [role="button"], [role="option"]):active):not(.press-row)),
+:is(a[href], [role="button"]):active:not(.no-press, .no-press *, :has(:is(button, a[href], [role="button"]):active)) > .card-surface {
+  background-image: linear-gradient(var(--press), var(--press));
+}
+html { -webkit-tap-highlight-color: transparent; }
+
+/* A spinner comes after half a second: most answers are back before that. */
+svg.lucide-loader-circle.animate-spin { animation: spin 1s linear infinite, come-late 0.01s 0.5s backwards; }
+@keyframes come-late { from { visibility: hidden; } }
+@keyframes leave-late { to { visibility: hidden; } }
+/* …and takes the place of the icon that was there (components/busy-icon.tsx). */
+.busy-icon { display: inline-grid; place-items: center; }
+.busy-icon > * { grid-area: 1 / 1; }
+.busy-icon > :first-child { animation: leave-late 0.01s 0.5s forwards; }
+
+/* An entry in its place for two seconds: just saved, or the one somebody
+   comes back to (components/entry-mark.ts). Still, so it is the same with
+   animations reduced or off. */
+:where([data-mark]) { position: relative; border-radius: 0.9rem; }
+[data-mark] { outline: 2px solid hsl(var(--primary)) !important; outline-offset: -2px; }
+[data-mark="saved"] { background-image: linear-gradient(hsl(var(--primary) / 0.1), hsl(var(--primary) / 0.1)); }
+.entry-mark-label {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.entry-mark-label[data-at="top"] { top: 0.5rem; bottom: auto; }
+/* A tick in the label's own colour. */
+.entry-mark-label::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.85rem;
+  margin: 0 0.15rem 0.2rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(42deg);
+}
+
+/* On a wall screen a dialog, sheet or menu only fades: moving or scaling a
+   large panel is what a Raspberry Pi drops frames on. */
+html[data-kiosk] [data-state="open"][class*="animate-in"] { animation-name: fade-whole-in; }
+html[data-kiosk] [data-state="closed"][class*="animate-out"] { animation-name: fade-whole-out; }
+
+/* Messages at the edge (components/app-toaster.tsx): the theme's card, border
+   and text and the app's font, in every palette. Success, error, warning and
+   info keep a colour of their own, on the same card. One element name more
+   than sonner's own rules, which are added after these. */
+html [data-sonner-toaster][data-sonner-theme] {
+  font-family: inherit;
+  --normal-bg: hsl(var(--card));
+  --normal-border: hsl(var(--border));
+  --normal-text: hsl(var(--card-foreground));
+  --success-bg: linear-gradient(hsl(var(--success) / 0.1), hsl(var(--success) / 0.1)), hsl(var(--card));
+  --success-border: hsl(var(--success) / 0.5);
+  --success-text: hsl(var(--success-strong));
+  --error-bg: linear-gradient(hsl(var(--destructive) / 0.1), hsl(var(--destructive) / 0.1)), hsl(var(--card));
+  --error-border: hsl(var(--destructive) / 0.5);
+  --error-text: hsl(var(--destructive-strong));
+  --warning-bg: linear-gradient(hsl(var(--warning) / 0.1), hsl(var(--warning) / 0.1)), hsl(var(--card));
+  --warning-border: hsl(var(--warning) / 0.5);
+  --warning-text: hsl(var(--warning-strong));
+  --info-bg: linear-gradient(hsl(var(--info) / 0.1), hsl(var(--info) / 0.1)), hsl(var(--card));
+  --info-border: hsl(var(--info) / 0.5);
+  --info-text: hsl(var(--info-strong));
+}
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled="true"] [data-description] { color: inherit; }
 
 /* PIN input shake animation */
 @keyframes shake {
@@ -1562,6 +1656,11 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
   max-width: calc(2200px + 4rem);
   margin-inline: auto;
 }
+/* From tablets up its widgets need the height; the clock has its own air.
+   Two classes, to win over the wrapper's own md:p-6 and lg:p-8. */
+@media (min-width: 768px) {
+  .home-column.safe-area-inset { padding-top: 0; }
+}
 /* A clock with seconds and a localised period (e.g. "NACHM.") can be
    wider than a phone or a compact column. Custom wall clocks size themselves. */
 .home-clock-face {
@@ -1620,7 +1719,8 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
 .palette-tiedenwerk .elev-md {
   box-shadow: 0 3px 12px rgb(var(--shadow-rgb) / .055);
 }
-.palette-tiedenwerk .festival-grid .bg-card.elev-md {
+.palette-tiedenwerk .festival-grid .bg-card.elev-md,
+.palette-tiedenwerk .day-card > div {
   border-color: hsl(var(--primary) / .16);
   border-radius: 1.2rem;
 }
@@ -1628,11 +1728,6 @@ body:has([data-toasts-reachable][data-state="open"]) [data-sonner-toast] {
   box-shadow: 0 -3px 18px rgb(var(--shadow-rgb) / .06);
 }
 @media (min-width: 768px) {
-  /* The pinned link and the scroll area share this inset. Keep 18 touch
-     targets and the device controls in one row on a 1080px wall display. */
-  .signature-dock[data-compact] {
-    --nav-home-pin: 8.5rem;
-  }
   .signature-dock {
     margin: 0 auto;
     /* The lower border takes the last pixel of the half-rem inset. */

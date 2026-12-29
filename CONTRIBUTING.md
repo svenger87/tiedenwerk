@@ -180,6 +180,7 @@ once records that it did (`034_rooms.sql`, `094_first_run.sql`). `init.sql` is
 reserved for fresh installs and runs once.
 
 - **Migrations are additive.** When an update doesn't come up, the previous image is started again on the schema the new one already migrated, so nothing an older image reads or writes may disappear or change shape: no `DROP TABLE`/`DROP COLUMN`, no `RENAME`, no `ALTER COLUMN … TYPE`, no `SET NOT NULL` on an existing column or `NOT NULL` column without a `DEFAULT`, no `TRUNCATE`, no `DELETE` without `WHERE`. Add the new column and keep the old one until a later release stops reading it. A change that truly cannot be additive carries a `-- not-additive: <reason>` line and an entry in `scripts/ci/migrations-not-additive.json`, which review then has to accept; the upgrade rig's rollback case (`scripts/rigs/test-upgrade.sh --rollback`) starts the previous release on the newest schema.
+- **A file applies in one piece.** `migrate.sh` runs each file and its record in one transaction, one run at a time, so leave `BEGIN`, `COMMIT` and advisory locks of your own out. A file that can't run in a transaction (`CREATE INDEX CONCURRENTLY`) carries a `-- no-transaction: <reason>` line and must cope with being cut off halfway.
 - **A new table the browser reads needs an explicit `GRANT`.** `ALTER DEFAULT PRIVILEGES` in this database grants new tables to `service_role`, `authenticator` and the supabase admin roles — and to nobody else. Without `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.<table> TO anon, authenticated;` in the same migration, the table is invisible to the app however correct its RLS policy is, and the symptom is a form that silently does nothing. See the header of `migrations/048_schema_hardening.sql`.
 - **Live updates come from a trigger.** A table that should update live on other screens needs the change-feed trigger in the migration that creates it (`CREATE TRIGGER tiedenwerk_change_feed AFTER INSERT OR UPDATE OR DELETE ON public.<table> FOR EACH ROW EXECUTE FUNCTION public.tiedenwerk_notify_change();`; files before `100` used the old `kinboard_` names, which a new file must not) and its name in `ALL_TABLES` in `src/hooks/use-realtime.ts`; `e2e/realtime-change-feed.spec.ts` fails when one has the name but not the trigger. Nothing needs restarting. Don't add it to the `supabase_realtime` publication: nothing has read that since 1.15, and CI refuses `ALTER PUBLICATION … ADD`, `SET` or `CREATE PUBLICATION` in any migration after `095`.
 - **Regenerate the database types.** `src/types/database.generated.ts` is generated from the migrations, never edited by hand: run `npm run db:generate` in `webapp/` (it starts a throwaway PostgreSQL in Docker, applies everything and writes the file) and commit the result.
@@ -187,7 +188,7 @@ reserved for fresh installs and runs once.
 What CI checks on a migration:
 
 - `scripts/ci/check-migration-order.mjs` — no file alters a table that only a later file creates;
-- `scripts/ci/check-additive-migrations.mjs` — the additive rule above, and nothing added to a publication;
+- `scripts/ci/check-additive-migrations.mjs` — the additive rule above, nothing added to a publication, and no transaction of a file's own;
 - `scripts/ci/check-released-migrations.mjs` — no migration that is in a release was edited, renamed or removed; a correction is a new file;
 - `npm run db:check` (the "Database types" check) — the committed types match the migrated schema;
 - the E2E job boots a stack, applies every migration and runs them a second time, which must apply nothing.
@@ -196,9 +197,14 @@ What CI checks on a migration:
 
 Tiedenwerk follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/). **Every PR with user-visible behavior must update `CHANGELOG.md`** under `[Unreleased]` in the matching section (`Added` / `Changed` / `Fixed` / `Security` / `Removed`).
 
-You do not need to worry about conflicting with other branches there. `CHANGELOG.md` is marked `merge=union` in `.gitattributes`, so git keeps both sides when two branches add entries to the same section instead of raising a conflict. Add your line and leave it alone — just skim the merged section when cutting a release, since union can order two same-section entries oddly.
+You do not need to worry about conflicting with other branches there. `CHANGELOG.md` is marked `merge=union` in `.gitattributes`, so git keeps both sides when two branches add entries to the same section instead of raising a conflict. Add your line and leave it alone. The exception is an entry you *reword*: if another branch reworded it too, union keeps both versions, and the format check asks you to delete the older one.
 
 The reader is a self-hoster deciding whether to update — write for them, not for the maintainer. Lead with the user-visible effect; reference the implementation only when the cause matters (e.g. a security fix).
+
+- **Short.** Two to four sentences, about 80 words at most. Details belong in the wiki.
+- **What is true now.** If an entry under `[Unreleased]` already covers the page, change that entry instead of adding a second one that contradicts it.
+- **English names.** Call pages and buttons what the English app calls them ("Meals", not "Mahlzeiten").
+- **Something to do?** If the reader has to act before or after updating, say that in the first sentence.
 
 Skip the changelog entry for: CI/lockfile-only changes, pure internal refactors with no behavioral effect, doc-only edits.
 
@@ -207,7 +213,8 @@ that changes anything under `webapp/src/` without touching `CHANGELOG.md`.
 A change there with nothing user-visible skips it with the `skip-changelog`
 label. Only maintainers can set labels, so from a fork, say in the pull
 request that it needs no entry and a maintainer adds the label. A second
-check, "Changelog format", keeps the section headings in shape
+check, "Changelog format", keeps the section headings in shape and refuses two
+entries with the same bold title under one heading of `[Unreleased]`
 (`scripts/check-changelog-sections.mjs`).
 
 ## Pull request workflow
@@ -257,6 +264,14 @@ yours), and `<link>…</link>` wraps a link. Write the plural forms your languag
 needs: German and French need `one` and `other`, Chinese only `other`, Polish
 `one`, `few` and `many`. "Tiedenwerk" is a name and stays untranslated.
 
+How a language speaks to the reader:
+
+- **German** says *du* (and *ihr* for the whole family), never *Sie*.
+- **French** says *tu* on the pages a child uses for itself (`pocketMoney.*`,
+  `rewardsPage.*`, `shop.*`) and in pushes to a child, and *vous* everywhere
+  else, `settings.*` included. The settings area is *Paramètres*, as in
+  "Paramètres → Thème"; a single setting is *un réglage*.
+
 ### Adding a language
 
 1. Add an entry to `LOCALES` in `webapp/src/i18n/locales.ts`:
@@ -285,7 +300,8 @@ Run these in `webapp/`:
 - `npm run i18n:check` is the check CI runs: valid JSON, no keys that English
   doesn't have, no empty values, every message valid ICU, the same
   `{placeholders}` and `<tags>` as English, every plural with `other` and the
-  forms the language needs, maintained languages complete, and the desktop
+  forms the language needs, no `{count}` in front of a word that changes with
+  the number, no "(s)", no *Sie* in German, maintained languages complete, and the desktop
   app's strings in step. Community languages report their coverage instead of
   failing on a missing key.
 

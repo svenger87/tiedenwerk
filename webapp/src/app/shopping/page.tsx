@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import Link from "next/link";
 import { toast } from "sonner";
+import { BusyIcon } from "@/components/busy-icon";
 import { BarcodeScannerDialog } from "@/components/shopping/barcode-scanner-dialog";
-import { motion } from "framer-motion";
 import { useTranslations, useLocale } from "next-intl";
 import { LOCALES } from "@/i18n/locales";
 import { useFamilyStore } from "@/stores/family-store";
@@ -21,6 +22,7 @@ import {
   Link2,
   Mic,
   ScanBarcode,
+  ShoppingBasket,
   Smartphone,
   Eye,
   EyeOff,
@@ -112,7 +114,7 @@ export default function ShoppingPage() {
   const tScanner = useTranslations("components.barcodeScanner");
 
   const shopping = useOfflineShopping();
-  const { items = [], isLoading, error, refetch, isOnline, isSyncing, createItem, syncNow, failedItems, discardFailed } = shopping;
+  const { items = [], isLoading, error, refetch, isOnline, isSyncing, isAdding, syncNow, failedItems, discardFailed } = shopping;
   const saveToCatalog = useSaveToCatalog();
   const { data: people = [] } = usePeople();
   const { family } = useFamilyStore();
@@ -125,6 +127,7 @@ export default function ShoppingPage() {
     onFailure: (state) => toast.warning(state.kind === "signin" ? t("bring.toastSignIn") : t("bring.toastFailed")),
   });
 
+  const unitWord = (id: string, count: number) => t(`units.${id}`, { count });
   const actions = useShoppingActions({
     shopping,
     changed: bring.changed,
@@ -134,6 +137,10 @@ export default function ShoppingPage() {
       deleteFailed: t("toastDeleteFailed"),
       updateFailed: t("toastUpdateFailed"),
       itemDeleted: t("itemDeleted"),
+      alreadyOnList: (name, amount) => {
+        const now = amount && formatAmount(amount.quantity, amount.unit, intlLocale, unitWord);
+        return now ? t("alreadyOnListNow", { name, amount: now }) : t("alreadyOnList", { name });
+      },
       cleared: (count) => t("toastClearedAll", { count }),
       clearedPartial: (deleted, total) => t("toastClearedPartial", { deleted, total }),
       undo: tCommon("undo"),
@@ -179,8 +186,10 @@ export default function ShoppingPage() {
     recognition.start();
   };
 
+  const showSaved = useShowSaved();
   const handleSave = async (item: OfflineShoppingItem, patch: ItemPatch) => {
     const ok = await actions.save(item, patch);
+    if (ok) showSaved(item.id);
     // A category picked by hand teaches the catalogue, as the old menu did.
     if (ok && patch.category && item.catalog_item_id) {
       saveToCatalog.mutate({ name: item.name, category: patch.category, source: "custom" });
@@ -205,7 +214,6 @@ export default function ShoppingPage() {
   const uncheckedItems = totalItems - checkedItems;
   const sheetItem = sheetItemId ? items.find((i) => i.id === sheetItemId) ?? null : null;
 
-  const unitWord = (id: string, count: number) => t(`units.${id}`, { count });
   const amountLine = (item: OfflineShoppingItem) =>
     [formatAmount(item.quantity, item.unit, intlLocale, unitWord), item.notes?.trim()].filter(Boolean).join(" · ");
 
@@ -282,10 +290,18 @@ export default function ShoppingPage() {
                 /einkaufen carries its own manifest, and the browser only
                 weighs up what to install for the document it actually loaded.
               */}
-              <Button variant="ghost" size="sm" className="h-11 sm:h-9" asChild>
-                <a href="/einkaufen" onClick={markEinkaufenEntry} aria-label={tPrompt("openStandaloneAria")}>
-                  <Smartphone className="size-4 mr-2" />
-                  {tPrompt("openStandalone")}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-11 max-sm:h-12 max-sm:rounded-full max-sm:bg-primary max-sm:px-5 max-sm:font-semibold max-sm:text-primary-foreground max-sm:hover:bg-primary/90 max-sm:hover:text-primary-foreground sm:h-9"
+                asChild
+              >
+                <a href="/einkaufen" onClick={markEinkaufenEntry}>
+                  {/* On a phone it is what one taps at the shop's door. */}
+                  <ShoppingBasket className="!size-5 sm:hidden" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="text-base sm:hidden">{tPrompt("inStore")}</span>
+                  <Smartphone className="mr-2 hidden sm:block" aria-hidden="true" />
+                  <span className="hidden sm:inline">{tPrompt("openStandalone")}</span>
                 </a>
               </Button>
               <DropdownMenu>
@@ -366,9 +382,9 @@ export default function ShoppingPage() {
                 className="size-11 shrink-0"
                 size="icon"
                 onClick={() => void entry.submit()}
-                disabled={!entry.value.trim() || createItem.isPending}
+                disabled={!entry.value.trim() || isAdding}
               >
-                {createItem.isPending ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
+                <BusyIcon busy={isAdding} icon={Plus} className="size-5" />
               </Button>
             </CardContent>
           </Card>
@@ -376,11 +392,9 @@ export default function ShoppingPage() {
           {/* The whole width of the add line, not the field's: on a phone the
               field alone left the suggestions 164 px and cut every name. */}
           {entry.visible && (
-            <motion.div
+            <div
               {...entry.list}
               aria-label={t("inputLabel")}
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
               className="absolute left-0 right-0 top-full z-[100] mt-1 max-h-80 overflow-y-auto rounded-xl border bg-popover elev-md"
             >
               {entry.results.map((result, index) => {
@@ -431,7 +445,7 @@ export default function ShoppingPage() {
                   </button>
                 );
               })}
-            </motion.div>
+            </div>
           )}
         </div>
 
@@ -442,14 +456,14 @@ export default function ShoppingPage() {
               icon={Check}
               title={t("emptyAllDoneTitle")}
               description={t("emptyAllDoneCheckedHidden", { count: checkedItems })}
-              action={{ label: t("emptyAllDoneShowAction"), onClick: () => setShowChecked(true), variant: "link" }}
+              action={{ label: t("emptyAllDoneShowAction"), onClick: () => setShowChecked(true), calm: true }}
             />
           ) : (
             <EmptyState
               icon={ShoppingCart}
               title={t("emptyTitle")}
               description={t("emptyDescription")}
-              action={{ label: t("emptyAction"), onClick: () => inputRef.current?.focus(), variant: "link" }}
+              action={{ label: t("emptyAction"), onClick: () => inputRef.current?.focus() }}
             />
           )
         ) : (
@@ -459,7 +473,7 @@ export default function ShoppingPage() {
                 icon={Check}
                 title={t("emptyAllDoneTitle")}
                 description={t("emptyAllDoneVisibleDescription")}
-                action={{ label: t("emptyAllDoneDeleteAction"), onClick: () => void actions.clearChecked(), variant: "link" }}
+                action={{ label: t("emptyAllDoneDeleteAction"), onClick: () => void actions.clearChecked(), calm: true }}
                 className="mb-6"
               />
             )}
@@ -502,11 +516,12 @@ export default function ShoppingPage() {
                               <li
                                 key={item.id}
                                 className={cn(
-                                  "flex items-center gap-1 rounded-lg border-b border-border/40 last:border-b-0",
+                                  "press-row flex items-center gap-1 rounded-lg border-b border-border/40 last:border-b-0",
                                   "min-h-[52px] [@media(min-width:1000px)_and_(orientation:portrait)]:min-h-[72px]",
                                   pending && "ring-2 ring-inset ring-primary/40"
                                 )}
                                 data-testid="shopping-item"
+                                data-entry={item.id}
                                 data-checked={item.checked ? "" : undefined}
                               >
                                 <button

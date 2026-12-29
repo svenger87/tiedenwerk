@@ -2,22 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { getLocale } from "next-intl/server";
-import { signedObjectUrl } from "@/lib/files/signed";
+import { signedObjectUrl, steadyTtl } from "@/lib/files/signed";
 import {
   FAMILY_PHOTO_LIST_COLUMNS,
   placeNamesFor,
   toClientPhotos,
   type FamilyPhotoRow,
 } from "@/lib/photo-facts";
+import { photoPlaceNamesOn, type ScreensaverSettings } from "@/types/screensaver";
 
 export const dynamic = "force-dynamic";
 
 const BUCKET = "family-photos" as const;
 
 /**
- * How long a signed photo URL lives.
+ * How long a signed photo URL lives at least.
  *
- * One hour: long enough that a screensaver cycling a library does not
+ * One hour, and two at most (steadyTtl): long enough that a screensaver cycling a library does not
  * re-sign every few minutes, short enough that a URL which leaks out of a
  * browser history or a shared screenshot stops working the same afternoon.
  * That trade is the whole reason the bucket is private (RFC-009 §3.1).
@@ -27,7 +28,7 @@ const SIGNED_URL_TTL_SECONDS = 60 * 60;
 /**
  * One page of the family's uploaded library, newest first, with signed URLs
  * attached, the size of the whole library (`total`),
- * and — when the family shows photo information on the screensaver — the
+ * and — when the family turned place names on — the
  * place each photo was taken, as a name.
  *
  * The positions are read here and stay here: they are resolved to "town,
@@ -76,24 +77,23 @@ export async function GET(request: NextRequest) {
   const total = typeof count === "number" ? count : offset + rows.length;
   if (rows.length === 0) return NextResponse.json({ photos: [], total, totalBytes: 0 });
 
-  // Whether this family shows photo information (Settings -> Screensaver;
-  // on unless switched off). A family that will not see the names does not
-  // have its photos' positions sent to a geocoder for nothing.
+  // Whether this family turned place names on (Settings -> Screensaver; off
+  // until then). Off, no position is sent to a geocoder.
   const { data: saverData } = await db
     .from("settings")
     .select("value")
     .eq("family_id", familyId)
     .eq("key", "screensaver")
     .maybeSingle();
-  const saverSettings = (saverData as { value: { showPhotoInfo?: boolean } | null } | null)?.value ?? null;
-  const showPhotoInfo = saverSettings?.showPhotoInfo !== false;
+  const placeNames = photoPlaceNamesOn((saverData as { value: ScreensaverSettings | null } | null)?.value);
 
   // Names in the language this screen is reading, as the iCloud route does.
-  const names = await placeNamesFor(rows, showPhotoInfo, () => getLocale());
+  const names = await placeNamesFor(rows, placeNames, () => getLocale());
 
-  // Signed here, by the server, for an hour: the bucket is private, and the
+  // Signed here, by the server, for an hour or two: the bucket is private, and the
   // page loads these as plain <img> sources (lib/files/signed.ts).
-  const sign = (path: string) => signedObjectUrl(BUCKET, path, SIGNED_URL_TTL_SECONDS);
+  const ttl = steadyTtl(SIGNED_URL_TTL_SECONDS);
+  const sign = (path: string) => signedObjectUrl(BUCKET, path, ttl);
   const photos = toClientPhotos(rows, sign, names);
 
   return NextResponse.json({

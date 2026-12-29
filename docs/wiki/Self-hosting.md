@@ -83,7 +83,7 @@ In a git install, all driven from `webapp/docker/.env`. The shipped `.env.exampl
 | `TIEDENWERK_ALLOW_INSECURE_WAN` | empty | `true` accepts sign-ins and access tokens over plain http from the internet. Not recommended. See [Security](Security-and-Threat-Model#use-https) |
 | `TRAEFIK_CERT_RESOLVER` | `letsencrypt` | Name of your Traefik cert resolver |
 | `TRAEFIK_NETWORK` | `proxy` | External network Traefik watches |
-| `PHOTON_URL` | *(empty)* | The place search behind the calendar's Location field, and the place names of photos (sent as positions rounded to about 100 m; see [Photos](Photos#place-names-and-your-privacy)). Empty: komoot's public [Photon](https://photon.komoot.io) (free, no key). Point it at your own Photon to keep both on your network |
+| `PHOTON_URL` | *(empty)* | The place search behind the calendar's Location field, and the place names of photos (only once a family turns them on; sent as positions rounded to about 1 km; see [Photos](Photos#place-names-and-your-privacy)). Empty: komoot's public [Photon](https://photon.komoot.io) (free, no key). Point it at your own Photon to keep both on your network |
 | `PUID`, `PGID` | *(empty)* | The numeric user and group the webapp runs as and the uploaded files (`DATA_DIR/storage/files`) belong to, for a NAS share owned by your own user: `99`/`100` on Unraid, usually `1000`/`1000` elsewhere. Empty keeps `1001:1001`. After a change, the next start hands the uploaded files over once. PostgreSQL and PostgREST keep their images' own users |
 
 The desktop app finds the server on the home network through an mDNS
@@ -107,7 +107,7 @@ are ordinary container variables.
 
 | Variable | Default | What |
 |---|---|---|
-| `NOMINATIM_URL` | OpenStreetMap's public Nominatim | Where the place names of photos come from when Photon (`PHOTON_URL`) can't answer. Point it at your own Nominatim to keep those lookups on your network. It is sent coordinates rounded to about a street's length, and only the town and country are kept |
+| `NOMINATIM_URL` | OpenStreetMap's public Nominatim | Where the place names of photos come from when Photon (`PHOTON_URL`) can't answer. Point it at your own Nominatim to keep those lookups on your network. Asked only once a family turns place names on. It is sent coordinates rounded to about 1 km, and only the town and country are kept |
 | `OPENWEATHERMAP_GEO_URL` | `https://api.openweathermap.org/geo/1.0` | The city search behind Settings → Weather. Only for a proxy or a test double; `OPENWEATHERMAP_BASE_URL` is the same for the forecasts |
 | `DOMAIN_EVENT_RETENTION_DAYS` | `30` | How many days the log of changes that apps built on Tiedenwerk catch up from is kept, trimmed nightly. In days; a fraction is rounded down, and zero, a negative number or text means 30 |
 
@@ -302,7 +302,7 @@ How it was measured: download is the sum of the image's compressed layers in the
 
 ## Health endpoint
 
-`GET /api/health` is an unauthenticated liveness probe — no family data, just `{ status, version, db }`. It's the one API route that intentionally breaks Tiedenwerk's usual "always return 200, degrade gracefully" convention: a healthcheck needs a real failure signal, so it returns HTTP 503 (`status: "degraded", db: false`) if the database probe fails or times out (3s), and HTTP 200 (`status: "ok", db: true`) otherwise.
+`GET /api/health` is an unauthenticated liveness probe — no family data, just `{ status, version, db, realtime, worker, jobs }`. It's the one API route that intentionally breaks Tiedenwerk's usual "always return 200, degrade gracefully" convention: a healthcheck needs a real failure signal, so it returns HTTP 503 (`status: "degraded", db: false`) if the database probe fails or times out (3s), and HTTP 200 (`status: "ok", db: true`) otherwise. `status: "degraded"` with a 200 means the app runs but something beside it does not: live updates (`realtime`), the notification worker (`worker`) or a scheduled job (`jobs: false`: one has not succeeded for two of its runs and an hour more). **Settings → About → Diagnostics** names the jobs, and the scheduler's log has the errors.
 
 The webapp container's `docker-compose.yml` entry wires this in directly:
 
@@ -323,27 +323,30 @@ The image carries the same check as its own `HEALTHCHECK` (every 30 s, 10 s time
 
 Two options, at different levels:
 
-- **Family backup** — Settings → **Data & safety** → **Download backup**. Downloads everything your family has stored as one `.zip` file: the events, tasks, lists, recipes, notes, settings and the rest as `tiedenwerk-backup.json`, and every uploaded file (the photo library, recipe, vehicle, goal, catalogue, birthday and people pictures) under `files/`, each listed in the JSON with its size and SHA-256. Stored credentials and device data are never in it, but an address is, together with any password or secret inside it: a camera's `rtsp://user:password@…`, a calendar feed's secret link (see [Integration credentials](Security-and-Threat-Model#integration-credentials)). It restores in one step: open Tiedenwerk on a new device, choose **Restore from a backup** and pick the `.zip` (see [Restoring a family backup](#restoring-a-family-backup)). Good before a risky change and for moving one family to another install. The file is as large as your photo library — a few gigabytes is normal.
+- **Family backup** — Settings → **Data & safety** → **Download backup**. Downloads everything your family has stored as one `.zip` file: the events, tasks, lists, recipes, notes, settings and the rest as `tiedenwerk-backup.json`, and every uploaded file (the photo library, recipe, vehicle, goal, catalogue, birthday and people pictures) under `files/`, each listed in the JSON with its size and SHA-256. That includes the pictures the server keeps a copy of from the web; the JSON holds their web address as well, which a restore falls back to if the file is missing. Stored credentials and device data are never in it, but an address is, together with any password or secret inside it: a camera's `rtsp://user:password@…`, a calendar feed's secret link (see [Integration credentials](Security-and-Threat-Model#integration-credentials)). It restores in one step: open Tiedenwerk on a new device, choose **Restore from a backup** and pick the `.zip` (see [Restoring a family backup](#restoring-a-family-backup)). Good before a risky change and for moving one family to another install. The file is as large as your photo library — a few gigabytes is normal.
 - **Full backup (`pg_dump` + the storage directory)** — see below. This is the restorable backup: every family on the instance, all integration credentials, everything. It is **two** things, and the second one is easy to miss: uploaded files — photos your family has added, recipe pictures, vehicle images — are not in the database. They sit on disk under `${DATA_DIR}/storage/`, and a `pg_dump` alone will not bring them back.
 
 ## Restoring a family backup
 
-Open Tiedenwerk on a device that isn't signed in, choose **Restore from a backup** and pick the `.zip` from **Download backup**. The page shows how much has been uploaded, then that the family is being restored; keep it open until it says the family is back. A large photo library takes a while both ways, mostly the upload.
+Open Tiedenwerk on a device that isn't signed in, choose **Restore from a backup** and pick the `.zip` from **Download backup**. The page shows how much has been uploaded, then that the family is being restored; keep it open until it says the family is back. A large photo library takes a while both ways, mostly the upload. If the connection drops, the upload carries on by itself where it stopped, for about a minute. A restore brings back the whole family or none of it: when it is interrupted, by a power cut for instance, no half family is left behind, and you simply restore again. Pictures it had already put in place before a power cut can stay on the disk, unused.
 
 - **Who can restore.** On a server with no family yet, anyone who can reach it — the same as creating the first family. On a server that already has one, only when `TIEDENWERK_ALLOW_NEW_FAMILIES=true` is set, and then a `.zip` only from a device signed in to this server (so a stranger can't fill its disk with uploads). One restore runs at a time, and a restore that would leave less than 1 GB free on the disk is refused before it starts.
 - **What is checked.** Every file in the archive must be listed in its `tiedenwerk-backup.json` with exactly that size and SHA-256, and the archive must be complete. A download that was cut short, a changed file, a file the list doesn't name or a name pointing outside its folder is refused, and nothing is restored: no family, no files. The archive is a plain, uncompressed `.zip` (photos are already compressed), so Windows Explorer and macOS Finder open it to look inside, but a backup that was unpacked and zipped again is no longer one Tiedenwerk restores — keep the file you downloaded.
 - **Backups from before.** A `.json` backup from an earlier release still restores as it did. Its photos are not in the file: they come from this server's files folder when the family's files are there (a restore on the same server, or on one the old files folder was copied to), otherwise they are left out and the restore says how many. Deleting a family deletes its photos and pictures from the server too, so a `.json` backup of a family that has since been deleted restores without them; a `.zip` backup carries its files and restores whole. The same holds for a family that still exists: a `.json` backup of it restored as a copy shows a picture that was replaced or removed since the backup as missing, because the nightly clean-up has removed the old file; the `.zip` backup carries it.
 - **What didn't come back.** When something could not be restored, Tiedenwerk lists it with the numbers (photos, entries, integrations to connect again) after the restore, and the list stays until you close it. Sign-ins and keys, such as those for Home Assistant, Immich, Google or a CalDAV calendar, are never in a backup; it only notes which there were. A backup from an earlier release has no such note, so its restore does not mention them.
+- **From a newer version.** A backup made with a newer version of Tiedenwerk than this server's (moving from the `next` channel back to a stable release, for example) is refused, naming the version that made it: update this server first. Backups from every earlier version restore.
 - **How large the data may be.** Pictures don't count here: the limit is on the data itself, the `tiedenwerk-backup.json`. In a `.zip` it may be up to 100 MB, as a plain `.json` file up to 25 MB. A family with more than that is told so when it asks for the download, instead of getting a file that can't be restored; use the full backup for it. A `.zip` whose data is over 25 MB restores only on a release that has the 100 MB limit.
 
 ### Behind a reverse proxy
 
-Tiedenwerk itself sets no limit on the pictures in an archive (the data in it has [one](#restoring-a-family-backup)) and streams it to disk, but the upload has to arrive within five minutes (Node's limit for one request, the same for every request to the server). On your home network that is several gigabytes; over a slow internet uplink it may not be, so restore from a device on the same network as the server. A proxy in front of Tiedenwerk often has limits of its own, and the upload then fails part way with *HTTP 413* or a broken connection:
+Tiedenwerk itself sets no limit on the pictures in an archive (the data in it has [one](#restoring-a-family-backup)) and writes it to disk as it arrives. The restore page sends it in parts of 1 MB, each a request of its own, so neither a time limit for one request nor a proxy's limit on its size stands in the way: nginx's default of 1 MB and Cloudflare's 100 MB are both enough. An upload that stops for ten minutes, or falls more than half an hour behind a steady 64 KB per second (half a megabit), is given up, because no other restore can run meanwhile. The last part answers only when the family is restored, which with tens of gigabytes can take a proxy's patience; the page then asks again and gets the same answer.
+
+Sending a `.zip` yourself in one request (`curl --data-binary @backup.zip … /api/import/archive`) works as before, within Node's five minutes for a request, and then a proxy needs room for all of it:
 
 - **nginx, SWAG, Nginx Proxy Manager, Synology**: nginx refuses bodies over 1 MB unless told otherwise. Set `client_max_body_size 0;` (no limit) in the server block (SWAG's example on [HTTPS](HTTPS#swag-or-nginx-proxy-manager-on-unraid) has it; in Nginx Proxy Manager it goes in the host's *Advanced* tab). `proxy_request_buffering off;` beside it passes the upload through instead of writing it to the proxy's own disk first, and long uploads need `proxy_read_timeout 600s;` and `client_body_timeout 600s;`.
 - **Traefik v3**: the entrypoint's `respondingTimeouts.readTimeout` is 60 seconds by default and ends any upload that takes longer. Raise it, for example `--entrypoints.websecure.transport.respondingTimeouts.readTimeout=10m`.
 - **Caddy**: no limit by default; nothing to set.
-- **Cloudflare Tunnel** (and anything else proxied through Cloudflare): Cloudflare accepts at most 100 MB per request on its free and Pro plans, so a backup larger than that cannot be restored through it. Restore over your own network instead (the server's address and port), and switch the tunnel back on afterwards.
+- **Cloudflare Tunnel** (and anything else proxied through Cloudflare): Cloudflare accepts at most 100 MB per request on its free and Pro plans, so a larger one can't be sent through it in one request.
 
 Downloading a backup needs nothing special: it is an ordinary file download, and the browser shows its progress.
 
@@ -417,6 +420,10 @@ and the archive is not twice the size. Leave the old tree where it is; it is
 what a [rollback](https://github.com/svenger87/tiedenwerk/blob/main/UPGRADING.md#115--one-container-serves-everything) would use.
 
 Files are write-once, so this can be `tar`'d while the stack is up.
+
+`storage/files/.screen-copies/` holds the smaller copies of your own photos that
+screens show. They are made again when needed, so a backup can leave the folder
+out (`--exclude=.screen-copies`), and deleting it loses nothing.
 
 **Pictures nothing shows any more.** Each night, after the recycle bin is
 emptied, Tiedenwerk removes a stored picture once no row of any family names it
@@ -517,9 +524,26 @@ docker exec -i tiedenwerk-db psql -U supabase_admin -d postgres -c "TRUNCATE pub
 docker exec -i tiedenwerk-db pg_restore -U supabase_admin -d postgres \
   --data-only --disable-triggers -n public < /backups/tiedenwerk-2026-08-09.pgdump
 
-# 3. put the uploaded files back
+# 3. the server's own identity, which desktop apps know it by, and the places
+#    people in the recycle bin had in the chores' turns. The new stack may
+#    have made an identity of its own; the backup's replaces it.
+docker exec -i tiedenwerk-db psql -U supabase_admin -d postgres -c "TRUNCATE tiedenwerk.server_identity, tiedenwerk.todo_rotation_leaves"
+docker exec -i tiedenwerk-db pg_restore -U supabase_admin -d postgres \
+  --data-only --disable-triggers -n tiedenwerk -t server_identity -t todo_rotation_leaves \
+  < /backups/tiedenwerk-2026-08-09.pgdump
+
+# 4. put the uploaded files back
 tar -xzf /backups/tiedenwerk-storage-2026-08-09.tar.gz -C "${DATA_DIR}"
+
+# 5. restart the webapp, so that it uses the restored settings and identity
+docker restart tiedenwerk-webapp
 ```
+
+Without step 3 the server comes back as a stranger to every connected
+[desktop app](Desktop-App): the app closes the dashboard and says *This isn't
+the server you connected to*. The same happens with a dump from before 1.50,
+which kept the identity elsewhere. Your data is fine: accept the new key once
+at each PC.
 
 **An install with a config folder** puts that folder back **before the first
 `up`**, so that the stack starts with its old secrets rather than generating
@@ -538,7 +562,7 @@ works but has new push keys: Settings then lists the devices that need
 notifications turned on again, and the webapp's log says so at start.
 
 The files are served straight from `${DATA_DIR}/storage/files/`, so once they
-are back the pictures load; there is nothing to restart.
+are back the pictures load.
 
 **A backup taken before 1.15** has the files only in the old layout, and the
 rows describing them in the `storage` schema of the dump. Restore it into the
@@ -576,8 +600,8 @@ docker exec tiedenwerk-db psql -U postgres -d postgres \
 ```
 
 A developer test in the repository, `scripts/rigs/test-backup-restore.sh`, runs this whole cycle — seed, dump,
-destroy, rebuild, restore, compare every table's row count — against the
-current schema, so the procedure above is verified rather than remembered.
+destroy, rebuild, restore, compare every table's row count and the server's
+identity — against the current schema, so the procedure above is verified rather than remembered.
 
 ### Installs on stock PostgreSQL
 
@@ -657,7 +681,7 @@ The scheduler (`cron`, ofelia) reads its jobs from the webapp container's labels
 
 ### The scheduler: ofelia or internal
 
-Tiedenwerk has 18 scheduled jobs: calendar syncs, reminders and notifications, pocket-money interest, emptying the recycle bin and the like. Two things can run them, never both:
+Tiedenwerk has 19 scheduled jobs: calendar syncs, reminders and notifications, pocket-money interest, emptying the recycle bin and the like. Two things can run them, never both:
 
 | | Git install (`webapp/docker/docker-compose.yml`) | One-file install (`compose.yml`) |
 |---|---|---|
@@ -667,7 +691,7 @@ Tiedenwerk has 18 scheduled jobs: calendar syncs, reminders and notifications, p
 | Docker socket | `cron` has it | no container has it |
 | Its log | `docker logs tiedenwerk-cron` | `docker logs tiedenwerk-webapp 2>&1 \| grep internal-scheduler` |
 
-Both run the jobs at the same times: the fixed-time ones (`todo-reminders` at 08:00, `birthday-reminders` at 07:00) in UTC, whatever `TZ` says. The internal scheduler never starts a job while its previous run is still going, and after the server was down it does not make up the runs it missed; a job that fails is logged and runs again at its next time.
+Both run the jobs at the same times: the fixed-time ones (`purge-recycle-bin` at 03:30, say) in UTC, whatever `TZ` says. The internal scheduler never starts a job while its previous run is still going. After the server was down it runs each nightly job it missed once, which ofelia does not; a job that fails is logged and runs again at its next time. Its log has one line per run.
 
 **Never set `TIEDENWERK_SCHEDULER=internal` in a git install while `tiedenwerk-cron` runs**: every job would run twice, and every reminder arrive twice.
 
@@ -712,11 +736,14 @@ A Tiedenwerk on another machine updates the same way, on that machine: the publi
 > before upgrading, which is advice nobody on this overlay can act on — Diun
 > polls every 30 minutes and the upgrade has happened by the time you read
 > anything. So the update dumps the database and archives the storage
-> directory immediately before it recreates anything, verifies both, and
+> directory immediately before it recreates anything, reads both back, and
 > **refuses to upgrade if either cannot be verified**. Backups land in
 > `${DATA_DIR}/backups` as `pre-upgrade-<timestamp>.sql.gz` and
 > `pre-upgrade-<timestamp>-storage.tar.gz`; set `TIEDENWERK_BACKUP_DIR` to put
-> them elsewhere, and `BACKUP_KEEP` (default 5) for how many to keep. Nothing
+> them elsewhere. The newest five dumps are kept, and the newest three
+> archives of the uploaded files, which take the most room; `BACKUP_KEEP` sets
+> one number for both. Older ones are removed only after an update that
+> worked, so a failed one never costs you a backup. Nothing
 > is dumped on a run where no image changed.
 >
 > **When the backup fails**, the update does not happen, and the failed
@@ -736,7 +763,7 @@ A Tiedenwerk on another machine updates the same way, on that machine: the publi
 > gets a third file, `pre-upgrade-<timestamp>-config.tar.gz`: readable by root
 > only (`0600`), with each file's owner and mode kept, checked file by file
 > against the folder before the update goes on, and kept and pruned with the
-> other two. If the backup folder can't keep that mode (a network share that
+> dump. If the backup folder can't keep that mode (a network share that
 > ignores permissions), the update stops rather than leave the secrets
 > readable there; point `TIEDENWERK_BACKUP_DIR` at a folder that keeps them. An install without one (every git install on the legacy compose
 > file) gets exactly the two files it always has. `.env` is never copied into

@@ -68,7 +68,7 @@ test("the generator ignores Math.random entirely and keeps the alphabet and leng
 
 test("creating and importing a family use the secure generator", () => {
   const read = (...p: string[]) => readFileSync(join(SRC, ...p), "utf8");
-  for (const file of [["lib", "family-create.ts"], ["app", "api", "import", "route.ts"], ["app", "api", "family", "join-code", "route.ts"]]) {
+  for (const file of [["lib", "family-create.ts"], ["lib", "backup", "restore-db.ts"], ["app", "api", "family", "join-code", "route.ts"]]) {
     expect(read(...file), file.join("/")).toMatch(/import \{[^}]*generateJoinCode[^}]*\} from "@\/lib\/join-code"/);
   }
 });
@@ -77,10 +77,7 @@ test("server code that names a file, a run or a nonce does not use Math.random",
   // Shuffles and visual jitter are fine; anything that becomes part of an
   // identifier is not. Each file here used Math.random for one.
   const files = [
-    ["app", "api", "catalogue", "upload-image", "route.ts"],
-    ["app", "api", "recipes", "upload-image", "route.ts"],
-    ["app", "api", "pocket-money", "goal-image-upload", "route.ts"],
-    ["app", "api", "vehicles", "upload-image", "route.ts"],
+    ["lib", "files", "image-upload.ts"],
     ["app", "api", "photos", "upload", "route.ts"],
     ["app", "api", "recipes", "keep-image", "route.ts"],
     ["app", "api", "cameras", "route.ts"],

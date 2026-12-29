@@ -3,6 +3,7 @@ import { apiError, logApiError } from "@/lib/api-error";
 import { createAdminClient } from "@/lib/db/server";
 import {
   SECRET_FIELDS,
+  SECRET_SENTINEL,
   applySentinels,
   getMergedSettingOrThrow,
   getStoredSecrets,
@@ -19,7 +20,10 @@ import { isHiddenGamesValue } from "@/plugins/games/visibility";
 import { API_KEY_NAMES } from "@/lib/api-key-status";
 import { embedUrlAcceptable, embeddedDashboards } from "@/lib/ha-embed";
 import { isFamilyTimeZone } from "@/lib/integration-event-input";
+import { newAddressProblem, passwordNeededAgain, type AddressProblem } from "@/lib/camera-login";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
+import { withSettingLock } from "@/lib/setting-lock";
+import { withStoredSyncStatus } from "@/lib/google-sync-status";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
@@ -35,7 +39,7 @@ import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } fr
 // The settings the screens' used set (lib/ha/used-entities.ts) reads: the Home
 // Assistant setting (energy_config, tesla_config) and the safety banner's
 // switch, which adds or drops every smoke, leak, gas and CO detector.
-const USED_ENTITY_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.homeAssistant, SETTINGS_KEYS.haSafetyAlerts]);
+const USED_ENTITY_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.homeAssistant, SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts]);
 const usesEntities = (key: unknown): boolean => typeof key === "string" && USED_ENTITY_KEYS.has(key);
 
 // Keys this generic route must not write, because a dedicated route guards
@@ -94,13 +98,14 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // these needs the settings PIN, like every other parent's setting; with no
 // PIN set it is unlocked, so the setup wizard still works.
 //
-// The safety banner's switch needs the PIN too, though it holds no secret:
-// it decides whether a smoke, leak, gas or CO detector going off reaches any
-// screen, and a child's tablet must not be able to turn that off.
+// The safety banner's switches need the PIN too, though they hold no secret:
+// they decide whether a smoke, leak, gas or CO detector or the burglar alarm
+// going off reaches any screen, and a child's tablet must not be able to
+// turn that off.
 //
 // Which games are on the shelf is a parent's choice too (#282): a child who
 // may not change Settings must not be able to put the games back.
-const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.hiddenGames]);
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.hiddenGames]);
 
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
@@ -255,9 +260,9 @@ export async function PUT(request: NextRequest) {
 
   // On or off, nothing else: a stray value would be read as "on"
   // (safetyAlertsOn), so the family would never know its switch did nothing.
-  if (key === SETTINGS_KEYS.haSafetyAlerts && typeof value !== "boolean") {
+  if ((key === SETTINGS_KEYS.haSafetyAlerts || key === SETTINGS_KEYS.haBurglarAlerts) && typeof value !== "boolean") {
     return NextResponse.json(
-      { error: "ha_safety_alerts must be true or false" },
+      { error: `${key} must be true or false` },
       { status: 400 }
     );
   }
@@ -281,6 +286,11 @@ export async function PUT(request: NextRequest) {
     );
   }
 
+  return withSettingLock(family_id, key, () => storeSetting(family_id, key, value));
+}
+
+/** Writes a checked setting, its secrets apart; one at a time per setting (lib/setting-lock.ts). */
+async function storeSetting(family_id: string, key: string, value: any): Promise<NextResponse> {
   const db = createAdminClient();
 
   let valueToStore = value;
@@ -299,11 +309,29 @@ export async function PUT(request: NextRequest) {
       await logApiError("settings PUT read", err);
       return apiError("could not read the saved setting, so nothing was changed", "unavailable");
     }
+    if (key === SETTINGS_KEYS.cameras) {
+      const refused = newAddressProblem(value, previous);
+      if (refused) {
+        const why: Record<AddressProblem, string> = {
+          ambiguous: "it is not clear where the login in this address ends; put it into the username and password fields, or write / as %2F and @ as %40",
+          unreadable: "this address cannot be read for certain; it has to start like rtsp://host or http://host, without a backslash or invisible characters",
+          option: "an option after the # in this address can send the login to another host; remove it (names and numbers such as video=h264 are possible, and for transport tcp, udp or ws:// with the same host)",
+        };
+        return NextResponse.json({ error: `"${refused.camera}": ${why[refused.problem]}` }, { status: 400 });
+      }
+      const camera = passwordNeededAgain(value, previous, SECRET_SENTINEL);
+      if (camera !== null) {
+        return NextResponse.json(
+          { error: `"${camera}": an address names another host now, and the stored password was not entered for it; enter the password again` },
+          { status: 400 }
+        );
+      }
+    }
     const { publicValue, secretValue } = splitSecrets(
       key,
       resolveSentinels(key, value, previous)
     );
-    valueToStore = publicValue;
+    valueToStore = key === SETTINGS_KEYS.googleCalendar ? withStoredSyncStatus(publicValue, previous) : publicValue;
     // A list stored by id is written even with no secret left in it, so a
     // removed camera's password goes with it (KEYED_SECRET_LISTS).
     if (secretValue || KEYED_SECRET_LISTS[key]) {
@@ -387,9 +415,12 @@ export async function DELETE(request: NextRequest) {
   const locked = await requireUnlockForSecrets(auth.session, key);
   if (locked) return locked;
 
+  return withSettingLock(family_id, key, () => removeSetting(family_id, key));
+}
+
+async function removeSetting(family_id: string, key: string): Promise<NextResponse> {
   const db = createAdminClient();
 
-   
   const { error } = await db
     .from("settings")
     .delete()

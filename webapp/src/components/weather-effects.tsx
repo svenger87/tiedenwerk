@@ -23,9 +23,11 @@ import {
   normalizeWeatherEffects,
   parsePreview,
   type EffectIntensity,
+  weatherCanvasDensity,
   type EffectPalette,
   type WeatherEffect,
 } from "@/lib/weather-effects";
+import { frameDue } from "@/lib/frame-cap";
 import { displayWindToKmh } from "@/lib/weather-units";
 import { weatherExpired } from "@/lib/weather-age";
 
@@ -83,8 +85,8 @@ export function WeatherEffects({
   /** Drawn over a photo (the screensaver's): a dark backdrop, whatever the theme. */
   onPhoto?: boolean;
 } = {}) {
-  // Re-read every minute: a change made on another screen reaches this one.
-  const { data: stored } = useSetting<unknown>(SETTINGS_KEYS.weatherEffects, DEFAULT_WEATHER_EFFECTS, { refetchInterval: 60_000 });
+  // Followed live, with a slow re-read behind it: a change made on another screen reaches this one.
+  const { data: stored } = useSetting<unknown>(SETTINGS_KEYS.weatherEffects, DEFAULT_WEATHER_EFFECTS, { backstop: true });
   const settings = useMemo(() => {
     const s = normalizeWeatherEffects(stored);
     return enabled === undefined ? s : { ...s, enabled };
@@ -467,8 +469,6 @@ interface Particle {
   far?: boolean;
 }
 
-const FRAME_MS = 1000 / 30;
-
 /**
  * The weather's layer of the scene: everything it draws behind the widgets,
  * exactly as it was before the festivals joined it (RFC-020 §5). The scene
@@ -490,9 +490,10 @@ function weatherLayer(
   const resize = () => {
     width = window.innerWidth;
     height = window.innerHeight;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const density = weatherCanvasDensity(width, height, dpr);
+    canvas.width = Math.round(width * density);
+    canvas.height = Math.round(height * density);
+    ctx.setTransform(density, 0, 0, density, 0, 0);
   };
   resize();
 
@@ -1018,7 +1019,7 @@ function EffectsCanvas({
     let last = 0;
     const tick = (t: number) => {
       frame = window.requestAnimationFrame(tick);
-      if (t - last < FRAME_MS) return;
+      if (!frameDue(t, last)) return;
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t;
       weather?.draw(t, dt);

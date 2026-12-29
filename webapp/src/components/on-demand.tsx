@@ -28,6 +28,25 @@ const entityDetailSheet = new OnDemandModule(
   { reloadWhenGone: false },
 );
 
+// The overview of pages is there without its live lines, so a miss is no reason to reload.
+const navNote = new OnDemandModule(() => import("@/components/nav-notes").then((m) => m.NavNote), { reloadWhenGone: false });
+
+// The forecast behind a tap on the weather: drawn closed with the widget, so its code is there by the time of a tap.
+const weatherModal = new OnDemandModule(() => import("@/components/widgets/weather-modal").then((m) => m.WeatherModal), {
+  reloadWhenGone: false,
+});
+
+/**
+ * The rest of the shell, wanted from the first moment on: it is fetched while
+ * the sign-in is being checked, instead of standing between the page and its
+ * first load.
+ */
+const shellExtras = new OnDemandModule(() => import("@/components/shell-extras").then((m) => m.ShellExtras));
+// For "Page not found", which Next has ready on every page: imported there, the bars would be in every first load.
+const withNavigation = new OnDemandModule(() => import("@/components/with-navigation").then((m) => m.WithNavigation), {
+  reloadWhenGone: false,
+});
+
 const nothing = () => null;
 
 /** The component once it is loaded; while `wanted`, it is being fetched. */
@@ -38,16 +57,22 @@ function useOnDemand<T>(module: OnDemandModule<T>, wanted: boolean): T | null {
   return loaded;
 }
 
-function onDemand<P extends object>(module: OnDemandModule<ComponentType<P>>) {
+/** `Waiting` is drawn until the component is loaded; without one, nothing is. */
+export function onDemand<P extends object>(module: OnDemandModule<ComponentType<P>>, Waiting?: ComponentType<P>) {
   return function OnDemand(props: P) {
     const Loaded = useOnDemand(module, true);
-    return Loaded ? <Loaded {...props} /> : null;
+    if (Loaded) return <Loaded {...props} />;
+    return Waiting ? <Waiting {...props} /> : null;
   };
 }
 
 export const Screensaver = onDemand(screensaver);
 export const CameraTakeover = onDemand(cameraTakeover);
 export const EntityDetailSheet = onDemand(entityDetailSheet);
+export const NavNote = onDemand(navNote);
+export const WeatherModal = onDemand(weatherModal);
+export const ShellExtras = onDemand(shellExtras);
+export const WithNavigation = onDemand(withNavigation);
 const AssistantPrompt = onDemand(assistantPrompt);
 
 /**
@@ -75,7 +100,7 @@ function whenIdle(run: () => void): () => void {
   return () => window.cancelIdleCallback(id);
 }
 
-function usePreload(module: OnDemandModule<unknown>, wanted: boolean) {
+export function usePreload(module: OnDemandModule<unknown>, wanted: boolean) {
   useEffect(() => {
     if (!wanted) return;
     let stop: (() => void) | undefined;
@@ -102,6 +127,7 @@ export function OnDemandPreload() {
   const joined = !!device;
   usePreload(assistantPrompt, joined);
   usePreload(cameraTakeover, joined);
+  usePreload(navNote, joined);
   usePreload(screensaver, joined && (!handheld || !!device?.is_kiosk));
   usePreload(entityDetailSheet, joined && !!homeAssistant?.url);
   return null;

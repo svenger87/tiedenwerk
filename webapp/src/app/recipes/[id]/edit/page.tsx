@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ChefHat, ArrowLeft } from "lucide-react";
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,8 +13,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { useRecipe, useUpdateRecipe, useKeyboardShortcuts, useSwipeNavigation, type UpdateRecipeInput } from "@/hooks";
+import type { RecipeWithIngredients } from "@/types/database";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { formFromRecipe, recipeChanges, type RecipeFormValues } from "@/lib/recipe-edit";
+import { formFromRecipe, recipeChanges, type RecipeConflict, type RecipeFormValues } from "@/lib/recipe-edit";
+import { goBackTo } from "@/lib/page-memory";
+import { RecipeConflictDialog } from "@/components/recipes/recipe-conflict-dialog";
 import { RecipeForm } from "@/components/recipes/recipe-form";
 
 export default function EditRecipePage() {
@@ -28,29 +32,46 @@ export default function EditRecipePage() {
 
   const { data: recipe, isLoading, error } = useRecipe(recipeId);
   const updateRecipe = useUpdateRecipe();
+  const showSaved = useShowSaved();
 
   // Filled once per recipe, during render: a refetch (a window focus) leaves
   // what is being typed alone, and another recipe's edit page fills the form
-  // with that one.
-  const [loaded, setLoaded] = useState<{ id: string; values: RecipeFormValues } | null>(null);
+  // with that one. The recipe it was filled from is kept with it: a save
+  // writes the difference to that one, not to a newer one the form never
+  // showed.
+  const [loaded, setLoaded] = useState<{ recipe: RecipeWithIngredients; values: RecipeFormValues } | null>(null);
+  const [conflict, setConflict] = useState<{ conflicts: RecipeConflict[]; current: RecipeWithIngredients } | null>(null);
   const [values, setValues] = useState<RecipeFormValues | null>(null);
-  if (recipe && recipe.id !== loaded?.id) {
+  if (recipe && recipe.id !== loaded?.recipe.id) {
     const initial = formFromRecipe(recipe, locale);
-    setLoaded({ id: recipe.id, values: initial });
+    setLoaded({ recipe, values: initial });
     setValues(initial);
   }
 
-  const handleSave = async () => {
-    if (!recipe || !values || !loaded || !values.title.trim()) return;
-    const patch: Omit<UpdateRecipeInput, "id"> = recipeChanges(recipe, loaded.values, values, locale);
-    if (Object.keys(patch).length === 0) {
-      router.push(`/recipes/${recipeId}`);
+  const backToRecipe = () => {
+    goBackTo(`/recipes/${recipeId}`);
+    router.push(`/recipes/${recipeId}`);
+  };
+
+  const handleSave = async (answer?: UpdateRecipeInput["answer"]) => {
+    if (!values || !loaded || !values.title.trim()) return;
+    const base = loaded.recipe;
+    const changes = recipeChanges(base, loaded.values, values, locale);
+    if (Object.keys(changes).length === 0) {
+      backToRecipe();
       return;
     }
     try {
-      await updateRecipe.mutateAsync({ id: recipeId, ...patch });
-      toast.success(t("edit.saved"));
-      router.push(`/recipes/${recipeId}`);
+      const result = await updateRecipe.mutateAsync({ base, changes, answer });
+      if (result.status === "conflict") {
+        setConflict(result);
+        return;
+      }
+      setConflict(null);
+      // What somebody else changed meanwhile is worth words; otherwise the recipe itself lights up.
+      if (result.merged) toast.success(t("edit.savedMerged"));
+      else showSaved(recipeId, t("edit.saved"));
+      backToRecipe();
     } catch {
       toast.error(t("edit.updateFailed"));
     }
@@ -87,7 +108,7 @@ export default function EditRecipePage() {
               <p className="text-destructive font-medium">{t("detail.notFoundTitle")}</p>
               <p className="text-sm text-muted-foreground mt-1 mb-4">{t("detail.notFoundDescription")}</p>
               <Button asChild variant="outline">
-                <Link href="/recipes">
+                <Link href="/recipes" data-way-back="">
                   <ArrowLeft className="size-4" />
                   {t("detail.backToRecipes")}
                 </Link>
@@ -115,7 +136,7 @@ export default function EditRecipePage() {
           <RecipeForm
             values={values}
             onChange={setValues}
-            onSubmit={handleSave}
+            onSubmit={() => void handleSave()}
             submitting={updateRecipe.isPending}
             submitLabel={tCommon("save")}
             cancel={
@@ -124,6 +145,15 @@ export default function EditRecipePage() {
               </Button>
             }
           />
+          {conflict && (
+            <RecipeConflictDialog
+              conflicts={conflict.conflicts}
+              pending={updateRecipe.isPending}
+              locale={locale}
+              onKeep={(keep) => void handleSave({ seen: conflict.current, keep })}
+              onBack={() => setConflict(null)}
+            />
+          )}
         </div>
       </main>
     </TooltipProvider>

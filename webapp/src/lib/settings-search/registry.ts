@@ -266,6 +266,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
 
   ...sectionsOf(schedule, [
     { anchor: "timetable", labelKey: "settings.schedule.gridSectionLabel" },
+    { anchor: "ab-weeks", labelKey: "settings.schedule.abLabel" },
     { anchor: "subjects", labelKey: "settings.schedule.subjectsHeading" },
     { anchor: "packing-list", labelKey: "settings.schedule.packHeading" },
   ]),
@@ -282,11 +283,11 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ]),
 
   ...sectionsOf(widgets, [
+    { anchor: "day-card", labelKey: "settings.widgets.dayCardLabel", descriptionKey: "settings.widgets.dayCardDescription" },
     { anchor: "compact-home", labelKey: "settings.widgets.compactHomeLabel", descriptionKey: "settings.widgets.compactHomeDescription" },
   ]),
   ...sectionsOf(navigation, [
     { anchor: "nav-icons-only", labelKey: "settings.navigation.iconsOnly", descriptionKey: "settings.navigation.iconsOnlyHint" },
-    { anchor: "settings-icon", labelKey: "settings.navigation.settingsIconOnly", descriptionKey: "settings.navigation.settingsIconOnlyHint" },
     { anchor: "notification-bell", labelKey: "settings.navigation.notificationBell", descriptionKey: "settings.navigation.notificationBellHint" },
   ]),
   ...sectionsOf(theme, [
@@ -310,6 +311,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     { anchor: "trivia-language", labelKey: "settings.screensaver.triviaLanguageLabel", descriptionKey: "settings.screensaver.triviaLanguageDescription" },
     { anchor: "quotes-language", labelKey: "settings.screensaver.quotesLanguageLabel", descriptionKey: "settings.screensaver.quotesLanguageDescription" },
     { anchor: "photo-info", labelKey: "settings.screensaver.showPhotoInfoLabel", descriptionKey: "settings.screensaver.showPhotoInfoDescription" },
+    { anchor: "photo-place-names", labelKey: "settings.screensaver.photoPlaceNamesLabel", descriptionKey: "settings.screensaver.photoPlaceNamesDescription" },
     { anchor: "weather-effects", labelKey: "settings.screensaver.weatherEffectsLabel" },
     { anchor: "night", labelKey: "settings.screensaver.nightLabel" },
     { anchor: "timeout", labelKey: "settings.screensaver.timeoutHeading" },
@@ -361,6 +363,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     { anchor: "dashboard-cards", labelKey: "settings.homeassistant.cardsHeading" },
     { anchor: "tile-run", labelKey: "settings.homeassistant.tileRunHeading" },
     { anchor: "safety-alerts", labelKey: "settings.homeassistant.safetyAlertsHeading" },
+    { anchor: "burglar-alerts", labelKey: "settings.homeassistant.burglarAlertsHeading" },
   ]),
   ...sectionsOf(integrations, [
     { anchor: "assistants", labelKey: "settings.integrations.assistantsHeading" },

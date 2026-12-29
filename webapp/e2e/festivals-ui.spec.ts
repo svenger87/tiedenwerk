@@ -19,7 +19,7 @@ const FAMILY_CODE = process.env.FAMILY_CODE ?? "";
  * A day no festival is on, whatever the family ticks: midday on a June
  * Wednesday. The preview test checks that a preview ends and leaves no
  * festival behind, which the real date cannot promise -- from the first
- * Sunday of Advent to 6 January Christmas is the family's own festival, and
+ * Sunday of Advent to 26 December Christmas is the family's own festival, and
  * the test went red on 29 November 2026. The browser's clock is pinned to it.
  */
 const NO_FESTIVAL_DAY = new Date("2026-06-17T12:00:00Z");
@@ -339,7 +339,7 @@ test.describe("festivals on Home", () => {
         await gotoAfterJoin(page, "/?festival-preview=christmas");
         await expect(page.locator("html")).toHaveAttribute("data-festival", "christmas", { timeout: 30_000 });
         await expect(page.locator(".festival-grid > div").first()).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByText("Loading today")).toHaveCount(0, { timeout: 30_000 });
+        await expect(page.locator("[data-testid=day-card-body]:not([aria-busy])")).toBeVisible({ timeout: 30_000 });
         await page.waitForTimeout(1_500);
         await cardsAtRest(page);
         // The full-bleed card, beside the family's own; then a frame for the page to measure it.
@@ -391,7 +391,7 @@ test.describe("festivals on Home", () => {
             await expect(page.locator("html")).toHaveAttribute("data-festival", id, { timeout: 30_000 });
             await expect(page.locator(".festival-grid > div").first()).toBeVisible({ timeout: 30_000 });
             // The cards' content, loaded: the empty states and their buttons are what sit nearest the edges.
-            await expect(page.getByText("Loading today")).toHaveCount(0, { timeout: 30_000 });
+            await expect(page.locator("[data-testid=day-card-body]:not([aria-busy])")).toBeVisible({ timeout: 30_000 });
             await page.waitForTimeout(1_500);
             await cardsAtRest(page);
             const { pieces, hits } = await dressingOverContent(page);

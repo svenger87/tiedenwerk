@@ -41,7 +41,7 @@ Four paths:
 
 - All / Favorites
 - Per tag (vegetarian, quick, dessert, etc.)
-- Search box (matches title + ingredients)
+- Search box: matches title, description, tags and ingredients. Recipes that only have your word among the ingredients come after those named for it
 
 Tap a tile → the recipe detail page (`/recipes/[id]`).
 
@@ -57,6 +57,14 @@ Full ingredients list, full instructions (numbered, large readable type for kitc
 
 The "Add to shopping list" pre-fills quantities by current serving size, so doubling the recipe doubles the list items. Deleting a recipe or a meal-plan entry shows an "Undo" toast that restores it exactly as it was.
 
+### Cooking mode
+
+**Cook** shows ingredients and steps in large type and keeps the screen on. Where a step names a time ("simmer for 20 to 25 minutes"), a button below it starts a timer: of a range the shorter time, so you look in time. The button then counts down and ✕ stops it. It is an ordinary [timer](Timers), named after the step and the recipe, so it also shows on Home and rings on your wall screens. Times are read in German, English, French and Chinese.
+
+### Editing together
+
+Two people can edit the same recipe. A save writes only what you changed, so an ingredient somebody added on another device in the meantime stays. If both of you changed the same line, field or the steps, nothing is saved yet: the page shows the other version and you choose which one to keep.
+
 ### Tags
 
 Each recipe can have multiple tags. Tiedenwerk's catalog suggests common ones (`schnell`, `vegetarisch`, `kinderfreundlich`, etc.) but tags are free-form. Tag a recipe `meal-prep` and you can quick-filter to it later.
@@ -71,13 +79,17 @@ Tap **+** in a slot, the **+** of a day, or the round button on a phone. One she
 
 **For whom** defaults to everyone. Pick single people for meals that differ, such as a lunch at school or the office: the card shows their colour dots, and the list and the wall show their names. The servings follow the number of people unless you change them.
 
+### Copying a week
+
+**⋯ → Copy the week before** takes the meals of the week before the one on screen and plans each on the same weekday, with its servings, people and note. Slots that already have a meal stay as they are, so you can plan the special days first. **Undo** in the message takes the copied meals back out.
+
 ### A planned meal
 
 Tap a meal to open it in the same sheet. You can change the dish, the day, the meal, the servings, the people and a note, start **Cook** (the recipe opens in cooking mode at the planned servings), put its ingredients on the shopping list, move it to tomorrow, or delete it (with Undo). The ingredients are shown scaled to the planned servings. On a computer each card also has a small menu with the same actions, and meals can be dragged to another slot or day.
 
 ### Shopping for the week
 
-**Shop** in the header lists the week's planned recipes with tick boxes. Meals from today on are ticked; past days and recipes without ingredients start unticked, and you can still tick them. The ingredients are added at each meal's planned servings, rounded the way a single recipe rounds them, and merged with what is already on the list. The message afterwards says how many items were added, or that nothing was.
+**Shop** in the header lists the week's planned recipes with tick boxes. Meals from today on are ticked; past days and recipes without ingredients start unticked, and you can still tick them. The ingredients are added at each meal's planned servings, added up across the week and rounded once for buying, and merged with what is already on the list. The message afterwards says how many items were added, or that nothing was.
 
 Empty slots show a subtle hint ("Pizza?") to spark ideas, and an empty week suggests a few of your recipes.
 

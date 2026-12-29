@@ -60,15 +60,24 @@ export interface ScreensaverPhoto {
  * honoured once and then ignored. A second cache entry for a row that already
  * has one can only ever drift from it.
  */
-export function usePhotoSourceSetting(): { data: PhotoSourceId; isLoading: boolean } {
-  const { data, isLoading } = useSetting<{ source?: PhotoSourceId } | null>(
+export function usePhotoSourceSetting(): {
+  data: PhotoSourceId;
+  isLoading: boolean;
+  /** The choice could not be read: `data` is then only the default. */
+  isError: boolean;
+  /** 0 until the choice has been read, for SettingsLoadGate's helpers: `data` never is undefined. */
+  dataUpdatedAt: number;
+  fetchStatus: string;
+  refetch: () => unknown;
+} {
+  const { data, isLoading, isError, dataUpdatedAt, fetchStatus, refetch } = useSetting<{ source?: PhotoSourceId } | null>(
     SETTINGS_KEYS.photoSource,
     null,
   );
 
   // Immich is the default for a family that has never chosen, which is what
   // the screensaver assumed before any of these sources existed.
-  return { data: data?.source ?? "immich", isLoading };
+  return { data: data?.source ?? "immich", isLoading, isError: isError && data === undefined, dataUpdatedAt, fetchStatus, refetch };
 }
 
 export function usePhotoSource(): {
@@ -108,7 +117,7 @@ export function usePhotoSource(): {
         .filter((photo) => !!photo.url)
         .map((photo) => ({
           id: photo.id,
-          url: photo.url!,
+          url: photo.screenUrl ?? photo.url!,
           width: photo.width,
           height: photo.height,
           takenAt: photo.takenAt,

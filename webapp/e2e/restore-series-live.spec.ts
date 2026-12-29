@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ownFiles } from "./helpers/own-files";
 import { hasServiceKey } from "./helpers/service-key";
 import { allowNewFamilies, lanPeer } from "./helpers/test-peer";
 import { NextRequest } from "next/server";
@@ -7,7 +8,7 @@ import { readFile, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createAdminClient } from "../src/lib/db/server";
 import { SESSION_COOKIE, createSession } from "../src/lib/session";
-import { filesRoot, objectFile, putObject, removeObjects } from "../src/lib/files/store";
+import { objectFile, putObject, removeObjects } from "../src/lib/files/store";
 import { createSeries } from "../src/lib/event-series";
 import { POST as createFamily } from "../src/app/api/session/create/route";
 import { GET as exportBackup } from "../src/app/api/export/route";
@@ -44,10 +45,9 @@ import { readZip, zipChunks, type ZipSource } from "../src/lib/backup/zip";
  * restores without them.
  *
  * Needs a stack (a service-role key and POSTGREST_URL, e.g. kbfresh on :3010
- * with `webapp/.env.local` exported); skipped without one, and the photo
- * checks without FILES_DIR. Every family it makes is deleted again through
- * delete_family, its devices by exact hardware id, and every photo file it
- * wrote or a restore linked, by key.
+ * with `webapp/.env.local` exported); skipped without one. Every family it
+ * makes is deleted again through delete_family, its devices by exact hardware
+ * id. The files are in a folder of its own (helpers/own-files.ts).
  */
 
 const HAS_STACK = hasServiceKey() && !!(process.env.POSTGREST_URL || process.env.SUPABASE_URL);
@@ -60,8 +60,7 @@ const NAME = `claude-backup-${STAMP}`;
 const RESTORED_DEVICE = `${NAME}-restored`;
 const OTHER_DEVICE = `${NAME}-other`;
 const made: string[] = [];
-const photoKeys: string[] = [];
-const ROOT = filesRoot();
+const ROOT = ownFiles("restore-series");
 let db: any;
 let source: { id: string; cookie: string; seriesId: string; occurrences: number; skippedDay: string };
 let backup: any;
@@ -125,7 +124,7 @@ async function insert(table: string, values: Record<string, unknown> | Record<st
 }
 
 const sha256 = async (key: string) =>
-  createHash("sha256").update(await readFile(objectFile("family-photos", key, ROOT!)!)).digest("hex");
+  createHash("sha256").update(await readFile(objectFile("family-photos", key, ROOT)!)).digest("hex");
 
 test.beforeAll(async () => {
   db = createAdminClient();
@@ -212,18 +211,15 @@ test.beforeAll(async () => {
 
   // Two uploaded photos, one small and one of several MB, as the upload
   // route stores them: a file and its thumbnail under the family's prefix.
-  if (ROOT) {
-    for (const [name, size] of [["small", 40_000], ["large", 6_000_000]] as const) {
-      const key = `${familyId}/${STAMP}-${name}.jpg`;
-      const thumb = `${familyId}/${STAMP}-${name}-thumb.webp`;
-      await putObject("family-photos", key, randomBytes(size));
-      await putObject("family-photos", thumb, randomBytes(2_000));
-      photoKeys.push(key, thumb);
-      await insert("family_photos", {
-        family_id: familyId, storage_path: key, thumbnail_path: thumb, mime_type: "image/jpeg", byte_size: size,
-        width: 4000, height: 3000, content_sha256: createHash("sha256").update(name + STAMP).digest("hex"),
-      });
-    }
+  for (const [name, size] of [["small", 40_000], ["large", 6_000_000]] as const) {
+    const key = `${familyId}/${STAMP}-${name}.jpg`;
+    const thumb = `${familyId}/${STAMP}-${name}-thumb.webp`;
+    await putObject("family-photos", key, randomBytes(size));
+    await putObject("family-photos", thumb, randomBytes(2_000));
+    await insert("family_photos", {
+      family_id: familyId, storage_path: key, thumbnail_path: thumb, mime_type: "image/jpeg", byte_size: size,
+      width: 4000, height: 3000, content_sha256: createHash("sha256").update(name + STAMP).digest("hex"),
+    });
   }
 
   source = { id: familyId, cookie, seriesId: series.id, occurrences: occurrences.length - 1, skippedDay: second.series_day };
@@ -236,15 +232,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (!db) return;
   try {
-    // Deleting a family leaves its files: every key written or linked here.
-    for (const id of made) {
-      const { data } = await db.from("family_photos").select("storage_path, thumbnail_path").eq("family_id", id);
-      for (const p of data ?? []) photoKeys.push(p.storage_path, ...(p.thumbnail_path ? [p.thumbnail_path] : []));
-    }
-    if (ROOT) {
-      await removeObjects("family-photos", [...new Set(photoKeys)]);
-      for (const id of made) await rmdir(join(ROOT, "family-photos", id)).catch(() => {});
-    }
     for (const id of made) await db.rpc("delete_family", { p_family_id: id });
   } finally {
     await db.from("devices").delete().eq("hardware_id", NAME);
@@ -299,7 +286,6 @@ test("a backup made before the series were exported restores, its events let go 
 });
 
 test("every table comes back with its rows, and every photo with its bytes", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   for (const table of NEW_TABLES) expect(backup.data[table]?.length, table).toBeGreaterThan(0);
   expect(backup.data.family_photos).toHaveLength(2);
 
@@ -350,7 +336,6 @@ test("every table comes back with its rows, and every photo with its bytes", asy
 });
 
 test("a restore not signed in to a family that still exists here leaves its photos out, and says so", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   const { status, json } = await restore(backup);
   expect(status, JSON.stringify(json)).toBe(200);
   expect(json.warnings).toEqual([expect.stringContaining("photos: skipped 2 photo(s)")]);
@@ -360,7 +345,6 @@ test("a restore not signed in to a family that still exists here leaves its phot
 });
 
 test("a backup naming a family that is not on this server takes no files from the folder", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   // What a deleted family left behind, and a hand-made backup naming it.
   const gone = crypto.randomUUID();
   const crafted = structuredClone(backup);
@@ -382,7 +366,7 @@ test("a backup naming a family that is not on this server takes no files from th
     expect(await rows("family_photos", "family_id", json.family_id)).toHaveLength(0);
   } finally {
     await removeObjects("family-photos", leftovers);
-    await rmdir(join(ROOT!, "family-photos", gone)).catch(() => {});
+    await rmdir(join(ROOT, "family-photos", gone)).catch(() => {});
   }
 });
 
@@ -399,6 +383,41 @@ test("a backup with two timetable rows for one day restores them as one, with ev
   expect(status, JSON.stringify(json)).toBe(200);
   const restored = await rows("schedules", "family_id", json.family_id, "day_of_week, time_slots");
   expect(restored.map((r) => [r.day_of_week, r.time_slots.map((l: any) => l.subject)])).toEqual([[1, ["Deutsch", "Sport"]]]);
+});
+
+test("A and B weeks and one-day changes come back; a backup from before them has one timetable (#911)", async () => {
+  const kid = (await rows("people", "family_id", source.id))[0].id;
+  const lesson = (subject: string) => [{ period: 1, start: "08:00", end: "08:45", subject }];
+  const failed = [
+    await db.from("people").update({ schedule_week_a: "2027-01-11" }).eq("id", kid),
+    await db.from("schedules").insert({ family_id: source.id, person_id: kid, day_of_week: 4, time_slots: lesson("Mathe"), time_slots_b: lesson("Kunst") }),
+    await db.from("schedule_changes").insert({ family_id: source.id, person_id: kid, day: "2027-01-14", period: 1, start_time: "08:00", end_time: "08:45", cancelled: true, note: "Lehrerin krank" }),
+  ].map((r) => r.error).filter(Boolean);
+  expect(failed).toEqual([]);
+  const res = await exportBackup(req(`/api/export?family_id=${source.id}`, { cookie: source.cookie }));
+  const payload = JSON.parse(await res.text());
+
+  // A row somebody spoiled by hand is left out and said, and fails nothing.
+  payload.data.schedule_changes.push({ ...payload.data.schedule_changes[0], id: crypto.randomUUID(), day: "2027-02-30" });
+  const now = await restore(payload, source.cookie);
+  expect(now.status, JSON.stringify(now.json)).toBe(200);
+  expect(now.json.warnings).toEqual([expect.stringContaining("schedule_changes: skipped 1 row(s)")]);
+  const child = (await rows("people", "family_id", now.json.family_id)).find((p) => p.schedule_week_a);
+  expect(child?.schedule_week_a).toBe("2027-01-11");
+  const thursday = (await rows("schedules", "family_id", now.json.family_id)).find((r) => r.day_of_week === 4);
+  expect([thursday?.time_slots, thursday?.time_slots_b]).toEqual([lesson("Mathe"), lesson("Kunst")]);
+  expect(await rows("schedule_changes", "family_id", now.json.family_id, "person_id, day, period, cancelled, note"))
+    .toEqual([{ person_id: child?.id, day: "2027-01-14", period: 1, cancelled: true, note: "Lehrerin krank" }]);
+
+  const old = structuredClone(payload);
+  delete old.data.schedule_changes;
+  for (const p of old.data.people) delete p.schedule_week_a;
+  for (const r of old.data.schedules) delete r.time_slots_b;
+  const before = await restore(old, source.cookie);
+  expect(before.status, JSON.stringify(before.json)).toBe(200);
+  expect(before.json.warnings).toEqual([]);
+  expect((await rows("people", "family_id", before.json.family_id)).filter((p) => p.schedule_week_a)).toEqual([]);
+  expect((await rows("schedules", "family_id", before.json.family_id)).filter((r) => r.time_slots_b)).toEqual([]);
 });
 
 test("a backup made before these tables were exported restores without them", async () => {
@@ -450,7 +469,6 @@ async function familiesNamed(name: string) {
 }
 
 test("the archive carries every file, and a restore from it brings each back byte for byte", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   const bytes = await archiveBytes(source.cookie);
   const { status, json } = await restoreArchive(bytes, source.cookie);
   expect(status, JSON.stringify(json)).toBe(200);
@@ -466,7 +484,6 @@ test("the archive carries every file, and a restore from it brings each back byt
 });
 
 test("restored from the archive, the photos need no access to the old family's files", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   // Signed in to another family of this server (the old one still exists):
   // the plain JSON backup would leave the photos out; the archive has them.
   const [device] = await insert("devices", { family_id: made.at(-1), name: OTHER_DEVICE, hardware_id: OTHER_DEVICE });
@@ -484,7 +501,6 @@ test("on a server with a family, an archive needs a signed-in device", async () 
 });
 
 test("a cut-off, changed, padded or escaping archive is refused, and leaves nothing behind", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   const bytes = await archiveBytes(source.cookie);
   const before = await familiesNamed(NAME);
   const filesBefore = (await rows("family_photos", "storage_path", backup.data.family_photos[0].storage_path)).length;
@@ -529,7 +545,7 @@ test("a cut-off, changed, padded or escaping archive is refused, and leaves noth
   expect(await familiesNamed(NAME)).toBe(before);
   expect((await rows("family_photos", "storage_path", backup.data.family_photos[0].storage_path)).length).toBe(filesBefore);
   const { readdir } = await import("node:fs/promises");
-  expect(await readdir(join(ROOT!, ".restore")).catch(() => [])).toEqual([]);
+  expect(await readdir(join(ROOT, ".restore")).catch(() => [])).toEqual([]);
 });
 
 // ------------------------------------------------- only the family's own files
@@ -553,7 +569,6 @@ async function zipOf(files: Map<string, Buffer>): Promise<Buffer> {
 }
 
 test("the archive packs only the family's own files, whatever a picture's address names", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   // Another family's files, and the family's own person pointing at them.
   const other = crypto.randomUUID();
   const theirs = [`${other}/secret.jpg`, `${other}/private.jpg`];
@@ -573,12 +588,11 @@ test("the archive packs only the family's own files, whatever a picture's addres
     await db.from("people").update({ avatar_url: person.avatar_url }).eq("id", person.id);
     await removeObjects("recipe-images", [theirs[0]]);
     await removeObjects("family-photos", [theirs[1]]);
-    for (const b of ["recipe-images", "family-photos"]) await rmdir(join(ROOT!, b, other)).catch(() => {});
+    for (const b of ["recipe-images", "family-photos"]) await rmdir(join(ROOT, b, other)).catch(() => {});
   }
 });
 
 test("a file under another family's key in a hand-made archive is not placed", async () => {
-  test.skip(!ROOT, "needs FILES_DIR for the photo files");
   const files = await entries(await archiveBytes(source.cookie));
   const doc = JSON.parse(files.get("tiedenwerk-backup.json")!.toString());
   const other = crypto.randomUUID();
@@ -595,10 +609,10 @@ test("a file under another family's key in a hand-made archive is not placed", a
     const { status, json } = await restoreArchive(await zipOf(files), source.cookie);
     expect(status, JSON.stringify(json)).toBe(200);
     expect(json.warnings).toEqual([expect.stringContaining("left out 1 picture(s)")]);
-    expect(objectFile("recipe-images", key, ROOT!) && (await readFile(objectFile("recipe-images", key, ROOT!)!).catch(() => null))).toBeNull();
+    expect(objectFile("recipe-images", key, ROOT) && (await readFile(objectFile("recipe-images", key, ROOT)!).catch(() => null))).toBeNull();
   } finally {
     await removeObjects("recipe-images", [key]);
-    await rmdir(join(ROOT!, "recipe-images", other)).catch(() => {});
+    await rmdir(join(ROOT, "recipe-images", other)).catch(() => {});
   }
 });
 
@@ -637,7 +651,6 @@ test("an all-day event's dates travel through the backup and its restore (#733)"
 
 test("an all-day event's dates travel through the archive and its restore (#733)", async () => {
   // The archive route keeps its files under FILES_DIR, in this process.
-  test.skip(!ROOT, "needs FILES_DIR for the archive");
   const [calendar] = await rows("calendars", "family_id", source.id, "id");
   const [event] = await insert("events", {
     calendar_id: calendar.id, title: "claude-backup-holiday", all_day: true,

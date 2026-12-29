@@ -2,6 +2,9 @@
 // (The table is keyed (family_id, key); these strings were previously
 // scattered as literals across hooks, pages, and API routes.)
 export const SETTINGS_KEYS = {
+  // { open }: the getting-started list on Home after the wizard was finished
+  // with steps skipped (getting-started-checklist.tsx); absent means no list.
+  setupChecklist: "setup_checklist",
   weatherLocation: "weather_location",
   weatherUnits: "weather_units",
   weatherEffects: "weather_effects",
@@ -38,6 +41,10 @@ export const SETTINGS_KEYS = {
   timerWidget: "timer_widget",
   countdowns: "countdowns",
   taskDisplay: "task_display",
+  // { show }: the card at the top of the built-in Home with what matters at
+  // this time of day (components/widgets/day-card-widget.tsx). On when absent;
+  // off, today's strip is back in the clock block.
+  dayCard: "day_card",
   calendarDisplay: "calendar_display",
   schedulePackItems: "schedule_pack_items",
   schedulePeriods: "schedule_periods",
@@ -65,6 +72,9 @@ export const SETTINGS_KEYS = {
   // (components/home-assistant/safety-banner.tsx). On when absent; only
   // `false` switches it off (safetyAlertsOn, lib/ha/domains.ts).
   haSafetyAlerts: "ha_safety_alerts",
+  // The same banner for a burglar alarm that has been set off, with a switch
+  // of its own. On when absent, like the one above.
+  haBurglarAlerts: "ha_burglar_alerts",
   googleCalendar: "google_calendar",
   // #625: the Google Contacts birthday sync. The family's choice, and how the
   // last run went (written by the sync only). Both through /api/google/contacts.

@@ -139,7 +139,7 @@ export function upcomingSlots<T extends { at?: number }>(slots: readonly T[] | n
 }
 
 /** A forecast slot whose precipitation is rain. */
-const RAIN_SLOT = new Set(["Rain", "Drizzle", "Thunderstorm"]);
+export const RAIN_SLOT: ReadonlySet<string> = new Set(["Rain", "Drizzle", "Thunderstorm"]);
 
 /** The effects the weather calls for, in a fixed order. */
 export function activeEffects(weather: WeatherReading | null | undefined, s: WeatherEffectsSettings, units: UnitSystem): WeatherEffect[] {
@@ -232,4 +232,17 @@ const LIGHT_BACKDROP: EffectPalette = {
 
 export function effectPalette(dark: boolean): EffectPalette {
   return dark ? DARK_BACKDROP : LIGHT_BACKDROP;
+}
+
+/** The most pixels the weather's canvas has: a wall screen of 1920x1200, drawn one to one. */
+export const WEATHER_CANVAS_PIXELS = 1920 * 1200;
+
+/**
+ * Canvas pixels per CSS pixel for the weather: the screen's own density, but
+ * no more than WEATHER_CANVAS_PIXELS in all. The canvas is cleared and drawn
+ * whole every frame, which on a 4K screen is four times the work of Full HD,
+ * and the browser scales it up; snow, rain and fog are soft anyway.
+ */
+export function weatherCanvasDensity(width: number, height: number, dpr: number): number {
+  return Math.min(dpr, Math.sqrt(WEATHER_CANVAS_PIXELS / Math.max(1, width * height)));
 }

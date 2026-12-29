@@ -16,7 +16,7 @@ Vastly nicer than a fixed sleep timeout. The display stays on while you're cooki
 - **USB-UART adapter**: any FTDI FT232 or CH340-based 3.3V USB-to-serial dongle. €3-€10. Make sure it's 3.3V — the LD2410 doesn't tolerate 5V.
 - **Wiring**: 4 pins on the LD2410 (GND, +5V, TX, RX) → 4 pins on the USB-UART (GND, VCC, RX, TX — note the swap, TX-to-RX and vice versa).
 
-> TODO: photo of the LD2410 wired to a USB-UART adapter
+<!-- TODO screenshot: photo of the LD2410 wired to a USB-UART adapter -->
 
 Place the sensor pointing at the area in front of the kiosk display, with line-of-sight (it sees through wood and drywall, not metal). Mount it 1-2m above the floor at chest height.
 
@@ -174,7 +174,8 @@ USB-UART adapter (FTDI / CH340)
 presence-sensor.py  (or the desktop app, with its session instead of a token)
     ├──► POST {presence, distance, device_id} with Bearer token → /api/presence
     │       └─► Tiedenwerk webapp stores the latest state in memory
-    │             └─► the kiosk polls the state while the sensor is enabled
+    │             └─► the kiosk is told when somebody comes or goes, and
+    │                 checks now and then while the sensor is enabled
     │
     └──► On no-presence > DISPLAY_OFF_DELAY:
             SendMessage(SC_MONITORPOWER, 2)   (Windows: turn display off)
@@ -184,7 +185,8 @@ presence-sensor.py  (or the desktop app, with its session instead of a token)
 ## Reading the dashboard
 
 Open **Settings → Screensaver → Presence** on the kiosk to check its live
-status. Wave at the sensor; the displayed state updates on the next poll.
+status. Wave at the sensor; the displayed state follows at once (within three
+seconds while live updates are down).
 Presence state resets when the webapp restarts and returns when the sensor
 posts again.
 

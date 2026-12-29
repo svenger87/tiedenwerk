@@ -120,6 +120,7 @@ export default function PhotosPage() {
   useSwipeNavigation();
 
   const t = useTranslations("photosViewer");
+  const tUpload = useTranslations("settings.photos.upload");
   const router = useRouter();
   const intlLocale = useIntlLocale();
   const zone = useFamilyDisplayZone();
@@ -288,6 +289,7 @@ export default function PhotosPage() {
     <main id="main-content" className="min-h-page p-4 md:p-8 relative safe-area-inset">
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-6">
         <PageHeader
+          backHref="/"
           icon={Images}
           title={t("title")}
           subtitle={subtitle}
@@ -321,7 +323,8 @@ export default function PhotosPage() {
               onRetryAll={() => void queue.retryFailed()}
               onClear={() => queue.clearFinished()}
             />
-            <div className="mt-3">
+            <div className="mt-3 space-y-1">
+              <p className="text-xs text-muted-foreground" data-testid="photo-display-copy">{tUpload("displayCopy")}</p>
               <PhotoPositionNotice />
             </div>
           </Card>
@@ -375,12 +378,22 @@ export default function PhotosPage() {
           />
         )}
 
+        {state === "notFound" && (
+          <ErrorState
+            icon={CloudOff}
+            title={t("albumGoneTitle")}
+            message={t("albumGoneBody")}
+            onRetry={library.retry}
+            retryLabel={t("retry")}
+          />
+        )}
+
         {state === "screensaverOnly" && (
           <EmptyState
             icon={Images}
             title={t("screensaverOnlyTitle")}
             description={t("screensaverOnlyBody")}
-            action={{ label: t("emptyAction"), onClick: () => router.push("/settings/photos"), variant: "outline" }}
+            action={{ label: t("emptyAction"), onClick: () => router.push("/settings/photos") }}
           />
         )}
 
@@ -418,7 +431,7 @@ export default function PhotosPage() {
             icon={FolderOpen}
             title={t("emptyAlbumTitle")}
             description={t("emptyAlbumBody")}
-            action={{ label: t("allAlbums"), onClick: () => upTo(0), variant: "outline" }}
+            action={{ label: t("allAlbums"), onClick: () => upTo(0), calm: true }}
           />
         )}
 
@@ -428,14 +441,14 @@ export default function PhotosPage() {
               icon={Images}
               title={t("emptyTitle")}
               description={t("emptyUploadBody")}
-              action={{ label: t("add"), onClick: pick, variant: "default" }}
+              action={{ label: t("add"), onClick: pick }}
             />
           ) : (
             <EmptyState
               icon={Images}
               title={t("emptyTitle")}
               description={t("emptyBody")}
-              action={{ label: t("emptyAction"), onClick: () => router.push("/settings/photos"), variant: "outline" }}
+              action={{ label: t("emptyAction"), onClick: () => router.push("/settings/photos") }}
             />
           )
         )}

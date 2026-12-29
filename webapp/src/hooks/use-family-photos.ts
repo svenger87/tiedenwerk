@@ -8,6 +8,7 @@ import {
   PhotoUploadQueue,
   countQueue,
   isRejectReason,
+  warnWhileUploading,
   type UploadOutcome,
 } from "@/lib/photo-upload-queue";
 import { PHOTO_PAGE_SIZE, nextPhotoOffset } from "@/lib/photo-library-view";
@@ -24,6 +25,8 @@ export interface FamilyPhoto {
   id: string;
   /** Signed, and good for an hour — see /api/photos. */
   url: string | null;
+  /** In the size a screen shows it; missing from an older server's answer. */
+  screenUrl?: string | null;
   thumbnailUrl: string | null;
   /** Post-rotation, so it is the shape the photo actually renders at. */
   width: number | null;
@@ -31,7 +34,7 @@ export interface FamilyPhoto {
   takenAt: string | null;
   /** The camera clock's UTC offset, when the photo said; null otherwise. */
   takenAtUtcOffsetSec: number | null;
-  /** Where it was taken, as a name — only when the family shows photo information. */
+  /** Where it was taken, as a name — only when the family turned place names on. */
   locationName: string | null;
   uploadedAt: string;
   byteSize: number;
@@ -177,6 +180,7 @@ function getQueue(): PhotoUploadQueue {
       exists: (hash) => familyPhotoExists(familyId(), hash),
       upload: (file, type) => uploadFamilyPhoto(familyId(), file, type),
     });
+    if (typeof window !== "undefined") warnWhileUploading(sharedQueue, window);
   }
   return sharedQueue;
 }

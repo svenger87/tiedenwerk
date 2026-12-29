@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { useKept } from "@/hooks/use-page-memory";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/page-header";
-import { ChefHat, Calendar, Plus, ShoppingCart, Grid3X3, List, MoreHorizontal } from "lucide-react";
+import { ChefHat, Calendar, Plus, CopyPlus, ShoppingCart, Grid3X3, List, MoreHorizontal } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,7 +60,7 @@ export default function MealPlannerPage() {
 
   // Start with the list. Larger screens can switch to the grid in the menu.
   const narrow = useMediaQuery("(max-width: 767px)");
-  const [picked, setPicked] = useState<{ narrow: boolean; mode: "grid" | "list" } | null>(null);
+  const [picked, setPicked] = useKept<{ narrow: boolean; mode: "grid" | "list" } | null>("view", null);
   const viewMode: "grid" | "list" = picked && picked.narrow === narrow ? picked.mode : "list";
 
   const { weekStart, weekDates, goToPrevWeek, goToNextWeek, goToCurrentWeek, goToDay, weekRangeDisplay, isCurrentWeek, today } =
@@ -174,6 +174,14 @@ export default function MealPlannerPage() {
                         {t("recipesButton")}
                       </Link>
                     </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!mealPlanData || actions.isCopying}
+                      onClick={() => void actions.copyWeekBefore(weekStart)}
+                      data-testid="copy-week-before"
+                    >
+                      <CopyPlus className="size-4 mr-2" />
+                      {t("copyWeek")}
+                    </DropdownMenuItem>
                     {!narrow && (
                       <>
                         <DropdownMenuSeparator />
@@ -198,7 +206,7 @@ export default function MealPlannerPage() {
             goToCurrentWeek={goToCurrentWeek}
           />
 
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+          <div>
             {isMealPlanError ? (
               <Card><CardContent className="p-4">
                 <ErrorState title={t("loadErrorTitle")} message={t("loadErrorMessage")} onRetry={() => refetchMealPlan()} />
@@ -206,13 +214,13 @@ export default function MealPlannerPage() {
             ) : isMealPlanLoading ? (
               <MealPlanLoading viewMode={viewMode} />
             ) : mealPlanData && entries.length === 0 && viewMode === "list" ? (
-              <MealPlanEmpty recipes={recipes} seed={weekStart} onAdd={addAnywhere} onSuggestion={onSuggestion} />
+              <MealPlanEmpty recipes={recipes} seed={weekStart} onAdd={addAnywhere} onCopyWeek={() => void actions.copyWeekBefore(weekStart)} isCopying={actions.isCopying} onSuggestion={onSuggestion} />
             ) : viewMode === "grid" ? (
               <MealWeekGrid {...weekView} recipes={recipes} onSuggestion={onSuggestion} />
             ) : (
               <MealWeekList {...weekView} isDragActive={isDragActive} />
             )}
-          </motion.div>
+          </div>
         </div>
 
         {sheet.draft && (

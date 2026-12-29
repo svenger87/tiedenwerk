@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { SaveButton, useSavedFlash } from "@/components/save-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,12 +19,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PinDigits, pinDialog, pinDialogBody, type PinDigitsHandle } from "@/components/settings/pin-digits";
+import { cn } from "@/lib/utils";
 import { formatSize } from "@/components/settings/old-database-notice";
 import type { ScheduledBackupStatus } from "@/lib/scheduled-backup/runner";
 import type { Frequency } from "@/lib/scheduled-backup/schedule";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useDraft } from "@/hooks/use-draft";
+import { pinWaitMinutes } from "@/lib/sign-in-failures";
 
 /** What the route's refusals mean, as the key of their words. */
 const ERRORS: Record<string, string> = {
@@ -63,8 +67,8 @@ function formFromKey(key: string): BackupForm {
 }
 
 /**
- * Settings → Data & safety, in the all-in-one image, for the install's
- * operator: the automatic backups (lib/scheduled-backup/). Off until switched
+ * Settings → Data & safety, for the install's operator: the automatic backups
+ * (lib/scheduled-backup/), and that there are none while they are off. Off until switched
  * on here or by the server (TIEDENWERK_BACKUP_SCHEDULE, then shown as set by
  * the server and not changeable here). Saving, "Back up now" and "Download"
  * each ask for the settings PIN, as the old database's Delete does: each
@@ -72,12 +76,14 @@ function formFromKey(key: string): BackupForm {
  */
 export function ScheduledBackupSection({ status }: { status: ScheduledBackupStatus | null | undefined }) {
   const t = useTranslations("settings.scheduledBackup");
+  const [justSaved, flashSaved] = useSavedFlash();
   const intlLocale = useIntlLocale();
   const when = useWhen();
   const queryClient = useQueryClient();
   const cfg = status?.config;
   const [pending, setPending] = useState<Action | null>(null);
   const [pin, setPin] = useState("");
+  const pinDigits = useRef<PinDigitsHandle>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -123,8 +129,8 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
       });
       const out = (await res.json().catch(() => ({}))) as { error?: string; url?: string };
       if (!res.ok) {
-        setError(t(ERRORS[out.error ?? ""] ?? "failed"));
-        setPin("");
+        setError(t(ERRORS[out.error ?? ""] ?? "failed", { minutes: pinWaitMinutes(res) }));
+        pinDigits.current?.reset();
         return;
       }
       if (pending === "download" && out.url) {
@@ -135,7 +141,7 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
         a.click();
         a.remove();
       }
-      if (pending === "save") toast.success(t("saved"));
+      if (pending === "save") flashSaved();
       if (pending === "run") toast.success(t("started"));
       setPending(null);
       setPin("");
@@ -161,6 +167,7 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
       <p className="font-medium text-sm">{t("title")}</p>
       <p className="text-sm text-muted-foreground mt-1">{t("description")}</p>
 
+      {cfg.frequency === "off" && <NoAutomaticBackup>{t("noneOff")}</NoAutomaticBackup>}
       {fromServer && (
         <p className="mt-3 rounded-md bg-muted/60 p-2 text-xs text-muted-foreground" data-testid="scheduled-backup-server">
           {t("setByServer")}
@@ -182,9 +189,9 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
             className="w-full"
             disabled={fromServer}
           >
-            <SegmentedControlItem value="off" className="flex-1">{t("off")}</SegmentedControlItem>
-            <SegmentedControlItem value="daily" className="flex-1">{t("daily")}</SegmentedControlItem>
-            <SegmentedControlItem value="weekly" className="flex-1">{t("weekly")}</SegmentedControlItem>
+            <SegmentedControlItem value="off" className="flex-1 px-1.5">{t("off")}</SegmentedControlItem>
+            <SegmentedControlItem value="daily" className="flex-1 px-1.5">{t("daily")}</SegmentedControlItem>
+            <SegmentedControlItem value="weekly" className="flex-1 px-1.5">{t("weekly")}</SegmentedControlItem>
           </SegmentedControl>
         </div>
         {frequency !== "off" && (
@@ -223,15 +230,16 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
           </div>
         )}
         {!fromServer && (
-          <Button
+          <SaveButton
             variant="outline"
             className="w-full"
             data-testid="scheduled-backup-save"
+            saved={justSaved}
             disabled={!changed || !keepOk || !timeOk}
             onClick={() => open("save")}
           >
             {t("save")}
-          </Button>
+          </SaveButton>
         )}
       </fieldset>
 
@@ -271,7 +279,8 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
       <p className="mt-2 text-xs text-muted-foreground">{t("private")}</p>
 
       <Dialog open={pending !== null} onOpenChange={(o) => { if (!busy && !o) setPending(null); }}>
-        <DialogContent data-scheduled-backup-dialog className="sm:max-w-md">
+        <DialogContent data-scheduled-backup-dialog className={cn(pinDialog, "sm:max-w-md")}>
+          <div className={pinDialogBody}>
           <DialogHeader>
             <DialogTitle>{pending ? t(`${pending}Title`) : ""}</DialogTitle>
             <DialogDescription>{pending ? t(`${pending}Body`) : ""}</DialogDescription>
@@ -283,18 +292,13 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
               void submit();
             }}
           >
-            <Label htmlFor="scheduled-backup-pin">{t("pinLabel")}</Label>
-            <Input
-              id="scheduled-backup-pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={4}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-            />
+            <Label id="scheduled-backup-pin-label" htmlFor="scheduled-backup-pin-0">{t("pinLabel")}</Label>
+            <div className="mt-3">
+              <PinDigits ref={pinDigits} idPrefix="scheduled-backup-pin" labelledBy="scheduled-backup-pin-label" onChange={setPin} disabled={busy} />
+            </div>
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
           </form>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPending(null)} disabled={busy}>
               {t("cancel")}
@@ -305,6 +309,42 @@ export function ScheduledBackupSection({ status }: { status: ScheduledBackupStat
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** The plain fact that nothing is backed up by itself, and what to do about it. */
+function NoAutomaticBackup({ children }: { children: ReactNode }) {
+  const t = useTranslations("settings.scheduledBackup");
+  return (
+    <div role="status" data-testid="scheduled-backup-none" className="mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-strong" aria-hidden />
+      <div className="min-w-0 space-y-1">
+        <p className="font-medium">{t("noneTitle")}</p>
+        <div className="space-y-1 text-muted-foreground">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The line a compose.yml from before the backup folder needs, under the webapp's volumes: a folder of the household's own. */
+const BACKUP_MOUNT_LINE = "- /srv/tiedenwerk-backups:/backups";
+
+/**
+ * In place of the section above on a one-file install whose compose.yml has
+ * no backup folder: it was set up before the file had one, or an app store
+ * keeps its own backups.
+ */
+export function NoBackupFolder() {
+  const t = useTranslations("settings.scheduledBackup");
+  return (
+    <div id="scheduled-backup" data-setting="scheduled-backup" data-testid="scheduled-backup" className="mt-4 pt-4 border-t">
+      <p className="font-medium text-sm">{t("title")}</p>
+      <NoAutomaticBackup>
+        <p>{t("noFolderBody")}</p>
+        <code className="block overflow-x-auto rounded bg-background px-2 py-1 font-mono text-xs text-foreground" data-testid="scheduled-backup-line">{BACKUP_MOUNT_LINE}</code>
+        <p>{t("noFolderStore")}</p>
+      </NoAutomaticBackup>
     </div>
   );
 }

@@ -1,8 +1,6 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { motion } from "framer-motion";
-import { useEntrance } from "@/hooks/use-entrance";
 import Link from "next/link";
 import { User, Calendar, Check, CheckSquare, GraduationCap, AlertCircle, Gift } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -95,7 +93,17 @@ function MemberSkeleton() {
   );
 }
 
-function FamilyMembersSkeleton() {
+/** Three avatars; in a box only those, at the size the real ones get, so the box holds them. */
+function FamilyMembersSkeleton({ box }: { box: boolean }) {
+  if (box) {
+    return (
+      <div className="flex items-center justify-center gap-[1em]">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="size-[max(48px,3.5em)] rounded-full" />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="flex items-center justify-center gap-6">
       <MemberSkeleton />
@@ -129,9 +137,6 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
   const instant = minute ? minute * MINUTE_MS : undefined;
   const now = familyNow(zone, instant);
   const todayKey = familyTodayKey(zone, instant);
-
-  // A larger household should not have to wait longer to see the last person.
-  const entrance = useEntrance({ duration: 0.18 });
   const [selectedPerson, setSelectedPerson] = useState<Person | null>(null);
   const pointThresholds = useGrowthPoints();
 
@@ -143,7 +148,7 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
   });
 
   if (loadingPeople) {
-    return <FamilyMembersSkeleton />;
+    return <FamilyMembersSkeleton box={variant === "box"} />;
   }
 
   // A failed fetch used to fall through to the "no family members yet" empty
@@ -197,8 +202,7 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
 
   return (
     <TooltipProvider>
-      <motion.div
-        {...entrance}
+      <div
         className={variant === "box" ? `flex w-fit shrink-0 items-center gap-[1em] ${className}` : `profile-row flex flex-wrap items-start justify-center gap-x-2 gap-y-4 sm:gap-4 md:gap-6 ${className}`}
       >
         {people.map((member) => {
@@ -261,7 +265,7 @@ export function FamilyMembers({ className = "", events: givenEvents, variant = "
             </Tooltip>
           );
         })}
-      </motion.div>
+      </div>
 
       {/* Person Details Dialog */}
       <PersonDetailsDialog

@@ -37,6 +37,7 @@ import type { Room } from "@/types/database";
 import type { RoomIcon } from "@/types/home-assistant";
 import { ICON_MAP, iconFor } from "@/components/home-assistant/room-icon";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 // Room icon options for picker — labels come from translations via ICON_LABEL_KEYS
 const ROOM_ICONS: readonly RoomIcon[] = [
@@ -126,14 +127,16 @@ function RoomEditorDialog({
 
           {/* Icon picker */}
           <div className="flex flex-col gap-2">
-            <Label>{t("iconLabel")}</Label>
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+            <Label id="room-icon-label">{t("iconLabel")}</Label>
+            <div role="group" aria-labelledby="room-icon-label" className="grid grid-cols-4 sm:grid-cols-6 gap-2">
               {ROOM_ICONS.map((iconValue) => {
                 const Icon = ICON_MAP[iconValue];
                 const isSelected = icon === iconValue;
                 return (
                   <button
                     key={iconValue}
+                    type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setIcon(iconValue)}
                     className={`p-3 rounded-lg border-2 transition-all ${
                       isSelected
@@ -482,7 +485,9 @@ export default function RoomsSettingsPage() {
         </div>
 
         {/* Room list */}
-        {order.length === 0 ? (
+        {isUnread(roomsQuery) ? (
+          <SettingsLoadGate queries={[roomsQuery]} />
+        ) : order.length === 0 ? (
           <div className="text-center py-12">
             <Home className="size-12 mx-auto mb-4 text-muted-foreground/30" />
             <p className="text-muted-foreground mb-4">

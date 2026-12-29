@@ -11,13 +11,13 @@ import { useHomeDataContext } from "@/components/layouts/home-data-context";
 import { useSetting } from "@/hooks";
 import { useHolidayEntries } from "@/hooks/use-holiday-entries";
 import { useHolidayRegion } from "@/hooks/use-holiday-region";
+import { holidaysByDay } from "@/lib/holidays/by-day";
 import { useTodoHistory } from "@/hooks/use-todo-history";
 import { useMinuteClock } from "@/hooks/use-creature-mood";
 import { eventsOverlapping } from "@/lib/home-data";
 import { TASK_UNASSIGNED_COLOR, toCalendarEvent, type CalendarEvent } from "@/lib/calendar-event";
 import {
   DEFAULT_CALENDAR_DISPLAY,
-  holidaysByDay,
   isTaskEventId,
   taskDotsByDay,
   taskOccurrencesIn,
@@ -28,7 +28,7 @@ import { toLocalDateKey } from "@/lib/local-date";
 import { familyNow } from "@/lib/family-wall-time";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import type { HomeWidgetProps } from "./shared";
-import { HomeCard } from "./frame";
+import { HomeCard, HomeEmptyLine } from "./frame";
 
 /**
  * The Calendar page's week in a box of a designed Home (#612, RFC-022 §3.1,
@@ -92,6 +92,7 @@ export function CalendarHomeWidget({ editing }: HomeWidgetProps) {
   );
 
   const loading = home.eventsLoading;
+  const failed = home.eventsError && !home.events;
   return (
     <HomeCard
       testId="home-widget-calendar"
@@ -101,7 +102,8 @@ export function CalendarHomeWidget({ editing }: HomeWidgetProps) {
       editing={editing}
       bodyClassName={loading ? "animate-pulse" : undefined}
     >
-      {!loading && (
+      {failed && <HomeEmptyLine text={t("errorTitle")} />}
+      {!loading && !failed && (
         <TooltipProvider>
           <WeekView
             fit

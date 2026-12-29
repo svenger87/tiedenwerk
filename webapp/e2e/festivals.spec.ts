@@ -82,12 +82,12 @@ test("Easter: Gregorian and Julian computus, Palm Sunday to Easter Monday", () =
   expect(first("carnival", 2027)).toEqual({ start: "2027-02-03", end: "2027-02-09" });
 });
 
-test("Christmas runs from the first of Advent to Epiphany, across the new year", () => {
+test("Christmas runs from the first of Advent to 26 December", () => {
   expect(firstAdvent(2026)).toBe("2026-11-29");
   expect(firstAdvent(2027)).toBe("2027-11-28");
   expect(firstAdvent(2028)).toBe("2028-12-03");
   expect(firstAdvent(2022)).toBe("2022-11-27");
-  expect(first("christmas", 2026)).toEqual({ start: "2026-11-29", end: "2027-01-06" });
+  expect(first("christmas", 2026)).toEqual({ start: "2026-11-29", end: "2026-12-26" });
 });
 
 test("fixed days and weekday rules", () => {
@@ -120,12 +120,12 @@ test("the Intl calendars give the checked dates (§3.1, §3.3)", () => {
   expect(first("eid-al-fitr", 2027).start).toBe("2027-03-09");
   expect(first("eid-al-adha", 2026)).toEqual({ start: "2026-05-27", end: "2026-05-30" });
   expect(first("eid-al-adha", 2027).start).toBe("2027-05-16");
-  // Hanukkah: Kislev 25, eight days; Passover: Nisan 15, eight days.
-  expect(first("hanukkah", 2026)).toEqual({ start: "2026-12-05", end: "2026-12-12" });
-  expect(first("hanukkah", 2027).start).toBe("2027-12-25");
-  expect(first("hanukkah", 2028).start).toBe("2028-12-13");
-  expect(first("passover", 2026)).toEqual({ start: "2026-04-02", end: "2026-04-09" });
-  expect(first("passover", 2027).start).toBe("2027-04-22");
+  // Hanukkah: Kislev 25 (5 December 2026), eight days; Passover: Nisan 15 (2 April 2026), eight days; each from dusk on its eve.
+  expect(first("hanukkah", 2026)).toEqual({ start: "2026-12-04", end: "2026-12-12", startsAt: "dusk" });
+  expect(first("hanukkah", 2027).start).toBe("2027-12-24");
+  expect(first("hanukkah", 2028).start).toBe("2028-12-12");
+  expect(first("passover", 2026)).toEqual({ start: "2026-04-01", end: "2026-04-09", startsAt: "dusk", duskFallback: 18 * 60 });
+  expect(first("passover", 2027).start).toBe("2027-04-21");
   // Nowruz: Farvardin 1, with its eve.
   expect(first("nowruz", 2026)).toEqual({ start: "2026-03-20", end: "2026-03-24" });
 });
@@ -182,9 +182,11 @@ test("the family's day, in the family's zone", () => {
   expect(familyClock(late, BERLIN)).toEqual({ day: "2026-11-29", minutes: 30 });
   expect(activeFestival(late, ["christmas"], BERLIN)?.id).toBe("christmas");
   expect(activeFestival(late, ["christmas"], "America/New_York")).toBeNull();
-  // Christmas is still on after New Year, from the window that began the year before.
-  expect(activeFestival(at("2027-01-06T10:00:00Z"), ["christmas"], BERLIN)?.id).toBe("christmas");
-  expect(activeFestival(at("2027-01-07T10:00:00Z"), ["christmas"], BERLIN)).toBeNull();
+  // On until the family's midnight after 26 December: over in Berlin, not yet in New York.
+  expect(activeFestival(at("2026-12-26T22:59:00Z"), ["christmas"], BERLIN)?.id).toBe("christmas");
+  expect(activeFestival(at("2026-12-26T23:00:00Z"), ["christmas"], BERLIN)).toBeNull();
+  expect(activeFestival(at("2026-12-26T23:00:00Z"), ["christmas"], "America/New_York")?.id).toBe("christmas");
+  expect(activeFestival(at("2027-01-06T10:00:00Z"), ["christmas"], BERLIN)).toBeNull();
   expect(activeFestival(at("2026-11-28T10:00:00Z"), ["christmas"], BERLIN)).toBeNull();
 });
 
@@ -221,17 +223,50 @@ test("the shorter festival wins on its own days, and the longer comes back after
   expect(on("2026-12-06T10:00:00Z")).toBe("st-nicholas");
   expect(on("2026-12-07T10:00:00Z")).toBe("hanukkah");
   expect(on("2026-12-13T10:00:00Z")).toBe("christmas");
+  // Christmas ends on the 26th: nothing until New Year's Eve.
+  expect(on("2026-12-26T10:00:00Z")).toBe("christmas");
+  expect(on("2026-12-27T10:00:00Z")).toBeUndefined();
   expect(on("2026-12-31T10:00:00Z")).toBe("new-years-eve");
-  // Past the family's midnight, the fireworks' half hour; then Christmas again.
+  // Past the family's midnight, the fireworks' half hour; then nothing.
   expect(on("2026-12-31T23:20:00Z")).toBe("new-years-eve");
-  expect(on("2026-12-31T23:30:00Z")).toBe("christmas");
-  expect(on("2027-01-01T10:00:00Z")).toBe("christmas");
+  expect(on("2026-12-31T23:30:00Z")).toBeUndefined();
+  expect(on("2027-01-01T10:00:00Z")).toBeUndefined();
   // The Three Kings' parade and presents on 5-6 January, then Orthodox Christmas on the 7th.
   expect(on("2027-01-05T10:00:00Z")).toBe("three-kings");
   expect(on("2027-01-07T10:00:00Z")).toBe("orthodox-christmas");
   // Only what is chosen.
   expect(activeFestival(at("2026-12-05T10:00:00Z"), ["christmas"], BERLIN)?.id).toBe("christmas");
   expect(activeFestival(at("2026-12-05T10:00:00Z"), [], BERLIN)).toBeNull();
+});
+
+test("Hanukkah, Passover, Purim and Sukkot come on at dusk on the eve", () => {
+  const on = (iso: string, ids: FestivalId[], opts = {}) => activeFestival(at(iso), ids, BERLIN, opts);
+  // The first Seder, 1 April 2026: 20:00 in Berlin. Not in the morning, and at the weather's sunset when a screen has it.
+  expect(on("2026-04-01T18:00:00Z", ["passover"])?.id).toBe("passover");
+  expect(on("2026-04-01T08:00:00Z", ["passover"])).toBeNull();
+  expect(on("2026-04-01T17:30:00Z", ["passover"], { duskMinutes: 19 * 60 + 48 })).toBeNull();
+  expect(on("2026-04-01T17:50:00Z", ["passover"], { duskMinutes: 19 * 60 + 48 })?.id).toBe("passover");
+  expect(on("2026-03-02T19:00:00Z", ["purim"])?.id).toBe("purim");
+  expect(on("2026-09-25T18:00:00Z", ["sukkot"])?.id).toBe("sukkot");
+  // The day itself, from midnight, whatever the hour.
+  expect(on("2026-04-02T08:00:00Z", ["passover"])?.id).toBe("passover");
+  // In Advent it takes over at the first candle; the eve does not make it the longer festival.
+  expect(on("2026-12-04T10:00:00Z", ["christmas", "hanukkah"])?.id).toBe("christmas");
+  expect(on("2026-12-04T19:00:00Z", ["christmas", "hanukkah"])?.id).toBe("hanukkah");
+  // On 19 March 2030 Purim meets Italy's Father's Day, one day each: the eve does not make Purim the longer one.
+  expect(on("2030-03-19T10:00:00Z", ["purim", "fathers-day"], { country: "IT" })?.id).toBe("purim");
+});
+
+test("Hanukkah's candles: one on the eve, one more each evening, eight on the last", () => {
+  const stage = (iso: string) => festivalStage(activeFestival(at(iso), ["hanukkah"], BERLIN));
+  // 20:00 in Berlin from 4 to 11 December: nights one to eight.
+  for (let n = 1; n <= 8; n++) expect(stage(`2026-12-${String(3 + n).padStart(2, "0")}T19:00:00Z`), `night ${n}`).toBe(`night-${n}`);
+  // By day last night's candles stay; the last day has all eight, and then it is over.
+  expect(stage("2026-12-05T10:00:00Z")).toBe("night-1");
+  expect(stage("2026-12-11T10:00:00Z")).toBe("night-7");
+  expect(stage("2026-12-12T10:00:00Z")).toBe("night-8");
+  expect(stage("2026-12-12T19:00:00Z")).toBe("night-8");
+  expect(stage("2026-12-13T10:00:00Z")).toBeNull();
 });
 
 test("pre-ticked by country (§3.1), for every offered country", () => {
@@ -335,12 +370,12 @@ test("§3.3's checked dates: Ramadan, Purim (Adar II), Sukkot, Yalda, Mid-Autumn
   // 2030: Ramadan begins twice, in January and in late December.
   expect(festivalDates("ramadan", 2030).map((w) => w.start)).toEqual(["2030-01-05", "2030-12-26"]);
   expect(festivalDates("ramadan", 2030)[1].end).toBe("2031-01-23");
-  // Purim: Adar 14, and Adar II 14 in a Hebrew leap year (2027).
-  expect(first("purim", 2026)).toEqual({ start: "2026-03-03", end: "2026-03-03" });
-  expect(first("purim", 2027)).toEqual({ start: "2027-03-23", end: "2027-03-23" });
-  // Sukkot: Tishri 15, seven days.
-  expect(first("sukkot", 2026)).toEqual({ start: "2026-09-26", end: "2026-10-02" });
-  expect(first("sukkot", 2027).start).toBe("2027-10-16");
+  // Purim: Adar 14 (3 March 2026), and Adar II 14 in a Hebrew leap year (23 March 2027), from dusk on its eve.
+  expect(first("purim", 2026)).toEqual({ start: "2026-03-02", end: "2026-03-03", startsAt: "dusk", duskFallback: 18 * 60 });
+  expect(first("purim", 2027)).toMatchObject({ start: "2027-03-22", end: "2027-03-23" });
+  // Sukkot: Tishri 15 (26 September 2026), seven days, from dusk on its eve.
+  expect(first("sukkot", 2026)).toEqual({ start: "2026-09-25", end: "2026-10-02", startsAt: "dusk", duskFallback: 18 * 60 });
+  expect(first("sukkot", 2027).start).toBe("2027-10-15");
   // Yalda: Azar 30.
   expect(first("yalda", 2026)).toEqual({ start: "2026-12-21", end: "2026-12-21" });
   // The Chinese calendar's eighth month 15th and fifth month 5th (never a leap month).
@@ -456,7 +491,7 @@ test("New Year's Eve: the visitor waits for the family's midnight, set up five m
   // Festivals without one have none.
   expect(activeFestival(at("2026-12-20T08:00:00Z"), ["christmas"], BERLIN)?.visitorIn).toBeNull();
   expect(nye("2026-12-31T23:29:00Z")?.id).toBe("new-years-eve");
-  expect(nye("2026-12-31T23:30:00Z")?.id).toBe("christmas");
+  expect(nye("2026-12-31T23:30:00Z")).toBeNull();
   // The family's midnight, not the display's: in New York it's still the afternoon.
   expect(activeFestival(at("2026-12-31T23:00:00Z"), ["new-years-eve"], "America/New_York")).toMatchObject({ day: "2026-12-31", visitorReady: false });
 });

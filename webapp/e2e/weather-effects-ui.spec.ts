@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { establishSession } from "./session";
 import { createThrowawayFamily, deleteThrowawayFamily, gotoAfterJoin } from "./throwaway-family";
 
 /**
@@ -134,12 +135,14 @@ test.describe("weather effects on Home", () => {
     await page.context().addCookies([{ name: "NEXT_LOCALE", value: "en", url: baseURL ?? "http://localhost:3000" }]);
     await page.goto("/join", { waitUntil: "domcontentloaded" });
     const familyId = await createThrowawayFamily(page, familyName);
-    const setEffects = (value: Record<string, unknown>) =>
-      page.evaluate(async ({ familyId, value }) => {
-        const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ family_id: familyId, key: "weather_effects", value }) });
+    const setEffects = (value: Record<string, unknown>, key = "weather_effects") =>
+      page.evaluate(async ({ familyId, value, key }) => {
+        const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ family_id: familyId, key, value }) });
         return res.ok;
-      }, { familyId, value });
+      }, { familyId, value, key });
     try {
+      // The forecast is asked for only when the family has a location.
+      expect(await setEffects({ type: "coordinates", lat: 1, lon: 1 }, "weather_location")).toBe(true);
       expect(await setEffects({ enabled: true, intensity: "subtle", rainChanceAt: 50 })).toBe(true);
       await gotoAfterJoin(page, "/");
       // Under way: the dry slot (10%): no effects.
@@ -156,5 +159,16 @@ test.describe("weather effects on Home", () => {
     } finally {
       await deleteThrowawayFamily(page, familyId, familyName);
     }
+  });
+
+  test("on a 4K screen the effects fill it with no more pixels than a 1920x1200 one has", async ({ page }) => {
+    await page.setViewportSize({ width: 3840, height: 2160 });
+    await establishSession(page, FAMILY_CODE, "claude-e2e-weather-4k");
+    await gotoAfterJoin(page, "/?weather-preview=snow");
+    const canvas = overlay(page).locator("canvas").first();
+    await expect(canvas).toBeVisible({ timeout: 60_000 });
+    const size = () => canvas.evaluate((c: HTMLCanvasElement) => ({ pixels: c.width * c.height, box: [c.clientWidth, c.clientHeight] }));
+    await expect.poll(async () => (await size()).box).toEqual([3840, 2160]);
+    expect((await size()).pixels).toBeLessThanOrEqual(1920 * 1200 * 1.001);
   });
 });

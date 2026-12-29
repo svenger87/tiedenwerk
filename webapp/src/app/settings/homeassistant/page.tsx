@@ -24,6 +24,7 @@ import { useFamilyStore } from "@/stores/family-store";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { safetyAlertsOn } from "@/lib/ha/domains";
 import { Card } from "@/components/ui/card";
+import { BusyIcon } from "@/components/busy-icon";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -50,6 +51,8 @@ import { IntegrationConfigHint } from "@/components/integration-config-hint";
 import { IntegrationStatusBanner } from "@/components/integration-status-banner";
 import Link from "next/link";
 import { errorMessageKey } from "@/lib/user-error";
+import { relockSettings } from "@/lib/pin-session";
+import { isPinRequiredError } from "@/components/settings/settings-pin-retry";
 
 export default function HomeAssistantSettingsPage() {
   const t = useTranslations("settings.homeassistant");
@@ -61,8 +64,9 @@ export default function HomeAssistantSettingsPage() {
   const saveSettings = useSaveHomeAssistantSettings();
   const testConnection = useTestHomeAssistantConnection();
   const disconnectMutation = useDisconnectHomeAssistant();
-  // The live smoke, leak, gas and CO banner on every screen: on unless saved as off.
+  // The live banner on every screen, for the detectors and for the burglar alarm: on unless saved as off.
   const { data: safetySetting } = useSetting<unknown>(SETTINGS_KEYS.haSafetyAlerts, null);
+  const { data: burglarSetting } = useSetting<unknown>(SETTINGS_KEYS.haBurglarAlerts, null);
   const updateSetting = useUpdateSetting();
   const familyId = useFamilyStore((s) => s.family?.id);
 
@@ -88,11 +92,48 @@ export default function HomeAssistantSettingsPage() {
   // to another address must not show as connected.
   const unreachable = isConnected && isHaUnreachable(connectionCheck);
 
+  /** One switch for the banner on every screen, with what it is for beside it. */
+  const alertSwitch = (key: string, saved: unknown, heading: string, hint: string) => (
+    <div className="p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="flex items-start gap-3">
+        <div className="p-2 rounded-lg bg-destructive/10">
+          <Siren className="size-5 text-destructive" />
+        </div>
+        <div>
+          <h2 className="font-medium">{heading}</h2>
+          <p className="text-sm text-muted-foreground">{hint}</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <Label htmlFor={key} className="text-sm">
+          {t("safetyAlertsLabel")}
+        </Label>
+        <Switch
+          id={key}
+          aria-label={`${heading}: ${t("safetyAlertsLabel")}`}
+          checked={safetyAlertsOn(saved)}
+          disabled={updateSetting.isPending}
+          onCheckedChange={(on) =>
+            void updateSetting
+              .mutateAsync({ key, value: on })
+              // The family's poll answers them, or stops answering them, at once.
+              .then(() => invalidateHaStates(queryClient, familyId))
+              // pin_required puts the PIN screen back up on its own (useUpdateSetting).
+              .catch((err: unknown) => {
+                if (err instanceof Error && err.message === "pin_required") return;
+                toast.error(t("safetyAlertsSaveFailed"));
+              })
+          }
+        />
+      </div>
+    </div>
+  );
+
   // Show loading state
   if (loadingSettings || (status.isError && !settings)) {
     return (
       <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-        <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
+        <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
           <PageHeader
             icon={Home}
             title={t("title")}
@@ -155,6 +196,7 @@ export default function HomeAssistantSettingsPage() {
     } catch (error) {
       if (attempt !== connectionAttempt.current) return;
       setTestSuccess(false);
+      if (isPinRequiredError(error)) return relockSettings();
       setConnectError(t(errorMessageKey(error, { statuses: { 401: "invalidToken" }, fallback: "connectionFailed" })));
     }
   };
@@ -190,7 +232,7 @@ export default function HomeAssistantSettingsPage() {
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
+      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
         <PageHeader
           icon={Home}
           title={t("title")}
@@ -314,17 +356,8 @@ export default function HomeAssistantSettingsPage() {
                 disabled={!url.trim() || !accessToken.trim() || testConnection.isPending || saveSettings.isPending}
                 className="h-auto min-h-11 w-full whitespace-normal"
               >
-                {testConnection.isPending || saveSettings.isPending ? (
-                  <>
-                    <Loader2 className="size-4 mr-2 animate-spin" />
-                    {t("connecting")}
-                  </>
-                ) : (
-                  <>
-                    <Check className="size-4 mr-2" />
-                    {t("connectSubmit")}
-                  </>
-                )}
+                <BusyIcon busy={testConnection.isPending || saveSettings.isPending} icon={Check} className="size-4 mr-2" />
+                {testConnection.isPending || saveSettings.isPending ? t("connecting") : t("connectSubmit")}
               </Button>
             </fieldset>
           </DialogContent>
@@ -468,41 +501,15 @@ export default function HomeAssistantSettingsPage() {
           </Card>
         )}
 
-        {/* The live safety banner: smoke, leak, gas and CO on every screen */}
+        {/* The live safety banner on every screen: the detectors, and the burglar alarm, each with its own switch */}
         {isConnected && (
           <Card id="safety-alerts" data-setting="safety-alerts">
-            <div className="p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-lg bg-destructive/10">
-                  <Siren className="size-5 text-destructive" />
-                </div>
-                <div>
-                  <h2 className="font-medium">{t("safetyAlertsHeading")}</h2>
-                  <p className="text-sm text-muted-foreground">{t("safetyAlertsHint")}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Label htmlFor="ha-safety-alerts" className="text-sm">
-                  {t("safetyAlertsLabel")}
-                </Label>
-                <Switch
-                  id="ha-safety-alerts"
-                  checked={safetyAlertsOn(safetySetting)}
-                  disabled={updateSetting.isPending}
-                  onCheckedChange={(on) =>
-                    void updateSetting
-                      .mutateAsync({ key: SETTINGS_KEYS.haSafetyAlerts, value: on })
-                      // The family's poll answers the detectors, or stops answering them, at once.
-                      .then(() => invalidateHaStates(queryClient, familyId))
-                      // pin_required puts the PIN screen back up on its own (useUpdateSetting).
-                      .catch((err: unknown) => {
-                        if (err instanceof Error && err.message === "pin_required") return;
-                        toast.error(t("safetyAlertsSaveFailed"));
-                      })
-                  }
-                />
-              </div>
-            </div>
+            {alertSwitch(SETTINGS_KEYS.haSafetyAlerts, safetySetting, t("safetyAlertsHeading"), t("safetyAlertsHint"))}
+          </Card>
+        )}
+        {isConnected && (
+          <Card id="burglar-alerts" data-setting="burglar-alerts">
+            {alertSwitch(SETTINGS_KEYS.haBurglarAlerts, burglarSetting, t("burglarAlertsHeading"), t("burglarAlertsHint"))}
           </Card>
         )}
 

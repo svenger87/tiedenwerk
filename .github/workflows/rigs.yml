@@ -87,7 +87,7 @@ jobs:
         rig: ${{ fromJSON(needs.select.outputs.rigs) }}
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The upgrade rig checks out the release it upgrades *from* by its
           # tag. A default checkout is one commit with no tags, so from
@@ -233,9 +233,47 @@ jobs:
           docker ps -a --format '{{.Names}}' | grep -E '^kbmig-' | xargs -r docker rm -f >/dev/null 2>&1 || true
           docker volume ls --format '{{.Name}}' | grep -E '^kbmig-' | xargs -r docker volume rm >/dev/null 2>&1 || true
 
+  # The desktop app's Rust dependencies against RustSec's advisories, some of
+  # which GitHub's own list (Dependabot) never gets. Here and not in
+  # desktop-check.yml: an advisory published overnight is no fault of the pull
+  # request that happens to be open, and must not hold it up. What doesn't
+  # apply is listed in desktop/src-tauri/.cargo/audit.toml.
+  rust-advisories:
+    name: rust-advisories
+    if: github.event_name == 'schedule' || inputs.rig == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: cargo audit
+        working-directory: desktop/src-tauri
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked --root "$RUNNER_TEMP/audit"
+          PATH="$RUNNER_TEMP/audit/bin:$PATH" cargo audit
+
+  # The same question for the webapp's npm packages, as a report: a table in
+  # the summary of the weekly run. It never fails, so an advisory nobody can do
+  # anything about yet turns nothing red and holds up no pull request.
+  npm-advisories:
+    name: npm-advisories
+    if: github.event_name == 'schedule' || inputs.rig == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: npm audit
+        run: node scripts/ci/npm-audit-report.mjs webapp
+
   report:
     name: Report
-    needs: [select, rig]
+    needs: [select, rig, rust-advisories, npm-advisories]
     # Only the weekly run: whoever starts one by hand is watching it.
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
@@ -245,13 +283,13 @@ jobs:
       actions: read # this run's jobs
       issues: write # the one rigs-red issue
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: scripts/ci/rigs-report.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 

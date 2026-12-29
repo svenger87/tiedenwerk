@@ -1,6 +1,7 @@
 "use client";
 
 import { useKeepRemoteImages } from "./use-keep-remote-images";
+import { useLiveBackstop } from "./use-live-backstop";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -35,14 +36,16 @@ import type {
   TableUpdate,
 } from "@/types/database";
 import { asJson } from "@/lib/db/json";
-import { saveScheduleDay } from "@/lib/schedule-day";
-import { isPinRequired, relockSettings } from "@/lib/pin-session";
+import { isPinRequired, isSettingsPath, relockSettings } from "@/lib/pin-session";
+import { NO_SCHOOL_CALENDARS } from "@/lib/no-school-calendars";
 import { DEVICE_SELECT } from "@/lib/device-columns";
 import { RequestError } from "@/lib/user-error";
 import { overlapFilter } from "@/lib/all-day";
 import { familyDayKeyOf } from "@/lib/family-wall-time";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { requireSettingRead } from "@/lib/setting-read";
+import { readSettingTogether } from "@/lib/settings-batch";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
 import { isValidTimeZone } from "@/lib/integration-event-input";
 
 // ===================
@@ -77,6 +80,7 @@ export const queryKeys = {
   schedules: (familyId: string) => ["schedules", familyId] as const,
   schedulesByPerson: (familyId: string, personId: string) =>
     ["schedules", familyId, personId] as const,
+  scheduleChanges: (familyId: string) => ["schedule-changes", familyId] as const,
   birthdays: (familyId: string) => ["birthdays", familyId] as const,
   giftIdeas: (birthdayId: string) => ["giftIdeas", birthdayId] as const,
   giftIdeaCounts: (familyId: string) => ["giftIdeaCounts", familyId] as const,
@@ -826,12 +830,13 @@ export function useCreateCalendar() {
   });
 }
 
-export function useUpdateCalendar() {
+export function useUpdateCalendar({ meta }: { meta?: typeof ANNOUNCE_FAILURE } = {}) {
   const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta,
     mutationFn: async ({
       id,
       ...updates
@@ -841,8 +846,8 @@ export function useUpdateCalendar() {
       color?: string;
       name?: string;
       is_holidays?: boolean;
+      closes_school?: boolean;
       is_waste_collection?: boolean;
-      ics_url?: string | null;
     }) => {
 
       const { data, error } = await db
@@ -861,45 +866,71 @@ export function useUpdateCalendar() {
   });
 }
 
+/**
+ * Calendar feeds go through /api/calendar/feeds: their address is written by
+ * the server only, behind the settings PIN. Rejects with `pin_required` when
+ * the PIN has lapsed, so the setup wizard can ask and go on.
+ */
+interface FeedInput {
+  name: string;
+  color: string;
+  ics_url: string;
+  person_id?: string | null;
+  is_holidays?: boolean;
+  closes_school?: boolean;
+  is_waste_collection?: boolean;
+}
+
+async function saveFeed(method: "POST" | "PATCH", body: Record<string, unknown>): Promise<Calendar> {
+  const response = await fetch("/api/calendar/feeds", {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (await isPinRequired(response)) {
+    // Inside Settings the PIN screen comes back up.
+    if (isSettingsPath(window.location.pathname)) relockSettings();
+    throw new Error("pin_required");
+  }
+  if (!response.ok) {
+    const { reason } = (await response.json().catch(() => ({}))) as { reason?: string };
+    throw new RequestError(`saving the calendar feed failed (${response.status})`, { status: response.status, reason });
+  }
+  return ((await response.json()) as { calendar: Calendar }).calendar;
+}
+
 export function useCreateIcsCalendar() {
-  const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
-    mutationFn: async (calendar: {
-      name: string;
-      color: string;
-      ics_url: string;
-      person_id?: string | null;
-      is_holidays?: boolean;
-      is_waste_collection?: boolean;
-    }) => {
-
-      const { data, error } = await db
-        .from("calendars")
-        .insert({
-          ...calendar,
-          family_id: requireFamilyId(family),
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data as Calendar;
-    },
+    mutationFn: (calendar: FeedInput) => saveFeed("POST", { family_id: requireFamilyId(family), ...calendar }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["calendars", requireFamilyId(family)] });
     },
   });
 }
 
-export function useDeleteCalendar() {
+export function useUpdateIcsCalendar() {
+  const queryClient = useQueryClient();
+  const { family } = useFamilyStore();
+
+  return useMutation({
+    mutationFn: (calendar: Partial<FeedInput> & { calendar_id: string }) =>
+      saveFeed("PATCH", { family_id: requireFamilyId(family), ...calendar }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["calendars", requireFamilyId(family)] });
+    },
+  });
+}
+
+export function useDeleteCalendar({ meta }: { meta?: typeof ANNOUNCE_FAILURE } = {}) {
   const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta,
     mutationFn: async (calendarId: string) => {
       // Delete associated events first
 
@@ -948,16 +979,6 @@ export function useIcsSync() {
         processed: number;
         succeeded: number;
         failed: number;
-        results: Array<{
-          calendarId: string;
-          success: boolean;
-          synced?: number;
-          created?: number;
-          updated?: number;
-          deleted?: number;
-          notModified?: boolean;
-          error?: string;
-        }>;
         timestamp: string;
       }>;
     },
@@ -1046,6 +1067,7 @@ export function useCreateCaldavCalendar() {
       password: string;
       person_id?: string | null;
       is_holidays?: boolean;
+      closes_school?: boolean;
       is_waste_collection?: boolean;
       read_only?: boolean;
     }) =>
@@ -1075,6 +1097,7 @@ export function useUpdateCaldavCalendar() {
       color?: string;
       person_id?: string | null;
       is_holidays?: boolean;
+      closes_school?: boolean;
       is_waste_collection?: boolean;
       username?: string;
       /** Empty string means "keep the stored password". */
@@ -1180,12 +1203,29 @@ function findCachedCalendar(
     ?.find((c) => c.id === calendarId);
 }
 
+/** What became of a change sent to an event's other calendar (/api/google/events, /api/caldav/events). */
+interface PushOutcome {
+  /** Null when it arrived. */
+  error: string | null;
+  /** It can never be sent; else the next sync tries again (lib/event-unsent.ts). */
+  never?: boolean;
+  /** A field was changed on both sides, and the other calendar's version was kept. */
+  overruled?: boolean;
+}
+
+async function pushOutcome(response: Response, fallback: string): Promise<PushOutcome> {
+  const data = (await response.json().catch(() => ({}))) as { error?: string; never_sent?: string; overruled?: unknown[] };
+  return response.ok
+    ? { error: null, overruled: (data.overruled ?? []).length > 0 }
+    : { error: data.error ?? fallback, never: !!data.never_sent };
+}
+
 /**
  * Push one event mutation to a CalDAV server.
  *
- * Returns the failure message instead of throwing: the local write has
+ * Returns the failure instead of throwing: the local write has
  * already succeeded by the time this runs, so a server that's down must
- * not roll back the UI. Callers surface the message as a toast — unlike
+ * not roll back the UI. Callers say so in a toast — unlike
  * the Google path's silent console.warn, because a self-hosted CalDAV
  * server being unreachable is common enough that the user needs to know
  * their edit hasn't propagated yet.
@@ -1193,18 +1233,16 @@ function findCachedCalendar(
 async function pushToCaldav(
   method: "POST" | "PATCH" | "DELETE",
   body: Record<string, unknown>,
-): Promise<string | null> {
+): Promise<PushOutcome> {
   try {
     const response = await fetch("/api/caldav/events", {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (response.ok) return null;
-    const data = (await response.json().catch(() => ({}))) as { error?: string };
-    return data.error ?? `CalDAV sync failed (HTTP ${response.status})`;
+    return await pushOutcome(response, `CalDAV sync failed (HTTP ${response.status})`);
   } catch (err) {
-    return err instanceof Error ? err.message : "CalDAV sync failed";
+    return { error: err instanceof Error ? err.message : "CalDAV sync failed" };
   }
 }
 
@@ -1216,15 +1254,15 @@ export function useEvents(
   options?: {
     enabled?: boolean;
     /**
-     * Only events on calendars flagged `is_holidays`: what decides a school
+     * Only events on calendars whose days have no school: what decides a school
      * day (lib/school-day-rule.ts), without fetching months of everything else.
      */
-    holidayCalendarsOnly?: boolean;
+    noSchoolCalendarsOnly?: boolean;
   },
 ) {
   const db = createClient();
   const { family } = useFamilyStore();
-  const holidaysOnly = options?.holidayCalendarsOnly ?? false;
+  const noSchoolOnly = options?.noSchoolCalendarsOnly ?? false;
   // The range's days are the family's (#700): its zone, or this device's
   // while the family has none (hooks/use-family-time.ts).
   const { data: zoneSetting } = useSetting<unknown>(SETTINGS_KEYS.timezone, null);
@@ -1234,11 +1272,11 @@ export function useEvents(
     // Under ["events", familyId] either way, so realtime and every mutation
     // that invalidates events refetch this one too.
     queryKey: startDate && endDate
-      ? holidaysOnly
-        ? [...queryKeys.eventsByDate(family?.id ?? "", startDate, endDate), zone ?? "", "holiday-calendars"]
+      ? noSchoolOnly
+        ? [...queryKeys.eventsByDate(family?.id ?? "", startDate, endDate), zone ?? "", "no-school-calendars"]
         : [...queryKeys.eventsByDate(family?.id ?? "", startDate, endDate), zone ?? ""]
-      : holidaysOnly
-        ? [...queryKeys.events(family?.id ?? ""), "holiday-calendars"]
+      : noSchoolOnly
+        ? [...queryKeys.events(family?.id ?? ""), "no-school-calendars"]
         : queryKeys.events(family?.id ?? ""),
     queryFn: async () => {
       let query = db
@@ -1253,7 +1291,7 @@ export function useEvents(
         // (lib/google-calendar-reconcile.ts), even in the moment between
         // unticking and its events being deleted.
         .or(VISIBLE_CALENDARS, { referencedTable: "calendar" });
-      if (holidaysOnly) query = query.eq("calendar.is_holidays", true);
+      if (noSchoolOnly) query = query.or(NO_SCHOOL_CALENDARS, { referencedTable: "calendar" });
 
       if (startDate && endDate) {
         // Include events that overlap the range (not just start within it):
@@ -1309,21 +1347,30 @@ export function useCreateEvent() {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
   const tCaldav = useTranslations("calendar.caldavToast");
+  const tUnsent = useTranslations("calendar.unsent");
   const tGoogle = useTranslations("calendar.googleToast");
 
   return useMutation({
     mutationFn: async ({ mustReachProvider = false, ...event }: {
       calendar_id: string;
       title: string;
-      description?: string;
-      location?: string;
+      description?: string | null;
+      location?: string | null;
       start_at: string;
       end_at: string;
-      all_day?: boolean;
+      all_day?: boolean | null;
       /** An all-day event's first and last day (#733). */
-      starts_on?: string;
-      ends_on?: string;
+      starts_on?: string | null;
+      ends_on?: string | null;
       person_id?: string | null;
+      /**
+       * An undone delete: the row as it was, id included, without the links
+       * to the Google or CalDAV event that was deleted with it.
+       */
+      id?: string;
+      google_event_id?: null;
+      caldav_href?: null;
+      caldav_etag?: null;
       /**
        * A move to another calendar: the original is deleted next, so an
        * event its Google or CalDAV calendar did not take is removed again
@@ -1363,20 +1410,20 @@ export function useCreateEvent() {
         throw removeError ?? new Error(reason);
       };
       if (pushTarget === "caldav") {
-        const caldavError = await pushToCaldav("POST", {
+        const { error: caldavError, never } = await pushToCaldav("POST", {
           family_id: requireFamilyId(family),
           event_id: createdEvent.id,
           calendar_id: event.calendar_id,
         });
+        if (caldavError) console.warn("Failed to push event to the CalDAV server:", caldavError);
         if (caldavError && mustReachProvider) {
           toast.error(tCaldav("moveFailed"), { description: caldavError });
           return takeBack(caldavError);
         }
         // Deliberately not thrown: the event exists locally and must
         // still appear. The toast tells the user it hasn't reached the
-        // server; the next sync will retry nothing, so the repair path
-        // in PATCH /api/caldav/events picks it up on the next edit.
-        if (caldavError) toast.error(tCaldav("pushFailed"), { description: caldavError });
+        // server; the event notes it, and the next sync sends it.
+        if (caldavError) toast.error(tCaldav("pushFailed"), { description: tUnsent(never ? "never" : "retry") });
         return createdEvent;
       }
       if (pushTarget === "none") return createdEvent;
@@ -1414,11 +1461,12 @@ export function useCreateEvent() {
           // only logged, so an event that never reached the phone looked
           // exactly like one that did.
           console.warn("Failed to push event to Google Calendar");
-          if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
+          const { never } = await pushOutcome(response, "");
+          if (!mustReachProvider) toast.warning(tGoogle("pushFailed"), { description: tUnsent(never ? "never" : "retry") });
         }
       } catch (err) {
         console.warn("Error pushing event to Google:", err);
-        if (!mustReachProvider) toast.warning(tGoogle("pushFailed"));
+        if (!mustReachProvider) toast.warning(tGoogle("pushFailed"), { description: tUnsent("retry") });
       }
       if (mustReachProvider && !pushed) {
         toast.error(tGoogle("moveFailed"));
@@ -1526,24 +1574,39 @@ export function useDeleteEventSeries() {
   });
 }
 
+/** The event is not at the time the change was made from: another screen, a sync or a delete came first. */
+export class EventChangedError extends Error {
+  constructor() {
+    super("the event was changed meanwhile");
+    this.name = "EventChangedError";
+  }
+}
+
 export function useUpdateEvent() {
   const db = createClient();
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
   const tCaldav = useTranslations("calendar.caldavToast");
+  const tUnsent = useTranslations("calendar.unsent");
   const tGoogle = useTranslations("calendar.googleToast");
 
   return useMutation({
-    mutationFn: async ({ id, ...updates }: Partial<Event> & { id: string }) => {
-
-      const { data, error } = await db
-        .from("events")
-        .update(updates)
-        .eq("id", id)
-        .select()
-        .single();
+    mutationFn: async ({
+      id,
+      onlyIf,
+      ...updates
+    }: Partial<Event> & {
+      id: string;
+      /** Saved only while the event is still at these times, else EventChangedError (moving it by hand). */
+      onlyIf?: Pick<Event, "start_at" | "end_at">;
+    }) => {
+      const update = db.from("events").update(updates).eq("id", id);
+      const { data, error } = onlyIf
+        ? await update.eq("start_at", onlyIf.start_at).eq("end_at", onlyIf.end_at).select().maybeSingle()
+        : await update.select().single();
 
       if (error) throw error;
+      if (!data) throw new EventChangedError();
       const updatedEvent = data as Event;
 
       // CalDAV replaces the whole resource, so the server route re-reads
@@ -1554,11 +1617,14 @@ export function useUpdateEvent() {
         updatedEvent.calendar_id,
       );
       if (calendar?.caldav_url) {
-        const caldavError = await pushToCaldav("PATCH", {
+        const { error: caldavError, never, overruled } = await pushToCaldav("PATCH", {
           family_id: requireFamilyId(family),
           event_id: id,
         });
-        if (caldavError) toast.error(tCaldav("updateFailed"), { description: caldavError });
+        if (caldavError) {
+          console.warn("Failed to update event on the CalDAV server:", caldavError);
+          toast.error(tCaldav("updateFailed"), { description: tUnsent(never ? "never" : "retry") });
+        } else if (overruled) toast.warning(tUnsent("overruledToast"));
         return updatedEvent;
       }
 
@@ -1584,13 +1650,14 @@ export function useUpdateEvent() {
               person_id: updates.person_id,
             }),
           });
+          const { never, overruled } = await pushOutcome(response, "");
           if (!response.ok) {
             console.warn("Failed to update event on Google Calendar");
-            toast.warning(tGoogle("updateFailed"));
-          }
+            toast.warning(tGoogle("updateFailed"), { description: tUnsent(never ? "never" : "retry") });
+          } else if (overruled) toast.warning(tUnsent("overruledToast"));
         } catch (err) {
           console.warn("Error updating event on Google:", err);
-          toast.warning(tGoogle("updateFailed"));
+          toast.warning(tGoogle("updateFailed"), { description: tUnsent("retry") });
         }
       }
 
@@ -1625,7 +1692,7 @@ export function useDeleteEvent() {
       const pushTarget = eventPushTarget(calendar);
 
       if (pushTarget === "caldav") {
-        const caldavError = await pushToCaldav("DELETE", {
+        const { error: caldavError } = await pushToCaldav("DELETE", {
           family_id: requireFamilyId(family),
           event_id: id,
         });
@@ -1770,6 +1837,8 @@ export function useUpdateTodo() {
       // task's tick landed on is its decision). Its realtime echo is then
       // recognised as the same tick and not played again.
       reactToTaskChange(queryClient, requireFamilyId(family), context?.before, row);
+      // The list has the answer now, not after the reload below: a tick would go and come again.
+      queryClient.setQueryData<Todo[]>(queryKeys.todos(requireFamilyId(family)), (list) => list?.map((t) => (t.id === row.id ? { ...t, ...row } : t)));
       queryClient.invalidateQueries({ queryKey: queryKeys.todos(requireFamilyId(family)) });
       queryClient.invalidateQueries({ queryKey: ["todo-point-awards", requireFamilyId(family)] });
       queryClient.invalidateQueries({ queryKey: ["todo-history", requireFamilyId(family)] });
@@ -2085,34 +2154,6 @@ export function useSchedules(personId?: string) {
   });
 }
 
-export function useUpsertSchedule() {
-  const db = createClient();
-  const queryClient = useQueryClient();
-  const { family } = useFamilyStore();
-
-  return useMutation({
-    /*
-      `change` edits the day as it is stored now, not as this screen last
-      read it. A bell-time save elsewhere moves the lessons' times in the
-      database (migrations/126_schedule_bell_times.sql); writing back a whole
-      day from an older read would put the old times back for that day.
-    */
-    mutationFn: async (schedule: {
-      person_id: string;
-      day_of_week: number;
-      change: (current: unknown[]) => unknown[];
-    }) => {
-      const row = await saveScheduleDay(db, requireFamilyId(family), schedule);
-      return row as Schedule;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.schedules(requireFamilyId(family)),
-      });
-    },
-  });
-}
-
 // ===================
 // BIRTHDAYS HOOKS
 // ===================
@@ -2148,6 +2189,7 @@ export function useCreateBirthday() {
       date: string;
       person_id?: string | null;
       notify_days_before?: number;
+      notify_on_day?: boolean;
       image_url?: string | null;
     }) => {
        
@@ -2452,8 +2494,7 @@ export function useDeleteNote() {
 // ===================
 
 /** Fetch a single setting row fresh from the DB (bypasses the query cache).
- * Shared by `useSetting`'s queryFn and by feature hooks (e.g. Bring!) that
- * need to merge a partial update onto the *stored* value rather than a
+ * For feature hooks (e.g. Bring!) that need to merge a partial update onto the *stored* value rather than a
  * possibly-cold `queryClient` cache entry. Falls back to `defaultValue`
  * only when no row exists yet. */
 export async function fetchSetting<T>(
@@ -2485,16 +2526,25 @@ export async function fetchSetting<T>(
 export function useSetting<T>(
   key: string,
   defaultValue: T,
-  options: { refetchInterval?: number; gcTime?: number; enabled?: boolean } = {},
+  options: {
+    /** Also ask again now and then, for a wall screen that must not miss a change to it. */
+    backstop?: boolean;
+    gcTime?: number;
+    enabled?: boolean;
+  } = {},
 ) {
   const db = createClient();
   const { family } = useFamilyStore();
+  const backstop = useLiveBackstop(60_000, 5 * 60_000);
 
   return useQuery({
     queryKey: queryKeys.settings(family?.id ?? "", key),
-    queryFn: async () => fetchSetting<T>(db, requireFamilyId(family), key, defaultValue),
+    // The time zone goes ahead of the others, on its own: until it is here a
+    // page draws its events in this device's zone (hooks/use-family-time.ts).
+    queryFn: async () =>
+      (key === SETTINGS_KEYS.timezone ? fetchSetting<T> : readSettingTogether<T>)(db, requireFamilyId(family), key, defaultValue),
     enabled: !!family?.id && (options.enabled ?? true),
-    refetchInterval: options.refetchInterval,
+    refetchInterval: options.backstop ? backstop : undefined,
     ...(options.gcTime !== undefined ? { gcTime: options.gcTime } : {}),
   });
 }
@@ -2502,13 +2552,15 @@ export function useSetting<T>(
 /**
  * Saves a whole settings value. Refused while the value this screen reads has
  * never loaded (lib/setting-read.ts). `ownRead` is for a caller that has just
- * read the stored value itself, or deliberately resets it.
+ * read the stored value itself, or deliberately resets it. `meta:
+ * ANNOUNCE_FAILURE` is for a caller that does nothing with a failure.
  */
-export function useUpdateSetting<T>() {
+export function useUpdateSetting<T>({ meta }: { meta?: typeof ANNOUNCE_FAILURE } = {}) {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta,
     mutationFn: async ({ key, value, ownRead }: { key: string; value: T; ownRead?: boolean }) => {
       if (!ownRead) requireSettingRead(queryClient, queryKeys.settings(requireFamilyId(family), key));
       const res = await fetch("/api/settings", {
@@ -2536,11 +2588,12 @@ export function useUpdateSetting<T>() {
 
 // Removes a setting, for one whose absence means something: the family's
 // time zone, absent, is the server's own.
-export function useDeleteSetting() {
+export function useDeleteSetting({ meta }: { meta?: typeof ANNOUNCE_FAILURE } = {}) {
   const queryClient = useQueryClient();
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta,
     mutationFn: async (key: string) => {
       const res = await fetch("/api/settings", {
         method: "DELETE",

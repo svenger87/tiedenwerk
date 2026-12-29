@@ -346,17 +346,12 @@ test.describe("show_camera: the wiring", () => {
   test("the budget is spent by the handler, not before the idempotency check or validation", () => {
     const route = read("src", "app", "api", "integration", "v1", "services", "[service]", "route.ts");
     const post = route.slice(route.indexOf("export async function POST"));
-    // No hitLimit of its own in POST: the replay check returns before the handler, and the handler spends it.
+    // No hitLimit of its own in POST: a replay is answered before the handler runs, and the handler spends it.
     expect(post).not.toContain("hitLimit(");
     expect(post).toMatch(/admit:\s*serviceAdmission\(def, context\.tokenId, service\)/);
-    expect(post.indexOf("findStoredResult(")).toBeLessThan(post.indexOf("def.handle("));
-  });
-
-  test("the overlay and the screensaver go by the same resolved camera", () => {
-    const providers = read("src", "app", "providers.tsx");
-    expect(providers).toMatch(/const shownCamera = takeoverCamera\(shownTakeover, cameras\)/);
-    expect(providers).toMatch(/cameraTakeover: !!shownCamera/);
-    expect(providers).toMatch(/shownTakeover && shownCamera && \(/);
+    expect(post).not.toContain("def.handle(");
+    const run = route.slice(route.indexOf("export async function runReservedService"), route.indexOf("export async function POST"));
+    expect(run.indexOf("withIdempotency(")).toBeLessThan(run.indexOf("def.handle("));
   });
 
   test("a late processor drops a camera push instead of sending it", () => {

@@ -1,5 +1,9 @@
 import * as ical from "node-ical";
+import { readCappedBytes } from "@/lib/http-text";
+import { homeNetworkFetch } from "@/lib/safe-fetch";
 import { appUserAgent } from "@/lib/user-agent";
+import { CALENDAR_SYNC_PAST_DAYS } from "@/lib/calendar-sync-range";
+import { UNTITLED_EVENT } from "@/lib/untitled-event";
 
 export interface IcsEvent {
   uid: string;
@@ -36,7 +40,7 @@ const MAX_ICS_BYTES = 5 * 1024 * 1024; // 5 MB
  * only the default used when a family hasn't picked, or picked something
  * invalid.
  */
-export const ICS_WINDOW_PAST_DAYS = 30;
+export const ICS_WINDOW_PAST_DAYS = CALENDAR_SYNC_PAST_DAYS;
 export const ICS_WINDOW_FUTURE_DAYS = 60;
 
 export interface IcsWindow {
@@ -64,6 +68,9 @@ export function icsSyncWindow(
  * ahead of now, default 60) to keep the events table from growing
  * unboundedly for calendars that include long histories. Recurring events
  * that land in the window are expanded; events outside are skipped.
+ *
+ * The feed may be on the home network (a NAS, Nextcloud); the server's own
+ * and link-local addresses are refused, also after a redirect.
  */
 export async function fetchIcsCalendar(
   rawUrl: string,
@@ -79,6 +86,7 @@ export async function fetchIcsCalendar(
   if (!url.startsWith("https://") && !url.startsWith("http://")) {
     throw new Error("ICS URL must be http(s) or webcal");
   }
+  if (!URL.canParse(url)) throw new Error("Invalid URL");
 
   const headers: Record<string, string> = {
     "User-Agent": appUserAgent("ICS sync"),
@@ -86,10 +94,9 @@ export async function fetchIcsCalendar(
   };
   if (previousEtag) headers["If-None-Match"] = previousEtag;
 
-  const response = await fetch(url, {
+  const response = await homeNetworkFetch(url, {
     headers,
     signal: AbortSignal.timeout(ICS_FETCH_TIMEOUT_MS),
-    redirect: "follow",
   });
 
   if (response.status === 304) {
@@ -99,7 +106,7 @@ export async function fetchIcsCalendar(
     throw new Error(`ICS fetch failed: HTTP ${response.status}`);
   }
 
-  // Cap response size before reading
+  // Too large by its own account: refused without reading
   const contentLength = response.headers.get("content-length");
   if (contentLength && Number(contentLength) > MAX_ICS_BYTES) {
     throw new Error(
@@ -107,12 +114,14 @@ export async function fetchIcsCalendar(
     );
   }
 
-  const text = await response.text();
-  if (text.length > MAX_ICS_BYTES) {
-    throw new Error(
-      `ICS response too large after read: ${text.length} bytes`
-    );
+  // The length header is optional, so the reading itself stops at the limit.
+  // A calendar cut short is refused, never parsed: the sync deletes every
+  // stored event that is missing from what it is given.
+  const { bytes, truncated } = await readCappedBytes(response, MAX_ICS_BYTES + 1);
+  if (truncated) {
+    throw new Error(`ICS response too large: more than ${MAX_ICS_BYTES} bytes`);
   }
+  const text = new TextDecoder().decode(bytes);
 
   assertLooksLikeCalendar(text, response);
 
@@ -148,10 +157,10 @@ function assertLooksLikeCalendar(text: string, response: Response): void {
 
   const contentType = response.headers.get("content-type") ?? "unknown";
   const preview = text.slice(0, 80).replace(/\s+/g, " ").trim();
-  throw new Error(
-    `Response was not an iCalendar document (content-type: ${contentType}). ` +
-      `Existing events were left untouched. First bytes: ${preview}`,
-  );
+  // The preview is for whoever reads the server's log; the error text is
+  // stored with the calendar and answered to the browser.
+  console.warn(`[ics] not an iCalendar document (content-type: ${contentType}). First bytes: ${preview}`);
+  throw new Error("Response was not an iCalendar document. Existing events were left untouched.");
 }
 
 /**
@@ -235,7 +244,7 @@ function expandToWindow(
 
       out.push({
         uid: ev.uid,
-        title: extractString(ev.summary) ?? "(untitled)",
+        title: extractString(ev.summary) ?? UNTITLED_EVENT,
         description: extractString(ev.description) ?? null,
         location: extractString(ev.location) ?? null,
         start_at: anchoredStart.toISOString(),
@@ -334,7 +343,7 @@ function mapInstance(instance: ical.EventInstance): IcsEvent | null {
     // The uid keys on the instance's own start, so it must stay stable across
     // the anchoring change or every recurrence looks new and re-inserts.
     uid: `${ev.uid}__${anchoredStart.toISOString()}`,
-    title: extractString(instance.summary) ?? extractString(ev.summary) ?? "(untitled)",
+    title: extractString(instance.summary) ?? extractString(ev.summary) ?? UNTITLED_EVENT,
     description: extractString(ev.description) ?? null,
     location: extractString(ev.location) ?? null,
     start_at: anchoredStart.toISOString(),

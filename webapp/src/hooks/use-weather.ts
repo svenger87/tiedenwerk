@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useLocale } from "next-intl";
 import { useSetting } from "./use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -94,10 +95,15 @@ export interface WeatherLocation {
   lon?: number;
 }
 
-const DEFAULT_LOCATION: WeatherLocation = {
-  type: "city",
-  city: "Hamburg",
-};
+/**
+ * The message of the error useWeather and the forecast fail with while the
+ * family has not chosen a location. There is no stand-in city: its weather
+ * read as the family's own.
+ */
+export const NO_WEATHER_LOCATION = "No weather location configured";
+
+/** Asking again does not choose a location. */
+const retryWeather = (failures: number, error: Error) => error.message !== NO_WEATHER_LOCATION && failures < 2;
 
 /**
  * The household's unit system, plus the labels to render it with.
@@ -110,45 +116,59 @@ export function useWeatherUnits(): {
   system: UnitSystem;
   labels: UnitLabels;
   isLoading: boolean;
+  /** The read itself, for the page that sets it (SettingsLoadGate). */
+  query: ReturnType<typeof useSetting<UnitSystem>>;
 } {
-  const { data, isLoading } = useSetting<UnitSystem>(
+  const query = useSetting<UnitSystem>(
     SETTINGS_KEYS.weatherUnits,
     DEFAULT_UNIT_SYSTEM,
   );
-  const system = data ?? DEFAULT_UNIT_SYSTEM;
-  return { system, labels: unitLabels(system), isLoading };
+  const system = query.data ?? DEFAULT_UNIT_SYSTEM;
+  return { system, labels: unitLabels(system), isLoading: query.isLoading, query };
 }
 
+const LOCATION_RETRY_MS = 60_000;
+
+/** Null until the family has chosen one. */
 export function useWeatherLocation() {
-  return useSetting<WeatherLocation>(SETTINGS_KEYS.weatherLocation, DEFAULT_LOCATION);
+  const query = useSetting<WeatherLocation | null>(SETTINGS_KEYS.weatherLocation, null);
+  const { isError, refetch } = query;
+  // Without the location no weather is asked for, so nothing else would try
+  // again on a wall screen nobody touches.
+  useEffect(() => {
+    if (!isError) return;
+    const timer = setInterval(() => void refetch({ cancelRefetch: false }), LOCATION_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [isError, refetch]);
+  return query;
 }
 
 export function useWeather() {
   const locale = useLocale();
-  const { data: location, isLoading: locationLoading } = useWeatherLocation();
+  const { data: location, isLoading: locationLoading, error: locationError, errorUpdateCount } = useWeatherLocation();
   const { system: units, isLoading: unitsLoading } = useWeatherUnits();
-  const weatherLocation = location || DEFAULT_LOCATION;
 
-  return useQuery({
+  const query = useQuery({
     // `units` is part of the key: switching systems must refetch rather
     // than relabel cached Celsius numbers as Fahrenheit.
-    queryKey: ["weather", weatherLocation, locale, units],
+    queryKey: ["weather", location, locale, units],
     queryFn: async (): Promise<WeatherData | null> => {
       let url = "/api/weather?";
 
-      if (weatherLocation.type === "coordinates" && weatherLocation.lat != null && weatherLocation.lon != null) {
-        url += `lat=${weatherLocation.lat}&lon=${weatherLocation.lon}`;
-      } else if (weatherLocation.city) {
-        url += `city=${encodeURIComponent(weatherLocation.city)}`;
-      } else {
-        throw new Error("No weather location configured");
+      if (location?.type === "coordinates" && location.lat != null && location.lon != null) {
+        url += `lat=${location.lat}&lon=${location.lon}`;
+      } else if (location?.city) {
+        url += `city=${encodeURIComponent(location.city)}`;
       }
+      // With no location the server still says whether it has a key: the two
+      // are set up separately, and each has its own words.
 
       url += `&lang=${locale}&units=${units}`;
 
       const response = await fetch(url);
 
       if (!response.ok) {
+        if (response.status === 400 && !/[?&](city|lat)=/.test(url)) throw new Error(NO_WEATHER_LOCATION);
         const error = await response.json();
         throw new Error(error.error || "Failed to fetch weather");
       }
@@ -162,15 +182,25 @@ export function useWeather() {
       const { ageMs, ...weather } = data;
       return typeof ageMs === "number" ? { ...weather, updatedAt: Date.now() - ageMs } : weather;
     },
-    enabled: !locationLoading && !unitsLoading,
+    // Undefined is a location that could not be read, not one that is unset.
+    enabled: location !== undefined && !locationLoading && !unitsLoading,
     staleTime: 10 * 60 * 1000, // 10 minutes
     // As often as the server's copy changes (lib/weather-provider.ts, 10 min):
     // a wall display follows the weather without being touched, and asking
     // sooner would only get the same copy. Sooner all the same while the
     // reading is old, to be back as soon as the provider is.
     refetchInterval: (query) => weatherPollMs(query.state.data, Date.now()),
-    retry: 2,
+    retry: retryWeather,
   });
+
+  // The location could not be read: the weather waits for it, and a card that
+  // only saw "pending" kept its placeholder for good. Still so while it is
+  // read again, or the card would swap back and forth every minute.
+  if (location === undefined && errorUpdateCount > 0) {
+    const error = locationError ?? new Error("The weather location could not be read");
+    return { ...query, status: "error", error, isPending: false, isError: true } as UseQueryResult<WeatherData | null>;
+  }
+  return query;
 }
 
 /** `enabled: false` holds the request back, for a caller that may not need it (the weather effects). */
@@ -178,19 +208,18 @@ export function useWeatherForecast(options: { enabled?: boolean } = {}) {
   const locale = useLocale();
   const { data: location, isLoading: locationLoading } = useWeatherLocation();
   const { system: units, isLoading: unitsLoading } = useWeatherUnits();
-  const weatherLocation = location || DEFAULT_LOCATION;
 
   return useQuery({
-    queryKey: ["weather", "forecast", weatherLocation, locale, units],
+    queryKey: ["weather", "forecast", location, locale, units],
     queryFn: async (): Promise<ForecastData | null> => {
       let url = "/api/weather/forecast?";
 
-      if (weatherLocation.type === "coordinates" && weatherLocation.lat != null && weatherLocation.lon != null) {
-        url += `lat=${weatherLocation.lat}&lon=${weatherLocation.lon}`;
-      } else if (weatherLocation.city) {
-        url += `city=${encodeURIComponent(weatherLocation.city)}`;
+      if (location?.type === "coordinates" && location.lat != null && location.lon != null) {
+        url += `lat=${location.lat}&lon=${location.lon}`;
+      } else if (location?.city) {
+        url += `city=${encodeURIComponent(location.city)}`;
       } else {
-        throw new Error("No weather location configured");
+        throw new Error(NO_WEATHER_LOCATION);
       }
 
       url += `&lang=${locale}&units=${units}`;
@@ -206,7 +235,7 @@ export function useWeatherForecast(options: { enabled?: boolean } = {}) {
       if (data && data.configured === false) return null;
       return data;
     },
-    enabled: !locationLoading && !unitsLoading && options.enabled !== false,
+    enabled: !!location && !locationLoading && !unitsLoading && options.enabled !== false,
     staleTime: 30 * 60 * 1000, // 30 minutes
     // As often as the server's copy changes (30 min), for the same reason.
     refetchInterval: 30 * 60 * 1000,
@@ -217,20 +246,19 @@ export function useWeatherForecast(options: { enabled?: boolean } = {}) {
 /** `enabled: false` holds the request back: the weather dialog asks only while it is open. */
 export function useWeatherMapConfig(options: { enabled?: boolean } = {}) {
   const { data: location, isLoading: locationLoading } = useWeatherLocation();
-  const weatherLocation = location || DEFAULT_LOCATION;
 
   return useQuery({
-    queryKey: ["weather", "map", weatherLocation],
+    queryKey: ["weather", "map", location],
     queryFn: async (): Promise<WeatherMapConfig> => {
       // First we need coordinates
       let lat: number, lon: number;
 
-      if (weatherLocation.type === "coordinates" && weatherLocation.lat != null && weatherLocation.lon != null) {
-        lat = weatherLocation.lat;
-        lon = weatherLocation.lon;
-      } else if (weatherLocation.city) {
+      if (location?.type === "coordinates" && location.lat != null && location.lon != null) {
+        lat = location.lat;
+        lon = location.lon;
+      } else if (location?.city) {
         // Get coordinates from city using the geocoding API
-        const geoResponse = await fetch(`/api/cities?q=${encodeURIComponent(weatherLocation.city)}&limit=1`);
+        const geoResponse = await fetch(`/api/cities?q=${encodeURIComponent(location.city)}&limit=1`);
         if (!geoResponse.ok) {
           throw new Error("Failed to get coordinates for city");
         }
@@ -241,7 +269,7 @@ export function useWeatherMapConfig(options: { enabled?: boolean } = {}) {
         lat = cities[0].lat;
         lon = cities[0].lon;
       } else {
-        throw new Error("No weather location configured");
+        throw new Error(NO_WEATHER_LOCATION);
       }
 
       const response = await fetch(`/api/weather/map?lat=${lat}&lon=${lon}`);
@@ -253,7 +281,7 @@ export function useWeatherMapConfig(options: { enabled?: boolean } = {}) {
 
       return response.json();
     },
-    enabled: !locationLoading && options.enabled !== false,
+    enabled: !!location && !locationLoading && options.enabled !== false,
     staleTime: 60 * 60 * 1000, // 1 hour
     retry: 2,
   });

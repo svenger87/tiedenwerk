@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { openAfresh } from "@/lib/page-memory";
 
 interface SwipeConfig {
   threshold?: number; // Minimum swipe distance in pixels
@@ -16,12 +17,13 @@ interface SwipeConfig {
 
 /**
  * Whether a touch began where a sideways swipe belongs to something else:
- * an open dialog or sheet, or a box that scrolls sideways itself (marked
- * `data-swipe-scroll`, the calendar's week on a phone).
+ * an open dialog or sheet, an event being moved (`data-swipe-none`), or a box
+ * that scrolls sideways itself (marked `data-swipe-scroll`, the calendar's
+ * week on a phone).
  */
 function swipeBelongsElsewhere(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest("[role=dialog],[role=alertdialog]")) return true;
+  if (target.closest("[role=dialog],[role=alertdialog],[data-swipe-none]")) return true;
   const scroller = target.closest<HTMLElement>("[data-swipe-scroll]");
   return !!scroller && scroller.scrollWidth > scroller.clientWidth;
 }
@@ -75,6 +77,7 @@ export function useSwipeNavigation(config: SwipeConfig = {}) {
         newIndex = (currentIndex - 1 + PAGE_ORDER.length) % PAGE_ORDER.length;
       }
 
+      openAfresh(PAGE_ORDER[newIndex]);
       router.push(PAGE_ORDER[newIndex]);
     },
     [getCurrentPageIndex, router]

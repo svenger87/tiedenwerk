@@ -15,18 +15,20 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { PinNotEnteredError, useSettingsPinRetry } from "@/components/settings/settings-pin-retry";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function VehiclesSettingsPage() {
   const t = useTranslations("settings.vehicles");
   const router = useRouter();
-  const { data: vehicles = [] } = useVehicles();
+  const vehiclesQuery = useVehicles();
+  const { data: vehicles = [] } = vehiclesQuery;
   const { mutateAsync: deleteVehicle, isPending: deleting } = useDeleteVehicle();
   // Deleting a car that guards its lock or its device needs the settings PIN.
   const { withSettingsPin, pinPrompt } = useSettingsPinRetry();
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-      <div className="relative z-10 max-w-3xl mx-auto flex flex-col gap-5 [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg">
+      <div className="relative z-10 max-w-3xl mx-auto flex flex-col gap-5 [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg">
         <PageHeader
           icon={Car}
           title={t("title")}
@@ -43,7 +45,9 @@ export default function VehiclesSettingsPage() {
 
         <Card>
           <div className="p-3 sm:p-5">
-            {vehicles.length === 0 ? (
+            {isUnread(vehiclesQuery) ? (
+              <SettingsLoadGate queries={[vehiclesQuery]} />
+            ) : vehicles.length === 0 ? (
               <EmptyState
                 icon={Car}
                 title={t("emptyTitle")}

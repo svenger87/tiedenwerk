@@ -1,12 +1,12 @@
 "use client";
 
+import { SaveButton, useSavedFlash } from "@/components/save-button";
 import { TYPE } from "@/components/type-scale";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { toast } from "sonner";
-import { motion } from "framer-motion";
-import { ArrowLeft, Battery, Check, Home, LineChart, Loader2, Monitor, Sun, Zap } from "lucide-react";
+import { ArrowLeft, Battery, Home, LineChart, Monitor, Sun, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -27,6 +27,7 @@ import { currencySymbol } from "@/plugins/energy/components/energy-figures";
 import { ChartEntityEditor, EntitySelector } from "@/plugins/energy/components/energy-form-fields";
 import type { EnergyConfig } from "@/types/home-assistant";
 import type { EnergyDriver } from "./types";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 // The /energy page lives in plugins/energy/components/energy-page.tsx; this
 // file is the /settings/energy form and the driver manifest.
@@ -81,7 +82,9 @@ function InvertSwitch({
 
 function EnergyConfigForm() {
   const t = useTranslations("settings.homeassistantEnergy");
-  const { data: settings, isLoading: loadingSettings } = useHomeAssistantStatus();
+  const [justSaved, flashSaved] = useSavedFlash();
+  const settingsQuery = useHomeAssistantStatus();
+  const { data: settings } = settingsQuery;
   const existingConfig = useEnergyConfig();
   const saveConfig = useSaveEnergyConfig();
   const { data: entities = [], isLoading: loadingEntities } = useHomeAssistantEntities(
@@ -153,23 +156,13 @@ function EnergyConfigForm() {
   const handleSave = async () => {
     try {
       await saveConfig.mutateAsync(config);
+      flashSaved();
     } catch {
       toast.error(t("saveFailed"));
     }
   };
 
-  if (loadingSettings) {
-    return (
-      <Card>
-        <div className="p-4 sm:p-5">
-          <div className="flex items-center gap-3">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
-            <span className="text-muted-foreground">{t("loadingHint")}</span>
-          </div>
-        </div>
-      </Card>
-    );
-  }
+  if (isUnread(settingsQuery)) return <SettingsLoadGate queries={[settingsQuery]} />;
 
   if (!isConnected) {
     return (
@@ -218,7 +211,7 @@ function EnergyConfigForm() {
   return (
     <div className="flex flex-col gap-6">
       {/* Solar Configuration */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <div className="flex items-center gap-3 mb-4">
@@ -234,6 +227,7 @@ function EnergyConfigForm() {
                 value={config.solar_power}
                 onChange={(v) => updateField("solar_power", v)}
                 entities={powerSensors}
+                known={entities}
               />
               <EntitySelector
                 label={t("solarTodayLabel")}
@@ -241,14 +235,15 @@ function EnergyConfigForm() {
                 value={config.solar_energy_today}
                 onChange={(v) => updateField("solar_energy_today", v)}
                 entities={energySensors}
+                known={entities}
               />
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Battery Configuration */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <div className="flex items-center gap-3 mb-4">
@@ -264,6 +259,7 @@ function EnergyConfigForm() {
                 value={config.battery_power}
                 onChange={(v) => updateField("battery_power", v)}
                 entities={powerSensors}
+                known={entities}
               />
               {config.battery_power && (
                 <InvertSwitch
@@ -281,6 +277,7 @@ function EnergyConfigForm() {
                   value={config.battery_charge_power}
                   onChange={(v) => updateField("battery_charge_power", v)}
                   entities={powerSensors}
+                  known={entities}
                 />
                 <EntitySelector
                   label={t("batteryDischargeLabel")}
@@ -288,6 +285,7 @@ function EnergyConfigForm() {
                   value={config.battery_discharge_power}
                   onChange={(v) => updateField("battery_discharge_power", v)}
                   entities={powerSensors}
+                  known={entities}
                 />
               </div>
               <EntitySelector
@@ -296,6 +294,7 @@ function EnergyConfigForm() {
                 value={config.battery_soc}
                 onChange={(v) => updateField("battery_soc", v)}
                 entities={batterySensors}
+                known={entities}
               />
               <EntitySelector
                 label={t("batteryEnergyInLabel")}
@@ -303,6 +302,7 @@ function EnergyConfigForm() {
                 value={config.battery_energy_in}
                 onChange={(v) => updateField("battery_energy_in", v)}
                 entities={energySensors}
+                known={entities}
               />
               <EntitySelector
                 label={t("batteryEnergyOutLabel")}
@@ -310,6 +310,7 @@ function EnergyConfigForm() {
                 value={config.battery_energy_out}
                 onChange={(v) => updateField("battery_energy_out", v)}
                 entities={energySensors}
+                known={entities}
               />
               <div className="pt-4 border-t border-border/50">
                 <h3 className={`mb-3 text-muted-foreground ${TYPE.subheading}`}>
@@ -322,6 +323,7 @@ function EnergyConfigForm() {
                     value={config.grid_to_battery_power}
                     onChange={(v) => updateField("grid_to_battery_power", v)}
                     entities={powerSensors}
+                    known={entities}
                   />
                   <EntitySelector
                     label={t("gridToBatteryEnergyLabel")}
@@ -329,16 +331,17 @@ function EnergyConfigForm() {
                     value={config.grid_to_battery_energy}
                     onChange={(v) => updateField("grid_to_battery_energy", v)}
                     entities={energySensors}
+                    known={entities}
                   />
                 </div>
               </div>
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Grid Configuration */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <div className="flex items-center gap-3 mb-4">
@@ -354,6 +357,7 @@ function EnergyConfigForm() {
                 value={config.grid_power}
                 onChange={(v) => updateField("grid_power", v)}
                 entities={powerSensors}
+                known={entities}
               />
               {config.grid_power && (
                 <InvertSwitch
@@ -371,6 +375,7 @@ function EnergyConfigForm() {
                   value={config.grid_import_power}
                   onChange={(v) => updateField("grid_import_power", v)}
                   entities={powerSensors}
+                  known={entities}
                 />
                 <EntitySelector
                   label={t("gridExportPowerLabel")}
@@ -378,6 +383,7 @@ function EnergyConfigForm() {
                   value={config.grid_export_power}
                   onChange={(v) => updateField("grid_export_power", v)}
                   entities={powerSensors}
+                  known={entities}
                 />
               </div>
               <EntitySelector
@@ -386,6 +392,7 @@ function EnergyConfigForm() {
                 value={config.grid_import}
                 onChange={(v) => updateField("grid_import", v)}
                 entities={energySensors}
+                known={entities}
               />
               <EntitySelector
                 label={t("gridExportLabel")}
@@ -393,14 +400,15 @@ function EnergyConfigForm() {
                 value={config.grid_export}
                 onChange={(v) => updateField("grid_export", v)}
                 entities={energySensors}
+                known={entities}
               />
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Home Consumption Configuration */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <div className="flex items-center gap-3 mb-4">
@@ -419,6 +427,7 @@ function EnergyConfigForm() {
                 value={config.home_consumption}
                 onChange={(v) => updateField("home_consumption", v)}
                 entities={powerSensors}
+                known={entities}
               />
               {config.home_consumption && (
                 <InvertSwitch
@@ -432,10 +441,10 @@ function EnergyConfigForm() {
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Cost Configuration */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <h2 className="font-medium mb-1">{t("costsHeading")}</h2>
@@ -500,10 +509,10 @@ function EnergyConfigForm() {
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Screensaver Display */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
@@ -526,10 +535,10 @@ function EnergyConfigForm() {
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Chart Configuration */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}>
+      <div>
         <Card>
           <div className="p-4 sm:p-5">
             <div className="flex items-center gap-3 mb-4">
@@ -561,23 +570,13 @@ function EnergyConfigForm() {
             </div>
           </div>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Save Button */}
       <div className="flex justify-end">
-        <Button className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" onClick={handleSave} disabled={saveConfig.isPending || priceInvalid.import || priceInvalid.export}>
-          {saveConfig.isPending ? (
-            <>
-              <Loader2 className="size-4 mr-2 animate-spin" />
-              {t("savingLabel")}
-            </>
-          ) : (
-            <>
-              <Check className="size-4 mr-2" />
-              {t("saveButton")}
-            </>
-          )}
-        </Button>
+        <SaveButton className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" onClick={handleSave} saving={saveConfig.isPending} saved={justSaved} disabled={priceInvalid.import || priceInvalid.export}>
+          {t("saveButton")}
+        </SaveButton>
       </div>
     </div>
   );

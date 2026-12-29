@@ -6,9 +6,8 @@ import { SECRET_FIELDS, splitSecrets } from "@/lib/integration-secrets";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { restoredSyncSetting } from "@/lib/school-sync/reconcile";
 import { withHolidayRegion } from "@/lib/holidays/region";
-import { clientIp, hitLimit, hitAnonymousLimit } from "@/lib/rate-limit";
-import { generateJoinCode } from "@/lib/join-code";
-import { countFamilies, newFamilyRefusal } from "@/lib/family-gate";
+import { clientBucket, hitLimit, hitAnonymousLimit } from "@/lib/rate-limit";
+import { NEW_FAMILIES_DISABLED, NEW_FAMILIES_DISABLED_MESSAGE, countFamilies, newFamilyRefusal } from "@/lib/family-gate";
 import { restorableAvatarStyle } from "@/lib/pocket-money/creatures/styles";
 import { restorableLook } from "@/lib/pocket-money/creatures/look";
 import {
@@ -17,12 +16,21 @@ import {
   dropOldRedemptionAccount,
   personForOldRedemptions,
 } from "@/lib/creatures/backup";
+import { restorableScheduleChanges, restorableWeekA } from "@/lib/backup/restore-schedule";
 import { mergeScheduleDays } from "@/lib/schedule-day";
 import { remapIdsInJson } from "@/lib/backup/remap-json";
 import { PHOTO_BUCKET, diskFileAccess, linkPhotoFile, restoredPhotoKey, type DiskFileAccess } from "@/lib/backup/photo-files";
 import { MAX_DOCUMENT_BYTES, MAX_JSON_BYTES } from "@/lib/backup/archive";
+import { BACKUP_FORMATS, BACKUP_VERSIONS, newerBackupRefusal } from "@/lib/backup/newer";
 import { archiveFilesFor } from "@/lib/backup/archive-context";
 import { connectionsIn } from "@/lib/backup/reconnect";
+import {
+  FamilyAppearedError,
+  RestoreTableError,
+  writeRestoredFamily,
+  type RestoreTable,
+} from "@/lib/backup/restore-db";
+import { restorableSource } from "@/lib/recipe-image-keep";
 import type { RestoreNotice } from "@/lib/backup/restore-report";
 import { filesRoot, isBucket, placeObject, removeObjects, type Bucket } from "@/lib/files/store";
 import { verifySession } from "@/lib/session";
@@ -69,15 +77,18 @@ import { sessionTokenFrom } from "@/lib/session-cookie";
 //   settings (family_id only)
 //
 // A backup made before a table was exported has no key for it, and restores
-// without it, as it always did.
+// without it, as it always did. One made by a newer version is refused before
+// anything is written (lib/backup/newer.ts): this version cannot know what it
+// would leave out.
+//
+// Whole or not at all: everything is worked out and the files are put in
+// place first, then every row goes in in one transaction
+// (lib/backup/restore-db.ts). Interrupted at any point, there is no family.
 //
 // NEVER imported (matches export's NEVER-exported list): families.join_code
 // (a fresh one is generated), devices, push_subscriptions,
 // notification_preferences, scheduled_notifications, notification_logs,
 // oauth_credentials, integration_secrets, settings_pin.
-
-const CHUNK_SIZE = 500;
-const JOIN_CODE_MAX_ATTEMPTS = 10;
 
 // Per-table remap spec. Every column NOT listed here is copied through
 // unchanged from the exported row (forward-compatible with new non-FK
@@ -137,7 +148,11 @@ function spec(table: string, overrides: Partial<TableSpec> = {}): TableSpec {
 // appear here, and every column holding another row's id must be remapped:
 // e2e/backup-coverage.spec.ts holds both lists to the schema.
 const TABLE_SPECS: TableSpec[] = [
-  spec("people"),
+  spec("people", {
+    normalize: (row) => {
+      if ("schedule_week_a" in row) row.schedule_week_a = restorableWeekA(row.schedule_week_a);
+    },
+  }),
   spec("calendars", { nullableFks: ["person_id"] }),
   // A repeating event's rule; its occurrences below name it by (series_id,
   // calendar_id), both remapped, so they stay in the restored series.
@@ -148,7 +163,9 @@ const TABLE_SPECS: TableSpec[] = [
     // series_id is null when its series is not in the backup: one made
     // before event_series was exported (detachSeriesWithoutRow, below).
     nullableFks: ["person_id", "series_id"],
-    forceNullColumns: ["google_event_id"], // foreign account, never valid post-import
+    // Foreign account, never valid post-import; and with it what was still to
+    // be sent there: a restored family must not send old events anywhere.
+    forceNullColumns: ["google_event_id", "unsent_at", "unsent_base", "unsent_error", "unsent_tried_at", "sync_notice"],
     normalize: (row) => {
       if (row.series_id === null) {
         row.series_day = null;
@@ -180,7 +197,14 @@ const TABLE_SPECS: TableSpec[] = [
     jsonFks: ["detail"],
   }),
   spec("subjects"),
-  spec("schedules", { requiredFks: ["person_id"] }),
+  spec("schedules", {
+    requiredFks: ["person_id"],
+    normalize: (row) => {
+      if (!Array.isArray(row.time_slots_b)) row.time_slots_b = null;
+    },
+  }),
+  // Lessons that are different on one day; a backup from before has none.
+  spec("schedule_changes", { requiredFks: ["person_id"] }),
   spec("birthdays", { nullableFks: ["person_id"] }),
   spec("birthday_gift_ideas", { requiredFks: ["birthday_id"] }),
   spec("notes", { nullableFks: ["person_id"] }),
@@ -294,7 +318,7 @@ const TABLE_SPECS: TableSpec[] = [
 interface ExportPayload {
   format: string;
   version: number;
-  family: { id: string; name: string };
+  family: { id: string; name: string; setupCompleted: boolean };
   data: Record<string, unknown[]>;
   /**
    * Added in export version 2. Absent from version 1 backups, which is
@@ -303,7 +327,7 @@ interface ExportPayload {
   storage?: {
     included: boolean;
     object_count: number;
-    objects: Array<{ table: string; row_id: string; bucket: string; path: string; column?: string }>;
+    objects: Array<{ table: string; row_id: string; bucket: string; path: string; column?: string; source_url?: string }>;
     note: string;
   };
   /** The connections whose credentials the export left out; absent from backups made before it was written. */
@@ -343,21 +367,16 @@ function validatePayload(body: unknown): { payload: ExportPayload } | { error: s
     return { error: "Invalid backup file", status: 400 };
   }
   // Version 2 only adds the `storage` block; the data section is identical,
-  // so both restore the same way. Accepting a range rather than one number
-  // also means a future additive bump doesn't lock users out of their own
-  // backups until they upgrade.
-  const SUPPORTED_VERSIONS = [1, 2];
-  // "tiedenwerk-export" since the rename; a file saved before it says
-  // "kinboard-export" and restores the same way.
-  const SUPPORTED_FORMATS = ["tiedenwerk-export", "kinboard-export"];
+  // so both restore the same way. A higher one was refused before this
+  // (lib/backup/newer.ts).
   if (
     typeof body.format !== "string" ||
-    !SUPPORTED_FORMATS.includes(body.format) ||
+    !BACKUP_FORMATS.includes(body.format) ||
     typeof body.version !== "number" ||
-    !SUPPORTED_VERSIONS.includes(body.version)
+    !BACKUP_VERSIONS.includes(body.version)
   ) {
     return {
-      error: `Not a Tiedenwerk export (expected format="tiedenwerk-export", version ${SUPPORTED_VERSIONS.join(" or ")})`,
+      error: `Not a Tiedenwerk export (expected format="tiedenwerk-export", version ${BACKUP_VERSIONS.join(" or ")})`,
       status: 400,
     };
   }
@@ -370,7 +389,7 @@ function validatePayload(body: unknown): { payload: ExportPayload } | { error: s
     return { error: "Backup file is missing a data object", status: 400 };
   }
   // Structural check: any known table key present must be an array.
-  // Unknown keys are ignored (forward compat with future export additions).
+  // Unknown keys are left out, and the restore says so.
   for (const { table } of TABLE_SPECS) {
     const value = data[table];
     if (value !== undefined && !Array.isArray(value)) {
@@ -384,7 +403,8 @@ function validatePayload(body: unknown): { payload: ExportPayload } | { error: s
       // Trim: backups from families created before name-trimming shipped can
       // carry trailing whitespace, which would re-arm the delete-confirmation
       // trap the trim fix closed.
-      family: { id: family.id, name: family.name.trim() },
+      // A backup from before it said so is of a family in use: setup is done.
+      family: { id: family.id, name: family.name.trim(), setupCompleted: family.setup_completed !== false },
       data: data as Record<string, unknown[]>,
       // Which uploaded files the backup refers to (and, in an archive,
       // carries). Read as untrusted like everything else: every use checks it.
@@ -417,8 +437,8 @@ export async function POST(request: NextRequest) {
   // /api/session/create meters family creation. Restoring a backup is
   // something a person does once, twice if the first attempt failed — nobody
   // legitimately does it in a loop.
-  const ip = clientIp(request);
-  const limit = archive ? { limited: false, retryAfterMs: 0 } : hitAnonymousLimit(`import:ip:${ip}`, 3, 60_000);
+  const bucket = clientBucket(request);
+  const limit = archive ? { limited: false, retryAfterMs: 0 } : hitAnonymousLimit(`import:ip:${bucket}`, 3, 60_000);
   const globalLimit = archive ? { limited: false, retryAfterMs: 0 } : hitLimit("global:import", 12, 60_000);
   if (limit.limited || globalLimit.limited) {
     return NextResponse.json(
@@ -453,6 +473,9 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Backup file is not valid JSON" }, { status: 400 });
   }
+
+  const newer = await newerBackupRefusal(rawBody);
+  if (newer) return newer;
 
   const validated = validatePayload(rawBody);
   if ("error" in validated) {
@@ -524,29 +547,7 @@ export async function POST(request: NextRequest) {
   const droppedSettingsCount = (payload.data.settings ?? []).length - settingsRows.length;
   payload.data.settings = settingsRows;
 
-  // ---- Create the new family row FIRST — every child table's family_id
-  // (or transitive parent) FK requires it to exist before any child insert.
-  // Join code: same generation pattern as /api/session/create and
-  // useRegenerateJoinCode (src/hooks/use-queries.ts) — 6-char
-  // A-Z0-9 alphabet, retry on Postgres unique-violation (23505).
-  let joinCode = generateJoinCode();
-  let attempts = 0;
-  for (;;) {
-    const { error } = await db.from("families").insert({
-      id: newFamilyId,
-      name: payload.family.name,
-      join_code: joinCode,
-    });
-    if (!error) break;
-    if (error.code === "23505" && attempts < JOIN_CODE_MAX_ATTEMPTS) {
-      joinCode = generateJoinCode();
-      attempts++;
-      continue;
-    }
-    return tableFailed("families", error);
-  }
-
-  // ---- Step 2 (cont'd) + Step 3: transform + insert per table -------
+  // ---- Step 2 (cont'd): what each row becomes ------------------------
   const skipCounts = new Map<string, number>(); // "table:reason" -> count
 
   // idMap is built from EVERY row's id up front (pass 1), before we know
@@ -723,12 +724,15 @@ export async function POST(request: NextRequest) {
   // under the backup's own family's key is placed: one under any other key
   // (another family's, or none) is left out and counted, so a hand-made
   // archive cannot write into another family's files. Without the file, the
-  // URL is kept as it was, as before.
+  // URL is kept as it was, as before, or goes back to the web address the
+  // picture was kept from (`source_url`, lib/recipe-image-keep.ts). With it,
+  // that address is recorded for the new copy.
   const storageObjects = isRecord(payload.storage) && Array.isArray(payload.storage.objects)
     ? payload.storage.objects.filter(isRecord)
     : [];
   let picturesNotCarried = 0;
   let picturesRefused = 0;
+  const keptSources = new Map<string, string>(); // new local URL -> source
 
   async function carryPictures(): Promise<string | null> {
     const rowsById = new Map<string, Record<string, unknown>>();
@@ -740,9 +744,13 @@ export async function POST(request: NextRequest) {
       for (const object of storageObjects) {
         const { table, row_id: rowId, bucket, path: oldKey } = object;
         if (bucket === PHOTO_BUCKET || typeof bucket !== "string" || typeof oldKey !== "string" || !isBucket(bucket)) continue;
+        const row = rowsById.get(`${table}:${rowId}`);
+        const column = typeof object.column === "string" ? object.column : "image_url";
+        const source = restorableSource(object.source_url);
         const staged = archive?.get(bucket, oldKey);
         if (!staged) {
-          picturesNotCarried++;
+          if (source && row && typeof row[column] === "string") row[column] = source;
+          else picturesNotCarried++;
           continue;
         }
         const newKey = restoredPhotoKey(oldKey, payload.family.id, newFamilyId);
@@ -753,13 +761,12 @@ export async function POST(request: NextRequest) {
         const placed = await placeObject(bucket, newKey, staged);
         if (placed === "placed") placedKeys.push({ bucket, key: newKey });
         filesFromArchive++;
-        const row = rowsById.get(`${table}:${rowId}`);
-        const column = typeof object.column === "string" ? object.column : "image_url";
         if (row && typeof row[column] === "string") {
           row[column] = (row[column] as string).replace(
             /(\/storage\/v1\/object\/public\/)[^/]+\/.+$/,
             (_m, prefix: string) => `${prefix}${bucket}/${encodeURI(newKey)}`,
           );
+          if (source) keptSources.set(row[column] as string, source);
         }
       }
     } catch (err) {
@@ -768,39 +775,23 @@ export async function POST(request: NextRequest) {
     return null;
   }
 
-  async function rollback(): Promise<void> {
-    // Files first: they are only reachable through the rows about to go.
+  /** The restore failed: the files it put in place go again. The database holds nothing of it. */
+  async function removePlaced(): Promise<void> {
     for (const { bucket, key } of placedKeys) await removeObjects(bucket, [key]).catch(() => {});
-    // Every imported table cascades (directly or transitively) from
-    // `families.id ON DELETE CASCADE` — verified against init.sql +
-    // migrations/046_vehicles.sql / migrations/041_tickers.sql / migrations/031_pocket_money.sql.
-    // Deleting the new family row is therefore sufficient to wipe
-    // everything inserted so far; no child table needs an explicit delete.
-    // It goes through delete_family, which sets kinboard.hard_delete: a plain
-    // delete has the recycle bin's triggers bin the cascaded rows instead of
-    // deleting them, leaving them behind with no family (#344).
-    await db.rpc("delete_family", { p_family_id: newFamilyId });
   }
 
   const picturesError = await carryPictures();
   if (picturesError) {
-    await rollback();
+    await removePlaced();
     return tableFailed("storage", picturesError);
   }
 
+  const tables: RestoreTable[] = [];
   for (const tableSpec of TABLE_SPECS) {
     const sourceRows = payload.data[tableSpec.table];
-    if (tableSpec.table === "todo_events" && Array.isArray(sourceRows)) {
-      // The family is new: every entry in its log so far is a "created" the
-      // task inserts above just wrote. The backup's own log replaces them. A
-      // backup from before the log was exported keeps them, as it always did.
-      const { error } = await db.from("todo_events").delete().eq("family_id", newFamilyId);
-      if (error) {
-        await rollback();
-        return tableFailed("todo_events", error);
-      }
-    }
-    if (!Array.isArray(sourceRows) || sourceRows.length === 0) continue;
+    // Even an empty one: the task log replaces what the tasks' inserts write.
+    // A backup from before the log was exported keeps that, as it always did.
+    if (!Array.isArray(sourceRows)) continue;
 
     const rowsToInsert: Record<string, unknown>[] = [];
     for (const row of sourceRows) {
@@ -809,24 +800,43 @@ export async function POST(request: NextRequest) {
       if (transformed) rowsToInsert.push(transformed);
     }
     if (tableSpec.table === "schedules") rowsToInsert.splice(0, rowsToInsert.length, ...mergeScheduleDays(rowsToInsert));
+    if (tableSpec.table === "schedule_changes") {
+      const kept = restorableScheduleChanges(rowsToInsert);
+      if (kept.length < rowsToInsert.length) skipCounts.set("schedule_changes:day", rowsToInsert.length - kept.length);
+      rowsToInsert.splice(0, rowsToInsert.length, ...kept);
+    }
     if (tableSpec.table === "family_photos") {
       const carried = await carryPhotoFiles(rowsToInsert);
       if ("error" in carried) {
-        await rollback();
+        await removePlaced();
         return tableFailed("family_photos", carried.error);
       }
       rowsToInsert.splice(0, rowsToInsert.length, ...carried.rows);
     }
-    if (rowsToInsert.length === 0) continue;
+    tables.push({ table: tableSpec.table, rows: rowsToInsert });
+  }
+  tables.push({
+    table: "kept_images",
+    rows: [...keptSources].map(([local_url, source_url]) => ({ family_id: newFamilyId, local_url, source_url })),
+  });
 
-    for (let i = 0; i < rowsToInsert.length; i += CHUNK_SIZE) {
-      const chunk = rowsToInsert.slice(i, i + CHUNK_SIZE);
-      const { error } = await db.from(tableSpec.table).insert(chunk);
-      if (error) {
-        await rollback();
-        return tableFailed(tableSpec.table, error);
+  // ---- Step 3: the family and every row of it, or nothing -----------
+  let joinCode: string;
+  try {
+    joinCode = await writeRestoredFamily({ ...payload.family, id: newFamilyId }, tables);
+  } catch (err) {
+    // The connection can break after the database has kept everything but
+    // before it could say so. Then the family is there, whole.
+    const { data: kept, error: lookupFailed } = await db.from("families").select("join_code").eq("id", newFamilyId).maybeSingle();
+    if (!kept) {
+      // Not known: the files stay, and belong to a family that may exist.
+      if (!lookupFailed) await removePlaced();
+      if (err instanceof FamilyAppearedError) {
+        return NextResponse.json({ error: NEW_FAMILIES_DISABLED, message: NEW_FAMILIES_DISABLED_MESSAGE }, { status: 403 });
       }
+      return err instanceof RestoreTableError ? tableFailed(err.table, err.reason) : tableFailed("database", err);
     }
+    joinCode = kept.join_code;
   }
 
   // The same things twice: `warnings` in English for whoever calls the API,
@@ -837,6 +847,11 @@ export async function POST(request: NextRequest) {
     const [table, column] = key.split(":");
     notices.push(table === "settings" ? { kind: "default_calendar", count } : { kind: "rows", table, count });
     warnings.push(`${table}: skipped ${count} row(s) — unresolved ${column}`);
+  }
+  for (const [key, value] of Object.entries(payload.data)) {
+    if (!Array.isArray(value) || value.length === 0 || TABLE_SPECS.some((s) => s.table === key)) continue;
+    notices.push({ kind: "unknown", count: value.length });
+    warnings.push(`${key.slice(0, 60)}: skipped ${value.length} row(s) — this version of Tiedenwerk does not know this part of the backup`);
   }
   if (detachedOccurrences > 0) {
     notices.push({ kind: "single_events", count: detachedOccurrences });

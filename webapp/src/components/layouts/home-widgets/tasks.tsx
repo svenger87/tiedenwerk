@@ -31,9 +31,9 @@ const keyOf = (e: Entry) => e.todo.id;
  */
 export function TasksHomeWidget({ editing }: HomeWidgetProps) {
   const t = useTranslations("tasksWidget");
-  const { todos, people, today } = useHomeDataContext();
+  const { todos, todosError, people, today } = useHomeDataContext();
   const todayStr = toLocalDateKey(new Date(today));
-  const { toggle, picker } = useTaskTick(people, todayStr);
+  const { toggle, picker, isTicking } = useTaskTick(people, todayStr);
 
   const entries = useMemo<Entry[]>(() => {
     return openWidgetTasks(todos, todayStr).map(({ section, todo }, i, all) => ({
@@ -57,7 +57,7 @@ export function TasksHomeWidget({ editing }: HomeWidgetProps) {
           </div>
         )}
         <ChecklistItem
-          checked={false}
+          checked={isTicking(todo.id)}
           onCheckedChange={() => toggle(todo)}
           compact
           color={person?.color}
@@ -88,7 +88,9 @@ export function TasksHomeWidget({ editing }: HomeWidgetProps) {
         badge={<CountBadge count={entries.length} />}
         editing={editing}
       >
-        <HomeList items={entries} keyOf={keyOf} renderItem={renderItem} empty={<HomeEmptyLine text={t("emptyState")} />} href="/todos" />
+        <HomeList items={entries} keyOf={keyOf} renderItem={renderItem}
+          read={{ loading: !todos, failed: todosError && !todos }}
+          empty={<HomeEmptyLine text={t("emptyState")} />} href="/todos" />
       </HomeCard>
       {picker}
     </>

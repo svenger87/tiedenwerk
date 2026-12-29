@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import {
   format,
   startOfWeek,
@@ -37,6 +36,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
+import type { GridDrag } from "@/components/calendar/grid-drag";
 
 interface CalendarEvent {
   id: string;
@@ -48,6 +48,8 @@ interface CalendarEvent {
   location?: string;
   description?: string;
   person_id?: string;
+  calendar_id?: string;
+  is_holiday?: boolean;
 }
 
 interface WeekViewProps {
@@ -79,6 +81,8 @@ interface WeekViewProps {
    * where the current-time line is. This device's own when absent.
    */
   now?: Date;
+  /** On the calendar page, where events can be moved by hand. */
+  drag?: GridDrag;
 }
 
 /**
@@ -152,6 +156,7 @@ export function WeekView({
   firstDay,
   fit = false,
   now: nowProp,
+  drag,
 }: WeekViewProps) {
   const look = fit ? FIT_LOOK : PAGE_LOOK;
   // All-day bars per day before "+n": two in a box, where the hours need the room.
@@ -194,9 +199,10 @@ export function WeekView({
     () => events.filter((e) => !e.allDay && !isMultiDayEvent(e)),
     [events],
   );
+  const heldHours = drag?.hours ?? null;
   const { startHour, endHour } = useMemo(
-    () => visibleHourRange(timedEvents),
-    [timedEvents],
+    () => (heldHours ? { startHour: heldHours.start, endHour: heldHours.end } : visibleHourRange(timedEvents)),
+    [timedEvents, heldHours],
   );
   const hours = useMemo(
     () => Array.from({ length: endHour - startHour }, (_, i) => i + startHour),
@@ -254,7 +260,7 @@ export function WeekView({
       window.removeEventListener("resize", read);
     };
   }, [fit]);
-  const HOUR_HEIGHT = fit
+  const HOUR_HEIGHT = heldHours ? heldHours.height : fit
     ? fitRoom
       ? Math.max(1, (fitRoom.height - fitTop) / Math.max(1, hours.length))
       : 0
@@ -312,6 +318,8 @@ export function WeekView({
     if (fit || !scroller || !pageRoom) return;
     if (scrolledWeekRef.current === weekKey) return;
     scrolledWeekRef.current = weekKey;
+    // The week was turned with an event in hand: it stays at the hour it is held at.
+    if (heldHours) return;
     const showsToday = weekDays.some((day) => toLocalDateKey(day) === nowKey);
     const hour = showsToday && currentTimeTop !== null
       ? currentTimeTop / HOUR_HEIGHT + startHour - 1
@@ -325,7 +333,7 @@ export function WeekView({
   });
 
   const head = (
-      <div ref={fit ? undefined : headRef} className={fit ? "contents" : "sticky top-0 z-30 bg-card px-2 pt-2 sm:px-4 sm:pt-4"}>
+      <div ref={fit ? undefined : headRef} data-week-head className={fit ? "contents" : "sticky top-0 z-30 bg-card px-2 pt-2 sm:px-4 sm:pt-4"}>
       {/* Week Header */}
       <div className={`${look.cols} shrink-0 border-b border-border/30 ${fit ? "pb-[0.3em] mb-[0.3em]" : "pb-2 mb-2"}`}>
         <div className={fit ? undefined : "sticky left-0 z-10 bg-card"} /> {/* Time column spacer */}
@@ -411,7 +419,7 @@ export function WeekView({
           {weekDays.map((day, dayIndex) => {
             const dayEvents = getAllDayEventsForDay(day);
             return (
-              <div key={day.toISOString()} className="px-0.5 flex flex-col gap-0.5 min-w-0">
+              <div key={day.toISOString()} data-drop-day={toLocalDateKey(day)} className="px-0.5 flex flex-col gap-0.5 min-w-0">
                 {/* A school break: one amber strip across its days, above
                     the week's events, named where it begins and on the
                     week's first day when it began before. Not an event --
@@ -460,6 +468,8 @@ export function WeekView({
                         <div
                           role="button"
                           tabIndex={0}
+                          data-entry={event.id}
+                          {...(drag && { "data-event-id": event.id, "data-can-move": drag.canMove(event) || undefined })}
                           aria-label={`${event.title}, ${formatDay(event.start, intlLocale, "dayMonth")}${isMultiDay ? ` - ${formatDay(event.end, intlLocale, "dayMonth")}` : ""}`}
                           onClick={() => onSelectEvent(event)}
                           onKeyDown={(e) => {
@@ -512,7 +522,12 @@ export function WeekView({
   // Time Grid
   const body = (() => {
         const grid = (
-        <div className={`${look.cols} relative ${fit ? "" : "px-2 pb-2 sm:px-4 sm:pb-4"}`} style={{ marginTop: fit ? fitTop : PAGE_GRID_TOP }}>
+        <div
+          className={`${look.cols} relative ${fit ? "" : "px-2 pb-2 sm:px-4 sm:pb-4"}`}
+          style={{ marginTop: fit ? fitTop : PAGE_GRID_TOP }}
+          // What event-drag-gestures.ts reads a pointer's time from.
+          {...(drag && { "data-time-grid": true, "data-start-hour": startHour, "data-end-hour": endHour, "data-hour-height": HOUR_HEIGHT })}
+        >
           {/* Time Labels */}
           <div data-hour-gutter className={fit ? undefined : "sticky left-0 z-20 bg-card"}>
             {hours.map((hour, n) => (
@@ -535,7 +550,7 @@ export function WeekView({
           </div>
 
           {/* Day Columns */}
-          {weekDays.map((day) => {
+          {weekDays.map((day, dayIndex) => {
             const dayEvents = getTimedEventsForDay(day);
             // Events happening at the same time share the column's width
             // instead of covering each other.
@@ -545,6 +560,7 @@ export function WeekView({
             return (
               <div
                 key={day.toISOString()}
+                data-day-column={toLocalDateKey(day)}
                 /* Saturday and Sunday are tinted here as they are in the month
                    grid, which had the shading and this view did not — the same
                    week looked like two different calendars depending on which
@@ -566,16 +582,16 @@ export function WeekView({
 
                 {/* Current time indicator */}
                 {isDayToday && currentTimeTop !== null && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
+                  <div
                     className="absolute w-full z-20 flex items-center"
                     style={{ top: currentTimeTop }}
                   >
                     <div className="size-2 rounded-full bg-red-500 -ml-1" />
                     <div className="flex-1 h-0.5 bg-red-500" />
-                  </motion.div>
+                  </div>
                 )}
+
+                {drag && <drag.Column dayKey={toLocalDateKey(day)} index={dayIndex} startHour={startHour} hourHeight={HOUR_HEIGHT} />}
 
                 {/* Events */}
                 {placements.map(({ event, left, width, clusterSize }) => {
@@ -587,11 +603,11 @@ export function WeekView({
                   return (
                     <Tooltip key={event.id}>
                       <TooltipTrigger asChild>
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
+                        <div
                           role="button"
                           tabIndex={0}
+                          data-entry={event.id}
+                          {...(drag && { "data-event-id": event.id, "data-can-move": drag.canMove(event) || undefined })}
                           aria-label={`${event.title}, ${formatTime(event.start)} - ${formatTime(event.end)}${event.location ? `, ${event.location}` : ""}${clusterSize > 1 ? `, ${t("weekView.overlapAria", { count: clusterSize - 1 })}` : ""}`}
                           onClick={() => onSelectEvent(event)}
                           onKeyDown={(e) => {
@@ -631,7 +647,7 @@ export function WeekView({
                               {event.location}
                             </p>
                           )}
-                        </motion.div>
+                        </div>
                       </TooltipTrigger>
                       <TooltipContent>
                         <p className="font-medium">{event.title}</p>

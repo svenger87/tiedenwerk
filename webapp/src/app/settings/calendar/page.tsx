@@ -2,9 +2,8 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
-import { Calendar, CalendarPlus, Rss, Server, ChevronRight, Check, AlertCircle, Users } from "lucide-react";
+import { Calendar, CalendarPlus, Rss, Server, ChevronRight, Check, AlertCircle, AlertTriangle, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/page-header";
 import { CalendarDisplayCard } from "@/components/settings/calendar-display-card";
@@ -12,7 +11,9 @@ import { CalendarSyncRangeCard } from "@/components/settings/calendar-sync-range
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useGoogleCalendarStatus, useCalendars } from "@/hooks";
+import { calendarSourceStatus } from "@/lib/calendar-source-status";
 import { isLocalCalendar } from "@/lib/local-calendars";
+import { isUnread, readFailed, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /**
  * Calendar settings landing — unified entry point for the three calendar
@@ -30,34 +31,30 @@ import { isLocalCalendar } from "@/lib/local-calendars";
  */
 export default function CalendarSettingsPage() {
   const t = useTranslations("settings.calendar");
-  const { data: googleStatus, isLoading: googleLoading } = useGoogleCalendarStatus();
-  const { data: allCalendars = [], isLoading: calendarsLoading } = useCalendars();
+  const googleQuery = useGoogleCalendarStatus();
+  const { data: googleStatus } = googleQuery;
+  const calendarsQuery = useCalendars();
+  const { data: allCalendars = [] } = calendarsQuery;
 
-  const icsCount = useMemo(
-    () => allCalendars.filter((c) => Boolean(c.ics_url)).length,
-    [allCalendars],
-  );
-
-  const caldavCount = useMemo(
-    () => allCalendars.filter((c) => Boolean(c.caldav_url)).length,
-    [allCalendars],
-  );
+  // The same status the settings index shows for "Calendar".
+  const { google, ics, caldav } = calendarSourceStatus(googleStatus, allCalendars);
 
   const localCount = useMemo(
     () => allCalendars.filter(isLocalCalendar).length,
     [allCalendars],
   );
 
-  // GoogleCalendarSettings has no boolean `connected` field — presence
-  // of `access_token` (set after OAuth callback completes) is the
-  // canonical "is this family connected" signal. `connected_at` is
-  // useful as a "since when" hint but `access_token` is the gate.
-  const googleConnected = Boolean(googleStatus?.access_token);
   const googleEmail = googleStatus?.email ?? null;
+  const failingBadge = (
+    <Badge variant="outline" className="border-destructive/50 text-destructive text-xs">
+      <AlertTriangle className="size-3 mr-1" />
+      {t("statusFailing")}
+    </Badge>
+  );
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-    <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg space-y-6">
+    <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg space-y-6">
       <PageHeader title={t("title")} icon={Calendar} />
 
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
@@ -68,12 +65,14 @@ export default function CalendarSettingsPage() {
       {/* How far ahead ICS and CalDAV calendars sync */}
       <CalendarSyncRangeCard />
 
+      {/* Which sources are connected could not be read: said once, and the
+          cards below then claim neither. */}
+      {(readFailed(googleQuery) || readFailed(calendarsQuery)) && (
+        <SettingsLoadGate queries={[googleQuery, calendarsQuery]} />
+      )}
+
       {/* Google Calendar */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-      >
+      <div>
         <Link
           href="/settings/google"
           className="block group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-lg"
@@ -85,9 +84,11 @@ export default function CalendarSettingsPage() {
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
                 <h2 className="font-semibold">{t("googleHeading")}</h2>
-                {googleLoading ? (
-                  <Skeleton className="h-5 w-20" />
-                ) : googleConnected ? (
+                {isUnread(googleQuery) ? (
+                  !readFailed(googleQuery) && <Skeleton className="h-5 w-20" />
+                ) : google.failing ? (
+                  failingBadge
+                ) : google.connected ? (
                   <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
                     <Check className="size-3 mr-1" />
                     {t("statusConnected")}
@@ -99,7 +100,7 @@ export default function CalendarSettingsPage() {
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
-                {googleConnected && googleEmail
+                {google.connected && googleEmail
                   ? googleEmail
                   : t("googleDescription")}
               </p>
@@ -107,14 +108,10 @@ export default function CalendarSettingsPage() {
             <ChevronRight className="size-5 text-muted-foreground shrink-0" />
           </Card>
         </Link>
-      </motion.div>
+      </div>
 
       {/* ICS feeds */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, delay: 0.05 }}
-      >
+      <div>
         <Link
           href="/settings/ics"
           className="block group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-lg"
@@ -126,11 +123,13 @@ export default function CalendarSettingsPage() {
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
                 <h2 className="font-semibold">{t("icsHeading")}</h2>
-                {calendarsLoading ? (
-                  <Skeleton className="h-5 w-16" />
-                ) : icsCount > 0 ? (
+                {isUnread(calendarsQuery) ? (
+                  !readFailed(calendarsQuery) && <Skeleton className="h-5 w-16" />
+                ) : ics.failing ? (
+                  failingBadge
+                ) : ics.count > 0 ? (
                   <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
-                    {t("statusFeedCount", { count: icsCount })}
+                    {t("statusFeedCount", { count: ics.count })}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="text-xs">
@@ -143,14 +142,10 @@ export default function CalendarSettingsPage() {
             <ChevronRight className="size-5 text-muted-foreground shrink-0" />
           </Card>
         </Link>
-      </motion.div>
+      </div>
 
       {/* CalDAV */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, delay: 0.1 }}
-      >
+      <div>
         <Link
           href="/settings/caldav"
           className="block group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-lg"
@@ -162,11 +157,13 @@ export default function CalendarSettingsPage() {
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
                 <h2 className="font-semibold">{t("caldavHeading")}</h2>
-                {calendarsLoading ? (
-                  <Skeleton className="h-5 w-16" />
-                ) : caldavCount > 0 ? (
+                {isUnread(calendarsQuery) ? (
+                  !readFailed(calendarsQuery) && <Skeleton className="h-5 w-16" />
+                ) : caldav.failing ? (
+                  failingBadge
+                ) : caldav.count > 0 ? (
                   <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
-                    {t("statusCalendarCount", { count: caldavCount })}
+                    {t("statusCalendarCount", { count: caldav.count })}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="text-xs">
@@ -179,14 +176,10 @@ export default function CalendarSettingsPage() {
             <ChevronRight className="size-5 text-muted-foreground shrink-0" />
           </Card>
         </Link>
-      </motion.div>
+      </div>
 
       {/* Local calendars -- no source, nothing to connect */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, delay: 0.15 }}
-      >
+      <div>
         <Link
           href="/settings/local-calendars"
           className="block group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-lg"
@@ -198,8 +191,8 @@ export default function CalendarSettingsPage() {
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
                 <h2 className="font-semibold">{t("localHeading")}</h2>
-                {calendarsLoading ? (
-                  <Skeleton className="h-5 w-16" />
+                {isUnread(calendarsQuery) ? (
+                  !readFailed(calendarsQuery) && <Skeleton className="h-5 w-16" />
                 ) : localCount > 0 ? (
                   <Badge variant="outline" className="border-success/50 text-success-strong text-xs">
                     {t("statusCalendarCount", { count: localCount })}
@@ -215,17 +208,13 @@ export default function CalendarSettingsPage() {
             <ChevronRight className="size-5 text-muted-foreground shrink-0" />
           </Card>
         </Link>
-      </motion.div>
+      </div>
 
       {/* Person assignment -- shared by every source above: a name in an
           event's title is matched automatically, and the mapping rules
           refine it. The rules editor lives on the Google page, outside
           its connected gate, so households on any source can use it. */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, delay: 0.2 }}
-      >
+      <div>
         <Link
           href="/settings/google#person-mapping"
           className="block group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-lg"
@@ -243,7 +232,7 @@ export default function CalendarSettingsPage() {
             <ChevronRight className="size-5 text-muted-foreground shrink-0" />
           </Card>
         </Link>
-      </motion.div>
+      </div>
 
       {/* Why three sources? */}
       <Card className="p-4 bg-muted/20 border-muted-foreground/20">

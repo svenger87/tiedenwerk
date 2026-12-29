@@ -4,12 +4,13 @@ import { useKeepRemoteImages } from "./use-keep-remote-images";
 import { useMemo, useCallback, useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShoppingItem } from "@/types/database";
-import type { OfflineOperationType, OfflineQueueOperation } from "@/types/offline";
+import { generateOperationId, type OfflineOperationType, type OfflineQueueOperation } from "@/types/offline";
 import { queryKeys, requireFamilyId, useShoppingItems } from "./use-queries";
 import { useOfflineCachedQuery } from "./use-offline-cache";
 import {
   changeArrived,
   dropChanges,
+  hasQueuedChanges,
   keepChange,
   queueChange,
   queuedChangesFor,
@@ -20,7 +21,7 @@ import { useFamilyStore } from "@/stores/family-store";
 import { createClient } from "@/lib/db/client";
 import { safeRandomUUID } from "@/lib/uuid";
 import { canReachServer, checkServer, reportServerUnreachable } from "@/lib/server-connection";
-import { isUnanswered, sendShoppingChange, withQueuedChanges, type OfflineShoppingItem } from "@/lib/shopping-sync";
+import { isUnanswered, sendShoppingChange, withQueuedChanges, type ItemAsSeen, type OfflineShoppingItem } from "@/lib/shopping-sync";
 
 export type { OfflineShoppingItem };
 
@@ -41,6 +42,7 @@ export function useOfflineShoppingItems() {
     isLoading,
     error,
     refetch,
+    refetchFromServer,
     isFromCache,
   } = useOfflineCachedQuery<ShoppingItem[]>(
     queryKeys.shoppingItems(familyId),
@@ -93,6 +95,7 @@ export function useOfflineShoppingItems() {
     isLoading,
     error,
     refetch,
+    refetchFromServer,
     isFromCache,
     hasPendingSync,
     pendingCount: queueStats.pendingCount,
@@ -229,14 +232,49 @@ export function useOfflineToggleShoppingItem() {
 }
 
 /**
+ * Change an item only if it is still open and as it was `seen`. False when it
+ * is not, or when that cannot be found out now; nothing is put in the queue,
+ * because by the time it is sent the item may have changed. When the answer
+ * gets lost the change may have been made all the same.
+ */
+export function useUpdateShoppingItemIfUnchanged() {
+  const { family } = useFamilyStore();
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async ({ id, seen, update }: { id: string; seen: ItemAsSeen; update: Partial<ShoppingItem> }) => {
+      const familyId = requireFamilyId(family);
+      if (!canReachServer() || queuedChangesFor(familyId, id).length > 0) return false;
+      const operation: OfflineQueueOperation = {
+        id: generateOperationId(),
+        type: "update",
+        table: "shopping_items",
+        timestamp: Date.now(),
+        familyId,
+        data: { serverId: id, payload: update },
+        retryCount: 0,
+        status: "syncing",
+      };
+      const result = await sendShoppingChange(operation, { timeoutMs: SEND_TIMEOUT_MS, onlyIf: seen });
+      if (result.kind === "unanswered") reportServerUnreachable();
+      if (result.kind === "done") await changeArrived(queryClient, operation, []);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.shoppingItems(familyId) });
+      return result.kind === "done";
+    },
+  });
+}
+
+/**
  * Convenience hook that returns all offline-aware shopping operations
  */
 export function useOfflineShopping() {
+  const familyId = useFamilyStore((s) => s.family?.id);
   const {
     items,
     isLoading,
     error,
     refetch,
+    refetchFromServer,
     isFromCache,
     hasPendingSync,
     pendingCount,
@@ -245,6 +283,7 @@ export function useOfflineShopping() {
 
   const createItem = useOfflineCreateShoppingItem();
   const updateItem = useOfflineUpdateShoppingItem();
+  const updateIfUnchanged = useUpdateShoppingItemIfUnchanged();
   const deleteItem = useOfflineDeleteShoppingItem();
   const toggleItem = useOfflineToggleShoppingItem();
 
@@ -259,6 +298,16 @@ export function useOfflineShopping() {
       await refetch();
     }
   }, [isOnline, hasPendingSync, processQueue, refetch]);
+
+  /**
+   * Fetch the list again and say what it is worth: "current", "waiting" when
+   * a change of this device is not on the server, "unread" without an answer.
+   */
+  const checkUpToDate = useCallback(async (): Promise<"current" | "waiting" | "unread"> => {
+    const answered = await refetchFromServer();
+    if (familyId && hasQueuedChanges(familyId)) return "waiting";
+    return answered ? "current" : "unread";
+  }, [familyId, refetchFromServer]);
 
   // The changes that failed for good, by the name of the item.
   const failedItems = useMemo(
@@ -282,10 +331,13 @@ export function useOfflineShopping() {
     failedCount,
     createItem,
     updateItem,
+    updateIfUnchanged,
+    isAdding: createItem.isPending || updateIfUnchanged.isPending,
     deleteItem,
     toggleItem,
     refetch,
     syncNow,
+    checkUpToDate,
     failedItems,
     discardFailed,
   };

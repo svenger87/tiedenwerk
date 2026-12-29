@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useBrowserValue } from "@/hooks/use-browser-value";
 import { KeyRound, Copy, Check, Ban, Bot, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -14,15 +14,19 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/error-state";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { PinDigits, pinDialog, pinDialogBody, type PinDigitsHandle } from "@/components/settings/pin-digits";
+import { cn } from "@/lib/utils";
 import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { copyText } from "@/lib/clipboard";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { errorMessageKey, requestErrorFrom } from "@/lib/user-error";
+import { PinLimitedError, pinWaitMinutes } from "@/lib/sign-in-failures";
 
 interface TokenRow {
   id: string;
@@ -40,7 +44,6 @@ interface TokenRow {
 /** What the trust route's refusals mean, as the key of their words. */
 const TRUST_ERRORS: Record<string, string> = {
   pin_invalid: "trustPinInvalid",
-  rate_limited: "trustRateLimited",
   pin_required: "trustPinRequired",
 };
 
@@ -56,6 +59,7 @@ const TRUST_ERRORS: Record<string, string> = {
  */
 export default function IntegrationsPage() {
   const t = useTranslations("settings.integrations");
+  const tConsent = useTranslations("oauthConsent");
   const intlLocale = useIntlLocale();
   const qc = useQueryClient();
 
@@ -130,6 +134,7 @@ export default function IntegrationsPage() {
   // checks the PIN (lib/assistant-trust.ts). Off needs nothing.
   const [trusting, setTrusting] = useState<TokenRow | null>(null);
   const [trustPin, setTrustPin] = useState("");
+  const pinDigits = useRef<PinDigitsHandle>(null);
   const [trustError, setTrustError] = useState<string | null>(null);
 
   const setTrust = useMutation({
@@ -140,6 +145,7 @@ export default function IntegrationsPage() {
         body: JSON.stringify(input.trusted ? { trusted: true, pin: input.pin } : { trusted: false }),
       });
       const body = (await r.json().catch(() => ({}))) as { error?: string };
+      if (body.error === "rate_limited") throw new PinLimitedError(pinWaitMinutes(r));
       if (!r.ok) throw new Error(TRUST_ERRORS[body.error ?? ""] ?? "trustFailed");
       return input;
     },
@@ -151,8 +157,8 @@ export default function IntegrationsPage() {
       void qc.invalidateQueries({ queryKey: ["integration-tokens"] });
     },
     onError: (e: Error, input) => {
-      setTrustPin("");
-      if (input.trusted) setTrustError(t(e.message));
+      pinDigits.current?.reset();
+      if (input.trusted) setTrustError(e instanceof PinLimitedError ? t("trustRateLimited", { minutes: e.minutes }) : t(e.message));
       else toast.error(t(e.message));
     },
   });
@@ -199,6 +205,12 @@ export default function IntegrationsPage() {
     onError: () => toast.error(t("assistantsToggleFailed")),
   });
 
+  /** What a permission allows, in the consent page's words; null for one this version has no text for. */
+  const scopeText = (scope: string) => {
+    const key = `scope_${scope.replace(":", "_")}`;
+    return tConsent.has(key) ? tConsent(key) : null;
+  };
+
   const toggleScope = (scope: string) =>
     setScopes((current) =>
       current.includes(scope) ? current.filter((s) => s !== scope) : [...current, scope],
@@ -235,7 +247,7 @@ export default function IntegrationsPage() {
       className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset"
     >
       <div className="relative z-10 mx-auto w-full max-w-3xl">
-      <PageHeader icon={KeyRound} title={t("title")} subtitle={t("subtitle")} className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] [&_h1+div]:whitespace-normal" />
+      <PageHeader icon={KeyRound} title={t("title")} subtitle={t("subtitle")} className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere]" />
 
       {/* Shown once. Deliberately not a toast: a toast disappears on its own,
           and this is the only moment the value exists. */}
@@ -319,7 +331,10 @@ export default function IntegrationsPage() {
                   onCheckedChange={() => toggleScope(scope)}
                 />
                 <Label htmlFor={`scope-${scope}`} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center py-2 pr-2 font-normal [overflow-wrap:anywhere]">
-                  <code className="text-xs">{scope}</code>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    {scopeText(scope) && <span className="leading-snug">{scopeText(scope)}</span>}
+                    <code className="text-xs text-muted-foreground">{scope}</code>
+                  </span>
                 </Label>
               </div>
             ))}
@@ -340,11 +355,7 @@ export default function IntegrationsPage() {
       {isPending && <Skeleton className="h-24 w-full" />}
 
       {isError && (
-        <EmptyState
-          icon={KeyRound}
-          title={t("loadFailed")}
-          action={{ label: t("retry"), onClick: () => void refetch() }}
-        />
+        <ErrorState message={t("loadFailed")} onRetry={() => void refetch()} />
       )}
 
       {data && data.tokens.length === 0 && (
@@ -426,7 +437,8 @@ export default function IntegrationsPage() {
       </div>
 
       <Dialog open={trusting !== null} onOpenChange={(open) => { if (!open && !setTrust.isPending) setTrusting(null); }}>
-        <DialogContent data-trust-dialog className="sm:max-w-md">
+        <DialogContent data-trust-dialog className={cn(pinDialog, "sm:max-w-md")}>
+          <div className={pinDialogBody}>
           <DialogHeader>
             <DialogTitle>{t("trustDialogTitle", { name: trusting?.name ?? "" })}</DialogTitle>
             <DialogDescription data-trust-warning>{t("trustWarning")}</DialogDescription>
@@ -439,18 +451,13 @@ export default function IntegrationsPage() {
               if (trusting && trustPin.length === 4) setTrust.mutate({ token: trusting, trusted: true, pin: trustPin });
             }}
           >
-            <Label htmlFor="trust-pin">{t("trustPinLabel")}</Label>
-            <Input
-              id="trust-pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={4}
-              value={trustPin}
-              onChange={(e) => setTrustPin(e.target.value.replace(/\D/g, ""))}
-            />
+            <Label id="trust-pin-label" htmlFor="trust-pin-0">{t("trustPinLabel")}</Label>
+            <div className="mt-3">
+              <PinDigits ref={pinDigits} idPrefix="trust-pin" labelledBy="trust-pin-label" onChange={setTrustPin} disabled={setTrust.isPending} />
+            </div>
             {trustError && <p role="alert" className="mt-2 text-sm text-destructive">{trustError}</p>}
           </form>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTrusting(null)} disabled={setTrust.isPending}>
               {t("trustCancel")}

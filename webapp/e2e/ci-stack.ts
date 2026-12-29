@@ -11,12 +11,15 @@
 
   - blocking: the specs the jobs ran by hand before (BLOCKING_SERIAL,
     BLOCKING_CHROMIUM, WEBKIT), on CI's production-build stack.
-  - extended: every other stack spec, in two halves on stacks of their own.
+  - extended: every other stack spec, on stacks of their own.
     A new spec lands here without being registered. For its first three
     weeks the tier only reported, and up to 21 of its tests then failed for
     eight days on runs that showed green; hence it fails the run now.
   - dev server: the specs of pages only `next dev` serves, and the first run
     on an empty database (FIRST_RUN, ON_NEXT_DEV).
+
+  Each engine's list is shared out over several runners by how long its files
+  took before (shardOf, ci-spec-seconds.json).
 
   Leaving a spec out of all three takes NOT_ON_THE_CI_STACK with the reason;
   one known-broken test takes QUARANTINE, which every job leaves out.
@@ -66,7 +69,9 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "pocket-money-live.spec.ts", "event-search-live.spec.ts", "holiday-region-ui.spec.ts", "holiday-widget-ui.spec.ts",
   "school-sync-ui.spec.ts", "school-holiday-sync-db.spec.ts", "school-holidays-grants.spec.ts",
   "todo-turns-db.spec.ts", "todo-done-by-db.spec.ts", "point-adjustments-db.spec.ts", "family-delete-db.spec.ts",
-  "todo-turns-ui.spec.ts", "camera-takeover-grants.spec.ts", "route-transition-layout.spec.ts",
+  "todo-turns-ui.spec.ts", "camera-takeover-grants.spec.ts", "route-transition-layout.spec.ts", "page-change-ui.spec.ts",
+  "page-memory-ui.spec.ts", "press-and-wait-ui.spec.ts", "saved-in-place-ui.spec.ts",
+  "forget-family-ui.spec.ts", "message-theme-ui.spec.ts", "empty-states-ui.spec.ts",
   "calendar-day-tap-layout.spec.ts", "holiday-widgets-ui.spec.ts", "timetable-holidays-ui.spec.ts",
   "schedule-page-holidays-ui.spec.ts", "calendar-school-holidays-ui.spec.ts", "time-zone-ui.spec.ts",
   "settings-search-ui.spec.ts", "timer-pause-ui.spec.ts", "timer-presets-ui.spec.ts", "timer-alarm-ui.spec.ts",
@@ -80,6 +85,7 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "restore.spec.ts", "restore-reason-ui.spec.ts", "layouts-db.spec.ts", "layouts-api-live.spec.ts",
   "layouts-screensaver-live.spec.ts", "layouts-editor-ui.spec.ts", "layouts-settings-ui.spec.ts",
   "screensaver-preview-ui.spec.ts", "settings-sticky-header-ui.spec.ts", "nav-icons-only-ui.spec.ts",
+  "nav-overview-ui.spec.ts",
   "creatures-weather-ui.spec.ts", "barcode-scanner-ui.spec.ts", "join-header-layout.spec.ts",
   "pwa-no-service-worker.spec.ts", "desktop-notifications-db.spec.ts", "desktop-notifications-live.spec.ts",
   "birthday-year-known-db.spec.ts", "birthday-contact-source-db.spec.ts", "news-session-family-live.spec.ts",
@@ -91,15 +97,21 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   // unlocks nothing, and the withdraw race. Blocking from the start (review of #870).
   "rewards-withdraw-live.spec.ts",
   // The same: the settings PIN on deleting the family, and a CalDAV calendar's
-  // address set by the server only. Blocking from the start (review of #920).
-  "server-side-pin-live.spec.ts", "calendars-caldav-address-db.spec.ts",
+  // or a feed's address set by the server only. Blocking from the start (review of #920).
+  "server-side-pin-live.spec.ts", "calendars-caldav-address-db.spec.ts", "calendars-feed-address-db.spec.ts",
   // Layout, blocking from the start: notification rows, toasts and bottom
   // sheets measured against each other, the nav and the alarm banner (#876).
-  "notification-overlaps.spec.ts",
+  "notification-overlaps.spec.ts", "page-edges-layout.spec.ts",
+  // The same: nothing on the built-in Home moves once it can be seen (#912).
+  "home-steady-ui.spec.ts", "day-card-ui.spec.ts",
+  // Not layout, but the engines' own way with an MJPEG stream that stops.
+  "camera-mjpeg-end-ui.spec.ts",
   // Names, labels, titles and contrast on the main pages. Blocking from the
   // start: it brings its own family with fixed content, and a report nobody
   // has to read is how the unlabelled fields came back (#915).
   "a11y-pages.spec.ts",
+  // Moving events by hand, in both engines: each handles a held finger and a drag its own way.
+  "calendar-drag-ui.spec.ts",
 ];
 
 /** Empties the database it is given, so it has the dev server job's to itself, first. */
@@ -138,24 +150,7 @@ export interface Quarantined {
   readonly test: string;
   readonly failure: string;
 }
-const HOME_LISTS = "home-list-widgets-ui.spec.ts";
-export const QUARANTINE: readonly Quarantined[] = [
-  ...["min", "large"].flatMap((size) => ["light", "dark"].map((theme) => ({
-    spec: HOME_LISTS,
-    test: `${size} boxes, text S, ${theme}: whole entries, "+n" to the page, 48px targets`,
-    failure: "a meal's row is a link 42px tall at text size S, under the 48px the test asks for; tracked in #916",
-  }))),
-  ...["S", "M", "XL"].map((text) => ({
-    spec: HOME_LISTS,
-    test: `every list's minimum holds its entries and "+n" at text ${text} on every screen`,
-    failure: "some lists need one step more than their minimum on some screens, and which depends on the day's holidays; tracked in #916",
-  })),
-  ...["S", "M", "XL"].map((text) => ({
-    spec: HOME_LISTS,
-    test: `the clock block and the fixed cards are whole at their minimum, text ${text}, on every screen`,
-    failure: "the energy card and the family members shrink to fit at their minimum on most screens; tracked in #916",
-  })),
-];
+export const QUARANTINE: readonly Quarantined[] = [];
 
 /** The titles in QUARANTINE as one pattern for Playwright's grepInvert, which matches the end of a test's title path. */
 export function quarantinePattern(list: readonly Quarantined[] = QUARANTINE): RegExp | undefined {
@@ -187,9 +182,12 @@ export const WEBKIT: readonly string[] = [
   "stale-chunk-recovery-ui.spec.ts", "reward-decisions-live.spec.ts", "assistant-trust-live.spec.ts",
   "shopping-phone-layout.spec.ts", "pocket-money-realtime-live.spec.ts", "motion-ui.spec.ts", "festivals-ui.spec.ts",
   "birthday-theme-ui.spec.ts", "layouts-screensaver-live.spec.ts", "join-header-layout.spec.ts",
-  "pwa-no-service-worker.spec.ts", "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts",
+  "pwa-no-service-worker.spec.ts", "phone-top-and-fields.spec.ts", "nav-overview-ui.spec.ts", "home-automation-layout-wall.spec.ts",
   "vehicles-layout.spec.ts", "energy-layout.spec.ts", "ha-safety-banner-layout.spec.ts",
-  "notification-overlaps.spec.ts",
+  "notification-overlaps.spec.ts", "page-edges-layout.spec.ts", "home-steady-ui.spec.ts",
+  "camera-mjpeg-end-ui.spec.ts", "calendar-drag-ui.spec.ts", "day-card-ui.spec.ts", "page-change-ui.spec.ts",
+  "page-memory-ui.spec.ts", "press-and-wait-ui.spec.ts", "saved-in-place-ui.spec.ts",
+  "forget-family-ui.spec.ts", "message-theme-ui.spec.ts", "empty-states-ui.spec.ts",
 ];
 
 /**
@@ -209,12 +207,17 @@ export function isSerialMigrationSpec(name: string, source: string): boolean {
  * itself or through an e2e/ helper it imports, does the same with a stack
  * as without one, and has run already in the stack-free "Specs" check.
  *
+ * A name followed by `=` is not read but written, as in a stand-in
+ * container's environment ("POSTGREST_URL=http://rest:3000"): the update
+ * specs built on one took six minutes a run here for what "Specs (updater)"
+ * had checked already.
+ *
  * Deliberately not markers: JWT_SECRET and SERVICE_ROLE_KEY (specs set
  * them in-process to mint a token for a route handler they call directly)
  * and a `localhost:3000` in a fixture URL.
  */
 const STACK_MARKER =
-  /\b(FAMILY_CODE|PLAYWRIGHT_BASE_URL|POSTGREST_URL|SUPABASE_URL|hasServiceKey|SKIP_WITHOUT_DATABASE|HAS_STACK|DB_CONTAINER|dbContainer|acquireWholeDatabase)\b/;
+  /\b(FAMILY_CODE|PLAYWRIGHT_BASE_URL|POSTGREST_URL|SUPABASE_URL|hasServiceKey|SKIP_WITHOUT_DATABASE|HAS_STACK|DB_CONTAINER|dbContainer|acquireWholeDatabase)\b(?!=)/;
 const RELATIVE_IMPORT = /(?:from|import|require\s*\()\s*["'](\.{1,2}\/[^"']+)["']/g;
 
 /** Whether `file`, or an e2e/ module it imports, reads the stack (STACK_MARKER). */
@@ -265,6 +268,58 @@ export function ciList(list: CiList, specs: readonly SpecFile[]): string[] {
     case "dev-server": return [...ON_NEXT_DEV].sort();
     case "extended-mobile": return stackSpecs("mobile", specs);
   }
+}
+
+/**
+ * One runner's part of a list: `part` of `parts`, counted from 1. The files
+ * that took longest are dealt out first, each to the runner with the least so
+ * far, so the parts take about as long as each other. Playwright's own
+ * --shard cuts the list by the number of tests with every unit test first,
+ * and one half ran five minutes while the other ran twenty-six.
+ *
+ * A file without a time (a new one, or one too quick to be listed) counts as
+ * NEW_FILE seconds. Which part a file is in changes nothing but the wait.
+ * `ahead` is what part 1 has to do besides, in the same seconds.
+ */
+export function shardOf(names: readonly string[], seconds: Readonly<Record<string, number>>, part: number, parts: number, ahead = 0): string[] {
+  const cost = (n: string) => seconds[n] ?? NEW_FILE;
+  const all = Array.from({ length: parts }, (_, i) => ({ names: [] as string[], total: i === 0 ? ahead : 0 }));
+  for (const n of [...names].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
+    const least = all.reduce((a, b) => (b.total < a.total ? b : a));
+    least.names.push(n);
+    least.total += cost(n);
+  }
+  return all[part - 1].names.sort();
+}
+const NEW_FILE = 2;
+
+/** What the first runner of a list also runs (.github/workflows/e2e.yml), each in a command of its own. */
+const FIRST_PART_ALSO: Partial<Record<CiList, readonly CiList[]>> = {
+  chromium: ["serial"],
+  extended: ["extended-serial", "extended-mobile"],
+};
+/** Starting Playwright once more, before the first test. */
+const START = 5;
+
+/**
+ * The seconds FIRST_PART_ALSO costs part 1. Twice what the files take: they
+ * run on one worker, and a list's own files on two.
+ */
+export function aheadOf(list: CiList, specs: readonly SpecFile[], seconds: Readonly<Record<string, number>>): number {
+  const cost = (also: CiList) => ciList(also, specs).reduce((sum, n) => sum + (seconds[n] ?? 1), START);
+  return 2 * (FIRST_PART_ALSO[list] ?? []).reduce((sum, also) => sum + cost(also), 0);
+}
+
+/** The files `part` of `parts` of a list runs: what scripts/ci-stack-specs.mjs prints. */
+export function ciPart(
+  list: CiList,
+  specs: readonly SpecFile[],
+  times: Readonly<Record<"chromium" | "webkit", Readonly<Record<string, number>>>>,
+  part: number,
+  parts: number,
+): string[] {
+  const seconds = list === "webkit" ? times.webkit : times.chromium;
+  return shardOf(ciList(list, specs), seconds, part, parts, aheadOf(list, specs, seconds));
 }
 
 /** What the classification finds for `job`, as names inside e2e/, sorted. */

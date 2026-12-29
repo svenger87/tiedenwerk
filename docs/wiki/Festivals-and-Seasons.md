@@ -29,7 +29,7 @@ The community festivals, and Mother's and Father's Day, are never ticked for you
 
 | Festival | When it shows |
 |---|---|
-| Christmas (*Weihnachten*) | First Sunday of Advent to 6 January |
+| Christmas (*Weihnachten*) | First Sunday of Advent to 26 December |
 | New Year's Eve (*Silvester*) | 31 December until half past midnight; fireworks from midnight |
 | Easter, Orthodox Easter | Palm Sunday to Easter Monday |
 | Carnival (*Karneval*) | The week up to Shrove Tuesday |
@@ -47,11 +47,11 @@ The community festivals, and Mother's and Father's Day, are never ticked for you
 | Midsummer (*Mittsommer*) | Two days around 24 June |
 | Lunar New Year (*Mondneujahr*) | New Year's Eve to the Lantern Festival |
 | Ramadan, Eid al-Fitr, Eid al-Adha | The month (lanterns after sunset); three days; four days |
-| Hanukkah (*Chanukka*), Passover (*Pessach*), Purim, Sukkot | Eight nights, one more light each night; eight days; one day; seven days |
+| Hanukkah (*Chanukka*), Passover (*Pessach*), Purim, Sukkot | Each from dusk on the evening before: eight nights, one more light each night; eight days; one day; seven days |
 | Nowruz, Yalda Night, Diwali, Holi | From the eve; one night; five days; eve and day |
 | Dragon Boat Festival, Mid-Autumn Festival | One day each |
 
-When two overlap, the shorter one has its days: St Nicholas takes over from Christmas on 5–6 December, New Year's Eve on the 31st.
+When two overlap, the shorter one has its days: St Nicholas takes over from Christmas on 5–6 December.
 
 ## What changes
 

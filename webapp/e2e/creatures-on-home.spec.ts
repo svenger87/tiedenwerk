@@ -360,7 +360,7 @@ test("Home: off unless switched on, gone with animations off, still with reduced
   const home = codeOnly(read("src/components/creatures-on-home.tsx"));
   expect(home).toContain('if (on !== true || motion === "off" || kids.length === 0) return null;');
   expect(home).toContain('return <CreatureFloor kids={kids} still={motion !== "full"} placement="home" />;');
-  expect(home).toContain("const FRAME_MS = 1000 / 30;");
+  expect(home).toContain("!frameDue(now, last)"); // frame-cap.spec.ts
   // No steps while the page is hidden or the screensaver covers Home.
   expect(home).toContain('document.hidden || (placement === "home" && document.documentElement.hasAttribute("data-screensaver"));');
   expect(home).toContain('screensaver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-screensaver"] });');
@@ -369,9 +369,9 @@ test("Home: off unless switched on, gone with animations off, still with reduced
   // Home keeps the floor's height free at its bottom, so the creatures walk below the widgets.
   expect(home).toContain('const name = placement === "home" ? "--home-creature-floor" : "--idle-creature-floor";');
   expect(home).toContain("root.style.setProperty(name, `${floorHeight}px`);");
-  expect(read("src/app/page.tsx")).toContain('className="has-fab home-column ');
+  expect(read("src/components/home-column.tsx")).toContain("className={`has-fab home-column ");
   expect(read("src/app/globals.css")).toMatch(/html\[data-home-creatures\] \.home-column \{\s*padding-bottom: var\(--home-creature-floor\);/);
-  expect(home).toContain('className="pointer-events-auto flex size-full items-end justify-center rounded-full');
+  expect(home).toContain('className="no-press pointer-events-auto flex size-full items-end justify-center rounded-full');
   // A little smaller than the widget's: 50 to 72 px; a classic picture at 0.8 of that, as it fills its frame.
   expect(home).toContain("const size = Math.round(Math.min(72, Math.max(50, width / 18)));");
   expect(home).toContain("const PICTURE_SCALE = 0.8;");
@@ -400,7 +400,7 @@ test("Home: off unless switched on, gone with animations off, still with reduced
 
 test("the mood hook and settings: one family bedtime, re-read every minute; the switch and times on Settings -> Creatures", () => {
   const hook = codeOnly(read("src/hooks/use-creature-mood.ts"));
-  expect(hook).toContain("useSetting<unknown>(SETTINGS_KEYS.creatureBedtime, null, { refetchInterval: 60_000 })");
+  expect(hook).toContain("useSetting<unknown>(SETTINGS_KEYS.creatureBedtime, null, { backstop: true })");
   expect(hook).toContain("creatureMood({ personId, tasks: tasks ?? [], now: new Date(minute * MINUTE_MS), timeZone, bedtime })");
   const keys = read("src/lib/settings-keys.ts");
   expect(keys).toContain('creatureBedtime: "creature_bedtime",');
@@ -432,7 +432,7 @@ test("every string is there in every language", () => {
 test("the idle screen: the same floor, its own switch, off unless switched on; a tap there doesn't wake the screen", () => {
   const home = codeOnly(read("src/components/creatures-on-home.tsx"));
   expect(read("src/lib/settings-keys.ts")).toContain('creaturesOnIdle: "creatures_on_idle"');
-  expect(home).toContain("useSetting<unknown>(SETTINGS_KEYS.creaturesOnIdle, false, { refetchInterval: 60_000 })");
+  expect(home).toContain("useSetting<unknown>(SETTINGS_KEYS.creaturesOnIdle, false, { backstop: true })");
   expect(home).toContain('return <CreatureFloor kids={kids} still={motion !== "full"} placement="idle" dim={dim} />;');
   // The idle floor runs while the screensaver is up; Home's stops then.
   expect(home).toContain('(placement === "home" && document.documentElement.hasAttribute("data-screensaver"))');

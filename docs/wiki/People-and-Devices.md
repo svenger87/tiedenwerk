@@ -25,7 +25,7 @@ Marks the person as a school-schedule consumer: they become selectable in [Sched
 Tap the trash icon → confirm. Cascade behavior, current as of v1.4.0:
 
 - **Pocket-money account** (if any) — **permanently deleted**, balance and history included.
-- **School schedules** for them — **permanently deleted**.
+- **School schedules** for them, with changes for single days — **permanently deleted**.
 - **Events, todos, and birthdays** assigned to them — **kept, unassigned** (events become "family" events, todos become unassigned, birthdays stay but unlinked from the person).
 
 Deleting a person doesn't touch any device — devices and people are independent rows; see below to remove a device.
@@ -46,9 +46,13 @@ Deleting a person doesn't touch any device — devices and people are independen
 
 Each row shows an auto-detected icon, an editable name, an online indicator (green = active in the last 5 minutes, from a 60-second heartbeat), a "this device" badge, and edit/delete actions.
 
+### Connecting another device
+
+**Settings → Family code → Show QR code**, or the last page of the first setup, which also shows each device as soon as it has joined: scan it with the new device's camera. Tiedenwerk opens there with the family code filled in; name the device and tap *Join*. Or open the same address by hand and type the code. The QR code holds the family code, so show it only to people who may join. It works for devices that reach the address your board is open at; opened as `localhost` there is no QR code.
+
 ### Wall screen toggle
 
-For the display on the wall (called *Kiosk* up to 1.51): it goes back to Home by itself after ten minutes without a touch, hides the mouse pointer, and keeps the display on where the browser allows it, which needs `https` or the desktop app. Leave it off for phones and computers. A new device can say so straight away: *This is the wall screen* on the create and join pages. To keep kids from disabling it, set a [Settings PIN](Security-and-Threat-Model#the-settings-pin).
+For the display on the wall (called *Kiosk* up to 1.51): it goes back to Home by itself after ten minutes without a touch, also when a form in Settings is still open (what was typed there is gone; unsaved changes in the layout editor are kept), hides the mouse pointer, and keeps the display on where the browser allows it, which needs `https` or the desktop app. Leave it off for phones and computers. A new device can say so straight away: *This is the wall screen* on the create and join pages. To keep kids from disabling it, set a [Settings PIN](Security-and-Threat-Model#the-settings-pin).
 
 In a browser it's UI-only and doesn't add real security. On a PC running the [desktop app](Desktop-App) it also makes that PC a [wall screen](Wall-Screen): after a yes at the PC itself, the app fills the screen, starts with the computer and closes the ways out of it. Switching it off turns the app back into a window.
 
@@ -71,6 +75,10 @@ Under each device, **Layout** picks the arrangement of its screensaver and Home:
 ### Removing a device (revocation)
 
 Tap delete → confirm. The device's row is removed from the family — it can no longer read/write until it re-joins with the family code. **The device's local cookie isn't invalidated**, so a physically-present device just gets logged out, not bricked. You can't remove "this device" from the list (would lock yourself out); use **Settings → Leave family** on the active device instead. Devices that haven't pinged in 30+ days are good candidates to prune — Tiedenwerk doesn't auto-delete stale devices.
+
+### What a device keeps after it leaves
+
+Leaving the family, or being removed from it, deletes what the browser had stored of the family: the offline copy of the shopping list, product photos and other pictures, and what was last looked at. How the device is set up stays: theme, language, text size, animations and the favourites in its navigation bar. Changes to the shopping list that were still waiting for a connection are lost when you leave. A device that was removed keeps its own until it joins again; they are never sent to another family.
 
 ### When site data is cleared
 

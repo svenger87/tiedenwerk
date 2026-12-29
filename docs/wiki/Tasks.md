@@ -82,14 +82,14 @@ Deleted tasks, one or many, can be brought back straight away with **Undo**, and
 
 ## The task log
 
-**Settings → Data & safety → Task log** lists every tick and un-tick: when, on which screen, and whose turn it was. It also lists tasks that were created, edited, deleted or restored. Entries are kept for 90 days; you can choose 30 days, a year or for good.
+**Settings → Data & safety → Task log** lists every tick and un-tick: when, on which screen, and whose turn it was. It also lists tasks that were created, edited, deleted or restored. Entries are kept for 90 days; you can choose 30 days, a year or for good. How each day of a repeating task ended (done or missed) is kept just as long. After that the calendar no longer shows it. Points stay.
 
 ## Reminders
 
 Two kinds of push message, switched on per device in [Settings → Notifications](Notifications):
 
 1. **New tasks**: when a task is added, with the name of the person it is for. It goes to every other device that has this switched on, not only to that person's. Handing an existing task to somebody else sends nothing.
-2. **Daily reminder**: once a day, what is due today or overdue. It goes out at 08:00 UTC, which is 09:00 in Berlin in winter and 10:00 in summer.
+2. **Daily reminder**: once a day, what is due today or overdue. It goes out at 08:00 in the family's time zone (Settings → Language).
 
 Neither arrives during a device's quiet hours.
 

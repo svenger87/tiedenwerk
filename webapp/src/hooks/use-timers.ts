@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import type { Timer } from "@/types/database";
 import { timerState } from "@/lib/timer-math";
 import { applyOffset } from "@/lib/server-clock";
-import { alarmRinging } from "@/lib/timer-alarm";
+import { alarmRinging, bannerTimers } from "@/lib/timer-alarm";
+import { useLiveBackstop } from "./use-live-backstop";
 import { useServerClockOffset } from "./use-server-clock";
 
 const KEY = "timers";
@@ -30,6 +33,8 @@ function forget(qc: QueryClient, familyId: string | undefined, id: string) {
 
 export function useTimers() {
   const { family } = useFamilyStore();
+  const withTimers = useLiveBackstop(10_000, 60_000);
+  const idle = useLiveBackstop(30_000, 120_000);
   return useQuery({
     queryKey: [KEY, family?.id],
     enabled: Boolean(family?.id),
@@ -39,16 +44,13 @@ export function useTimers() {
       return ((await r.json()) as { timers: Timer[] }).timers;
     },
     /*
-      A backstop for dropped realtime messages, not the primary update path —
-      the realtime subscription is. This stack puts ~22 tables on one channel,
-      and its own e2e coverage documents that channel shedding load under
-      contention ("MessagePerSecondRateLimitReached"). Miss the message that a
-      timer was dismissed and a kiosk — which fires no focus or visibility
+      A backstop, not the primary update path — the change feed is. Miss that
+      a timer was dismissed and a kiosk — which fires no focus or visibility
       events to fall back on — shows an alarm nobody can silence from the
-      table's own screen. 10s while the family actually has timers running or
-      finished; 30s otherwise, so an idle board isn't polling for nothing.
+      table's own screen. More often while the family actually has timers
+      running or finished, and while live updates are down.
     */
-    refetchInterval: (query) => ((query.state.data?.length ?? 0) > 0 ? 10_000 : 30_000),
+    refetchInterval: (query) => ((query.state.data?.length ?? 0) > 0 ? withTimers : idle),
   });
 }
 
@@ -60,14 +62,14 @@ export function useTimers() {
  * repeating in (lib/timer-alarm.ts). A desktop display is held on only for
  * `ringing`: a timer nobody dismissed must not keep a panel lit all night.
  *
- * Exists so `ScreensaverProvider` can hold the screensaver off during an
- * alarm — see the call site in providers.tsx. It needs its own clock: unlike
+ * Exists so `ShellExtras` can hold the screensaver off during an
+ * alarm — see the call site in shell-extras.tsx. It needs its own clock: unlike
  * the widget, nothing else re-renders this hook's caller on a tick, so it
  * runs a 1-second interval of its own, active only while there is a timer
  * that has not yet ended or is still ringing (mirrors `hasRunning` in
  * timer-widget.tsx), and cleaned up once there isn't.
  */
-export function useTimerAlarms(): { finished: boolean; ringing: boolean } {
+export function useTimerAlarms(): { finished: boolean; ringing: boolean; banner: Timer[] } {
   const { data: timers = [] } = useTimers();
   const [now, setNow] = useState(() => new Date());
   // The same clock the widget rings on. Reading the browser's own clock here
@@ -76,14 +78,17 @@ export function useTimerAlarms(): { finished: boolean; ringing: boolean } {
   const serverNow = applyOffset(now, useServerClockOffset());
 
   const ringing = alarmRinging(timers, serverNow);
+  const banner = bannerTimers(timers, serverNow);
   const hasPending = ringing || timers.some((x) => timerState(x, serverNow) === "running");
+  // By the second for an alarm; once it is silent only the banner's hour is left to notice.
+  const tick = hasPending ? 1000 : banner.length > 0 ? 30_000 : null;
   useEffect(() => {
-    if (!hasPending) return;
-    const id = setInterval(() => setNow(new Date()), 1000);
+    if (tick === null) return;
+    const id = setInterval(() => setNow(new Date()), tick);
     return () => clearInterval(id);
-  }, [hasPending]);
+  }, [tick]);
 
-  return { finished: timers.some((x) => timerState(x, serverNow) === "finished"), ringing };
+  return { finished: timers.some((x) => timerState(x, serverNow) === "finished"), ringing, banner };
 }
 
 export function useStartTimer() {
@@ -117,6 +122,13 @@ export function useDismissTimer() {
     },
     onSuccess: (_data, id) => forget(qc, family?.id, id),
   });
+}
+
+/** Stop or dismiss a timer, and say so when it could not be: otherwise the button just does nothing. */
+export function useStopTimer(): (id: string) => void {
+  const t = useTranslations("timers");
+  const { mutate } = useDismissTimer();
+  return (id) => mutate(id, { onError: () => toast.error(t("dismissFailed")) });
 }
 
 /**
@@ -165,3 +177,4 @@ export function useDeleteTimer() {
     onSuccess: (_data, id) => forget(qc, family?.id, id),
   });
 }
+

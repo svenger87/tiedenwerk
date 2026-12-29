@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import {
   Newspaper,
   ExternalLink,
@@ -14,6 +13,7 @@ import {
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useState, useMemo } from "react";
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -43,6 +43,7 @@ interface TestResult {
 
 export default function NewsSettingsPage() {
   const t = useTranslations("settings.news");
+  const showSaved = useShowSaved();
   const tCommon = useTranslations("common");
   const { data: providers, isLoading: providersLoading } = useNewsProviders();
   const sourcesQuery = useNewsSources();
@@ -163,7 +164,7 @@ export default function NewsSettingsPage() {
       const next = new Set(selected);
       next.add(feed.id);
       persistSources(next);
-      toast.success(t("toastAdded"));
+      showSaved(feed.id, t("toastAdded"));
       resetForm();
     } catch (err) {
       // Every failure path ends here now — a silent one is what made this
@@ -204,12 +205,7 @@ export default function NewsSettingsPage() {
         />
 
         <SettingsLoadGate queries={[sourcesQuery, feedsQuery]}>
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="space-y-6"
-        >
+        <div className="space-y-6">
           {noneSelected && providers && (
             <Card className="p-4 border-warning/30 bg-warning/5">
               <p className="text-sm">{t("noneSelectedHint")}</p>
@@ -242,7 +238,7 @@ export default function NewsSettingsPage() {
               )}
 
               {feeds.map((feed) => (
-                <div key={feed.id} className="flex items-center gap-3 p-3">
+                <div key={feed.id} data-entry={feed.id} className="flex items-center gap-3 p-3">
                   <Rss className="size-4 shrink-0 text-muted-foreground" />
                   <div className="flex-1 min-w-0">
                     <Label
@@ -419,7 +415,7 @@ export default function NewsSettingsPage() {
                         key={p.id}
                         className="flex items-center justify-between gap-3 p-3"
                       >
-                        <div className="flex-1 min-w-0">
+                        <div className="flex flex-1 min-w-0 items-center">
                           <Label
                             htmlFor={`news-source-${p.id}`}
                             className="cursor-pointer font-medium"
@@ -431,9 +427,11 @@ export default function NewsSettingsPage() {
                               href={p.homepage}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="ml-2 inline-flex items-center text-2xs text-muted-foreground hover:text-foreground transition-colors"
+                              aria-label={t("openSite", { name: p.name })}
+                              // 44 px to tap, as tall as the row: the margin takes back what p-3 already gives.
+                              className="-my-3 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors"
                             >
-                              <ExternalLink className="size-3" />
+                              <ExternalLink className="size-3.5" aria-hidden="true" />
                             </a>
                           )}
                         </div>
@@ -453,7 +451,7 @@ export default function NewsSettingsPage() {
           <p className="text-xs text-muted-foreground text-center pt-2">
             {t("changesAutosave")} · {tCommon("seeOnDashboardOrNewsPage")}
           </p>
-        </motion.div>
+        </div>
         </SettingsLoadGate>
       </div>
     </main>

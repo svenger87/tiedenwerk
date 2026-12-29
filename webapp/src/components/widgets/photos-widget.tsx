@@ -8,6 +8,7 @@ import { Images } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { usePhotoLibrary } from "@/hooks/use-photo-library";
+import { useScreensaverCovers } from "@/hooks/use-screensaver-covers";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { PluginDiscoverCard } from "./plugin-discover-card";
 import { WidgetLoadFailed } from "@/components/widget-card";
@@ -41,16 +42,19 @@ export function useRotatingPhoto() {
   const enabled = useIsPluginEnabled("photos");
   // The newest dozen, as before the redesign: enough to rotate through, and
   // the page finds any of them (it looks a ?photo= link up page by page).
-  const { photos, isLoading, isError, screensaverOnly } = usePhotoLibrary({ first: 12 });
+  const { photos, isLoading, state, screensaverOnly } = usePhotoLibrary({ first: 12 });
+  // Connected, but with nothing to give right now: never "connect a source".
+  const isError = state === "error" || state === "asleep" || state === "notFound";
   const [activeIdx, setActiveIdx] = useState(0);
 
+  const covered = useScreensaverCovers();
   useEffect(() => {
-    if (photos.length <= 1) return;
+    if (covered || photos.length <= 1) return;
     const id = setInterval(() => {
       setActiveIdx((i) => (i + 1) % photos.length);
     }, ROTATE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [photos.length]);
+  }, [covered, photos.length]);
 
   const safeIdx = activeIdx >= photos.length ? 0 : photos.length ? activeIdx : 0;
   const photo = photos[safeIdx];

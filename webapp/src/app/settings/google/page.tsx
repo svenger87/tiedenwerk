@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import {
   Calendar,
@@ -15,15 +14,16 @@ import {
   TestTube2,
   Loader2,
   PartyPopper,
+  School,
   Recycle,
 } from "lucide-react";
+import { BusyIcon } from "@/components/busy-icon";
 import { Card } from "@/components/ui/card";
 import { IntegrationStatusBanner } from "@/components/integration-status-banner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
   Tooltip,
@@ -76,6 +76,9 @@ import { useFamilyStore } from "@/stores/family-store";
 import { useDraft } from "@/hooks/use-draft";
 
 import { addDays, startOfDay } from "date-fns";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
+import { closesSchool } from "@/lib/no-school-calendars";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function GoogleSettingsPage() {
   const t = useTranslations("settings.google");
@@ -86,7 +89,8 @@ export default function GoogleSettingsPage() {
   const { data: googleConfigured } = useGoogleConfigured();
   const { data: googleSetup } = useGoogleSetup();
   const isUnconfigured = googleConfigured === false;
-  const { data: googleStatus, isLoading: statusLoading } = useGoogleCalendarStatus();
+  const statusQuery = useGoogleCalendarStatus();
+  const { data: googleStatus } = statusQuery;
   const isConnected = !!googleStatus?.access_token;
   const { data: calendars, isLoading: calendarsLoading } = useGoogleCalendars(isConnected);
   const { data: people } = usePeople();
@@ -110,7 +114,7 @@ export default function GoogleSettingsPage() {
   const syncCalendar = useGoogleCalendarSync();
   const disconnectGoogle = useDisconnectGoogleCalendar();
   const updateMappingRules = useUpdateMappingRules();
-  const updateCalendar = useUpdateCalendar();
+  const updateCalendar = useUpdateCalendar({ meta: ANNOUNCE_FAILURE });
   const updateAutoSync = useUpdateAutoSync();
 
   // Local state
@@ -239,8 +243,9 @@ export default function GoogleSettingsPage() {
     try {
       await updateMappingRules.mutateAsync(newRules);
       rulesDraft.settle();
-    } catch {
+    } catch (err) {
       rulesDraft.reset();
+      if (err instanceof Error && err.message === "pin_required") return; // the page asks for the PIN
       toast.error(t("errorToastTitle"), {
         description: t("ruleAddFailedToast"),
       });
@@ -254,8 +259,9 @@ export default function GoogleSettingsPage() {
     try {
       await updateMappingRules.mutateAsync(newRules);
       rulesDraft.settle();
-    } catch {
+    } catch (err) {
       rulesDraft.reset();
+      if (err instanceof Error && err.message === "pin_required") return; // the page asks for the PIN
       toast.error(t("errorToastTitle"), {
         description: t("ruleDeleteFailedToast"),
       });
@@ -321,9 +327,8 @@ export default function GoogleSettingsPage() {
   };
 
   const enabledCount = enabledCalendarIds.length;
-  const isLoading = statusLoading;
 
-  if (isLoading) {
+  if (isUnread(statusQuery)) {
     return (
       <TooltipProvider>
         <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
@@ -334,8 +339,7 @@ export default function GoogleSettingsPage() {
               subtitle={t("subtitle")}
               className="mb-8"
             />
-            <Skeleton className="h-24 w-full rounded-xl mb-6" />
-            <Skeleton className="h-48 w-full rounded-xl" />
+            <SettingsLoadGate queries={[statusQuery]} />
           </div>
         </main>
       </TooltipProvider>
@@ -393,12 +397,7 @@ export default function GoogleSettingsPage() {
           {isConnected && (
             <>
               {/* Sync Status */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="mb-6"
-              >
+              <div className="mb-6">
                 <Card className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -416,11 +415,7 @@ export default function GoogleSettingsPage() {
                       onClick={handleSync}
                       disabled={syncCalendar.isPending}
                     >
-                      {syncCalendar.isPending ? (
-                        <Loader2 className="size-4 mr-2 animate-spin" />
-                      ) : (
-                        <RefreshCw className="size-4 mr-2" />
-                      )}
+                      <BusyIcon busy={syncCalendar.isPending} icon={RefreshCw} className="size-4 mr-2" />
                       {syncCalendar.isPending ? t("syncing") : t("syncNow")}
                     </Button>
                   </div>
@@ -435,15 +430,10 @@ export default function GoogleSettingsPage() {
                     </div>
                   )}
                 </Card>
-              </motion.div>
+              </div>
 
               {/* Auto Sync Toggle */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.25 }}
-                className="mb-6"
-              >
+              <div className="mb-6">
                 <Card id="auto-sync" data-setting="auto-sync" className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -484,25 +474,17 @@ export default function GoogleSettingsPage() {
                     </div>
                   )}
                 </Card>
-              </motion.div>
+              </div>
 
               {/* Birthdays from Google Contacts (#625) */}
               {family?.id && !googleStatus?.needs_reauth && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.28 }}
-                  className="mb-6"
-                >
+                <div className="mb-6">
                   <GoogleContactsCard familyId={family.id} formatTime={formatLastSync} />
-                </motion.div>
+                </div>
               )}
 
               {/* Calendars List */}
-              <motion.div id="calendars" data-setting="calendars"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
+              <div id="calendars" data-setting="calendars"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-3 px-1">
                   <h2 className="text-sm font-medium text-muted-foreground">
@@ -516,18 +498,15 @@ export default function GoogleSettingsPage() {
                       <Loader2 className="size-6 animate-spin text-muted-foreground" />
                     </div>
                   ) : calendars && calendars.length > 0 ? (
-                    calendars.map((calendar, index) => {
+                    calendars.map((calendar) => {
                       // Find local calendar that matches this Google calendar
                       const localCal = localCalendars?.find(
                         (lc) => lc.google_calendar_id === calendar.id
                       );
 
                       return (
-                        <motion.div
+                        <div
                           key={calendar.id}
-                          initial={{ opacity: 0, x: -20 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: 0.3 + index * 0.05 }}
                           className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="flex items-center gap-3 min-w-0">
@@ -587,6 +566,8 @@ export default function GoogleSettingsPage() {
                                         updateCalendar.mutate({
                                           id: localCal.id,
                                           is_holidays: !localCal.is_holidays,
+                                          // The other switch stays where it is.
+                                          closes_school: closesSchool(localCal),
                                         });
                                       }}
                                       className={`grid size-11 place-items-center rounded-xl transition-colors ${
@@ -600,6 +581,26 @@ export default function GoogleSettingsPage() {
                                   </TooltipTrigger>
                                   <TooltipContent>
                                     <p>{localCal.is_holidays ? t("holidaysTooltip") : t("markHolidaysTooltip")}</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                                {/* No school on its days */}
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <button aria-label={closesSchool(localCal) ? t("closesSchoolTooltip") : t("markClosesSchoolTooltip")} aria-pressed={closesSchool(localCal)}
+                                      onClick={() => {
+                                        updateCalendar.mutate({ id: localCal.id, closes_school: !closesSchool(localCal) });
+                                      }}
+                                      className={`grid size-11 place-items-center rounded-xl transition-colors ${
+                                        closesSchool(localCal)
+                                          ? "bg-primary/10 text-primary"
+                                          : "text-muted-foreground hover:bg-muted"
+                                      }`}
+                                    >
+                                      <School className="size-4" />
+                                    </button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>{closesSchool(localCal) ? t("closesSchoolTooltip") : t("markClosesSchoolTooltip")}</p>
                                   </TooltipContent>
                                 </Tooltip>
                                 {/* Waste collection calendar toggle */}
@@ -633,7 +634,7 @@ export default function GoogleSettingsPage() {
                               onCheckedChange={() => handleToggleCalendar(calendar.id)}
                             />
                           </div>
-                        </motion.div>
+                        </div>
                       );
                     })
                   ) : (
@@ -643,7 +644,7 @@ export default function GoogleSettingsPage() {
                     </div>
                   )}
                 </Card>
-              </motion.div>
+              </div>
 
             </>
           )}
@@ -669,10 +670,7 @@ export default function GoogleSettingsPage() {
               What stays gated is everything that genuinely needs Google —
               sync status, the calendar list, auto-sync. */}
           {/* Person Mapping Rules */}
-          <motion.div id="person-mapping" data-setting="person-mapping"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
+          <div id="person-mapping" data-setting="person-mapping"
             className="mt-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3 px-1">
@@ -777,14 +775,11 @@ export default function GoogleSettingsPage() {
               ) : (
                 mappingRules
                   .sort((a, b) => b.priority - a.priority)
-                  .map((rule, index) => {
+                  .map((rule) => {
                     const person = getPersonById(rule.person_id);
                     return (
-                      <motion.div
+                      <div
                         key={rule.id}
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.5 + index * 0.05 }}
                         className="flex items-center justify-between gap-2 p-4 [overflow-wrap:anywhere]"
                       >
                         <div className="flex items-center gap-3">
@@ -823,7 +818,7 @@ export default function GoogleSettingsPage() {
                         >
                           <Trash2 className="size-4" />
                         </Button>
-                      </motion.div>
+                      </div>
                     );
                   })
               )}
@@ -831,11 +826,7 @@ export default function GoogleSettingsPage() {
 
             {/* Test Results */}
             {showTestResults && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                className="mt-4"
-              >
+              <div className="mt-4">
                 <Card className="p-4">
                   <h3 className="text-sm font-medium mb-3">{t("testResultsHeading")}</h3>
                   <div className="flex flex-col gap-2">
@@ -874,17 +865,12 @@ export default function GoogleSettingsPage() {
                     )}
                   </div>
                 </Card>
-              </motion.div>
+              </div>
             )}
-          </motion.div>
+          </div>
 
           {/* Info */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5 }}
-            className="mt-6 p-4 rounded-xl bg-info/5 border border-info/10"
-          >
+          <div className="mt-6 p-4 rounded-xl bg-info/5 border border-info/10">
             <div className="flex gap-3">
               <AlertCircle className="size-5 text-info shrink-0" />
               <div className="text-sm">
@@ -894,7 +880,7 @@ export default function GoogleSettingsPage() {
                 </p>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {googleConfigured === true && (
             <div className="mt-6">

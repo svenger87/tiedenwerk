@@ -52,3 +52,61 @@
 # (allowance-pay-days-db.spec.ts).
 > ^procacl\|public\.pay_pocket_money_allowance_for\(p_account_id uuid, p_amount_cents integer, p_note text, p_expected_last timestamp with time zone, p_due date\)\|service_role\|EXECUTE\|f\|f$
 > ^procacl\|public\.(pocket_money_allowance_since|people_restored_allowance_since)\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|t$
+
+# 136_families_update_columns.sql: the browser renames its family and changes
+# nothing else on the row: UPDATE on two columns instead of the whole table
+# (families-grants.spec.ts).
+< ^relacl\|r\|public\.families\|authenticated\|UPDATE\|f$
+> ^colacl\|public\.families\.(name|updated_at)\|authenticated\|UPDATE\|f$
+
+# 137_notification_tables_server_only.sql: four tables only the server uses
+# leave the browser's reach, and the two triggers that queue a notification
+# for an added item or task run as their owner. Trigger functions with the
+# default grants: they cannot be called through /rpc
+# (notification-tables-db.spec.ts).
+< ^relacl\|r\|public\.(messages|notification_logs|scheduled_notifications|timers)\|authenticated\|[A-Z]+\|f$
+< ^procacl\|public\.notify_(shopping_item|todo)_inserted\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+> ^procacl\|public\.notify_(shopping_item|todo)_inserted\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|t$
+
+# 138_no_table_grants_without_sign_in.sql: `anon` loses every privilege on
+# tables and sequences in public, and the default ones on new tables
+# (anon-table-grants.spec.ts).
+< ^relacl\|[rS]\|public\.[a-z0-9_]+\|anon\|[A-Z]+\|f$
+< ^defacl\|postgres\|public\|[rS]\|anon\|[A-Z]+\|f$
+# 148_calendars_school_and_feed_address.sql: the trigger that keeps a calendar
+# feed's address to the server, SECURITY INVOKER with the default grants like
+# 131's; it cannot be called through /rpc (calendars-feed-address-db.spec.ts).
+> ^procacl\|public\.calendars_feed_address_server_only\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+
+# 149_events_unsent_changes.sql: the trigger that notes a change its Google or
+# CalDAV calendar has not got yet, SECURITY INVOKER with the default grants like
+# 131's (it cannot be called through /rpc), and the function that clears the
+# note, for the server only (events-unsent-db.spec.ts).
+> ^procacl\|public\.events_note_unsent\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+> ^procacl\|public\.event_change_sent\(p_event_id uuid, p_ticket timestamp with time zone, p_sent jsonb\)\|service_role\|EXECUTE\|f\|f$
+
+# 143_recipe_edits_keep_both.sql: an edit of a recipe saved whole. Called by
+# the browser through /rpc, SECURITY INVOKER: it writes what the caller could
+# write under row-level security. The two trigger functions are SECURITY
+# INVOKER with the default grants like 131's and cannot be called through
+# /rpc (recipe-edits-keep-both-db.spec.ts).
+> ^procacl\|public\.save_recipe_edit\(p_recipe_id uuid, p_rev uuid, p_fields jsonb, p_ingredients jsonb, p_tags_add text\[\], p_tags_remove text\[\]\)\|(authenticated|service_role)\|EXECUTE\|f\|f$
+> ^procacl\|public\.(recipes_track_content|recipe_parts_track_content)\(\)\|(PUBLIC|anon|authenticated|service_role)\|EXECUTE\|f\|f$
+
+# 144_todo_point_totals.sql: each child's points added up, a view the browser
+# and the server only read. It runs with the reader's rights, so the awards'
+# own policy decides what it adds up (todo-point-totals-db.spec.ts).
+> ^relacl\|v\|public\.todo_point_totals\|(authenticated|service_role)\|SELECT\|f$
+
+# 154_family_history_retention.sql: the nightly clean-up of what a family is
+# done with, callable by the server only (family-history-retention-db.spec.ts).
+> ^procacl\|public\.purge_family_history\(\)\|service_role\|EXECUTE\|f\|t$
+
+# 156_schedule_changes.sql: a lesson that is different on one day. Read and
+# written by the browser like schedules, for its own family's children only
+# (schedule-changes-db.spec.ts), and by the server.
+> ^policy\|public\.schedule_changes\|schedule_changes_family_scope\|PERMISSIVE\|public\|ALL\|
+> ^rls\|public\.schedule_changes\|t\|f$
+> ^relacl\|r\|public\.schedule_changes\|(authenticated|service_role)\|(SELECT|INSERT|UPDATE|DELETE)\|f$
+> ^   FROM people p$
+> ^  WHERE \(\(p\.id = schedule_changes\.person_id\) AND \(p\.family_id = schedule_changes\.family_id\) AND \(p\.deleted_at IS NULL\)\)\)\)\)(\||$)

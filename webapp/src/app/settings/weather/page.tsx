@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Cloud, Loader2, Check, RefreshCw } from "lucide-react";
@@ -22,9 +21,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { PageHeader } from "@/components/page-header";
 import { WeatherKeyCard } from "@/components/settings/install-key-cards";
 import { CityLocationPicker } from "@/components/settings/city-location-picker";
+import { checkLocation } from "@/lib/weather-location";
 import { WeatherEffectsSettings } from "@/components/settings/weather-effects-settings";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
-const DEFAULT_LOCATION: WeatherLocation = { type: "city", city: "Hamburg" };
+/** Nothing chosen yet: differs from every city, so any of them can be saved. */
+const UNSET: WeatherLocation = { type: "city", city: "" };
 
 // null/undefined lat/lon (unset) and NaN (in-progress coordinate input)
 // both mean "no value" here, so they compare equal to each other.
@@ -42,7 +44,8 @@ function isEqualLocation(a: WeatherLocation, b: WeatherLocation): boolean {
 
 export default function WeatherSettingsPage() {
   const t = useTranslations("settings.weather");
-  const { data: savedLocation, isLoading: locationLoading } = useWeatherLocation();
+  const locationQuery = useWeatherLocation();
+  const { data: savedLocation } = locationQuery;
   const { data: weatherData, refetch: refetchWeather } = useWeather();
   // Detect "no OpenWeatherMap key" (neither this family's nor the server's)
   // — the hook returns null (not an error) when the API responds with
@@ -50,7 +53,7 @@ export default function WeatherSettingsPage() {
   // until the first fetch resolves.
   const weatherUnconfigured = weatherData === null;
   const updateSetting = useUpdateSetting();
-  const { system: unitSystem } = useWeatherUnits();
+  const { system: unitSystem, query: unitsQuery } = useWeatherUnits();
 
   // Units save on tap rather than via the location Save button: it's
   // a two-state toggle whose effect is visible in the preview below
@@ -69,16 +72,17 @@ export default function WeatherSettingsPage() {
     }
   };
 
-  const [locationValue, setLocationValue] = useState<WeatherLocation>(DEFAULT_LOCATION);
+  const [locationValue, setLocationValue] = useState<WeatherLocation>(UNSET);
   // The last-saved value. Compared against locationValue to derive
   // hasChanges, so reverting an edit (or saving) disables the button again.
-  const [savedBaseline, setSavedBaseline] = useState<WeatherLocation>(DEFAULT_LOCATION);
+  const [savedBaseline, setSavedBaseline] = useState<WeatherLocation>(UNSET);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   // Tracks the baseline as of the previous savedLocation arrival, read
   // (not written) inside the effect below so the sync decision always
   // compares against pre-update state rather than a stale closure.
-  const previousBaselineRef = useRef<WeatherLocation>(DEFAULT_LOCATION);
+  const previousBaselineRef = useRef<WeatherLocation>(UNSET);
+  const [incomplete, setIncomplete] = useState(false);
 
   // Load saved settings on hydration (and after a successful save's refetch).
   useEffect(() => {
@@ -101,9 +105,14 @@ export default function WeatherSettingsPage() {
   const handleLocationChange = (next: WeatherLocation) => {
     setLocationValue(next);
     setSaved(false);
+    setIncomplete(false);
   };
 
   const handleSave = async () => {
+    if (checkLocation(locationValue) !== "ok") {
+      setIncomplete(true);
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -126,17 +135,9 @@ export default function WeatherSettingsPage() {
     }
   };
 
-  if (locationLoading) {
-    return (
-      <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 flex items-center justify-center safe-area-inset">
-        <Loader2 className="size-8 animate-spin text-muted-foreground" />
-      </main>
-    );
-  }
-
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg">
+      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg">
         <PageHeader
           icon={Cloud}
           title={t("title")}
@@ -147,84 +148,67 @@ export default function WeatherSettingsPage() {
         {/* Without a key nothing else here works, so the card comes first. */}
         {weatherUnconfigured && <WeatherKeyCard id="api-key" />}
 
-        <CityLocationPicker value={locationValue} onChange={handleLocationChange} />
+        <SettingsLoadGate queries={[locationQuery, unitsQuery]}>
+          <CityLocationPicker value={locationValue} onChange={handleLocationChange} incomplete={incomplete} />
 
-        {/* Unit system */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="mb-6"
-        >
-          <Card className="p-4">
-            <Label className="mb-1 block">{t("unitsLabel")}</Label>
-            <p className="text-xs text-muted-foreground mb-3">{t("unitsHint")}</p>
-            <RadioGroup
-              value={unitSystem}
-              onValueChange={(value) => void handleUnitsChange(value as UnitSystem)}
-              aria-label={t("unitsLabel")}
-              className="sm:grid-cols-2"
+          {/* Unit system */}
+          <div className="mb-6">
+            <Card className="p-4">
+              <Label className="mb-1 block">{t("unitsLabel")}</Label>
+              <p className="text-xs text-muted-foreground mb-3">{t("unitsHint")}</p>
+              <RadioGroup
+                value={unitSystem}
+                onValueChange={(value) => void handleUnitsChange(value as UnitSystem)}
+                aria-label={t("unitsLabel")}
+                className="sm:grid-cols-2"
+              >
+                {(["metric", "imperial"] as const).map((system) => (
+                  <div key={system} className="settings-choice">
+                    <RadioGroupItem id={`units-${system}`} value={system} />
+                    <Label htmlFor={`units-${system}`}>
+                      <span>{t(system === "metric" ? "unitsMetric" : "unitsImperial")}</span>
+                      <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                        {UNIT_LABELS[system].temperature} · {UNIT_LABELS[system].speed} ·{" "}
+                        {UNIT_LABELS[system].distance}
+                      </span>
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </Card>
+          </div>
+
+          {/* Save Button */}
+          <div className="mb-6">
+            <Button
+              onClick={handleSave}
+              disabled={!hasChanges || isSaving}
+              className="h-auto min-h-11 w-full whitespace-normal"
             >
-              {(["metric", "imperial"] as const).map((system) => (
-                <div key={system} className="settings-choice">
-                  <RadioGroupItem id={`units-${system}`} value={system} />
-                  <Label htmlFor={`units-${system}`}>
-                    <span>{t(system === "metric" ? "unitsMetric" : "unitsImperial")}</span>
-                    <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                      {UNIT_LABELS[system].temperature} · {UNIT_LABELS[system].speed} ·{" "}
-                      {UNIT_LABELS[system].distance}
-                    </span>
-                  </Label>
-                </div>
-              ))}
-            </RadioGroup>
-          </Card>
-        </motion.div>
-
-        {/* Save Button */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mb-6"
-        >
-          <Button
-            onClick={handleSave}
-            disabled={!hasChanges || isSaving}
-            className="h-auto min-h-11 w-full whitespace-normal"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="size-4 mr-2 animate-spin" />
-                {t("savingLabel")}
-              </>
-            ) : saved ? (
-              <>
-                <Check className="size-4 mr-2" />
-                {t("savedLabel")}
-              </>
-            ) : (
-              t("saveButton")
-            )}
-          </Button>
-        </motion.div>
+              {isSaving ? (
+                <>
+                  <Loader2 className="size-4 mr-2 animate-spin" />
+                  {t("savingLabel")}
+                </>
+              ) : saved ? (
+                <>
+                  <Check className="size-4 mr-2" />
+                  {t("savedLabel")}
+                </>
+              ) : (
+                t("saveButton")
+              )}
+            </Button>
+          </div>
+        </SettingsLoadGate>
 
         {/* Weather effects on Home: saved on tap, like the units (the Save button above is the location's) */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-          className="mb-6"
-        >
+        <div className="mb-6">
           <WeatherEffectsSettings units={unitSystem} />
-        </motion.div>
+        </div>
 
         {/* Weather Preview */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
+        <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
             <h2 className="text-sm font-medium text-muted-foreground">
               {t("previewHeading")}
@@ -240,7 +224,7 @@ export default function WeatherSettingsPage() {
             </Button>
           </div>
           <Weather />
-        </motion.div>
+        </div>
 
         {!weatherUnconfigured && (
           <div className="mt-6">

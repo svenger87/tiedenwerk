@@ -119,7 +119,8 @@ families  (id, name, join_code)
    │     ├── recipe_tags + recipe_tag_assignments
    │     └── meal_plans → meal_plan_entries
    ├── subjects (school subjects)
-   │     └── schedules     weekly per-person periods
+   │     ├── schedules          weekly per-person periods, for A and B weeks
+   │     └── schedule_changes   a lesson that is different on one day
    ├── birthdays
    ├── notes
    └── settings (key, value JSONB)
@@ -129,7 +130,7 @@ families  (id, name, join_code)
 
 The browser talks to PostgREST directly, so the Next.js API is not in that request path and can't police it. The database does. Row-level security is **on** for every family-scoped table (52 of the 59 tables in `public`), and every policy resolves the caller's family from a `family_id` claim on the request's JWT:
 
-- **The anon key that ships in the browser bundle carries no `family_id`**, so on its own it reads nothing.
+- **The anon key that ships in the browser bundle carries no `family_id`**, so on its own it reads nothing; its role, `anon`, holds no privilege on any table.
 - **A device that has joined gets a family-scoped token** from `/api/session/token`, which is gated by the HttpOnly device-session cookie. The token is signed with the stack's JWT secret, lasts an hour, and the client refreshes it well before then, so a kiosk never needs attention (`src/lib/family-jwt.ts`, `src/lib/db/family-token.ts`).
 - **The service role bypasses RLS.** Every API route and cron job uses it and establishes the family server-side, so RLS is the backstop for the direct-PostgREST path, not a replacement for the `family_id` filtering in the routes.
 
@@ -164,7 +165,7 @@ The migration is `migrations/056_soft_delete.sql`, numbered **after** `migration
 
 `webapp/docker/init.sql` runs **once**, on first DB init. Every schema change since ships as a numbered `webapp/docker/migrations/NNN_topic.sql` file, applied in numeric order. Numbers sort the same in every shell and locale, which the old alphabetical `migration_zzz_*.sql` names did not.
 
-**One runner, `webapp/docker/migrate.sh`, applies them.** The webapp container calls it on every start (from `webapp-entrypoint.sh`), which works for deployments that never invoke `start.sh` (image-only, Watchtower, Diun); `./start.sh migrate` calls the same script from the host. It records each file with its checksum in `tiedenwerk.schema_migrations` and applies only files that are new or whose content changed, so a start with nothing new runs no migration SQL. Because an edited file is applied again, every migration must stay idempotent (`IF NOT EXISTS` / `IF EXISTS` guards, `CREATE OR REPLACE`). The container refuses to start the app if a migration fails rather than serving against a half-applied schema, and after applying anything it issues `NOTIFY pgrst, 'reload schema'` so new columns are queryable without restarting PostgREST. `start.sh up` watches that log rather than applying anything itself: until 1.8.0 it applied the same files from the host *at the same time*, and the two runners collided (issue #152).
+**One runner, `webapp/docker/migrate.sh`, applies them.** The webapp container calls it on every start (from `webapp-entrypoint.sh`), which works for deployments that never invoke `start.sh` (image-only, Watchtower, Diun); `./start.sh migrate` calls the same script from the host. It records each file with its checksum in `tiedenwerk.schema_migrations` and applies only files that are new or whose content changed, so a start with nothing new runs no migration SQL. Because an edited file is applied again, every migration must stay idempotent (`IF NOT EXISTS` / `IF EXISTS` guards, `CREATE OR REPLACE`). Each file and its record are one transaction, so a file that fails halfway leaves nothing behind (a file marked `-- no-transaction:` and a few older ones that open their own are the exceptions), and two runs at once take turns, file by file, on a database lock. The container refuses to start the app if a migration fails rather than serving against a half-applied schema, and after applying anything it issues `NOTIFY pgrst, 'reload schema'` so new columns are queryable without restarting PostgREST. `start.sh up` watches that log rather than applying anything itself: until 1.8.0 it applied the same files from the host *at the same time*, and the two runners collided (issue #152).
 
 ### Typed access
 

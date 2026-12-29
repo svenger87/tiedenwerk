@@ -5,6 +5,10 @@
  * `e2e/pocket-money-runs.spec.ts` drives these with a fake client to pin what
  * each one asks the database to do.
  *
+ * An account that fails does not stop the others. Each run counts them as
+ * `failed`, which is how a run in which none worked is noticed
+ * (lib/job-runs.ts).
+ *
  * Every balance change here is one SQL call
  * (`docker/migrations/063_pocket_money_booking.sql`, the allowance's in
  * `134_allowance_pay_days.sql`):
@@ -18,19 +22,20 @@
  *   checks it is still pending, books, and records the decision together.
  */
 
+import type { DbClient } from "@/lib/db/postgrest";
 import { applyDailyAccrual } from "@/lib/pocket-money/interest";
 import { allowanceDue, allowanceSchedule } from "@/lib/pocket-money/allowance";
 import { familyDateKey, familyTimeZone } from "@/lib/family-time";
 import { accruePendingInterest, commitPendingInterest, type RpcClient } from "@/lib/pocket-money/booking";
 
 /** The admin client, as far as these runs use it: table reads and RPCs. */
-export type PocketMoneyClient = RpcClient & { from: (table: string) => any };
+export type PocketMoneyClient = RpcClient & Pick<DbClient, "from">;
 
 /**
  * Pay every account whose allowance has fallen due, by its family's calendar:
  * today's pay day, or once for one that passed while the server was off.
  */
-export async function processAllowance(client: PocketMoneyClient, now: Date): Promise<{ deposited: number } | { error: string }> {
+export async function processAllowance(client: PocketMoneyClient, now: Date): Promise<{ deposited: number; failed: number } | { error: string }> {
   const { data: accounts, error } = await client
     .from("pocket_money_accounts")
     .select("id, family_id, weekly_allowance_cents, allowance_day_of_week, allowance_interval_days, allowance_month_day, allowance_since, last_allowance_at, last_allowance_due, people!inner(deleted_at)")
@@ -45,12 +50,13 @@ export async function processAllowance(client: PocketMoneyClient, now: Date): Pr
 
   const todayOf = new Map<string, string>();
   let deposited = 0;
+  let failed = 0;
   for (const acct of accounts ?? []) {
     // One account that cannot be worked out must not cost the others their pay day.
     try {
       let today = todayOf.get(acct.family_id);
       if (!today) {
-        today = familyDateKey(now, await familyTimeZone(acct.family_id, client as unknown as Parameters<typeof familyTimeZone>[1]));
+        today = familyDateKey(now, await familyTimeZone(acct.family_id, client as DbClient));
         todayOf.set(acct.family_id, today);
       }
       // Whether a pay day is open is allowanceDue's answer
@@ -80,20 +86,22 @@ export async function processAllowance(client: PocketMoneyClient, now: Date): Pr
       });
       if (payErr) {
         console.error("[cron/process-allowance] payment error:", payErr.message);
+        failed++;
         continue;
       }
       if ((paid as { ok?: unknown } | null)?.ok !== true) continue; // another run paid this day
       deposited++;
     } catch (err) {
       console.error(`[cron/process-allowance] account ${acct.id} skipped:`, err);
+      failed++;
     }
   }
 
-  return { deposited };
+  return { deposited, failed };
 }
 
 /** Move pending interest into the balance, at most once per ~24 hours per account. */
-export async function commitInterest(client: PocketMoneyClient, now: Date): Promise<{ committed: number } | { error: string }> {
+export async function commitInterest(client: PocketMoneyClient, now: Date): Promise<{ committed: number; failed: number } | { error: string }> {
   // Commit interest *daily* — cron fires hourly, but the per-account
   // 23h dedup guard below restricts to one commit per ~24h window.
   // The legacy `interest_committed_day_of_week` column stays on the
@@ -119,6 +127,7 @@ export async function commitInterest(client: PocketMoneyClient, now: Date): Prom
   const recentSinceIso = new Date(now.getTime() - 23 * 60 * 60 * 1000).toISOString();
 
   let committed = 0;
+  let failed = 0;
   for (const acct of accounts ?? []) {
     const amount = acct.pending_interest_cents;
     if (amount <= 0) continue;
@@ -147,18 +156,20 @@ export async function commitInterest(client: PocketMoneyClient, now: Date): Prom
     if (!result.ok) {
       if (result.error === "failed") console.error("[cron/commit-interest] commit error:", result.message);
       else if (result.error !== "nothing_pending") console.error("[cron/commit-interest] commit refused:", result.error);
+      // Nothing pending any more: another run booked it.
+      if (result.error !== "nothing_pending") failed++;
       continue;
     }
     committed++;
   }
 
-  return { committed };
+  return { committed, failed };
 }
 
 /** Accrue one day's interest into pending, once per UTC date. */
 export async function accrueInterest(
   client: PocketMoneyClient, now: Date,
-): Promise<{ updated: number; processed: number } | { error: string }> {
+): Promise<{ updated: number; processed: number; failed: number } | { error: string }> {
   const today = now.toISOString().slice(0, 10); // YYYY-MM-DD UTC
 
   const { data: accounts, error } = await client
@@ -173,6 +184,7 @@ export async function accrueInterest(
   }
 
   let updated = 0;
+  let failed = 0;
   for (const acct of accounts ?? []) {
     if (acct.last_accrued_date === today) continue; // already done
     // Carry the sub-cent fraction instead of flooring it away each day.
@@ -192,13 +204,14 @@ export async function accrueInterest(
     });
     if (!accrued.ok) {
       console.error("[cron/accrue-interest] update error:", accrued.message);
+      failed++;
       continue;
     }
     if (!accrued.accrued) continue; // another run accrued today meanwhile
     updated++;
   }
 
-  return { updated, processed: accounts?.length ?? 0 };
+  return { updated, processed: accounts?.length ?? 0, failed };
 }
 
 export interface WithdrawalDecision {
@@ -265,31 +278,31 @@ export async function decideWithdrawalOnce(
   const { data: accounts, error: accountsError } = await client
     .from("pocket_money_accounts").select("id").eq("family_id", input.familyId);
   if (accountsError) return { status: 500, body: { error: accountsError.message } };
-  const accountIds = ((accounts ?? []) as { id: string }[]).map((a) => a.id);
+  const accountIds = (accounts ?? []).map((a) => a.id);
   if (accountIds.length === 0) return decideWithdrawal(client, input);
 
   const { data: req } = await client
     .from("pocket_money_withdrawal_requests").select("related_goal_id, account_id, status")
     .eq("id", input.requestId).in("account_id", accountIds).maybeSingle();
-  const goalId = (req as { related_goal_id?: string | null } | null)?.related_goal_id;
+  const goalId = req?.related_goal_id;
   // No goal, or not this family's: the function answers as it always has.
-  if (!req || !goalId || (req as { status?: string }).status !== "pending") return decideWithdrawal(client, input);
+  if (!req || !goalId || req.status !== "pending") return decideWithdrawal(client, input);
 
   const { data: goal } = await client
     .from("pocket_money_goals").select("status")
-    .eq("id", goalId).eq("account_id", (req as { account_id: string }).account_id)
+    .eq("id", goalId).eq("account_id", req.account_id)
     .is("deleted_at", null).maybeSingle();
   // No live goal of this account (in the recycle bin, or never the account's):
   // there is nothing left to buy, and the function would not notice.
   if (!goal) return { status: 409, body: { error: "goal_closed" } };
-  const was = (goal as { status: string }).status;
+  const was = goal.status;
   if (!(OPEN_GOAL as readonly string[]).includes(was)) return { status: 409, body: { error: "goal_closed" } };
 
   const { data: claimed, error: claimError } = await client
     .from("pocket_money_goals").update({ status: "bought" })
     .eq("id", goalId).eq("status", was).is("deleted_at", null).select("id");
   if (claimError) return { status: 500, body: { error: claimError.message } };
-  if (!claimed || (claimed as unknown[]).length === 0) return { status: 409, body: { error: "goal_closed" } };
+  if (!claimed || claimed.length === 0) return { status: 409, body: { error: "goal_closed" } };
 
   const result = await decideWithdrawal(client, input);
   if (result.status !== 200) {

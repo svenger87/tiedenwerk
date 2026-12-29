@@ -14,7 +14,37 @@
 // In dev (where the substitution doesn't happen), the literal tokens stay
 // and act as a single dev cache that doesn't auto-evict.
 const CACHE_NAME = 'tiedenwerk-__TIEDENWERK_VERSION__-__TIEDENWERK_REVISION__';
-const OFFLINE_URL = '/offline';
+
+// The photos on the shopping list, in a cache of their own: they are for the
+// shop, where there may be no network, so an update of the app keeps them.
+// Signing out deletes it (src/lib/shopping-photos.ts). The server keeps these
+// pictures small (600 px); anything larger than the limit is not kept.
+const PHOTO_CACHE = 'tiedenwerk-shopping-photos';
+const PHOTO_PREFIX = '/storage/v1/object/public/shopping-images/';
+const PHOTO_LIMIT = 100;
+const PHOTO_MAX_BYTES = 500000;
+
+async function keepPhoto(cache, request, response) {
+  if ((await response.clone().blob()).size > PHOTO_MAX_BYTES) return;
+  await cache.put(request, response);
+  // Storing one again moves it to the end, so the first are the ones not seen for longest.
+  const kept = await cache.keys();
+  await Promise.all(kept.slice(0, Math.max(0, kept.length - PHOTO_LIMIT)).map((old) => cache.delete(old)));
+}
+
+// The kept photo at once, refreshed behind it; else from the network.
+async function photo(event) {
+  const { request } = event;
+  const cache = await caches.open(PHOTO_CACHE);
+  const cached = await cache.match(request);
+  const fresh = fetch(request).then((response) => {
+    if (response.ok) event.waitUntil(keepPhoto(cache, request, response.clone()).catch(() => {}));
+    return response;
+  });
+  if (!cached) return fresh;
+  event.waitUntil(fresh.catch(() => {}));
+  return cached;
+}
 
 // Assets to cache immediately on install
 const PRECACHE_ASSETS = [
@@ -46,6 +76,12 @@ const API_PREFIXES = ['/rest/v1/', '/auth/v1/', '/storage/v1/', '/realtime/v1/']
 
 function isApiPath(pathname) {
   return API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+// Not in dev: there the literal token is still in CACHE_NAME, the one cache is
+// never dropped, and a chunk keeps its name when its source changes.
+function isBuildFile(pathname) {
+  return pathname.startsWith('/_next/static/') && !CACHE_NAME.includes('__');
 }
 
 function navigationFallbackFor(url) {
@@ -113,7 +149,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((name) => name !== CACHE_NAME)
+          .filter((name) => name !== CACHE_NAME && name !== PHOTO_CACHE)
           .map((name) => {
             console.log('[SW] Deleting old cache:', name);
             return caches.delete(name);
@@ -175,6 +211,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (request.destination === 'image' && url.pathname.startsWith(PHOTO_PREFIX)) {
+    event.respondWith(photo(event));
+    return;
+  }
+
   // For static assets (JS, CSS, images) - cache first
   if (
     request.destination === 'script' ||
@@ -185,14 +226,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) {
-          // Return cached version and update in background
+          // A build file has its content's hash in its name, so the copy is
+          // the file: fetching and storing it again on every page load only
+          // wears out the storage of a wall screen.
+          if (isBuildFile(url.pathname)) return cached;
+          // Anything else keeps its name when it changes: return the cached
+          // version and update in background. Offline, the copy stays.
           fetch(request).then((response) => {
             if (response.ok) {
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(request, response);
-              });
+              return caches.open(CACHE_NAME).then((cache) => cache.put(request, response));
             }
-          });
+          }).catch(() => {});
           return cached;
         }
 
@@ -472,218 +516,4 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       }
     })()
   );
-});
-
-// ===================
-// BACKGROUND SYNC FOR OFFLINE QUEUE
-// ===================
-
-const OFFLINE_DB_NAME = 'FamilyCalendarOffline';
-const OFFLINE_DB_VERSION = 1;
-
-// Open the offline queue database
-function openOfflineDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-    request.onupgradeneeded = (event) => {
-      const db = event.target.result;
-      if (!db.objectStoreNames.contains('offlineQueue')) {
-        const queueStore = db.createObjectStore('offlineQueue', { keyPath: 'id' });
-        queueStore.createIndex('by-timestamp', 'timestamp');
-        queueStore.createIndex('by-status', 'status');
-        queueStore.createIndex('by-family', 'familyId');
-      }
-      if (!db.objectStoreNames.contains('localItems')) {
-        const localStore = db.createObjectStore('localItems', { keyPath: 'localId' });
-        localStore.createIndex('by-family', 'familyId');
-      }
-      if (!db.objectStoreNames.contains('syncMetadata')) {
-        db.createObjectStore('syncMetadata', { keyPath: 'key' });
-      }
-    };
-  });
-}
-
-// Get pending operations from the queue
-async function getPendingOperations() {
-  try {
-    const db = await openOfflineDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('offlineQueue', 'readonly');
-      const store = tx.objectStore('offlineQueue');
-      const request = store.getAll();
-      request.onsuccess = () => {
-        const ops = request.result.filter(op => op.status === 'pending' || op.status === 'failed');
-        resolve(ops.sort((a, b) => a.timestamp - b.timestamp));
-      };
-      request.onerror = () => reject(request.error);
-      tx.oncomplete = () => db.close();
-    });
-  } catch (e) {
-    console.error('[SW] Failed to get pending operations:', e);
-    return [];
-  }
-}
-
-// Update operation status
-async function updateOperationStatus(id, status, error = null) {
-  try {
-    const db = await openOfflineDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('offlineQueue', 'readwrite');
-      const store = tx.objectStore('offlineQueue');
-      const getRequest = store.get(id);
-      getRequest.onsuccess = () => {
-        if (getRequest.result) {
-          const updated = {
-            ...getRequest.result,
-            status,
-            retryCount: status === 'failed' ? (getRequest.result.retryCount || 0) + 1 : getRequest.result.retryCount,
-            lastError: error,
-          };
-          store.put(updated);
-        }
-      };
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (e) {
-    console.error('[SW] Failed to update operation status:', e);
-  }
-}
-
-// Remove operation from queue
-async function removeOperation(id) {
-  try {
-    const db = await openOfflineDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('offlineQueue', 'readwrite');
-      const store = tx.objectStore('offlineQueue');
-      store.delete(id);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (e) {
-    console.error('[SW] Failed to remove operation:', e);
-  }
-}
-
-// Execute a single operation
-async function executeOperation(operation) {
-  const { type, table, data, familyId } = operation;
-
-  try {
-    let response;
-
-    switch (type) {
-      case 'create':
-        response = await fetch(`/api/${table}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...data.payload,
-            family_id: familyId,
-          }),
-        });
-        break;
-
-      case 'update':
-        if (!data.serverId) {
-          throw new Error('No server ID for update');
-        }
-        response = await fetch(`/api/${table}/${data.serverId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data.payload),
-        });
-        break;
-
-      case 'delete':
-        if (!data.serverId) {
-          throw new Error('No server ID for delete');
-        }
-        response = await fetch(`/api/${table}/${data.serverId}`, {
-          method: 'DELETE',
-        });
-        break;
-
-      default:
-        throw new Error(`Unknown operation type: ${type}`);
-    }
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-}
-
-// Process the offline queue
-async function processOfflineQueue() {
-  console.log('[SW] Processing offline queue...');
-
-  const operations = await getPendingOperations();
-  if (operations.length === 0) {
-    console.log('[SW] No pending operations');
-    return;
-  }
-
-  console.log(`[SW] Found ${operations.length} pending operations`);
-
-  let syncedCount = 0;
-  let failedCount = 0;
-
-  for (const operation of operations) {
-    await updateOperationStatus(operation.id, 'syncing');
-
-    const result = await executeOperation(operation);
-
-    if (result.success) {
-      await removeOperation(operation.id);
-      syncedCount++;
-    } else {
-      await updateOperationStatus(operation.id, 'failed', result.error);
-      failedCount++;
-    }
-  }
-
-  console.log(`[SW] Sync complete: ${syncedCount} synced, ${failedCount} failed`);
-
-  // Notify all clients about sync completion
-  const clients = await self.clients.matchAll();
-  clients.forEach(client => {
-    client.postMessage({
-      type: 'SYNC_COMPLETE',
-      syncedCount,
-      failedCount,
-    });
-  });
-}
-
-// Handle background sync event
-self.addEventListener('sync', (event) => {
-  console.log('[SW] Sync event:', event.tag);
-
-  if (event.tag === 'shopping-sync' || event.tag === 'offline-queue-sync') {
-    event.waitUntil(processOfflineQueue());
-  }
-});
-
-// Handle message to trigger sync manually
-self.addEventListener('message', async (event) => {
-  if (event.data?.type === 'TRIGGER_SYNC') {
-    console.log('[SW] Manual sync triggered');
-    await processOfflineQueue();
-  }
 });

@@ -288,13 +288,14 @@ export default function PocketMoneyPage() {
   );
   const header = (
     <PageHeader
+      backHref="/"
       title={t("title")}
       icon={PiggyBank}
       className="max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:[&>div:last-child]:w-auto max-sm:[&>div:last-child]:shrink-0"
       actions={manage}
     />
   );
-  const column = "mx-auto w-full max-w-3xl space-y-6 p-4 pt-4 sm:p-6 safe-area-inset";
+  const column = "mx-auto w-full max-w-3xl space-y-6 p-4 md:p-8 safe-area-inset";
 
   // A failed load is not "no accounts": that told a family with money in
   // the bank to go and set an account up. Said as a failure, with a retry.
@@ -329,6 +330,7 @@ export default function PocketMoneyPage() {
         <EmptyState
           icon={PiggyBank}
           title={t("noAccountsYet")}
+          description={t("noAccountsHint")}
           action={{ label: t("goToSettings"), onClick: () => router.push("/settings/pocket-money") }}
         />
       </main>
@@ -469,7 +471,7 @@ export default function PocketMoneyPage() {
             // A visible affordance rather than a 10px instruction telling a
             // child that something is tappable (audit KB-59). The border makes
             // the target legible on its own; the hint text is gone.
-            className="flex flex-col items-center gap-0.5 rounded-xl border border-border/70 px-4 py-2 transition hover:bg-white/[0.04] hover:border-border active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-month-primary/50"
+            className="flex flex-col items-center gap-0.5 rounded-xl border border-border/70 px-4 py-2 transition hover:bg-white/[0.04] hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-month-primary/50"
             aria-label={t("stagesSheetOpenAria")}
           >
             <p className="text-xl font-bold flex items-center gap-2">

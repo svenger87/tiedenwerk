@@ -24,20 +24,20 @@ test("the weather's own drawing is exactly the code it was before the festivals 
   // to the scene: the same particles, sprites, lightning and heat, line for
   // line (diffed against 6bb59951 when it was split). The hash makes any
   // change to it a deliberate one: update it with the change, not instead of
-  // looking at it. Last changed when its colours came from effectPalette
-  // (the light theme's palette; the dark one draws exactly as before).
+  // looking at it. Last changed when its canvas got a limit on its pixels
+  // (weatherCanvasDensity: up to 1920x1200 it draws exactly as before).
   const source = read("src/components/weather-effects.tsx");
   const body = source.slice(source.indexOf("function weatherLayer("), source.indexOf("  return {\n    resize,"));
   const lines = body.split("\n").map((l) => l.trim()).filter(Boolean);
-  expect(lines.length).toBe(254);
-  expect(createHash("sha256").update(lines.join("\n")).digest("hex")).toBe("5a0eb22a7f6db5046e03c54cb73017b94ff198c8f0a7207b339b2f1f3682c53f");
+  expect(lines.length).toBe(255);
+  expect(createHash("sha256").update(lines.join("\n")).digest("hex")).toBe("11ae234018b4574ea0786e1121f81a4f11369c0d475c338f200cb2f81de4e10a");
 });
 
 test("one scene: the weather's clock, frame cap and pause drive the visitor too", () => {
   const code = scene();
   // One requestAnimationFrame loop, capped at 30 fps, drawing the weather and then the visitor.
   expect(code.match(/window\.requestAnimationFrame\(tick\)/g)?.length).toBe(2);
-  expect(code.match(/if \(t - last < FRAME_MS\) return;/g)?.length).toBe(1);
+  expect(code.match(/if \(!frameDue\(t, last\)\) return;/g)?.length).toBe(1);
   expect(code).toMatch(/weather\?\.draw\(t, dt\);\s*drawVisitor\(t, dt\);/);
   // With no weather showing, the loop runs only for a pass, and nothing at all while hidden.
   expect(code).toContain("if (!weather && !pass) stop();");
@@ -170,10 +170,10 @@ test("<html data-festival> before first paint, while the festival this device la
     });
     return attrs;
   };
-  const advent = { id: "christmas", stage: null, start: "2026-11-29", end: "2027-01-06" };
+  const advent = { id: "christmas", stage: null, start: "2026-11-29", end: "2026-12-26" };
   expect(run(advent, new Date(2026, 11, 2, 9))).toEqual({ "data-festival": "christmas" });
-  expect(run(advent, new Date(2027, 0, 6, 9))).toEqual({ "data-festival": "christmas" });
-  expect(run(advent, new Date(2027, 0, 7, 9))).toEqual({});
+  expect(run(advent, new Date(2026, 11, 26, 9))).toEqual({ "data-festival": "christmas" });
+  expect(run(advent, new Date(2026, 11, 27, 9))).toEqual({});
   expect(run({ id: "st-nicholas", stage: "eve", start: "2026-12-05", end: "2026-12-06" }, new Date(2026, 11, 5, 18))).toEqual({
     "data-festival": "st-nicholas",
     "data-festival-stage": "eve",
@@ -190,12 +190,12 @@ test("Settings -> Design -> Festivals: the setting, the search, and every string
   );
   const page = codeOnly(read("src/app/settings/theme/page.tsx"));
   expect(page).toContain("<FestivalSettingsCard />");
-  expect(page).toContain('<motion.div id="festivals" data-setting="festivals"');
+  expect(page).toContain('<div id="festivals" data-setting="festivals"');
   const card = codeOnly(read("src/components/settings/festival-settings.tsx"));
   expect(card).toContain("{previewing && <FestivalVisitor key={previewing} />}");
   // Re-read every minute, like the weather effects (#429).
   expect(codeOnly(read("src/hooks/use-festival.ts"))).toContain(
-    "useSetting<unknown>(SETTINGS_KEYS.festivals, DEFAULT_FESTIVAL_SETTINGS, { refetchInterval: 60_000 })",
+    "useSetting<unknown>(SETTINGS_KEYS.festivals, DEFAULT_FESTIVAL_SETTINGS, { backstop: true })",
   );
   const keys = (o: Record<string, unknown>, prefix = ""): string[] =>
     Object.entries(o).flatMap(([k, v]) => (typeof v === "object" && v !== null ? keys(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`]));

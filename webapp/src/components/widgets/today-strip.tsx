@@ -1,8 +1,6 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { useEntrance } from "@/hooks/use-entrance";
 import { useTranslations } from "next-intl";
 import { AlertCircle, ChevronDown } from "lucide-react";
 import { usePeople } from "@/hooks";
@@ -17,14 +15,15 @@ export function TodayStrip() {
   const { data: events, isError, isLoading, today, zone } = useHomeEvents();
   const { data: people } = usePeople();
   const minute = useMinuteClock() * MINUTE_MS;
-  const entrance = useEntrance({ y: 6, duration: 0.18 });
   const pills = useTodayStripPills({ events, people, today, zone }, minute);
 
   return (
-    <motion.div
-      {...entrance}
+    <div
       role="group"
-      className="relative flex w-full items-center justify-center py-1"
+      data-testid="today-strip"
+      // As tall on every day and while loading as with entries: the cards
+      // below moved by the difference just as somebody reached for one.
+      className="relative flex min-h-[56px] w-full items-center justify-center py-1"
       // Not role="status": this is standing content, not an async status
       // message, and announcing the whole strip on every event edit is noise.
       aria-label={t("ariaLabel")}
@@ -49,7 +48,7 @@ export function TodayStrip() {
           {t("emptyState")}
         </span>
       )}
-    </motion.div>
+    </div>
   );
 }
 

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import {
   ArrowUp,
@@ -25,14 +24,14 @@ import {
 } from "@/components/ui/tooltip";
 import { useWeatherUnits } from "@/hooks";
 import { useHomeWeather } from "@/hooks/use-home-weather";
+import { NO_WEATHER_LOCATION } from "@/hooks/use-weather";
 import { rainChanceShown } from "@/lib/rain-chance";
 import { useTimeFormat } from "@/hooks/use-time-format";
-import { WeatherModal } from "./weather-modal";
+import { WeatherModal } from "@/components/on-demand";
 import { WidgetCard } from "@/components/widget-card";
 import { weatherIcon } from "@/lib/weather-icon";
 import { compassPoint, windArrowRotation } from "@/lib/wind-direction";
 import { aqiDotClass, aqiOnCard, isAqiLevel } from "@/lib/air-quality";
-import { useEntrance } from "@/hooks/use-entrance";
 
 // The shared condition-to-icon table, for anything that draws this card's sky
 // elsewhere (the RFC-022 weather box) and would otherwise keep its own copy.
@@ -93,6 +92,23 @@ function WeatherNotConfigured({ className = "" }: { className?: string }) {
   );
 }
 
+// The family has a key but never said where it lives. Not weather for some
+// other city, which nobody can tell apart from their own.
+function WeatherNoLocation({ className = "" }: { className?: string }) {
+  const t = useTranslations("weather");
+  return (
+    <WidgetCard icon={CloudSun} title={t("title")} className={`h-full ${className}`}>
+      <div className="flex flex-col items-center justify-center text-center py-2" data-testid="weather-no-location">
+        <p className="text-base font-medium">{t("noLocationTitle")}</p>
+        <p className="text-sm leading-snug text-muted-foreground mt-1 max-w-sm wall-portrait:text-base">{t("noLocationDescription")}</p>
+        <Button variant="outline" asChild className="mt-3 h-auto min-h-11 max-w-full whitespace-normal">
+          <Link href="/settings/weather">{t("noLocationAction")}</Link>
+        </Button>
+      </div>
+    </WidgetCard>
+  );
+}
+
 /*
  * The server's message is English and for a log ("Failed to fetch weather
  * data"); it was printed under the title as it came, so a German or French
@@ -102,6 +118,7 @@ function WeatherNotConfigured({ className = "" }: { className?: string }) {
 function WeatherError({ error, className = "" }: { error: Error | null; className?: string }) {
   const t = useTranslations("weather");
   const locationNotFound = error?.message === "Location not found";
+  if (error?.message === NO_WEATHER_LOCATION) return <WeatherNoLocation className={className} />;
   return (
     <WidgetCard icon={CloudSun} title={t("title")} className={`h-full ${className}`}>
       <div className="flex flex-col items-center justify-center text-center py-2" role="status">
@@ -137,7 +154,6 @@ export function WeatherAsOf({ time, icon = true, className = "text-xs" }: { time
 }
 
 export function Weather({ className = "" }: WeatherProps) {
-  const entrance = useEntrance({ scale: 0.98, delay: 0.03, duration: 0.24 });
   const t = useTranslations("weather");
   const [modalOpen, setModalOpen] = useState(false);
   const { weather: weatherData, isPending, error, range, upcomingDays, asOf } = useHomeWeather();
@@ -175,9 +191,7 @@ export function Weather({ className = "" }: WeatherProps) {
 
   return (
     <TooltipProvider>
-      <motion.div
-        {...entrance}
-      >
+      <div>
         <WidgetCard
           icon={CloudSun}
           title={t("title")}
@@ -337,7 +351,7 @@ export function Weather({ className = "" }: WeatherProps) {
           )}
         </WidgetCard>
         <WeatherModal open={modalOpen} onOpenChange={setModalOpen} />
-      </motion.div>
+      </div>
     </TooltipProvider>
   );
 }

@@ -1,5 +1,7 @@
 import type { PhotoExif } from "@/lib/photo-exif";
 import { attachPlaceNames } from "@/lib/photo-place";
+import { needsScreenCopy } from "@/lib/files/screen-copy";
+import { SCREEN_PARAM } from "@/lib/files/signed";
 
 /**
  * An uploaded photo's facts — when and where it was taken — between the
@@ -36,6 +38,8 @@ export interface FamilyPhotoRow {
 export interface ClientFamilyPhoto {
   id: string;
   url: string | null;
+  /** The photo in the size a screen shows it (lib/files/screen-copy.ts); `url` where it is no larger than that. */
+  screenUrl: string | null;
   thumbnailUrl: string | null;
   width: number | null;
   height: number | null;
@@ -57,7 +61,7 @@ export function rowPosition(row: Pick<FamilyPhotoRow, "taken_latitude" | "taken_
 
 /**
  * The library as the client gets it. `names` is the place name per photo
- * id (empty when the family has photo information off); the coordinates
+ * id (empty while the family has place names off); the coordinates
  * are dropped here, by building each object from named fields only.
  */
 export function toClientPhotos(
@@ -70,6 +74,7 @@ export function toClientPhotos(
     return {
       id: row.id,
       url,
+      screenUrl: needsScreenCopy(row.width, row.height) ? `${url}&${SCREEN_PARAM}=1` : url,
       // Falls back to the original when the thumbnail failed to store — a
       // heavier image beats a broken one.
       thumbnailUrl: (row.thumbnail_path ? sign(row.thumbnail_path) : null) ?? url,
@@ -93,20 +98,20 @@ export function toClientPhotos(
 export const PLACE_NAMES_BUDGET_MS = 3_000;
 
 /**
- * The place name per photo id, or an empty map when the family has photo
- * information switched off — then no position is sent to any geocoder at
+ * The place name per photo id, or an empty map while the family has
+ * place names switched off — then no position is sent to any geocoder at
  * all. Names are asked for in `language`, the request's negotiated locale.
  * Waits at most `budgetMs` for them (see PLACE_NAMES_BUDGET_MS).
  */
 export async function placeNamesFor(
   rows: FamilyPhotoRow[],
-  showPhotoInfo: boolean,
+  placeNames: boolean,
   language: () => Promise<string>,
   fetchImpl?: typeof fetch,
   budgetMs: number = PLACE_NAMES_BUDGET_MS,
 ): Promise<Map<string, string | null>> {
   const names = new Map<string, string | null>();
-  if (!showPhotoInfo || !rows.some((row) => rowPosition(row))) return names;
+  if (!placeNames || !rows.some((row) => rowPosition(row))) return names;
   const named = await attachPlaceNames(
     rows.map((row) => ({ id: row.id, locationCoords: rowPosition(row) })),
     await language(),

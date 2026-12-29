@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { AlertTriangle, Eye, Grid3x3, Home, Info, Loader2, MonitorPlay, Redo2, RefreshCw, RotateCcw, Save, Undo2 } from "lucide-react";
+import { AlertTriangle, Copy, Eye, Grid3x3, Home, Info, MonitorPlay, Redo2, RefreshCw, RotateCcw, Save, Undo2 } from "lucide-react";
 import { previewScreensaver } from "@/lib/screensaver-gate";
+import { BusyIcon } from "@/components/busy-icon";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -13,8 +15,10 @@ import { HomeDataProvider } from "@/components/layouts/home-data-context";
 import { useScreensaverData } from "@/hooks/use-screensaver-data";
 import { useHomeData } from "@/hooks/use-home-data";
 import { usePeople } from "@/hooks/use-queries";
-import { useLayoutHistory } from "@/hooks/use-layout-history";
-import { LayoutRequestError, useSaveLayout } from "@/hooks/use-layouts";
+import type { HomeCards } from "@/hooks/use-home-cards";
+import { sameItems, useLayoutHistory } from "@/hooks/use-layout-history";
+import { readWidgetOrder } from "@/hooks/use-widget-order";
+import { LayoutRequestError, currentLayoutStamp, useDeleteLayout, useDuplicateLayout, useSaveLayout } from "@/hooks/use-layouts";
 import { homeDataNeeds } from "@/lib/home-data";
 import { builtInHome, builtInScreensaver } from "@/lib/layouts/built-in";
 import { GRID, LAYOUT_GRID, gridFor } from "@/lib/layouts/grid";
@@ -22,6 +26,7 @@ import { homeArea } from "@/lib/layouts/home-area";
 import { alignItems, distribute, matchSize, moveBy, resizeBy, setBox, type ArrangeReason, type ArrangeResult, type Box } from "@/lib/layouts/arrange";
 import { fitItems, rescaleItems } from "@/lib/layouts/rescale";
 import type { SurfaceAt } from "@/lib/layouts/home-size";
+import { unknownWidgetItems } from "@/lib/layouts/keep-unknown";
 import { personOf, validateItems, type LayoutError } from "@/lib/layouts/validate";
 import { HOME_WIDGETS, SAVER_WIDGETS, knownWidgetItems } from "@/lib/layouts/widgets";
 import { useNameList } from "@/hooks/use-name-list";
@@ -32,6 +37,7 @@ import { EditorPalette, type PaletteEntry } from "./palette";
 import { EditorInspector, type ArrangeCommand } from "./inspector";
 import { withAlign, type Align } from "@/lib/layouts/align";
 import { ScreenPicker, type ScreenChoice } from "./screen-picker";
+import { LeaveDialog } from "./leave-dialog";
 import { CopyForSize, readCopyDropped, releaseCopyDropped } from "./copy-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
@@ -39,6 +45,15 @@ const LAYOUT_ERRORS: readonly string[] = ["unknown_widget", "out_of_bounds", "be
 const WIDGET_KEYS = Object.keys(SAVER_WIDGETS) as SaverWidgetKey[];
 const HOME_KEYS = Object.keys(HOME_WIDGETS) as HomeWidgetKey[];
 const SURFACES: readonly Surface[] = ["home", "screensaver"];
+
+/** How many boxes of each face this build cannot draw, as the server counts them (keep-unknown.ts). */
+function countUnknown(l: Layout): Record<Surface, number> {
+  const area = homeArea(l.width, l.height);
+  return {
+    home: unknownWidgetItems(l.home, "home", gridFor(area.width, area.height)?.rows ?? 0).length,
+    screensaver: unknownWidgetItems(l.screensaver, "screensaver", gridFor(l.width, l.height)?.rows ?? 0).length,
+  };
+}
 
 /** A placed box of either surface. */
 type Item = LayoutItem<string>;
@@ -59,8 +74,9 @@ const REFUSED_MS = 4000;
 /**
  * Unsaved changes, kept for this tab while they are unsaved: the PIN screen
  * that comes back when Settings lock again unmounts the editor, and the
- * changes must survive it. Tied to the stamp they were made on, so they are
- * never laid over someone else's newer save. The key names the grid the
+ * changes must survive it. They keep the stamp they were made on: when
+ * someone else has saved since, they come back as a conflict to decide, never
+ * silently over the newer save. The key names the grid the
  * positions count: a draft from an editor on another grid (the 12-column
  * one kept `tiedenwerk_layout_draft:<id>`, in cells) is never read as steps,
  * even though migration 087 kept the stamp it was made on.
@@ -68,6 +84,8 @@ const REFUSED_MS = 4000;
 interface Draft {
   /** The screensaver's items (the name from before Home could be edited). */
   items: LayoutItem[];
+  /** The screensaver has no unsaved changes (only Home does): `items` is what was loaded. */
+  itemsSaved?: boolean;
   /** Home's items, only when Home has unsaved changes. */
   home?: HomeLayoutItem[];
   stamp: string;
@@ -84,7 +102,7 @@ function readDraft(id: string): Draft | null {
     if (!raw) return null;
     const d = JSON.parse(raw) as Partial<Draft>;
     if (!Array.isArray(d.items) || typeof d.stamp !== "string") return null;
-    return { items: d.items, stamp: d.stamp, ...(Array.isArray(d.home) ? { home: d.home } : {}) };
+    return { items: d.items, stamp: d.stamp, itemsSaved: d.itemsSaved === true, ...(Array.isArray(d.home) ? { home: d.home } : {}) };
   } catch {
     return null;
   }
@@ -99,12 +117,30 @@ function writeDraft(id: string, draft: Draft | null): void {
   }
 }
 
+/** Today's Home for this family on an area: the cards it has switched on, in this browser's order (builtInHome). */
+const todaysHome = (area: { width: number; height: number }, cards: HomeCards) =>
+  builtInHome(area.width, area.height, {
+    visible: cards.visible,
+    order: readWidgetOrder(),
+    scheduleChildren: cards.scheduleChildren,
+    pocketMoneyChildren: cards.pocketMoneyChildren,
+  });
+
+/** A layout's Home as saved, or today's Home for its size while it has none of its own. */
+function homeOf(layout: Layout, cards: HomeCards): HomeLayoutItem[] {
+  const own = knownWidgetItems(layout.home, "home");
+  if (own.length > 0) return own;
+  const area = homeArea(layout.width, layout.height);
+  return gridFor(area.width, area.height) ? todaysHome(area, cards) : [];
+}
+
 /**
  * The editor of one layout, both of its faces: a Home | Screensaver switch
  * at the top, then for the face shown the palette, the canvas with the real
  * widgets and the family's data, the inspector, and undo, reset and save.
  * Changes stay in the page until saved; the save carries the stamp the page
- * loaded, so someone else's change in between is not overwritten.
+ * loaded, so someone else's change in between is not overwritten unseen: the
+ * page then offers to save as a copy, to save over it, or to load it.
  *
  * Each face keeps its own undo history: undo only ever changes what is on
  * the canvas, never the face out of sight. One save sends both faces' unsaved
@@ -113,8 +149,9 @@ function writeDraft(id: string, draft: Draft | null): void {
  * Home is empty starts its Home tab from today's Home for that area
  * (builtInHome), and stays on the built-in until a change there is saved.
  */
-export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: () => Promise<void> }) {
+export function LayoutEditor({ layout, homeCards, onReload }: { layout: Layout; homeCards: HomeCards; onReload: () => Promise<void> }) {
   const t = useTranslations("settings.layouts.editor");
+  const tl = useTranslations("settings.layouts");
   const tw = useTranslations("settings.layouts.editor.widgets");
   const th = useTranslations("settings.layouts.editor.homeWidgets");
   const names = useMemo(
@@ -133,17 +170,24 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
   const homeSize = useMemo(() => homeArea(layout.width, layout.height), [layout.width, layout.height]);
 
   // Only widgets this build knows: a key from a newer version is left out rather than crash the editor.
+  // The page says so (`unknown`), and a save keeps them.
   const [baseline, setBaseline] = useState<LayoutItem[]>(() => knownWidgetItems(layout.screensaver));
   // Home as saved, or today's Home for this size while the layout has none of its own.
   const [homeDesigned, setHomeDesigned] = useState(() => knownWidgetItems(layout.home, "home").length > 0);
-  const [homeBaseline, setHomeBaseline] = useState<HomeLayoutItem[]>(() => {
-    const own = knownWidgetItems(layout.home, "home");
-    if (own.length > 0) return own;
-    const area = homeArea(layout.width, layout.height);
-    return gridFor(area.width, area.height) ? builtInHome(area.width, area.height) : [];
-  });
+  const [homeBaseline, setHomeBaseline] = useState<HomeLayoutItem[]>(() => homeOf(layout, homeCards));
   const listNames = useNameList();
-  const [stamp, setStamp] = useState(layout.updated_at);
+  // Read once, on mount: a draft from before the PIN screen came back. On an
+  // older stamp (someone saved meanwhile) it is a conflict, unless it says what
+  // the layout says now.
+  const [draft] = useState(() => {
+    const d = readDraft(layout.id);
+    if (!d) return null;
+    const saver = d.itemsSaved ? null : knownWidgetItems(d.items);
+    const home = d.home ? knownWidgetItems(d.home, "home") : null;
+    if ((!saver || sameItems(saver, baseline)) && (!home || sameItems(home, homeBaseline))) return null;
+    return { saver, home, stamp: d.stamp };
+  });
+  const [stamp, setStamp] = useState(draft?.stamp ?? layout.updated_at);
   const saverHistory = useLayoutHistory(baseline);
   const homeHistory = useLayoutHistory<HomeLayoutItem>(homeBaseline);
   // The face on screen; its items are typed loosely, as either face's.
@@ -156,27 +200,30 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
   const dirty = saverHistory.dirty || homeHistory.dirty;
   // In the order they were selected: the first is the one commands on several boxes go by.
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // "Select several": a tap adds to the selection, for a screen without a Shift key.
+  const [multi, setMulti] = useState(false);
+  // The boxes of each face this version has no widget for, as stored: the server keeps them through a save.
+  const [unknown, setUnknown] = useState(() => countUnknown(layout));
   // Why the last keyboard command changed nothing; `at` restarts the timer when the same reason comes again.
   const [refused, setRefused] = useState<{ reason: ArrangeReason; at: number } | null>(null);
   const [preview, setPreview] = useState<ScreenChoice>({ key: "own", width: layout.width, height: layout.height });
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState(stamp !== layout.updated_at);
   // The server counts positions on another grid than this page (it was
   // updated meanwhile): only reloading the page brings the matching code.
   const [gridChanged, setGridChanged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   const [gridDisplay, setGridDisplay] = useGridDisplay();
-  // Read once, on mount: a draft from before the PIN screen came back.
-  const [draft] = useState(() => {
-    const d = readDraft(layout.id);
-    if (!d) return null;
-    return { items: d.items, home: d.home, restorable: d.stamp === layout.updated_at };
-  });
   // What a copy for this size left behind, shown once when the copy opens.
   const [copyDropped] = useState(() => readCopyDropped(layout.id));
   useEffect(() => () => releaseCopyDropped(layout.id), [layout.id]);
-  const [notice, setNotice] = useState<"restored" | "lost" | null>(draft ? (draft.restorable ? "restored" : "lost") : null);
+  const [notice, setNotice] = useState(!!draft);
   const saveLayout = useSaveLayout();
+  const duplicateLayout = useDuplicateLayout();
+  const deleteLayout = useDeleteLayout();
+  const router = useRouter();
+  // Under way after a conflict: saving over the other change, or as a copy.
+  const [resolving, setResolving] = useState(false);
 
   // The editor needs the screensaver's data for the widgets, not its photos;
   // the hook still runs its photo rotation here (see the task report).
@@ -262,20 +309,18 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
       });
   }, [items, surface, names, homeNames, children, t]);
 
-  // A draft made on the copy just loaded comes back as the present (one undo
-  // returns to the saved copy); one made on an older copy is dropped.
+  // The draft comes back as the present: one undo returns to the saved copy.
   useEffect(() => {
     if (!draft) return;
-    if (draft.restorable) {
-      setSaverItems(knownWidgetItems(draft.items));
-      if (draft.home) setHomeItems(knownWidgetItems(draft.home, "home"));
-    } else writeDraft(layout.id, null);
-  }, [draft, layout.id, setSaverItems, setHomeItems]);
+    if (draft.saver) setSaverItems(draft.saver);
+    if (draft.home) setHomeItems(draft.home);
+  }, [draft, setSaverItems, setHomeItems]);
 
+  const saverDirty = saverHistory.dirty;
   const homeDirty = homeHistory.dirty;
   useEffect(() => {
-    writeDraft(layout.id, dirty ? { items: saverItems, ...(homeDirty ? { home: homeItems } : {}), stamp } : null);
-  }, [layout.id, dirty, saverItems, homeDirty, homeItems, stamp]);
+    writeDraft(layout.id, dirty ? { items: saverItems, itemsSaved: !saverDirty, ...(homeDirty ? { home: homeItems } : {}), stamp } : null);
+  }, [layout.id, dirty, saverItems, saverDirty, homeDirty, homeItems, stamp]);
 
   const commit = useCallback(
     (next: Item[]) => {
@@ -376,7 +421,7 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
     if (selected) commit(items.map((i) => (i.id === selected.id ? (withAlign(i as LayoutItem, align) as Item) : i)));
   };
 
-  // Leaving with unsaved changes asks first.
+  // Closing the tab or reloading with unsaved changes asks first; leaving inside the app is LeaveDialog's.
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -433,8 +478,19 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
    * Saves both faces' unsaved changes in one request (a face without changes
    * is not sent); true when they were saved. A face the check refuses is
    * brought on screen with the reason.
+   *
+   * After a conflict the same changes go somewhere else (`to`): over the
+   * other save, with the stamp the layout has now, or into a copy of the
+   * layout as it is now. Either way a face without changes keeps what the
+   * other person made of it. Until one of those is chosen, a plain save (the
+   * leave prompt's, or before a copy for another size) can only be refused:
+   * it is not sent, and says what the choices are.
    */
-  const save = async (): Promise<boolean> => {
+  const save = async (to: "layout" | "over" | "copy" = "layout"): Promise<boolean> => {
+    if (stale && to === "layout") {
+      toast.error(gridChanged ? t("errors.gridChanged") : t("stale"));
+      return false;
+    }
     setError(null);
     const sendSaver = saverHistory.dirty;
     const sendHome = homeHistory.dirty;
@@ -455,24 +511,59 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
       const checked = validateItems(sentHome, homeSize.width, homeSize.height, "home");
       if (!checked.ok) return refuse("home", checked.error, checked.itemId);
     }
+    const changes = { ...(sendSaver ? { screensaver: sentSaver } : {}), ...(sendHome ? { home: sentHome } : {}) };
     try {
+      if (to === "copy") {
+        const name = tl("duplicate.defaultName", { name: layout.name }).slice(0, 60);
+        const copy = await duplicateLayout.mutateAsync({ id: layout.id, name });
+        try {
+          await saveLayout.mutateAsync({ id: copy.id, ...changes, updated_at: copy.updated_at });
+        } catch (err) {
+          // Not a copy without the changes it was made for.
+          await deleteLayout.mutateAsync(copy.id).catch(() => undefined);
+          throw err;
+        }
+        writeDraft(layout.id, null);
+        toast.success(tl("duplicate.done", { name }));
+        router.push(`/settings/layouts/${copy.id}`);
+        return true;
+      }
       const saved = await saveLayout.mutateAsync({
         id: layout.id,
-        ...(sendSaver ? { screensaver: sentSaver } : {}),
-        ...(sendHome ? { home: sentHome } : {}),
-        updated_at: stamp,
+        ...changes,
+        updated_at: to === "over" ? await currentLayoutStamp(layout.id) : stamp,
       });
+      if (to === "over") {
+        // The face not sent may be the other person's by now: show theirs, or the next save would undo it.
+        if (!sendSaver) {
+          const theirs = knownWidgetItems(saved.screensaver);
+          setBaseline(theirs);
+          setSaverItems(theirs);
+        }
+        if (!sendHome) {
+          const theirs = homeOf(saved, homeCards);
+          setHomeBaseline(theirs);
+          setHomeItems(theirs);
+          setHomeDesigned(knownWidgetItems(saved.home, "home").length > 0);
+        }
+        setStale(false);
+      }
       setStamp(saved.updated_at);
+      setUnknown(countUnknown(saved));
       if (sendSaver) setBaseline(sentSaver);
       if (sendHome) {
         setHomeBaseline(sentHome);
         setHomeDesigned(sentHome.length > 0);
       }
-      setNotice(null);
+      setNotice(false);
       toast.success(t("saved"));
       return true;
     } catch (err) {
-      if (err instanceof LayoutRequestError && err.code === "stale") setStale(true);
+      if (err instanceof LayoutRequestError && err.code === "stale") {
+        // Again, after the banner's own buttons: someone else is still saving.
+        if (stale) toast.error(t("staleAgain"));
+        setStale(true);
+      }
       else if (err instanceof LayoutRequestError && err.code === "grid_changed") {
         setGridChanged(true);
         setStale(true);
@@ -482,6 +573,15 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
       else if (err instanceof LayoutRequestError && LAYOUT_ERRORS.includes(err.code)) setError(t(`errors.${err.code as LayoutError}`, { name: nameOf(err.itemId) }));
       else toast.error(t("errors.generic"));
       return false;
+    }
+  };
+
+  const resolve = async (to: "over" | "copy") => {
+    setResolving(true);
+    try {
+      await save(to);
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -549,6 +649,7 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
 
   return (
     <div className="flex flex-col gap-4" data-testid="layout-editor" data-surface={surface} data-dirty={dirty}>
+      <LeaveDialog dirty={dirty} onSave={save} onDiscard={() => writeDraft(layout.id, null)} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 elev-sm">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {/* In the toolbar's row, not a row of its own: the canvas keeps the height it had. */}
@@ -618,7 +719,7 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
             confirmTestId="editor-reset-confirm"
             onConfirm={() => {
               setSelectedIds([]);
-              commit(surface === "home" ? builtInHome(homeSize.width, homeSize.height) : builtInScreensaver(layout.width, layout.height));
+              commit(surface === "home" ? todaysHome(homeSize, homeCards) : builtInScreensaver(layout.width, layout.height));
             }}
           >
             <Button variant="outline" size="sm" className="min-h-11 gap-2" disabled={!editable} data-testid="editor-reset">
@@ -627,7 +728,7 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
             </Button>
           </ConfirmDialog>
           <Button size="sm" className="min-h-11 gap-2" onClick={() => void save()} disabled={!dirty || saveLayout.isPending || stale} data-testid="editor-save">
-            {saveLayout.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}
+            <BusyIcon busy={saveLayout.isPending} icon={Save} className="size-4" />
             {saveLayout.isPending ? t("saving") : t("save")}
           </Button>
         </div>
@@ -645,16 +746,43 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
           {t("homeBuiltIn")}
         </div>
       )}
+      {unknown[surface] > 0 && (
+        <div role="note" data-testid="editor-unknown-widgets" className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <Info className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          {t("unknownWidgets", { count: unknown[surface] })}
+        </div>
+      )}
       {notice && (
         <div role="status" data-testid="editor-draft-notice" className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm">
-          {t(`draft.${notice}`)}
+          {t("draft.restored")}
         </div>
       )}
       {stale && (
         <div role="alert" data-testid="editor-stale" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          <span className="flex-1">{gridChanged ? t("errors.gridChanged") : t("stale")}</span>
-          <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={reload} disabled={reloading} data-testid="editor-reload">
+          <span className="min-w-52 flex-1">{gridChanged ? t("errors.gridChanged") : t("stale")}</span>
+          {!gridChanged && (
+            <>
+              <Button size="sm" className="min-h-11 gap-2" onClick={() => void resolve("copy")} disabled={!dirty || resolving || reloading} data-testid="editor-save-copy">
+                <BusyIcon busy={resolving} icon={Copy} className="size-4" />
+                {t("saveAsCopy")}
+              </Button>
+              <ConfirmDialog
+                title={t("overwriteTitle")}
+                description={t("overwriteDescription")}
+                confirmLabel={t("overwrite")}
+                confirmTestId="editor-overwrite-confirm"
+                destructive
+                onConfirm={() => void resolve("over")}
+              >
+                <Button size="sm" variant="outline" className="min-h-11 gap-2" disabled={!dirty || resolving || reloading} data-testid="editor-overwrite">
+                  <Save className="size-4" aria-hidden="true" />
+                  {t("overwrite")}
+                </Button>
+              </ConfirmDialog>
+            </>
+          )}
+          <Button size="sm" variant="outline" className="min-h-11 gap-2" onClick={reload} disabled={reloading || resolving} data-testid="editor-reload">
             <RefreshCw className={`size-4 ${reloading ? "animate-spin" : ""}`} aria-hidden="true" />
             {t("reload")}
           </Button>
@@ -704,6 +832,7 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
               editable={editable}
               display={gridDisplay}
               selectedIds={selection}
+              multi={multi}
               label={label}
               onSelect={setSelectedIds}
               onCommit={commit}
@@ -714,6 +843,8 @@ export function LayoutEditor({ layout, onReload }: { layout: Layout; onReload: (
           surface={on}
           item={selected}
           count={selection.length}
+          multi={multi}
+          onMulti={setMulti}
           disabled={!editable}
           label={label}
           onText={setText}

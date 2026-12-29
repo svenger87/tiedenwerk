@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ChevronDown, Clapperboard, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { SaveButton, useSavedFlash } from "@/components/save-button";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import {
   parseVideoSites,
   type VideoSite,
 } from "@/lib/videos";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /** The href a typed address parses to, or undefined when it is not http(s). */
 function hrefOf(raw: string): string | undefined {
@@ -42,7 +44,9 @@ function hrefOf(raw: string): string | undefined {
  */
 export default function VideosSettingsPage() {
   const t = useTranslations("settings.videos");
-  const { data: saved, isPending } = useSetting(SETTINGS_KEYS.videosServices, null);
+  const [justSaved, flashSaved] = useSavedFlash();
+  const query = useSetting(SETTINGS_KEYS.videosServices, null);
+  const { data: saved, isPending } = query;
   const update = useUpdateSetting<VideoSite[]>();
   // null until the saved list has been read. Edits stay until saved, whatever
   // a refetch brings meanwhile.
@@ -105,7 +109,7 @@ export default function VideosSettingsPage() {
         value: parseVideoSites(list),
       });
       sitesDraft.settle();
-      toast.success(t("saved"));
+      flashSaved();
     } catch {
       toast.error(t("saveFailed"));
     }
@@ -120,7 +124,9 @@ export default function VideosSettingsPage() {
 
         <Card id="services" data-setting="services" className="p-4 sm:p-6 space-y-4">
           <h3 className="font-medium">{t("servicesHeading")}</h3>
-          {list.length === 0 ? (
+          {isUnread(query) ? (
+            <SettingsLoadGate queries={[query]} />
+          ) : list.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("noServices")}</p>
           ) : (
             <div className="space-y-3">
@@ -207,9 +213,9 @@ export default function VideosSettingsPage() {
             <RotateCcw className="size-4 mr-2" aria-hidden="true" />
             {t("resetButton")}
           </Button>
-          <Button onClick={save} disabled={isPending || sites === null || update.isPending} className="min-h-11 sm:flex-1">
+          <SaveButton onClick={save} saving={update.isPending} saved={justSaved} disabled={isPending || sites === null} className="min-h-11 sm:flex-1">
             {t("saveButton")}
-          </Button>
+          </SaveButton>
         </div>
       </div>
     </main>

@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import { photoRefetchInterval } from "@/lib/photo-refetch";
+import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
 
 /**
  * The family's DLNA photo source.
@@ -50,7 +52,8 @@ export function useDlnaStatus() {
       const r = await fetch(
         `/api/settings?family_id=${family.id}&key=${SETTINGS_KEYS.dlna}`,
       );
-      if (!r.ok) return null;
+      // A read that failed is not "no NAS connected".
+      if (!r.ok) throw new Error(`dlna_settings_${r.status}`);
       const data = (await r.json()) as { value?: DlnaSettings | null };
       return data.value ?? null;
     },
@@ -186,14 +189,15 @@ export function useTestDlnaConnection() {
   return useMutation({
     mutationFn: async (
       descriptionUrl: string,
-    ): Promise<{ ok: boolean; friendlyName?: string; controlUrl?: string; error?: string }> => {
+    ): Promise<{ ok: boolean; friendlyName?: string; controlUrl?: string }> => {
       if (!family?.id) throw new Error("No family");
       const r = await fetch("/api/dlna/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ family_id: family.id, description_url: descriptionUrl }),
       });
-      if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+      if (await isPinRequired(r)) relockSettings();
+      if (!r.ok) return { ok: false };
       return r.json();
     },
   });
@@ -204,6 +208,7 @@ export function useSaveDlnaSettings() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async (settings: DlnaSettings) => {
       if (!family?.id) throw new Error("No family");
       const r = await fetch("/api/settings", {
@@ -232,6 +237,7 @@ export function useDisconnectDlna() {
   const { family } = useFamilyStore();
 
   return useMutation({
+    meta: ANNOUNCE_FAILURE,
     mutationFn: async () => {
       if (!family?.id) throw new Error("No family");
       const r = await fetch("/api/settings", {

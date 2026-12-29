@@ -20,6 +20,7 @@ import {
   Download,
   Star,
 } from "lucide-react";
+import { BusyIcon } from "@/components/busy-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,6 +70,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { SortableList } from "@/components/catalogue/sortable-list";
 import { favouritesOf } from "@/lib/ha/room-rows";
 import { cn } from "@/lib/utils";
+import { isUnread, readFailed, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /**
  * Names a device the same way `migrations/010_catalogue_items.sql` names one:
@@ -198,7 +200,7 @@ function DeviceImagePicker({
           placeholder={t("imageSearch")}
         />
         <Button aria-label={t("imageSearch")} type="button" onClick={() => void search()} disabled={searching || !query.trim()}>
-          {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+          <BusyIcon busy={searching} icon={Search} className="size-4" />
         </Button>
       </div>
 
@@ -241,11 +243,7 @@ function DeviceImagePicker({
           disabled={uploading}
           onClick={() => fileInputRef.current?.click()}
         >
-          {uploading ? (
-            <Loader2 className="mr-2 size-4 animate-spin" />
-          ) : (
-            <Upload className="mr-2 size-4" />
-          )}
+          <BusyIcon busy={uploading} icon={Upload} className="mr-2 size-4" />
           {t("imageUpload")}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setPasteOpen((v) => !v)}>
@@ -288,7 +286,8 @@ export default function CataloguePage() {
   const { family } = useFamilyStore();
   const queryClient = useQueryClient();
 
-  const { data: catalogue, isLoading } = useCatalogue();
+  const catalogueQuery = useCatalogue();
+  const { data: catalogue } = catalogueQuery;
   const { data: rooms, isLoading: roomsLoading, isError: roomsError } = useRooms();
   // "Not yet known" and "known to have failed" both have to be kept apart
   // from "known to be empty" — collapsing either into empty is how a
@@ -296,7 +295,8 @@ export default function CataloguePage() {
   // gets filed under "No room" (or has its real room silently cleared)
   // before/without the answer actually being known.
   const roomsUnknown = roomsLoading || roomsError;
-  const { data: haStatus } = useHomeAssistantStatus();
+  const haStatusQuery = useHomeAssistantStatus();
+  const { data: haStatus } = haStatusQuery;
   const isConnected = Boolean(haStatus?.url && haStatus?.access_token);
 
   const { data: haEntities = [] } = useHomeAssistantEntities(undefined, isConnected);
@@ -608,19 +608,15 @@ export default function CataloguePage() {
           }
         />
 
-        {!isConnected && (
+        {!isUnread(haStatusQuery) && !isConnected && (
           <Card className="flex items-center gap-3 border-dashed p-4 text-sm text-muted-foreground">
             <WifiOff className="size-4 shrink-0" />
             <span>{t("notConnected")}</span>
           </Card>
         )}
 
-        {isLoading ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-lg" />
-            ))}
-          </div>
+        {isUnread(catalogueQuery) || readFailed(haStatusQuery) ? (
+          <SettingsLoadGate queries={[catalogueQuery, haStatusQuery]} />
         ) : catalogue.length === 0 ? (
           <EmptyState
             icon={Boxes}
@@ -628,7 +624,7 @@ export default function CataloguePage() {
             description={isConnected ? t("emptyHint") : t("notConnected")}
             action={
               isConnected
-                ? { label: t("addDevice"), onClick: () => setAddOpen(true), variant: "default" }
+                ? { label: t("addDevice"), onClick: () => setAddOpen(true) }
                 : undefined
             }
           />

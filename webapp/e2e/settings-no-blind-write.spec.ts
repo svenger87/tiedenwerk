@@ -9,6 +9,7 @@ import en from "../messages/en.json";
 import type { Family } from "../src/types/database";
 import { domRender, type DomRender } from "./helpers/dom-render";
 import { SESSION_ROW, STUB_DB_ORIGIN, STUB_FAMILY, routeDbAnswer, rows, stubCookie, installRouteDbStub } from "./helpers/route-db-stub";
+import { settingRows } from "./helpers/setting-rows";
 
 /**
  * A settings row is saved whole, so a save made without having read it
@@ -103,6 +104,7 @@ test.describe("the app", () => {
   let dom: DomRender;
   let client: AppQueryClient;
   let refusals: number;
+  let failures: number;
   let puts: Array<{ key: string; value: unknown }>;
   /** What the database answers for a read of a setting; null is an outage. */
   let stored: { value: unknown }[] | null;
@@ -110,6 +112,7 @@ test.describe("the app", () => {
 
   test.beforeEach(async () => {
     refusals = 0;
+    failures = 0;
     puts = [];
     stored = [{ value: { games: true, stonks: true } }];
     run = null;
@@ -121,12 +124,12 @@ test.describe("the app", () => {
         puts.push(JSON.parse(String(init.body)));
         return json({});
       }
-      if (url.includes("/rest/v1/settings")) return stored ? json(stored) : json({ message: "down" }, 500);
+      if (url.includes("/rest/v1/settings")) return stored ? json(settingRows(url, () => stored?.[0].value)) : json({ message: "down" }, 500);
       if (url.startsWith("/api/settings?")) return stored ? json(stored[0]) : json({ error: "down" }, 500);
       return json({}, 200);
     }) as typeof fetch;
     environmentManager.setIsServer(() => false);
-    client = new AppQueryClient(() => refusals++);
+    client = new AppQueryClient(() => refusals++, () => failures++);
     client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   });
   test.afterEach(async () => {

@@ -162,7 +162,7 @@ test("the four pocket-money tables announce their changes, and the browser roles
          unnest(ARRAY['anon', 'authenticated']) r,
          unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p
     WHERE has_table_privilege(r, 'public.' || t, p)`);
-  expect(held).toBe(POCKET_MONEY_TABLES.flatMap((t) => [`${t}:anon:SELECT`, `${t}:authenticated:SELECT`]).join(" "));
+  expect(held).toBe(POCKET_MONEY_TABLES.map((t) => `${t}:authenticated:SELECT`).join(" "));
 });
 
 test("a family's stream receives its own pocket-money rows and never another family's", async () => {
@@ -280,7 +280,7 @@ test("a withdrawal allowed on the wall shows on the phone within seconds, withou
     // A parent allows it on the wall with the PIN.
     const card = wall.getByTestId("assistant-action-overlay").locator(`[data-assistant-action="${requestId}"]`);
     await expect(card).toBeVisible({ timeout: 90_000 });
-    await card.locator(`#assistant-action-pin-${requestId}`).fill(PIN);
+    await card.locator(`#assistant-action-pin-${requestId}-0`).fill(PIN);
     const allow = [en, de, fr].map((m) => m.assistantActions.allow).join("|");
     await card.getByRole("button", { name: new RegExp(`^(${allow})$`) }).click();
     const outcome = () => `${balance()} ${psql(`SELECT concat_ws(' ', status, result::text) FROM assistant_action_requests WHERE id = '${requestId}'`)}`;

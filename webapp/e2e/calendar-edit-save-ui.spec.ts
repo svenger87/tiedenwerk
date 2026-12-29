@@ -140,6 +140,88 @@ test("an event whose first push to Google failed is sent on the next edit", asyn
   await expect.poll(() => patches.map((p) => p.event_id), { message: "the edit was sent on" }).toEqual([unsent]);
 });
 
+for (const provider of ["google", "caldav"] as const) {
+  test(`a change ${provider} did not get says so in the event, and what became of it`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const id = provider === "google" ? googleEventId : caldavEventId;
+    let answer = { status: 503, body: '{"error":"stubbed"}' };
+    await page.route(`**/api/${provider}/events`, (route) => route.fulfill({ ...answer, contentType: "application/json" }));
+    const save = async (location: string) => {
+      const form = await openEdit(page, testInfo, id);
+      await form.locator("#edit-location").fill(location);
+      await form.getByRole("button", { name: "Save" }).click();
+      await expect(form).toBeHidden({ timeout: 15_000 });
+    };
+    const reopen = async () => {
+      await expect(() => page.goto(`/calendar?event=${id}`, { waitUntil: "domcontentloaded" })).toPass({ timeout: 60_000 });
+      await expect(page.locator("[data-event-sheet]")).toBeVisible({ timeout: 60_000 });
+      return page.locator("[data-event-sheet]");
+    };
+    await save("Praxis Nord");
+    await expect(page.getByText("The next sync sends it.", { exact: true })).toBeVisible();
+    expect(psql(`SELECT unsent_at IS NOT NULL, unsent_base ? 'location' FROM events WHERE id = '${id}'`)).toBe("t|t");
+    let sheet = await reopen();
+    await expect(sheet.locator('[data-event-unsent="waiting"]')).toContainText("Not sent to its calendar yet");
+
+    answer = { status: 409, body: '{"error":"stubbed","never_sent":"refused"}' };
+    await save("Praxis Süd");
+    await expect(page.getByText(/It is kept here and marked/)).toBeVisible();
+    psql(`UPDATE events SET unsent_error = 'refused' WHERE id = '${id}'`);
+    sheet = await reopen();
+    await expect(sheet.locator('[data-event-unsent="refused"]')).toContainText("does not accept the change");
+
+    answer = { status: 200, body: '{"overruled":["location"]}' };
+    await save("Praxis West");
+    await expect(page.getByText(/That version was kept/).first()).toBeVisible();
+    psql(`UPDATE events SET unsent_at = NULL, unsent_base = NULL, sync_notice = '{"fields":["location","times"],"at":"2026-12-08T10:00:00Z"}' WHERE id = '${id}'`);
+    sheet = await reopen();
+    await expect(sheet.locator("[data-event-unsent]")).toHaveCount(0);
+    await expect(sheet.locator("[data-event-sync-notice]")).toContainText(/location, time/);
+    psql(`UPDATE events SET sync_notice = NULL, location = NULL WHERE id = '${id}'`);
+  });
+
+  test(`undoing a delete makes the event on ${provider} again, and says when that failed`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const link = provider === "google"
+      ? "google_event_id = 'claude-undo-google'"
+      : "google_event_id = 'caldav:claude-undo', caldav_href = 'https://dav.invalid/cal/family/claude-undo.ics', caldav_etag = '\"1\"'";
+    const id = psql(`INSERT INTO events (calendar_id, title, description, start_at, end_at, all_day)
+      SELECT calendar_id, 'Zahnarzt', 'Karte mitnehmen', start_at, end_at, false FROM events WHERE id = '${provider === "google" ? googleEventId : caldavEventId}' RETURNING id`).split("\n")[0];
+    psql(`UPDATE events SET ${link} WHERE id = '${id}'`);
+    const sent: { method: string; body: Record<string, unknown> }[] = [];
+    let accepts = true;
+    await page.route(`**/api/${provider}/events`, async (route) => {
+      const method = route.request().method();
+      sent.push({ method, body: route.request().postDataJSON() });
+      await route.fulfill(method === "POST" && !accepts
+        ? { status: 502, contentType: "application/json", body: '{"error":"stubbed"}' }
+        : { status: 200, contentType: "application/json", body: "{}" });
+    });
+    await establishSession(page, joinCode, `${DEVICE}-${testInfo.project.name}`);
+
+    for (accepts of [true, false]) {
+      sent.length = 0;
+      // WebKit refuses a goto that meets the app's own navigation after a load.
+      await expect(() => page.goto(`/calendar?event=${id}`, { waitUntil: "domcontentloaded" })).toPass({ timeout: 60_000 });
+      const sheet = page.locator("[data-event-sheet]");
+      await expect(sheet).toBeVisible({ timeout: 60_000 });
+      await page.waitForLoadState("load");
+      await sheet.getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+      const undo = page.getByRole("button", { name: "Undo" });
+      await expect(undo).toBeVisible({ timeout: 15_000 });
+      expect(psql(`SELECT count(*) FROM events WHERE id = '${id}'`)).toBe("0");
+      await undo.click();
+      await expect.poll(() => sent.map((s) => s.method), { message: "the undo went to the provider" }).toEqual(["DELETE", "POST"]);
+      expect(sent[1].body).toMatchObject({ event_id: id });
+      // The same row, without links to what was deleted.
+      expect(psql(`SELECT title, description, google_event_id IS NULL AND caldav_href IS NULL AND caldav_etag IS NULL FROM events WHERE id = '${id}'`))
+        .toBe("Zahnarzt|Karte mitnehmen|t");
+      await expect(page.getByText(/Event saved, but not sent to/)).toHaveCount(accepts ? 0 : 1);
+    }
+  });
+}
+
 test("a CalDAV event keeps its end too: the server re-reads the row it pushes", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const pushes: Record<string, unknown>[] = [];

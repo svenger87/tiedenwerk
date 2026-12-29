@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -12,7 +11,6 @@ import {
   Trash2,
   Check,
   AlertCircle,
-  Loader2,
   Eye,
   EyeOff,
   Power,
@@ -20,6 +18,7 @@ import {
   Bell,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { BusyIcon } from "@/components/busy-icon";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -54,7 +53,9 @@ import {
 import { useRooms } from "@/hooks/use-rooms-table";
 import { useHomeAssistantEntities, useHomeAssistantStatus } from "@/hooks/use-home-assistant";
 import { EntitySelector } from "@/components/home-assistant/entity-selector";
+import { addressProblem, passwordNeededAgain } from "@/lib/camera-login";
 import { DOORBELL_DOMAINS, doorbellEntityId, takenDoorbells } from "@/lib/camera-takeover";
+import { normalizeStunServer } from "@/lib/camera-stun";
 import type { CameraConfig, CameraSettings, CameraStreamType, HAEntity } from "@/types/home-assistant";
 
 /** The wiki section the doorbell field's help links to. */
@@ -112,24 +113,19 @@ function Go2rtcCard() {
         action={{
           label: t("emptyAction"),
           onClick: () => router.push("/settings/cameras"),
-          variant: "default",
         }}
       />
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.1 }}
-    >
+    <div>
       <CameraGrid
         cameras={cameras}
         columns={cameras.length === 1 ? 1 : cameras.length <= 4 ? 2 : 3}
         openCameraId={liveCameraId}
       />
-    </motion.div>
+    </div>
   );
 }
 
@@ -177,9 +173,13 @@ function Go2rtcConfigForm() {
   const [authType, setAuthType] = useState<"basic" | "digest">("digest");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const passwordInput = useRef<HTMLInputElement>(null);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [doorbellId, setDoorbellId] = useState<string | null>(null);
   const [scanlines, setScanlines] = useState(false);
+  /** Addresses whose own login (`stream_auth`, `snapshot_auth`) goes with this save. */
+  const [removedLogins, setRemovedLogins] = useState<("stream" | "snapshot")[]>([]);
+  const [stunServer, setStunServer] = useState("");
 
   const cameras = settings?.cameras || [];
 
@@ -215,6 +215,8 @@ function Go2rtcConfigForm() {
     setRoomId(null);
     setDoorbellId(null);
     setScanlines(false);
+    setRemovedLogins([]);
+    setStunServer("");
     setError("");
     setEditingCamera(null);
   };
@@ -237,6 +239,8 @@ function Go2rtcConfigForm() {
     setRoomId(camera.room_id ?? null);
     setDoorbellId(doorbellEntityId(camera.doorbell_entity_id));
     setScanlines(camera.scanlines === true);
+    setRemovedLogins([]);
+    setStunServer(camera.webrtc_config?.stun_server ?? "");
     setError("");
     setDialogOpen(true);
   };
@@ -254,30 +258,55 @@ function Go2rtcConfigForm() {
       setError(t("errorCredentialsRequired"));
       return;
     }
+    // The server refuses these too; here the message is in the family's language.
+    const problem =
+      (streamUrl.trim() !== editingCamera?.stream_url && addressProblem(streamUrl.trim())) ||
+      (snapshotUrl.trim() !== (editingCamera?.snapshot_url ?? "") && addressProblem(snapshotUrl.trim()));
+    if (problem) {
+      setError(t(({ ambiguous: "errorAddressAmbiguous", unreadable: "errorAddressUnreadable", option: "errorAddressOption" } as const)[problem]));
+      return;
+    }
     if (doorbellId && takenBells.has(doorbellId)) {
       setError(t("doorbellTaken", { camera: takenBells.get(doorbellId) ?? "" }));
       return;
     }
 
+    const stun = stunServer.trim();
+    if (streamType !== "mjpeg" && stun && !normalizeStunServer(stun)) {
+      setError(t("errorStunServer"));
+      return;
+    }
+    const webrtcConfig =
+      stun || editingCamera?.webrtc_config
+        ? { ...editingCamera?.webrtc_config, stun_server: stun || undefined }
+        : undefined;
+
     const authConfig = authEnabled
       ? { username: username.trim(), password: password.trim(), type: authType }
       : undefined;
+    const updates = {
+      name: name.trim(),
+      stream_type: streamType,
+      stream_url: streamUrl.trim(),
+      snapshot_url: snapshotUrl.trim() || undefined,
+      auth: authConfig,
+      webrtc_config: webrtcConfig,
+      ...Object.fromEntries(removedLogins.map((name) => [`${name}_auth`, undefined])),
+      room_id: roomId,
+      doorbell_entity_id: doorbellId,
+      scanlines,
+    };
+    // What the field was opened with is the mask of the stored password, not the password.
+    const masked = editingCamera?.auth?.password;
+    if (masked && passwordNeededAgain({ cameras: [{ ...editingCamera, ...updates }] }, { cameras: [editingCamera] }, masked) !== null) {
+      setError(t("errorPasswordAgain"));
+      passwordInput.current?.select();
+      return;
+    }
 
     try {
       if (editingCamera) {
-        await updateCamera.mutateAsync({
-          cameraId: editingCamera.id,
-          updates: {
-            name: name.trim(),
-            stream_type: streamType,
-            stream_url: streamUrl.trim(),
-            snapshot_url: snapshotUrl.trim() || undefined,
-            auth: authConfig,
-            room_id: roomId,
-            doorbell_entity_id: doorbellId,
-            scanlines,
-          },
-        });
+        await updateCamera.mutateAsync({ cameraId: editingCamera.id, updates });
       } else {
         await addCamera.mutateAsync({
           name: name.trim(),
@@ -285,6 +314,7 @@ function Go2rtcConfigForm() {
           stream_url: streamUrl.trim(),
           snapshot_url: snapshotUrl.trim() || undefined,
           auth: authConfig,
+          webrtc_config: webrtcConfig,
           room_id: roomId,
           doorbell_entity_id: doorbellId,
           scanlines,
@@ -334,10 +364,7 @@ function Go2rtcConfigForm() {
   return (
     <div className="flex flex-col gap-6">
       {/* Camera List */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
+      <div>
         <Card>
           <CardContent className="p-3 sm:p-5">
             {cameras.length === 0 ? (
@@ -438,7 +465,7 @@ function Go2rtcConfigForm() {
             )}
           </CardContent>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Add Camera button (only shown when list is non-empty) */}
       {cameras.length > 0 && (
@@ -451,11 +478,7 @@ function Go2rtcConfigForm() {
       )}
 
       {/* Info */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-      >
+      <div>
         <Card>
           <CardContent className="p-3 sm:p-5">
             <h2 className="font-medium mb-3">{t("streamTypesHeading")}</h2>
@@ -481,7 +504,7 @@ function Go2rtcConfigForm() {
             </div>
           </CardContent>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={(open) => {
@@ -615,6 +638,7 @@ function Go2rtcConfigForm() {
                   )}
                 </button>
               </div>
+              <OwnLoginHint login={editingCamera?.stream_auth} removed={removedLogins.includes("stream")} onRemove={() => setRemovedLogins((l) => [...l, "stream"])} />
             </div>
 
             <div className="flex flex-col gap-2">
@@ -629,7 +653,21 @@ function Go2rtcConfigForm() {
               <p className="text-xs text-muted-foreground">
                 {t("snapshotUrlHint")}
               </p>
+              <OwnLoginHint login={editingCamera?.snapshot_auth} removed={removedLogins.includes("snapshot")} onRemove={() => setRemovedLogins((l) => [...l, "snapshot"])} />
             </div>
+
+            {streamType !== "mjpeg" && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="stun-server">{t("stunServerLabel")}</Label>
+                <Input
+                  id="stun-server"
+                  placeholder={t("stunServerPlaceholder")}
+                  value={stunServer}
+                  onChange={(e) => setStunServer(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">{t("stunServerHint")}</p>
+              </div>
+            )}
 
             {/* A look, not a feature: off unless someone wants it. */}
             <div className="flex flex-col gap-2">
@@ -686,6 +724,7 @@ function Go2rtcConfigForm() {
                       <Label htmlFor="password">{t("passwordLabel")}</Label>
                       <Input
                         id="password"
+                        ref={passwordInput}
                         type="password"
                         placeholder="••••••••"
                         value={password}
@@ -699,7 +738,7 @@ function Go2rtcConfigForm() {
 
             {error && (
               <div className="flex items-center gap-2 text-destructive text-sm">
-                <AlertCircle className="size-4" />
+                <AlertCircle className="size-4 shrink-0" />
                 {error}
               </div>
             )}
@@ -709,21 +748,26 @@ function Go2rtcConfigForm() {
               disabled={addCamera.isPending || updateCamera.isPending}
               className="w-full"
             >
-              {addCamera.isPending || updateCamera.isPending ? (
-                <>
-                  <Loader2 className="size-4 mr-2 animate-spin" />
-                  {t("savingButton")}
-                </>
-              ) : (
-                <>
-                  <Check className="size-4 mr-2" />
-                  {editingCamera ? t("saveButton") : t("addSubmitButton")}
-                </>
-              )}
+              <BusyIcon busy={addCamera.isPending || updateCamera.isPending} icon={Check} className="size-4 mr-2" />
+              {addCamera.isPending || updateCamera.isPending ? t("savingButton") : editingCamera ? t("saveButton") : t("addSubmitButton")}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** Says that an address signs in on its own, not with the fields, and takes that login away. */
+function OwnLoginHint({ login, removed, onRemove }: { login?: { username: string }; removed: boolean; onRemove: () => void }) {
+  const t = useTranslations("settings.cameras");
+  if (!login || removed) return null;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-xs text-muted-foreground">{t("ownLoginHint", { username: login.username })}</p>
+      <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={onRemove}>
+        {t("ownLoginRemove")}
+      </Button>
     </div>
   );
 }

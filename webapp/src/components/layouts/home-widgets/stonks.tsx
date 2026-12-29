@@ -6,10 +6,11 @@ import { LineChart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTickers } from "@/hooks/use-tickers";
 import { useQuotes } from "@/hooks/use-stonks";
+import { useScreensaverCovers } from "@/hooks/use-screensaver-covers";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { ChangeIcon, changeColor, formatPercent, formatPrice } from "@/plugins/stonks/drivers/yahoo-finance";
 import type { HomeWidgetProps } from "./shared";
-import { HomeCard, HomeEmptyLine, HomeSetUp, HOME_CARD_CORNER } from "./frame";
+import { HomeCard, HomeEmptyLine, HomeSetUp, HOME_AT_FOOT, HOME_CARD_CORNER } from "./frame";
 import { CapFit, useShrinkStep } from "./rest-shared";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -32,11 +33,12 @@ export function StonksHomeWidget({ box }: HomeWidgetProps) {
   const { data: tickers = [], isError: tickersFailed, data: tickersLoaded } = useTickers();
   const [activeIdx, setActiveIdx] = useState(0);
 
+  const covered = useScreensaverCovers();
   useEffect(() => {
-    if (tickers.length <= 1) return;
+    if (covered || tickers.length <= 1) return;
     const id = setInterval(() => setActiveIdx((i) => (i + 1) % tickers.length), ROTATE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [tickers.length]);
+  }, [covered, tickers.length]);
 
   const tk = tickers[activeIdx >= tickers.length ? 0 : activeIdx];
   // The card's query, one symbol at a time, so both share it.
@@ -64,7 +66,7 @@ export function StonksHomeWidget({ box }: HomeWidgetProps) {
   const name = tk.nickname ?? tk.symbol;
   return (
     <Link href="/stonks" className={`block size-full ${HOME_CARD_CORNER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`} data-testid="home-stonks">
-      <HomeCard ref={ref} step={step} icon={LineChart} title={name} chevron bodyClassName={`justify-end ${isPending ? "animate-pulse" : ""}`}>
+      <HomeCard ref={ref} step={step} icon={LineChart} title={name} chevron bodyClassName={`${HOME_AT_FOOT} ${isPending ? "animate-pulse" : ""}`}>
         {!quote ? (
           !isPending && <HomeEmptyLine text={tYahoo("quoteUnavailable")} />
         ) : (

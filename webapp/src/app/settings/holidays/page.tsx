@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { motion } from "framer-motion";
 import { CalendarHeart } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -16,6 +15,7 @@ import { nextHolidays } from "@/lib/holidays";
 import { holidayLabel } from "@/lib/holidays/label";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 const external = (href: string) =>
   function ExternalLink(chunks: React.ReactNode) {
@@ -38,7 +38,7 @@ export default function HolidaySettingsPage() {
   const locale = useLocale();
   const intlLocale = useIntlLocale();
   const today = useToday();
-  const { setting, region } = useHolidayRegion();
+  const { setting, region, query: regionQuery } = useHolidayRegion();
   const saveRegion = useSaveHolidayRegion();
 
   async function save(code: string) {
@@ -64,18 +64,15 @@ export default function HolidaySettingsPage() {
       <div className="relative z-10 max-w-2xl mx-auto">
         <PageHeader title={t("title")} subtitle={t("subtitle")} icon={CalendarHeart} />
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="flex flex-col gap-4"
-        >
+        <div className="flex flex-col gap-4">
           <Card id="region" data-setting="region" className="p-4">
             <h2 id="holiday-region-heading" className="font-medium text-sm">
               {t("regionLabel")}
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5 mb-4">{t("regionDescription")}</p>
-            <HolidayRegionPicker value={setting?.code ?? null} onChange={save} disabled={saveRegion.isPending} />
+            <SettingsLoadGate queries={[regionQuery]}>
+              <HolidayRegionPicker value={setting?.code ?? null} onChange={save} disabled={saveRegion.isPending} />
+            </SettingsLoadGate>
 
             {setting && !setting.chosen && setting.code && (
               <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-muted/40 p-3">
@@ -115,7 +112,7 @@ export default function HolidaySettingsPage() {
           <SchoolHolidaySyncSection />
 
           <SchoolHolidaysCard />
-        </motion.div>
+        </div>
       </div>
     </main>
   );

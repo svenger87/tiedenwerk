@@ -13,6 +13,7 @@ import { ownedSet, readShopPrices, type ShopPrices } from "@/lib/pocket-money/cr
 import { readGrowthPoints } from "@/lib/pocket-money/points";
 import { queryKeys, useSetting } from "@/hooks/use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { PinLimitedError, pinWaitMinutes } from "@/lib/sign-in-failures";
 
 /**
  * The rewards catalogue, the children's requests and their shop purchases (discussion #349; core
@@ -119,7 +120,7 @@ export function useBuyItem() {
 }
 
 /**
- * The family's own shop prices (Settings -> Creatures), re-read every minute so
+ * The family's own shop prices (Settings -> Creatures), followed live so
  * a change made on a parent's phone reaches the wall display's shop.
  */
 export function useShopPrices(): ShopPrices {
@@ -132,13 +133,13 @@ export function useShopPrices(): ShopPrices {
  * undo the family's others.
  */
 export function useShopPricesSetting(): { prices: ShopPrices; ready: boolean } {
-  const { data, isSuccess } = useSetting<unknown>(SETTINGS_KEYS.shopPrices, null, { refetchInterval: 60_000 });
+  const { data, isSuccess } = useSetting<unknown>(SETTINGS_KEYS.shopPrices, null, { backstop: true });
   return { prices: readShopPrices(data), ready: isSuccess };
 }
 
 /**
  * The family's points thresholds for growing (Settings -> Creatures ->
- * Growing), or the standard ones; re-read every minute like the shop's prices.
+ * Growing), or the standard ones; followed live like the shop's prices.
  */
 export function useGrowthPoints(): ReadonlyArray<number> {
   return useGrowthPointsSetting().thresholds;
@@ -146,7 +147,7 @@ export function useGrowthPoints(): ReadonlyArray<number> {
 
 /** The thresholds and whether the family's own have loaded (see useShopPricesSetting). */
 export function useGrowthPointsSetting(): { thresholds: ReadonlyArray<number>; ready: boolean } {
-  const { data, isSuccess } = useSetting<unknown>(SETTINGS_KEYS.growthPoints, null, { refetchInterval: 60_000 });
+  const { data, isSuccess } = useSetting<unknown>(SETTINGS_KEYS.growthPoints, null, { backstop: true });
   const thresholds = useMemo(() => readGrowthPoints(data), [data]);
   return { thresholds, ready: isSuccess };
 }
@@ -287,6 +288,7 @@ async function failure(r: Response, fallback: string): Promise<Error> {
     return new Error("pin_required");
   }
   const body = (await r.json().catch(() => ({}))) as { error?: string };
+  if (body.error === "rate_limited") return new PinLimitedError(pinWaitMinutes(r));
   return new Error(body.error ?? `${fallback}: ${r.status}`);
 }
 

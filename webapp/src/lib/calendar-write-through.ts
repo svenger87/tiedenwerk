@@ -12,16 +12,18 @@ import {
 import {
   buildCaldavCalendarObject,
   caldavExternalId,
+  caldavUidForRow,
   caldavUidFromExternalId,
   isRecurrenceInstance,
-  newCaldavUid,
   patchCaldavCalendarObject,
 } from "@/lib/caldav-serialize";
 
 import { calendarWriteMode, type WritableCalendar } from "@/lib/calendar-write-mode";
 import { createGoogleEvent, linkGoogleEvent } from "@/lib/google-event-create";
+import { googlePersonProperty } from "@/lib/google-sync-person";
+import { titleForProvider } from "@/lib/untitled-event";
 
-export { calendarWriteMode, type WritableCalendar };
+export { calendarWriteMode, googlePersonProperty, type WritableCalendar };
 
 export interface CreatedCalendarEvent {
   id: string;
@@ -48,11 +50,8 @@ export interface CreatedCalendarEvent {
    * CalDAV has no such field; its sync assigns from the calendar.
    */
   person_id?: string | null;
-}
-
-/** Google's private extended property carrying the assignee. */
-export function googlePersonProperty(personId: string | null): calendar_v3.Schema$Event["extendedProperties"] {
-  return { private: { person_id: personId ?? "" } };
+  /** The note that this version has not been sent yet (lib/event-unsent.ts); cleared once it has. */
+  unsent_at?: string | null;
 }
 
 /** Write a newly-created local row through to its configured provider. */
@@ -76,7 +75,7 @@ export async function syncCreatedCalendarEvent(
     if (mode === "google") {
       const db = createAdminClient();
       const auth = await getGoogleOAuth2Client(familyId);
-      if (!auth) return { provider: "google", synced: false, reason: "google_not_connected" };
+      if (auth.status !== "ok") return { provider: "google", synced: false, reason: "google_not_connected" };
       const { google } = await import("@/lib/google-apis");
       const client = google.calendar({ version: "v3", auth: auth.oauth2Client });
       const googleEventId = await createGoogleEvent(client.events, calendar.google_calendar_id!, event.id, {
@@ -94,7 +93,7 @@ export async function syncCreatedCalendarEvent(
 
     const api = await deps.caldavEvents(familyId, calendar);
     if (!api) return { provider: "caldav", synced: false, reason: "caldav_not_connected" };
-    const uid = newCaldavUid();
+    const uid = caldavUidForRow(event.id);
     const iCalString = buildCaldavCalendarObject(event, uid, timeZone);
     const { href, etag } = await api.create(calendar.caldav_url!, uid, iCalString);
     await deps.saveCaldavLink(
@@ -159,7 +158,7 @@ export interface WriteThroughDeps {
 export const defaultWriteThroughDeps: WriteThroughDeps = {
   async googleEvents(familyId) {
     const auth = await getGoogleOAuth2Client(familyId);
-    if (!auth) return null;
+    if (auth.status !== "ok") return null;
     const { google } = await import("@/lib/google-apis");
     const events = google.calendar({ version: "v3", auth: auth.oauth2Client }).events;
     return {
@@ -260,7 +259,7 @@ export async function syncUpdatedCalendarEvent(
       const api = await deps.googleEvents(familyId);
       if (!api) return { provider: "google", synced: false, reason: "google_not_connected" };
       const requestBody: calendar_v3.Schema$Event = {
-        summary: event.title,
+        summary: titleForProvider(event.title),
         description: event.description,
         location: event.location,
       };

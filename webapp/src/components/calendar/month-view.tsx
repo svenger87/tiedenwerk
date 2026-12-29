@@ -2,7 +2,6 @@
 
 import { TYPE } from "@/components/type-scale";
 import { useMemo, type CSSProperties } from "react";
-import { motion } from "framer-motion";
 import {
   format,
   startOfMonth,
@@ -37,6 +36,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useDateFnsLocale, useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
+import type { GridDrag } from "@/components/calendar/grid-drag";
 import { eventCoversDay, spansSeveralDays } from "@/lib/calendar-event";
 
 interface CalendarEvent {
@@ -49,6 +49,7 @@ interface CalendarEvent {
   location?: string;
   description?: string;
   person_id?: string;
+  calendar_id?: string;
   is_holiday?: boolean;
   is_waste_collection?: boolean;
 }
@@ -72,6 +73,8 @@ interface MonthViewProps {
    * kitchen, so the numbers, weekdays and chips are a size larger.
    */
   wall?: boolean;
+  /** On the calendar page, where events can be moved to another day by hand. */
+  drag?: GridDrag;
 }
 
 const MAX_EVENTS_PER_CELL = 3;
@@ -96,6 +99,7 @@ export function MonthView({
   taskMarkers,
   now: nowProp,
   wall = false,
+  drag,
 }: MonthViewProps) {
   const now = nowProp ?? new Date();
   const { formatTime } = useTimeFormat();
@@ -182,7 +186,7 @@ export function MonthView({
 
       {/* Calendar Weeks */}
       <div className="border-t border-border/30">
-        {weeks.map((weekStart, weekIndex) => {
+        {weeks.map((weekStart) => {
           const weekDays = eachDayOfInterval({
             start: weekStart,
             end: endOfWeek(weekStart, { weekStartsOn }),
@@ -267,11 +271,9 @@ export function MonthView({
                   // behind the content, so chips and the day control are peers.
                   // Taller at lg/xl so the bigger chips have somewhere to go —
                   // the portrait wall had ~770px of unused height below the grid.
-                  <motion.div
+                  <div
                     key={day.toISOString()}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: (weekIndex * 7 + dayIndex) * 0.003 }}
+                    data-drop-day={dayKey}
                     className={`
                       relative ${wall ? "min-h-[6rem]" : "min-h-[3.5rem] sm:min-h-[5rem] lg:min-h-[6.5rem] xl:min-h-[8rem]"} p-0.5 sm:p-1 text-left transition-all overflow-hidden
                       ${dayIndex > 0 ? "border-l border-border/20" : ""}
@@ -405,6 +407,8 @@ export function MonthView({
                                 <div
                                   role="button"
                                   tabIndex={0}
+                                  data-entry={event.id}
+                                  {...(drag && { "data-event-id": event.id, "data-can-move": drag.canMove(event) || undefined })}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     onSelectEvent(event);
@@ -486,7 +490,7 @@ export function MonthView({
                         } ${breaks.some((b) => b.last) ? "right-1 rounded-r-full" : "right-0"}`}
                       />
                     )}
-                  </motion.div>
+                  </div>
                 );
               })}
             </div>

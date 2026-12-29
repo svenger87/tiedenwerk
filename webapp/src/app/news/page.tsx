@@ -1,9 +1,9 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Newspaper, Search, RefreshCw, Settings as SettingsIcon, ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useMemo } from "react";
+import { useKept } from "@/hooks/use-page-memory";
 import { formatDistanceToNow } from "date-fns";
 import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 import Link from "next/link";
@@ -16,7 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { useNews, type NewsItem } from "@/hooks/use-news";
+import { useFailedNewsSources, useNews, type NewsItem } from "@/hooks/use-news";
+import { useNameList } from "@/hooks/use-name-list";
 import { useKeyboardShortcuts, useSwipeNavigation } from "@/hooks";
 import { NewsArticleSheet } from "@/components/news-article-sheet";
 
@@ -26,9 +27,11 @@ export default function NewsPage() {
   const t = useTranslations("news");
   const router = useRouter();
   const { data: news, isLoading, isFetching, error, refetch } = useNews();
+  const failedSources = useFailedNewsSources();
+  const names = useNameList();
 
-  const [query, setQuery] = useState("");
-  const [activeSource, setActiveSource] = useState<string | null>(null);
+  const [query, setQuery] = useKept("query", "");
+  const [activeSource, setActiveSource] = useKept<string | null>("source", null);
   const [openArticle, setOpenArticle] = useState<NewsItem | null>(null);
 
   const sources = useMemo(() => {
@@ -119,6 +122,12 @@ export default function NewsPage() {
           </div>
         )}
 
+        {failedSources.length > 0 && (
+          <p className="mb-4 text-sm text-muted-foreground [overflow-wrap:anywhere]" role="status" data-testid="news-failed-sources">
+            {t("sourcesFailed", { names: names(failedSources) })}
+          </p>
+        )}
+
         {/* Articles */}
         {isLoading && (
           <div className="space-y-3">
@@ -133,15 +142,24 @@ export default function NewsPage() {
              read as "no headlines match the current filter" even when no
              filter was set. */
           error ? (
-            <ErrorState onRetry={() => refetch()} />
+            <ErrorState message={t("loadFailed")} onRetry={() => refetch()} />
           ) : news && news.length === 0 ? (
             <EmptyState
               icon={Newspaper}
               title={t("emptyNoSources")}
-              action={{ label: t("manageSources"), onClick: () => router.push("/settings/news"), variant: "outline" }}
+              description={t("emptyNoSourcesHint")}
+              action={{ label: t("chooseSources"), onClick: () => router.push("/settings/news") }}
             />
           ) : (
-            <EmptyState icon={Newspaper} title={t("emptyFiltered")} />
+            <EmptyState
+              icon={Search}
+              title={t("emptyFiltered")}
+              description={t("emptyFilteredHint")}
+              onReset={() => {
+                setQuery("");
+                setActiveSource(null);
+              }}
+            />
           )
         )}
 
@@ -185,9 +203,7 @@ function NewsCard({
     : "";
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
+    <article
     >
       <Card className="flex items-center gap-1 p-2 transition-colors hover:bg-muted/30">
         <button
@@ -218,6 +234,6 @@ function NewsCard({
           <ExternalLink className="size-4" />
         </a>
       </Card>
-    </motion.article>
+    </article>
   );
 }

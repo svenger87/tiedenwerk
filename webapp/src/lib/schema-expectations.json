@@ -66,6 +66,7 @@
     "image_url",
     "name",
     "notify_days_before",
+    "notify_on_day",
     "person_id",
     "year_known"
   ],
@@ -82,20 +83,24 @@
     "caldav_read_only",
     "caldav_server_url",
     "caldav_url",
+    "closes_school",
     "color",
     "created_at",
     "family_id",
     "google_calendar_id",
     "ics_etag",
+    "ics_last_error",
     "ics_url",
     "id",
     "is_holidays",
     "is_waste_collection",
     "last_full_sync_at",
+    "last_full_sync_range_days",
     "last_synced_at",
     "name",
     "person_id",
     "sync_enabled",
+    "sync_write_failures",
     "updated_at"
   ],
   "camera_takeovers": [
@@ -232,7 +237,12 @@
     "series_id",
     "start_at",
     "starts_on",
+    "sync_notice",
     "title",
+    "unsent_at",
+    "unsent_base",
+    "unsent_error",
+    "unsent_tried_at",
     "updated_at"
   ],
   "families": [
@@ -503,7 +513,8 @@
     "id",
     "is_child",
     "name",
-    "schedule_periods"
+    "schedule_periods",
+    "schedule_week_a"
   ],
   "pocket_money_accounts": [
     "allowance_day_of_week",
@@ -643,6 +654,10 @@
     "name"
   ],
   "recipes": [
+    "content_changed_at",
+    "content_changed_by",
+    "content_inserted_at",
+    "content_rev",
     "cook_time_minutes",
     "created_at",
     "deleted_at",
@@ -671,6 +686,20 @@
     "position",
     "updated_at"
   ],
+  "schedule_changes": [
+    "cancelled",
+    "created_at",
+    "day",
+    "end_time",
+    "family_id",
+    "id",
+    "note",
+    "period",
+    "person_id",
+    "room",
+    "start_time",
+    "subject"
+  ],
   "scheduled_notifications": [
     "body",
     "created_at",
@@ -690,7 +719,8 @@
     "family_id",
     "id",
     "person_id",
-    "time_slots"
+    "time_slots",
+    "time_slots_b"
   ],
   "school_holidays": [
     "created_at",
@@ -756,6 +786,8 @@
   ],
   "system_heartbeats": [
     "job",
+    "last_error",
+    "last_ok_at",
     "last_run_at"
   ],
   "tickers": [

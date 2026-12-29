@@ -266,6 +266,7 @@ export type Database = {
           image_url: string | null
           name: string
           notify_days_before: number | null
+          notify_on_day: boolean
           person_id: string | null
           year_known: boolean
         }
@@ -280,6 +281,7 @@ export type Database = {
           image_url?: string | null
           name: string
           notify_days_before?: number | null
+          notify_on_day?: boolean
           person_id?: string | null
           year_known?: boolean
         }
@@ -294,6 +296,7 @@ export type Database = {
           image_url?: string | null
           name?: string
           notify_days_before?: number | null
+          notify_on_day?: boolean
           person_id?: string | null
           year_known?: boolean
         }
@@ -353,20 +356,24 @@ export type Database = {
           caldav_read_only: boolean
           caldav_server_url: string | null
           caldav_url: string | null
+          closes_school: boolean | null
           color: string
           created_at: string | null
           family_id: string
           google_calendar_id: string | null
           ics_etag: string | null
+          ics_last_error: string | null
           ics_url: string | null
           id: string
           is_holidays: boolean | null
           is_waste_collection: boolean | null
           last_full_sync_at: string | null
+          last_full_sync_range_days: number | null
           last_synced_at: string | null
           name: string
           person_id: string | null
           sync_enabled: boolean | null
+          sync_write_failures: number | null
           updated_at: string | null
         }
         Insert: {
@@ -375,20 +382,24 @@ export type Database = {
           caldav_read_only?: boolean
           caldav_server_url?: string | null
           caldav_url?: string | null
+          closes_school?: boolean | null
           color?: string
           created_at?: string | null
           family_id: string
           google_calendar_id?: string | null
           ics_etag?: string | null
+          ics_last_error?: string | null
           ics_url?: string | null
           id?: string
           is_holidays?: boolean | null
           is_waste_collection?: boolean | null
           last_full_sync_at?: string | null
+          last_full_sync_range_days?: number | null
           last_synced_at?: string | null
           name: string
           person_id?: string | null
           sync_enabled?: boolean | null
+          sync_write_failures?: number | null
           updated_at?: string | null
         }
         Update: {
@@ -397,20 +408,24 @@ export type Database = {
           caldav_read_only?: boolean
           caldav_server_url?: string | null
           caldav_url?: string | null
+          closes_school?: boolean | null
           color?: string
           created_at?: string | null
           family_id?: string
           google_calendar_id?: string | null
           ics_etag?: string | null
+          ics_last_error?: string | null
           ics_url?: string | null
           id?: string
           is_holidays?: boolean | null
           is_waste_collection?: boolean | null
           last_full_sync_at?: string | null
+          last_full_sync_range_days?: number | null
           last_synced_at?: string | null
           name?: string
           person_id?: string | null
           sync_enabled?: boolean | null
+          sync_write_failures?: number | null
           updated_at?: string | null
         }
         Relationships: [
@@ -950,7 +965,12 @@ export type Database = {
           series_id: string | null
           start_at: string
           starts_on: string | null
+          sync_notice: Json | null
           title: string
+          unsent_at: string | null
+          unsent_base: Json | null
+          unsent_error: string | null
+          unsent_tried_at: string | null
           updated_at: string | null
         }
         Insert: {
@@ -972,7 +992,12 @@ export type Database = {
           series_id?: string | null
           start_at: string
           starts_on?: string | null
+          sync_notice?: Json | null
           title: string
+          unsent_at?: string | null
+          unsent_base?: Json | null
+          unsent_error?: string | null
+          unsent_tried_at?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -994,7 +1019,12 @@ export type Database = {
           series_id?: string | null
           start_at?: string
           starts_on?: string | null
+          sync_notice?: Json | null
           title?: string
+          unsent_at?: string | null
+          unsent_base?: Json | null
+          unsent_error?: string | null
+          unsent_tried_at?: string | null
           updated_at?: string | null
         }
         Relationships: [
@@ -2109,6 +2139,7 @@ export type Database = {
           is_child: boolean | null
           name: string
           schedule_periods: Json | null
+          schedule_week_a: string | null
         }
         Insert: {
           avatar_url?: string | null
@@ -2121,6 +2152,7 @@ export type Database = {
           is_child?: boolean | null
           name: string
           schedule_periods?: Json | null
+          schedule_week_a?: string | null
         }
         Update: {
           avatar_url?: string | null
@@ -2133,6 +2165,7 @@ export type Database = {
           is_child?: boolean | null
           name?: string
           schedule_periods?: Json | null
+          schedule_week_a?: string | null
         }
         Relationships: [
           {
@@ -2769,6 +2802,10 @@ export type Database = {
       }
       recipes: {
         Row: {
+          content_changed_at: string | null
+          content_changed_by: string | null
+          content_inserted_at: string | null
+          content_rev: string
           cook_time_minutes: number | null
           created_at: string | null
           deleted_at: string | null
@@ -2788,6 +2825,10 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          content_changed_at?: string | null
+          content_changed_by?: string | null
+          content_inserted_at?: string | null
+          content_rev?: string
           cook_time_minutes?: number | null
           created_at?: string | null
           deleted_at?: string | null
@@ -2807,6 +2848,10 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          content_changed_at?: string | null
+          content_changed_by?: string | null
+          content_inserted_at?: string | null
+          content_rev?: string
           cook_time_minutes?: number | null
           created_at?: string | null
           deleted_at?: string | null
@@ -2876,6 +2921,66 @@ export type Database = {
           },
         ]
       }
+      schedule_changes: {
+        Row: {
+          cancelled: boolean
+          created_at: string
+          day: string
+          end_time: string
+          family_id: string
+          id: string
+          note: string | null
+          period: number
+          person_id: string
+          room: string | null
+          start_time: string
+          subject: string | null
+        }
+        Insert: {
+          cancelled?: boolean
+          created_at?: string
+          day: string
+          end_time: string
+          family_id: string
+          id?: string
+          note?: string | null
+          period: number
+          person_id: string
+          room?: string | null
+          start_time: string
+          subject?: string | null
+        }
+        Update: {
+          cancelled?: boolean
+          created_at?: string
+          day?: string
+          end_time?: string
+          family_id?: string
+          id?: string
+          note?: string | null
+          period?: number
+          person_id?: string
+          room?: string | null
+          start_time?: string
+          subject?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_changes_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_changes_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scheduled_notifications: {
         Row: {
           body: string | null
@@ -2934,6 +3039,7 @@ export type Database = {
           id: string
           person_id: string
           time_slots: Json
+          time_slots_b: Json | null
         }
         Insert: {
           created_at?: string | null
@@ -2942,6 +3048,7 @@ export type Database = {
           id?: string
           person_id: string
           time_slots?: Json
+          time_slots_b?: Json | null
         }
         Update: {
           created_at?: string | null
@@ -2950,6 +3057,7 @@ export type Database = {
           id?: string
           person_id?: string
           time_slots?: Json
+          time_slots_b?: Json | null
         }
         Relationships: [
           {
@@ -3247,14 +3355,20 @@ export type Database = {
       system_heartbeats: {
         Row: {
           job: string
+          last_error: string | null
+          last_ok_at: string | null
           last_run_at: string
         }
         Insert: {
           job: string
+          last_error?: string | null
+          last_ok_at?: string | null
           last_run_at?: string
         }
         Update: {
           job?: string
+          last_error?: string | null
+          last_ok_at?: string | null
           last_run_at?: string
         }
         Relationships: []
@@ -3708,7 +3822,16 @@ export type Database = {
         ]
       }
     }
-    Views: { [_ in never]: never }
+    Views: {
+      todo_point_totals: {
+        Row: {
+          family_id: string | null
+          person_id: string | null
+          points: number | null
+        }
+        Relationships: []
+      }
+    }
     Functions: {
       accrue_pocket_money_interest: {
         Args: {
@@ -3844,6 +3967,14 @@ export type Database = {
           starts_on: string
           ends_on: string
         }
+      }
+      event_change_sent: {
+        Args: {
+          p_event_id: string
+          p_ticket: string
+          p_sent: Json
+        }
+        Returns: undefined
       }
       event_series_end: {
         Args: {
@@ -3983,6 +4114,10 @@ export type Database = {
         Args: never
         Returns: number
       }
+      purge_family_history: {
+        Args: never
+        Returns: Json
+      }
       purge_integration_idempotency: {
         Args: {
           p_keep_hours?: number
@@ -4048,6 +4183,17 @@ export type Database = {
           p_manual_only?: boolean
         }
         Returns: Json
+      }
+      save_recipe_edit: {
+        Args: {
+          p_recipe_id: string
+          p_rev: string
+          p_fields: Json
+          p_ingredients: Json
+          p_tags_add: string[]
+          p_tags_remove: string[]
+        }
+        Returns: string
       }
       schedule_family_periods: {
         Args: {

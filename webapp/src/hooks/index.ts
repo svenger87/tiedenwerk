@@ -63,6 +63,7 @@ export {
   useCreateCalendar,
   useUpdateCalendar,
   useCreateIcsCalendar,
+  useUpdateIcsCalendar,
   useDeleteCalendar,
   useIcsSync,
   useCaldavDiscover,
@@ -88,7 +89,6 @@ export {
   useUpdateSubject,
   useDeleteSubject,
   useSchedules,
-  useUpsertSchedule,
   useBirthdays,
   useCreateBirthday,
   useUpdateBirthday,
@@ -216,24 +216,6 @@ export {
   // Entity Queries
   useHomeAssistantEntities,
   useHomeAssistantEntityStates,
-  // Dashboard Management
-  useDashboards,
-  useDashboard,
-  useCreateDashboard,
-  useUpdateDashboard,
-  useDeleteDashboard,
-  useReorderDashboards,
-  // Card Management (for specific dashboard)
-  useAddCardToDashboard,
-  useRemoveCardFromDashboard,
-  useUpdateCardInDashboard,
-  useReorderCardsInDashboard,
-  // Legacy (backwards-compatible)
-  useDashboardCards,
-  useAddDashboardCard,
-  useRemoveDashboardCard,
-  useUpdateDashboardCard,
-  useReorderDashboardCards,
   // Energy Config
   useEnergyConfig,
   useSaveEnergyConfig,
@@ -315,6 +297,8 @@ export {
   MEAL_TYPES,
   useMealPlan,
   useAddMealPlanEntry,
+  useCopyWeekBefore,
+  useDeleteMealPlanEntries,
   useUpdateMealPlanEntry,
   useRescheduleMealPlanEntry,
   useDeleteMealPlanEntry,
@@ -332,15 +316,6 @@ export {
   type PushNotificationState,
   type UsePushNotificationsReturn,
 } from "./use-push-notifications";
-
-// Shopping Notification Hooks
-export {
-  useShoppingNotifications,
-  useCreateShoppingItemWithNotification,
-} from "./use-shopping-notifications";
-
-// Todo Notification Hooks
-export { useTodoNotifications } from "./use-todo-notifications";
 
 // Notification Preferences Hooks
 export {
@@ -407,8 +382,8 @@ export { useSaveHolidayRegion } from "./use-holiday-region";
 export type { HolidayRegionState } from "./use-holiday-region";
 export { useTimerPresets, useSaveTimerPresets } from "./use-timer-presets";
 export type { TimerPresetsState } from "./use-timer-presets";
-export { useHolidayEntries } from "./use-holiday-entries";
-export type { HolidayEntriesState } from "./use-holiday-entries";
+// useHolidayEntries is imported from its own file: it brings every country's
+// holiday rules, and this one is on every page.
 export { useSchoolHolidaySync, useUpdateSchoolHolidaySync, useSchoolRegionOptions, schoolSyncKeys } from "./use-school-holiday-sync";
 export type { SchoolSyncStatus, SchoolSyncResult } from "./use-school-holiday-sync";
 

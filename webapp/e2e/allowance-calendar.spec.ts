@@ -60,7 +60,7 @@ function bank(account: Account, zone = "UTC") {
           resolve({ data: table === "pocket_money_accounts" ? [{ ...account }] : [], error: null });
         },
       };
-      return chain;
+      return chain as never;
     },
     async rpc(_fn: string, args: Record<string, unknown>) {
       const due = args.p_due as string;
@@ -270,7 +270,7 @@ test("several runs at the same moment, and again after a restart, pay once", asy
   b.at(now);
   const first = await Promise.all([1, 2, 3].map(() => processAllowance(b.client, now)));
   expect(first.map((r) => ("deposited" in r ? r.deposited : -1)).sort()).toEqual([0, 0, 1]);
-  expect(await processAllowance(b.client, now)).toEqual({ deposited: 0 });
+  expect(await processAllowance(b.client, now)).toEqual({ deposited: 0, failed: 0 });
   expect(b.paidFor).toEqual(["2026-12-12"]);
 });
 

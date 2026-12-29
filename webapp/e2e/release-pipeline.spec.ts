@@ -366,9 +366,9 @@ test.describe("wiki-mirror.sh: the wiki mirrors docs/wiki", () => {
     mkdirSync(join(dst, "images"), { recursive: true });
     for (const p of pages) writeFileSync(join(src, p), `source ${p}`);
     for (const p of wikiPages) writeFileSync(join(dst, p), `old ${p}`);
-    const mirror = (env: Record<string, string> = {}) =>
-      spawnSync(join(REPO, "scripts/ci/wiki-mirror.sh"), [src, dst], { encoding: "utf8", env: { ...process.env, ...env } });
-    return { src, dst, mirror, done: () => rmSync(dir, { recursive: true, force: true }) };
+    const mirror = (env: Record<string, string> = {}, stable: string[] = []) =>
+      spawnSync(join(REPO, "scripts/ci/wiki-mirror.sh"), [src, dst, ...stable], { encoding: "utf8", env: { ...process.env, ...env } });
+    return { dir, src, dst, mirror, done: () => rmSync(dir, { recursive: true, force: true }) };
   }
 
   test("a deleted or renamed page is removed; the others are published; README is not", () => {
@@ -421,11 +421,75 @@ test.describe("wiki-mirror.sh: the wiki mirrors docs/wiki", () => {
     } finally { t.done(); }
   });
 
+  test("a page that differs from the stable release says so, with a link to that release's page", () => {
+    const t = setup(["Same.md", "_Sidebar.md"], []);
+    try {
+      const stable = join(t.dir, "stable");
+      mkdirSync(stable);
+      writeFileSync(join(stable, "Same.md"), "source Same.md");
+      writeFileSync(join(stable, "_Sidebar.md"), "old");
+      writeFileSync(join(stable, "Home.md"), "old");
+      writeFileSync(join(stable, "Changed.md"), "# Changed\n\nold\n");
+      writeFileSync(join(t.src, "Home.md"), "<img/>\n\ntext\n");
+      writeFileSync(join(t.src, "Changed.md"), "# Changed\n\nnew & more\n");
+      writeFileSync(join(t.src, "Added.md"), "# Added\n\ntext\n");
+      const r = t.mirror({ GITHUB_REPOSITORY: "o/r" }, [stable, "v1.51.0"]);
+      expect(r.status, r.stderr).toBe(0);
+      const page = (n: string) => readFileSync(join(t.dst, n), "utf8");
+      expect(page("Same.md")).toBe("source Same.md");
+      expect(page("_Sidebar.md"), "shown beside every page, so never noted").toBe("source _Sidebar.md");
+      expect(page("Changed.md")).toMatch(/^# Changed\n\n> \*\*This page has changed since version 1\.51\.0\*\*.*\(https:\/\/github\.com\/o\/r\/blob\/v1\.51\.0\/docs\/wiki\/Changed\.md\)\.\n\nnew & more\n$/);
+      expect(page("Home.md")).toMatch(/^> \*\*This page has changed since version 1\.51\.0.*\n\n<img\/>\n\ntext\n$/);
+      expect(page("Added.md")).toMatch(/^# Added\n\n> \*\*This page was added after version 1\.51\.0\*\*[^\n]*\n\ntext\n$/);
+      expect(page("Added.md")).not.toContain("blob/");
+    } finally { t.done(); }
+  });
+
+  test("a stable folder without pages, or without its tag, changes nothing", () => {
+    const t = setup(["Home.md"], ["Home.md"]);
+    try {
+      const empty = join(t.dir, "stable");
+      mkdirSync(empty);
+      expect(t.mirror({}, [empty, "v1.51.0"]).status).not.toBe(0);
+      writeFileSync(join(empty, "Home.md"), "x");
+      expect(t.mirror({}, [empty]).status).not.toBe(0);
+      expect(readFileSync(join(t.dst, "Home.md"), "utf8")).toBe("old Home.md");
+    } finally { t.done(); }
+  });
+
   test("the workflow runs it, and stages removals", () => {
     const wf = yaml.load(read(".github/workflows/wiki-sync.yml")) as Workflow;
     const steps = wf.jobs.publish.steps ?? [];
-    expect(steps.find((s) => s.name === "Sync")?.run?.trim()).toBe("scripts/ci/wiki-mirror.sh docs/wiki wiki");
+    expect(steps.find((s) => s.name === "Sync")?.run?.trim()).toBe('scripts/ci/wiki-mirror.sh docs/wiki wiki stable/docs/wiki "$STABLE_TAG"');
+    expect(steps.findIndex((s) => s.run?.includes("STABLE_TAG=$tag"))).toBeLessThan(steps.findIndex((s) => s.name === "Sync"));
+    expect(steps.findIndex((s) => s.run?.includes("STABLE_TAG=$tag"))).toBeGreaterThan(-1);
     expect(steps.find((s) => s.name === "Commit + push")?.run).toContain("git add -A");
+  });
+});
+
+/* ------------------------------------------------- the changelog's format check */
+
+test.describe("check-changelog-sections.mjs: one entry per title", () => {
+  const check = (md: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "changelog-"));
+    try {
+      writeFileSync(join(dir, "C.md"), md);
+      return spawnSync("node", [join(REPO, "scripts/check-changelog-sections.mjs"), join(dir, "C.md")], { encoding: "utf8" });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+
+  test("two versions of one entry in [Unreleased] are refused", () => {
+    const r = check("## [Unreleased]\n\n### Changed\n\n- **Tasks page:** old text\n- **Tasks page.** new text\n");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("line 5 and line 6");
+  });
+
+  test("the same title under another heading, or in a released section, is fine", () => {
+    const r = check(
+      "## [Unreleased]\n\n### Changed\n\n- **Meals:** a\n\n### Fixed\n\n- **Meals:** b\n- no title\n- no title either\n\n" +
+        "## [1.0.0] - 2026-01-01\n\n### Fixed\n\n- **Meals:** a\n- **Meals:** b\n",
+    );
+    expect(r.status, r.stderr).toBe(0);
   });
 });
 
@@ -437,9 +501,45 @@ test.describe("desktop.yml: one failed platform doesn't cost the others their up
   const step = (name: string) => job.steps?.find((s) => s.name === name);
 
   test("Linux and Windows are needed, macOS is only waited for, and not for ever", () => {
-    expect(job.needs).toEqual(["version", "linux", "windows", "macos"]);
-    expect(job.if).toBe("${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}");
+    expect(wf.jobs.sign.needs).toEqual(["version", "linux", "windows", "macos"]);
+    expect(wf.jobs.sign.if).toBe("${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}");
+    expect(job.needs).toEqual(["version", "linux", "windows", "macos", "sign"]);
+    expect(job.if).toBe("${{ !cancelled() && needs.sign.result == 'success' }}");
     expect((wf.jobs.macos as Job & { "timeout-minutes"?: number })["timeout-minutes"]).toBeLessThanOrEqual(60);
+  });
+
+  test("the signing key reaches one step, in a job without the repository's code", () => {
+    const holders = Object.entries(wf.jobs).flatMap(([name, j]) =>
+      JSON.stringify({ ...j, steps: [] }).includes("secrets.TAURI")
+        ? [name]
+        : (j.steps ?? []).filter((s) => JSON.stringify(s).includes("secrets.TAURI")).map((s) => `${name}: ${s.name}`),
+    );
+    expect(holders).toEqual(["sign: Sign"]);
+    expect(JSON.stringify((wf as { env?: unknown }).env ?? {})).not.toContain("secrets.");
+    expect(wf.jobs.sign.steps?.some((s) => s.uses?.startsWith("actions/checkout"))).toBe(false);
+  });
+
+  test("the signing step signs every update package, for the release's version", () => {
+    const dir = mkdtempSync(join(tmpdir(), "desktop-sign-"));
+    try {
+      const names = ["linux/appimage/A 1.AppImage", "linux/deb/A.deb", "windows/A-setup.exe", "macos/macos/A.app.tar.gz", "macos/dmg/A.dmg"];
+      for (const n of names) {
+        mkdirSync(join(dir, "bundle", n, ".."), { recursive: true });
+        writeFileSync(join(dir, "bundle", n), "x");
+      }
+      const cli = join(dir, "signer/node_modules/@tauri-apps/cli");
+      mkdirSync(cli, { recursive: true });
+      // Reads its input too, as a prompt would: that must not eat the list.
+      writeFileSync(join(cli, "tauri.js"), 'const fs = require("fs"); fs.readFileSync(0); const a = process.argv.slice(2); fs.writeFileSync(a.at(-1) + ".sig", a.slice(0, -1).join(" "));');
+      const run = wf.jobs.sign.steps?.find((s) => s.name === "Sign")?.run ?? "exit 9";
+      const r = spawnSync("bash", ["-e", "-c", run], { cwd: dir, encoding: "utf8", env: { NODE_ENV: "test", PATH: process.env.PATH, VERSION: "1.2.3" } });
+      expect(r.status, r.stderr).toBe(0);
+      const sig = (n: string) => join(dir, "bundle", `${n}.sig`);
+      for (const n of names.slice(0, 4)) expect(readFileSync(sig(n), "utf8")).toBe("signer sign --app-version 1.2.3");
+      expect(existsSync(sig(names[4]))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("docker.yml holds the release exactly where desktop.yml publishes it", () => {

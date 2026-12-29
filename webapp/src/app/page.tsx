@@ -1,9 +1,13 @@
 "use client";
 
+// Home has no layout of its own to bring the navigation bars.
+import "@/components/with-navigation";
 import { useHomeGrid } from "@/hooks/use-home-grid";
 import { Fragment } from "react";
 import { useTranslations } from "next-intl";
 import { DemoHomeActions } from "@/components/public-demo";
+import { HomeColumn } from "@/components/home-column";
+import { DayCardWidget, useDayCardShown } from "@/components/widgets/day-card-widget";
 import { HomeClockBlock } from "@/components/widgets/home-clock-block";
 import { Weather } from "@/components/widgets/weather";
 import { WeatherEffects } from "@/components/weather-effects";
@@ -16,7 +20,7 @@ import { VehiclesWidget } from "@/components/widgets/vehicles-widget";
 import { EnergyWidget } from "@/components/widgets/energy-widget";
 import { StonksWidget } from "@/components/widgets/stonks-widget";
 import { PhotosWidget } from "@/components/widgets/photos-widget";
-import { PocketMoneyWidget, usePocketMoneyChildren } from "@/components/widgets/pocket-money-widget";
+import { PocketMoneyWidget } from "@/components/widgets/pocket-money-widget";
 import { CreaturesWidget } from "@/components/widgets/creatures-widget";
 import { TimerWidget } from "@/components/widgets/timer-widget";
 import { CountdownWidget } from "@/components/widgets/countdown-widget";
@@ -43,26 +47,15 @@ import {
   useKeyboardShortcuts,
   useSwipeNavigation,
   useThemeSettings,
-  useSetting,
-  usePeople,
-  useSchedules,
   useNotes,
 } from "@/hooks";
-import { timetabledChildren } from "@/lib/timetabled-children";
-import { SETTINGS_KEYS } from "@/lib/settings-keys";
+import { useHomeCards } from "@/hooks/use-home-cards";
 import { useHomeLayout } from "@/hooks/use-home-layout";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { useStartRedirect } from "@/hooks/use-device-owner";
 import { mergeWidgetOrder, useWidgetOrder } from "@/hooks/use-widget-order";
 import type { WidgetKey } from "@/hooks/use-widget-order";
-import {
-  DEFAULT_SCHEDULE_WIDGET_SETTINGS,
-  type ScheduleWidgetSettings,
-  DEFAULT_POCKET_MONEY_WIDGET_SETTINGS,
-  type PocketMoneyWidgetSettings,
-} from "@/types/widgets";
-import { DEFAULT_WIDGET_VISIBILITY, DEFAULT_WIDGET_ORDER, migrateLegacyWidgetVisibility } from "@/types/widgets";
-import type { WidgetVisibility } from "@/types/widgets";
+import { DEFAULT_WIDGET_ORDER } from "@/types/widgets";
 import { HomeWithLayout, useHomeLayoutsOn } from "@/components/layouts/designed-home";
 
 /** A screen with a designed Home draws it (RFC-022); every other screen gets today's Home below, unchanged. */
@@ -76,60 +69,11 @@ function BuiltInHome() {
   // Load theme settings from the database (applies theme CSS class, clock settings)
   const { showSeconds } = useThemeSettings();
   const [homeLayout] = useHomeLayout();
+  const dayCardShown = useDayCardShown();
   const [savedWidgetOrder] = useWidgetOrder();
 
-  // Load widget visibility settings
-  const { data: widgets } = useSetting<WidgetVisibility>(
-    "widget_visibility",
-    DEFAULT_WIDGET_VISIBILITY
-  );
-  // Merge the stored blob over the defaults rather than trusting it as-is.
-  // `useSetting` only falls back to `DEFAULT_WIDGET_VISIBILITY` when a family
-  // has *no* widget_visibility row at all — any family that has ever saved
-  // one has a blob shaped like the widget list on the day they saved it, with
-  // no key for anything added since. Read verbatim, a widget added after that
-  // save reads as `undefined` (falsy) forever, no matter what its default
-  // says, which defeats defaulting a new widget on. A key the blob has never
-  // heard of takes its default here; a widget someone deliberately switched
-  // off (an explicit `false`) survives the merge unchanged. General fix —
-  // every widget added from here on hits this the same way.
-  const w = widgets
-    ? { ...DEFAULT_WIDGET_VISIBILITY, ...migrateLegacyWidgetVisibility(widgets) }
-    : DEFAULT_WIDGET_VISIBILITY;
-
-  // One Stundenplan card per child, from discussion #264: a family with two
-  // kids wants both timetables on the wall at once rather than switching
-  // between them. Off by default — the single card with its switcher is
-  // still the right shape for one child, and for a wall that is already full.
-  //
-  // Deliberately its own settings row rather than another key in
-  // `widget_visibility`: every key in that blob is treated as a widget, and
-  // Settings → Widgets counts the true ones against `WIDGET_CONFIGS.length`
-  // for its "7 von 17" subtitle. A non-widget boolean in there makes that
-  // number quietly wrong.
-  const { data: scheduleWidget } = useSetting<ScheduleWidgetSettings>(
-    SETTINGS_KEYS.scheduleWidget,
-    DEFAULT_SCHEDULE_WIDGET_SETTINGS,
-  );
-  const perChild = scheduleWidget?.perChild ?? DEFAULT_SCHEDULE_WIDGET_SETTINGS.perChild;
-
-  // Both already cached for the dashboard's other widgets: `useSchedules()`
-  // with no argument is the whole family's rows in one query, the same one
-  // the nav visibility check reads.
-  const { data: people } = usePeople();
-  const { data: schedules } = useSchedules();
-  const perChildCards =
-    w.schedule && perChild ? timetabledChildren(people, schedules) : [];
-
-  // One pocket-money card per child when the widget's layout is "perChild"
-  // (Settings -> Widgets -> Pocket Money), like the schedule's above; with
-  // one child there is nothing to split and the widget renders as usual.
-  const { data: pocketMoneyWidgetSettings } = useSetting<PocketMoneyWidgetSettings>(
-    SETTINGS_KEYS.pocketMoneyWidget,
-    DEFAULT_POCKET_MONEY_WIDGET_SETTINGS,
-  );
-  const pocketMoneyChildren = usePocketMoneyChildren();
-  const pmPluginEnabled = useIsPluginEnabled("pocket-money");
+  // Which cards are on, and which children get one of their own.
+  const { visible: w, scheduleChildren, pocketMoneyChildren } = useHomeCards();
 
   // The pinned note, read here as well as in its card: the clock block
   // steps its column aside only while a note is really pinned, so the
@@ -141,18 +85,11 @@ function BuiltInHome() {
   const { data: wallNotes } = useNotes();
   const notesPluginEnabled = useIsPluginEnabled("notes", true);
   const hasPinnedNote = notesPluginEnabled && pinnedWallNote(wallNotes) !== null;
-  const pmPerChild =
-    w.pocketMoney &&
-    pmPluginEnabled &&
-    (pocketMoneyWidgetSettings?.displayMode ?? DEFAULT_POCKET_MONEY_WIDGET_SETTINGS.displayMode) === "perChild" &&
-    pocketMoneyChildren.length > 1
-      ? pocketMoneyChildren
-      : [];
   const widgetCards: Record<WidgetKey, React.ReactNode> = {
     weather: <Weather />,
     upcomingEvents: <UpcomingEvents maxEvents={3} />,
-    schedule: perChildCards.length > 0
-      ? perChildCards.map((child) => <ScheduleWidget key={child.id} personId={child.id} />)
+    schedule: scheduleChildren.length > 0
+      ? scheduleChildren.map((id) => <ScheduleWidget key={id} personId={id} />)
       : <ScheduleWidget />,
     birthday: <BirthdayWidget maxItems={3} />,
     holidays: <HolidayWidget maxItems={3} />,
@@ -166,8 +103,8 @@ function BuiltInHome() {
     vehicles: <VehiclesWidget />,
     energy: <EnergyWidget />,
     stonks: <StonksWidget />,
-    pocketMoney: pmPerChild.length > 0
-      ? pmPerChild.map((c) => <PocketMoneyWidget key={c.personId} personId={c.personId} />)
+    pocketMoney: pocketMoneyChildren.length > 0
+      ? pocketMoneyChildren.map((id) => <PocketMoneyWidget key={id} personId={id} />)
       : <PocketMoneyWidget />,
     creatures: <CreaturesWidget />,
     photos: <PhotosWidget />,
@@ -199,17 +136,11 @@ function BuiltInHome() {
     // `calc(100vh - var(--nav-spacing))`, and PageShell adds the nav height back
     // as padding. Stacking all three made every page exactly one nav-height
     // taller than its viewport, so pages that fit still scrolled (audit KB-21).
-    <main id="main-content" className="relative overflow-hidden hide-status-bar">
+    <main id="main-content" className="relative overflow-hidden">
       <div className="page-gradient pointer-events-none fixed inset-0 z-0" />
       <WeatherEffects />
       <CreaturesOnHome />
-      {/* `has-fab` reserves a corner's worth of space at the end of the column
-          so the floating lights button stops sitting on top of the last
-          widget's content (audit KB-04). */}
-      <div
-        className="has-fab home-column relative z-10 flex flex-col p-4 md:p-6 lg:p-8 safe-area-inset"
-        style={{ minHeight: "calc(100vh - var(--nav-spacing) - var(--safe-top))" }}
-      >
+      <HomeColumn>
         <h1 className="sr-only">{t("ariaWidgets")}</h1>
         <ConnectivityBanner />
         {/* A notification that just arrived for this wall screen (RFC-026 §5.1); nothing elsewhere. */}
@@ -227,6 +158,7 @@ function BuiltInHome() {
         <HomeClockBlock
           layout={homeLayout}
           showSeconds={showSeconds}
+          strip={!dayCardShown}
           note={homeLayout === "compact" || !hasPinnedNote ? undefined : <PinnedNoteCard placement="header" />}
         />
         {homeLayout === "compact" && <PinnedNoteCard placement="card" />}
@@ -259,7 +191,10 @@ function BuiltInHome() {
             the screens being talked to (RFC-005 §6). */}
         {w.messages && <MessageTakeover />}
 
-        <section className="festival-grid relative z-[1] mt-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 portrait:lg:grid-cols-2 2xl:grid-cols-5 min-[2000px]:grid-cols-6 auto-rows-min items-start [&>.h-full]:h-auto gap-4 md:gap-6 w-full max-w-[2200px] mx-auto" ref={gridRef} aria-label={t("ariaWidgets")}>
+        {/* As tall at every time of day, so the cards under it stay where they are. */}
+        {dayCardShown && <DayCardWidget className="mt-auto mb-4 md:mb-6" />}
+
+        <section className="festival-grid relative z-[1] mt-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 portrait:lg:grid-cols-2 2xl:grid-cols-5 min-[2000px]:grid-cols-6 auto-rows-min items-start [&>.h-full]:h-auto gap-4 md:gap-6 w-full max-w-[2200px] mx-auto" style={dayCardShown ? { marginTop: 0 } : undefined} ref={gridRef} aria-label={t("ariaWidgets")}>
           <FloatingLightsFab />
           {/* First, and across the whole width: this is what the family has to
               act on, and it renders nothing at all when there is nothing — so
@@ -272,7 +207,7 @@ function BuiltInHome() {
         {/* On phones the optional install tip can appear a few seconds later.
             It must not move the clock or a control someone is about to tap. */}
         <ShoppingInstallPrompt />
-      </div>
+      </HomeColumn>
     </main>
   );
 }

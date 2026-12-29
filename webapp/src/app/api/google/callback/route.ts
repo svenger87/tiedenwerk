@@ -2,21 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { google } from "@/lib/google-apis";
 import { createAdminClient } from "@/lib/db/server";
 import { splitSecrets, upsertSecrets } from "@/lib/integration-secrets";
-import { familyMatchesSession, requireSession } from "@/lib/require-session";
+import { withSettingLock } from "@/lib/setting-lock";
+import { requireSession } from "@/lib/require-session";
 import { requireSettingsUnlock } from "@/lib/settings-pin";
-import { googleRedirectUri } from "@/lib/google-redirect";
-import { decodeGoogleState, googleReturnPath } from "@/lib/google-return";
+import { GOOGLE_CALLBACK_PATH, googleRedirectUri } from "@/lib/google-redirect";
+import { GOOGLE_STATE_COOKIE, decodeGoogleState, googleReturnPath } from "@/lib/google-return";
 import { publicOrigin } from "@/lib/oauth/origin";
 import { mergeReconnectedGoogleSettings } from "@/lib/google-calendar-reconcile";
 import { resolveGoogleClient } from "@/lib/api-keys";
 
 // GET: Handle OAuth callback from Google
 //
-// `state` is base64 JSON the caller composed on the way out, not something
-// Google vouches for, so the family named in it is the caller's word. Google
-// returns here as a top-level navigation, which carries the session cookie —
-// so the family the tokens get written against is checked against the device
-// that is actually signed in, not against whatever came back in the URL.
+// Google returns here as a top-level navigation, which carries the session
+// cookie, and the family the tokens are written against is the signed-in
+// device's. The answer counts only in the browser that started the
+// connection: the random value in `state` must be the one /api/google/auth
+// put into this browser's cookie (lib/google-return.ts).
 //
 // Failures redirect rather than returning JSON: this is a page navigation,
 // and the settings screen turns ?error= into a toast. Every redirect goes to
@@ -38,14 +39,13 @@ export async function GET(request: NextRequest) {
   // Back to where Connect was pressed: Settings, or the first-run wizard.
   const stateData = decodeGoogleState(state);
   const from = stateData?.from ?? null;
-  const returnPath = googleReturnPath(from);
 
   // Connecting an account needs the settings PIN, as disconnecting it does
   // (DELETE /api/settings).
   const locked = await requireSettingsUnlock(auth.session);
   if (locked) {
     return NextResponse.redirect(
-      new URL(`${returnPath}?error=pin_required`, publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(googleReturnPath(from, "error", "pin_required"), publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
@@ -53,35 +53,29 @@ export async function GET(request: NextRequest) {
   if (error) {
     console.error("Google OAuth error:", error);
     return NextResponse.redirect(
-      new URL(`${returnPath}?error=${encodeURIComponent(error)}`, publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(googleReturnPath(from, "error", error), publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
   if (!code || !state) {
     return NextResponse.redirect(
-      new URL(`${returnPath}?error=missing_params`, publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(googleReturnPath(from, "error", "missing_params"), publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
-  if (!stateData) {
+  if (!stateData || stateData.nonce !== request.cookies.get(GOOGLE_STATE_COOKIE)?.value) {
     return NextResponse.redirect(
-      new URL("/settings/google?error=invalid_state", publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(googleReturnPath(from, "error", "invalid_state"), publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
-  const familyId = stateData.familyId;
-
-  if (!familyMatchesSession(auth.session, familyId)) {
-    return NextResponse.redirect(
-      new URL(`${returnPath}?error=not_authenticated`, publicOrigin(request.headers, request.nextUrl.origin))
-    );
-  }
+  const familyId = auth.session.familyId;
 
   // The same client the Connect started with: the family's own from
   // Settings, else the server's (lib/api-keys.ts).
   const client = await resolveGoogleClient(familyId);
   if (!client) {
     return NextResponse.redirect(
-      new URL(`${returnPath}?error=not_configured`, publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(googleReturnPath(from, "error", "not_configured"), publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 
@@ -120,80 +114,80 @@ export async function GET(request: NextRequest) {
     // Store tokens in the settings table
     const db = createAdminClient();
 
-    // A reconnect keeps what the family chose -- ticked calendars, mapping
-    // rules, auto-sync -- and replaces only the connection. Replacing the
-    // whole setting made the first tick after a reconnect untick every other
-    // calendar (lib/google-calendar-reconcile.ts).
-    const { data: existing, error: existingError } = await db
-      .from("settings")
-      .select("value")
-      .eq("family_id", familyId)
-      .eq("key", "google_calendar")
-      .maybeSingle();
-    if (existingError) {
-      console.error("Error reading Google settings:", existingError);
-      return NextResponse.redirect(
-        new URL(`${returnPath}?error=save_failed`, publicOrigin(request.headers, request.nextUrl.origin))
-      );
-    }
+    // One at a time with a sync that is writing its status to the same setting.
+    const saved = await withSettingLock(familyId, "google_calendar", async (): Promise<boolean> => {
+      // A reconnect keeps what the family chose -- ticked calendars, mapping
+      // rules, auto-sync -- and replaces only the connection. Replacing the
+      // whole setting made the first tick after a reconnect untick every other
+      // calendar (lib/google-calendar-reconcile.ts).
+      const { data: existing, error: existingError } = await db
+        .from("settings")
+        .select("value")
+        .eq("family_id", familyId)
+        .eq("key", "google_calendar")
+        .maybeSingle();
+      if (existingError) {
+        console.error("Error reading Google settings:", existingError);
+        return false;
+      }
 
-    const googleSettings = mergeReconnectedGoogleSettings(existing?.value, {
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      expiry_date: tokens.expiry_date,
-      token_type: tokens.token_type || "Bearer",
-      email: userEmail,
-      connected_at: new Date().toISOString(),
-      // What Google granted, as it says: the contacts sync (#625) reads
-      // "contacts.readonly" here before it calls the People API at all.
-      scopes: typeof tokens.scope === "string" ? tokens.scope.split(/\s+/).filter(Boolean) : [],
+      const googleSettings = mergeReconnectedGoogleSettings(existing?.value, {
+        access_token: tokens.access_token!,
+        refresh_token: tokens.refresh_token,
+        expiry_date: tokens.expiry_date,
+        token_type: tokens.token_type || "Bearer",
+        email: userEmail,
+        connected_at: new Date().toISOString(),
+        // What Google granted, as it says: the contacts sync (#625) reads
+        // "contacts.readonly" here before it calls the People API at all.
+        scopes: typeof tokens.scope === "string" ? tokens.scope.split(/\s+/).filter(Boolean) : [],
+      });
+
+      // Split tokens into the secrets table; everything else stays in settings.
+      const { publicValue, secretValue } = splitSecrets("google_calendar", googleSettings);
+
+      try {
+        if (secretValue) {
+          await upsertSecrets(familyId, "google_calendar", secretValue);
+        }
+      } catch (secretsError) {
+        console.error("Error saving Google secrets:", secretsError);
+        return false;
+      }
+
+      const { error: upsertError } = await db
+        .from("settings")
+        .upsert(
+          {
+            family_id: familyId,
+            key: "google_calendar",
+            value: publicValue,
+            updated_at: new Date().toISOString(),
+          },
+          {
+            onConflict: "family_id,key",
+          }
+        );
+      if (upsertError) console.error("Error saving Google credentials:", upsertError);
+      return !upsertError;
     });
 
-    // Split tokens into the secrets table; everything else stays in settings.
-    const { publicValue, secretValue } = splitSecrets("google_calendar", googleSettings);
-
-    try {
-      if (secretValue) {
-        await upsertSecrets(familyId, "google_calendar", secretValue);
-      }
-    } catch (secretsError) {
-      console.error("Error saving Google secrets:", secretsError);
+    if (!saved) {
       return NextResponse.redirect(
-        new URL(`${returnPath}?error=save_failed`, publicOrigin(request.headers, request.nextUrl.origin))
-      );
-    }
-
-    // Upsert the google_calendar setting - use type assertion to bypass strict typing
-
-    const { error: upsertError } = await db
-      .from("settings")
-      .upsert(
-        {
-          family_id: familyId,
-          key: "google_calendar",
-          value: publicValue,
-          updated_at: new Date().toISOString(),
-        },
-        {
-          onConflict: "family_id,key",
-        }
-      );
-
-    if (upsertError) {
-      console.error("Error saving Google credentials:", upsertError);
-      return NextResponse.redirect(
-        new URL(`${returnPath}?error=save_failed`, publicOrigin(request.headers, request.nextUrl.origin))
+        new URL(googleReturnPath(from, "error", "save_failed"), publicOrigin(request.headers, request.nextUrl.origin))
       );
     }
 
     // Success - back to where it started
-    return NextResponse.redirect(
-      new URL(`${returnPath}?success=true`, publicOrigin(request.headers, request.nextUrl.origin))
+    const done = NextResponse.redirect(
+      new URL(googleReturnPath(from, "success", "true"), publicOrigin(request.headers, request.nextUrl.origin))
     );
+    done.cookies.set(GOOGLE_STATE_COOKIE, "", { path: GOOGLE_CALLBACK_PATH, maxAge: 0 });
+    return done;
   } catch (err) {
     console.error("Google OAuth callback error:", err);
     return NextResponse.redirect(
-      new URL(`${returnPath}?error=token_exchange_failed`, publicOrigin(request.headers, request.nextUrl.origin))
+      new URL(googleReturnPath(from, "error", "token_exchange_failed"), publicOrigin(request.headers, request.nextUrl.origin))
     );
   }
 }

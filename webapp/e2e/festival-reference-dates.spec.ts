@@ -35,10 +35,11 @@ test.describe("every year to 2045 against an independent calendar", () => {
     ["dragon-boat", 0, "the fifth day of the fifth month"],
     ["mid-autumn", 0, "the fifteenth day of the eighth month"],
     // From the browser's `Intl` calendars.
-    ["hanukkah", 0, "Kislev 25"],
-    ["passover", 0, "Nisan 15"],
-    ["sukkot", 0, "Tishri 15"],
-    ["purim", 0, "Adar 14, Adar II 14 in a leap year"],
+    // These open at dusk on the eve.
+    ["hanukkah", 1, "Kislev 25"],
+    ["passover", 1, "Nisan 15"],
+    ["sukkot", 1, "Tishri 15"],
+    ["purim", 1, "Adar 14, Adar II 14 in a leap year"],
     ["nowruz", 1, "Farvardin 1"],
     ["yalda", 0, "Azar 30"],
   ];
@@ -85,8 +86,8 @@ test.describe("the family's day, wherever the family is", () => {
       expect(nye(iso(-6 * 60_000), zone)?.visitorReady).toBe(false);
       // On the stroke: the 1st, now.
       expect(nye(iso(0), zone)).toMatchObject({ id: "new-years-eve", day: "2027-01-01", visitorReady: true, visitorIn: 0 });
-      // Half an hour after, Christmas is back.
-      expect(nye(iso(30 * 60_000), zone)?.id).toBe("christmas");
+      // Half an hour after it is over, and Christmas ended on the 26th.
+      expect(nye(iso(30 * 60_000), zone)).toBeNull();
     });
   }
 

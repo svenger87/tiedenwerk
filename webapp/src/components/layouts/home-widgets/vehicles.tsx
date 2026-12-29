@@ -5,13 +5,14 @@ import Link from "next/link";
 import { Car, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useVehicles } from "@/hooks/use-vehicles";
+import { useScreensaverCovers } from "@/hooks/use-screensaver-covers";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { formatReading, READING_DIGITS } from "@/plugins/vehicles/entity-read";
 import { batteryTone, BATTERY_TEXT } from "@/plugins/vehicles/readings";
 import { useVehicleReadings } from "@/plugins/vehicles/use-vehicle-readings";
 import { getDriver } from "@/plugins/vehicles/drivers/registry";
 import type { HomeWidgetProps } from "./shared";
-import { HomeCard, HomeSetUp, HOME_CARD_CORNER } from "./frame";
+import { HomeCard, HomeSetUp, HOME_AT_FOOT, HOME_CARD_CORNER } from "./frame";
 import { CapFit, useShrinkStep } from "./rest-shared";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 
@@ -40,11 +41,12 @@ export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
   const { data: vehicles = [] } = useVehicles();
   const [activeIdx, setActiveIdx] = useState(0);
 
+  const covered = useScreensaverCovers();
   useEffect(() => {
-    if (vehicles.length <= 1) return;
+    if (covered || vehicles.length <= 1) return;
     const id = setInterval(() => setActiveIdx((i) => (i + 1) % vehicles.length), ROTATE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [vehicles.length]);
+  }, [covered, vehicles.length]);
 
   const v = vehicles[activeIdx >= vehicles.length ? 0 : activeIdx];
   // The car as every view of it reads it (plugins/vehicles/use-vehicle-readings.ts):
@@ -77,7 +79,7 @@ export function VehiclesHomeWidget({ box }: HomeWidgetProps) {
 
   return (
     <Link href="/vehicles" className={`block size-full ${HOME_CARD_CORNER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`} data-testid="home-vehicles">
-      <HomeCard ref={ref} step={step} icon={Car} title={v.nickname} chevron bodyClassName="justify-end gap-[0.4em]">
+      <HomeCard ref={ref} step={step} icon={Car} title={v.nickname} chevron bodyClassName={`${HOME_AT_FOOT} gap-[0.4em]`}>
         {s.image && (
           <div className="flex min-h-[3em] flex-1 items-center justify-center">
             {image ? (

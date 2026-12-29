@@ -29,6 +29,9 @@ const JOIN_CODE = "CLAUDETOUCH";
 const DEVICE = "claude-touch";
 const HOLIDAY = "claude-Herbstferien";
 const BIRTHDAY = "claude-Oma";
+const HINT = "claude-touch hint";
+/** The day the pages show: current_date is UTC's, which is yesterday between midnight in Berlin and midnight UTC. */
+const TODAY = `public.family_today('${FAMILY}')`;
 
 function psql(sql: string): string {
   return execFileSync(
@@ -49,13 +52,15 @@ test.beforeAll(() => {
   psql(`INSERT INTO families (id, name, join_code, setup_completed) VALUES ('${FAMILY}', 'claude-touch', '${JOIN_CODE}', true);
     INSERT INTO settings (family_id, key, value) VALUES ('${FAMILY}', 'festivals', '{"enabled": false, "chosen": null}'::jsonb);
     INSERT INTO settings (family_id, key, value) VALUES ('${FAMILY}', 'widget_visibility', '{"notes": true}'::jsonb);
-    INSERT INTO school_holidays (family_id, name, starts_on, ends_on) VALUES ('${FAMILY}', '${HOLIDAY}', current_date + 30, current_date + 40);
+    INSERT INTO school_holidays (family_id, name, starts_on, ends_on) VALUES ('${FAMILY}', '${HOLIDAY}', ${TODAY} + 30, ${TODAY} + 40);
+    INSERT INTO attention_items (family_id, rule_id, item_key, title, detail, evidence)
+      VALUES ('${FAMILY}', 'claude-touch', 'claude-touch', '${HINT}', 'claude-touch detail', '{"why": "claude-touch"}');
     INSERT INTO notes (family_id, content) VALUES ('${FAMILY}', 'claude-touch note');
-    INSERT INTO birthdays (family_id, name, date) VALUES ('${FAMILY}', '${BIRTHDAY}', current_date + 3 - interval '70 years');
+    INSERT INTO birthdays (family_id, name, date) VALUES ('${FAMILY}', '${BIRTHDAY}', ${TODAY} + 3 - interval '70 years');
     WITH plan AS (
-      INSERT INTO meal_plans (family_id, week_start) VALUES ('${FAMILY}', date_trunc('week', current_date)::date) RETURNING id
+      INSERT INTO meal_plans (family_id, week_start) VALUES ('${FAMILY}', date_trunc('week', ${TODAY})::date) RETURNING id
     )
-    INSERT INTO meal_plan_entries (meal_plan_id, date, meal_type, note) SELECT id, current_date, 'dinner', 'claude-touch soup' FROM plan;`);
+    INSERT INTO meal_plan_entries (meal_plan_id, date, meal_type, note) SELECT id, ${TODAY}, 'dinner', 'claude-touch soup' FROM plan;`);
 });
 
 test.afterAll(() => purge());
@@ -161,6 +166,17 @@ for (const screen of [
       await open(page, "/birthdays", row);
       expect(await opacityOf(row)).toBeGreaterThanOrEqual(0.5);
       expect(await missedCorners(row)).toEqual([]);
+    });
+
+    test("every button of a hint on Home answers a finger", async ({ page }) => {
+      const hint = page.getByText(HINT, { exact: true }).locator("xpath=ancestor::div[contains(@class, 'flex-col')][1]");
+      await open(page, "/", hint);
+      const button = (name: string) => hint.getByRole("button", { name, exact: true });
+      for (const name of ["OK", "Later", "Why?", "Dismiss"]) expect(await missedCorners(button(name)), name).toEqual([]);
+      await button("Why?").tap();
+      const off = hint.getByRole("button", { name: "Stop showing this hint" });
+      await expect(off).toBeVisible();
+      expect(await missedCorners(off)).toEqual([]);
     });
 
     test("the Home notes card's buttons answer a finger", async ({ page }) => {

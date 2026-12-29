@@ -3,6 +3,8 @@ import { execFileSync } from "child_process";
 import { establishSession } from "./session";
 import { dbContainer } from "./whole-database";
 import { gotoAfterJoin } from "./throwaway-family";
+import { routeSetting } from "./helpers/route-setting";
+import { inAllPages } from "./helpers/all-pages";
 
 /**
  * Settings → Games → which games are on the shelf (discussion #282: "only
@@ -121,10 +123,10 @@ test("two switches flipped quickly both stick, even while the reread is slow", a
   // A slow board: every read of the choice takes 4 s, so the reread after the
   // first save is still on its way when the second switch is flipped.
   let reads = 0;
-  await page.route(/\/rest\/v1\/settings\?.*key=eq\.hidden_games/, async (route) => {
+  await routeSetting(page, "hidden_games", async () => {
     reads++;
     await new Promise((r) => setTimeout(r, 4_000));
-    await route.continue().catch(() => {});
+    return "stored" as const;
   });
   await gotoAfterJoin(page, "/settings/games");
   const library = page.locator("#library");
@@ -149,14 +151,14 @@ test("two switches flipped quickly both stick, even while the reread is slow", a
 test("with every game off, Games leaves the navigation and the shelf says why", async ({ page }) => {
   test.setTimeout(120_000);
   await gotoAfterJoin(page, "/");
-  const gamesLink = page.locator('nav a[href="/games"]');
   // A cold dev server compiles Home first; the plugin flags come after.
-  await expect(gamesLink.filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
+  const gamesLink = await inAllPages(page, "/games");
+  await expect(gamesLink).toBeVisible({ timeout: 60_000 });
 
   await putSetting(page, "hidden_games", ALL);
   await settle(page);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator('nav a[href="/todos"]').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
+  await inAllPages(page, "/games");
   await expect(gamesLink).toHaveCount(0, { timeout: 15_000 });
 
   await settle(page);

@@ -1,11 +1,12 @@
 "use client";
 
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { TYPE } from "@/components/type-scale";
+import { BusyIcon } from "@/components/busy-icon";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { motion } from "framer-motion";
+import { useKept } from "@/hooks/use-page-memory";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { createClient } from "@/lib/db/client";
 import { useFamilyStore } from "@/stores/family-store";
 import { showUndoToast } from "@/lib/undo-toast";
 import {
@@ -30,7 +31,6 @@ import {
   startOfDay,
   endOfDay,
   parseISO,
-  format,
 } from "date-fns";
 import { navigateCalendarDate } from "@/lib/calendar-navigation";
 import { useTranslations, useLocale } from "next-intl";
@@ -51,7 +51,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useIntlLocale, useDateFnsLocale } from "@/hooks/use-intl-locale";
+import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { BOTTOM_SHEET, SHEET_ACTIONS, SHEET_HEADING } from "@/components/ui/sheet-placement";
@@ -60,6 +60,7 @@ import { DayPanel } from "@/components/calendar/day-list";
 import { EventDetail } from "@/components/calendar/event-detail";
 import { CalendarSelect } from "@/components/calendar/calendar-select";
 import { EventFormFields } from "@/components/calendar/event-form-fields";
+import { useGridDrag, type GridDrag } from "@/components/calendar/grid-drag";
 import { WallAgenda } from "@/components/calendar/wall-agenda";
 import { ErrorState } from "@/components/error-state";
 import { LocationAutocomplete } from "@/components/location-autocomplete";
@@ -105,7 +106,6 @@ import {
   useSetting,
   useUpdateSetting,
   useGoogleCalendarStatus,
-  useHolidayEntries,
   useKeyboardShortcuts,
   useSwipeNavigation,
   queryKeys,
@@ -114,11 +114,14 @@ import {
 import { useMediaQuery } from "@/hooks/use-fit-to-width";
 import { matchPersonForEvent } from "@/lib/calendar-person-matcher";
 import { getHolidays, getObservances } from "@/lib/holidays";
+import { holidaysByDay } from "@/lib/holidays/by-day";
+import { useHolidayEntries } from "@/hooks/use-holiday-entries";
 import { holidayLabel } from "@/lib/holidays/label";
+import { CALENDAR_SYNC_PAST_DAYS } from "@/lib/calendar-sync-range";
+import { shortHistoryCalendars } from "@/lib/calendar-short-history";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import {
   DEFAULT_CALENDAR_DISPLAY,
-  holidaysByDay,
   isTaskEventId,
   taskDotsByDay,
   taskOccurrencesIn,
@@ -140,6 +143,7 @@ import { useWeekStart } from "@/hooks/use-week-start";
 
 import { TASK_UNASSIGNED_COLOR, eventCoversDay, toCalendarEvent as rowToCalendarEvent, type CalendarEvent } from "@/lib/calendar-event";
 import { formatDay } from "@/lib/format-day";
+import { whyItStays, withPending } from "@/lib/calendar-moves";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
 /** Which occurrences of a repeating event a change or a delete is for. */
@@ -237,7 +241,6 @@ export default function CalendarPage() {
   const tHolidays = useTranslations("holidays");
   const locale = useLocale();
   const intlLocale = useIntlLocale();
-  const dateLocale = useDateFnsLocale();
 
   // The family's clock (#700): every date and time on this page is the
   // family's wall time, whatever this device's own zone.
@@ -256,7 +259,7 @@ export default function CalendarPage() {
   const todayMs = useToday();
 
   const searchParams = useSearchParams();
-  const [currentDate, setCurrentDate] = useState(() => {
+  const [currentDate, setCurrentDate, broughtBack] = useKept("date", () => {
     const dateParam = searchParams.get("date");
     if (dateParam) {
       const parsed = parseISO(dateParam);
@@ -282,7 +285,7 @@ export default function CalendarPage() {
   // it must not clobber a color the user set afterwards via edit.
   const deepLinkColorFixedRef = useRef(false);
 
-  const [selectedDate, setSelectedDate] = useState<Date | null>(() => {
+  const [selectedDate, setSelectedDate] = useKept<Date | null>("selected", () => {
     const dateParam = searchParams.get("date");
     if (!dateParam) return null;
     const parsed = parseISO(dateParam);
@@ -291,20 +294,20 @@ export default function CalendarPage() {
   const selectDate = useCallback((date: Date) => {
     setCurrentDate(date);
     setSelectedDate(date);
-  }, []);
+  }, [setCurrentDate, setSelectedDate]);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE);
+  const [searchOpen, setSearchOpen] = useKept("searchOpen", false);
+  const [searchQuery, setSearchQuery] = useKept("query", "");
+  const [searchLimit, setSearchLimit] = useKept("searchLimit", SEARCH_PAGE);
   // The edit form, while it is open.
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const editMode = editForm !== null;
-  const [view, setView] = useState<"month" | "week">("month");
+  const [view, setView] = useKept<"month" | "week">("view", "month");
   // The phone's day sheet.
-  const [daySheetOpen, setDaySheetOpen] = useState(false);
+  const [daySheetOpen, setDaySheetOpen] = useKept("daySheet", false);
 
   // Person filter — default: all selected (null = "all", lazily initialized once people load)
-  const [selectedPersonIds, setSelectedPersonIds] = useState<Set<string> | null>(null);
+  const [selectedPersonIds, setSelectedPersonIds] = useKept<Set<string> | null>("people", null);
 
   // The add form, while it is open.
   const [newEvent, setNewEvent] = useState<AddForm | null>(null);
@@ -314,8 +317,7 @@ export default function CalendarPage() {
   // the page opens on the family's today, not this device's.
   useEffect(() => {
     const today = familyTime.now();
-    if (!searchParams.get("date") && !selectedDate) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- today in the family's zone is read from the clock once the zone is known; a clock has no place in a render
+    if (!searchParams.get("date") && !selectedDate && !broughtBack) {
       setCurrentDate((prev) => (isSameDay(prev, today) ? prev : today));
     }
     // Only when the zone changes.
@@ -538,7 +540,17 @@ export default function CalendarPage() {
   const [scopeAsk, setScopeAsk] = useState<null | {
     kind: "edit" | "delete" | "repeat" | "stop";
     run: (scope: SeriesScope) => Promise<void>;
+    /** Closed without an answer: a moved event goes back. */
+    cancel?: () => void;
   }>(null);
+  const closeScopeAsk = () => {
+    setScopeAsk(null);
+    scopeAsk?.cancel?.();
+  };
+  // Moving events by hand (components/calendar/event-drag.tsx).
+  // The element itself: a kitchen screen that is turned draws the grid in a new one.
+  const [gridRoot, setGridRoot] = useState<HTMLDivElement | null>(null);
+  const dragging = useGridDrag();
   const runScope = async (scope: SeriesScope) => {
     const ask = scopeAsk;
     setScopeAsk(null);
@@ -613,6 +625,8 @@ export default function CalendarPage() {
     if (!eventsData) return [];
     return eventsData.map(toCalendarEvent);
   }, [eventsData, toCalendarEvent]);
+  // As the grid shows them: one that was just moved is at its new place while that is saved.
+  const placedEvents = useMemo(() => withPending(events, dragging.pending), [events, dragging.pending]);
 
   // Apply the person filter, then the search filter. null personIds = no
   // filter yet (show all). Person-less events are always visible.
@@ -632,8 +646,8 @@ export default function CalendarPage() {
   }, [selectedPersonIds, searchQuery]);
   // Birthdays have no person on them, so only the search narrows them.
   const visibleEvents = useMemo(
-    () => filterForView(birthdayEvents.length > 0 ? [...birthdayEvents, ...events] : events),
-    [events, birthdayEvents, filterForView],
+    () => filterForView(birthdayEvents.length > 0 ? [...birthdayEvents, ...placedEvents] : placedEvents),
+    [placedEvents, birthdayEvents, filterForView],
   );
   // Tasks go through the same person and search filters as events, then
   // become the grid's dots and, treated as events, the side panel's items.
@@ -729,8 +743,8 @@ export default function CalendarPage() {
     eventParamConsumedRef.current = true;
     if (deepLinkEventData) {
       isDeepLinkEventRef.current = true;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- once per deep link (ref-guarded), when its fetch has settled: the event opens, or a toast says it is gone
       selectDate(eventLocalRange(deepLinkEventData, familyZone).start);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- once per deep link (ref-guarded), when its fetch has settled: the event opens, or a toast says it is gone
       setSelectedEvent(toCalendarEvent(deepLinkEventData));
     } else {
       toast.error(t("eventNotFound"));
@@ -767,6 +781,8 @@ export default function CalendarPage() {
     return problem !== null;
   };
 
+  const showSaved = useShowSaved();
+
   // A repeat that is missing its days, or its number, says which.
   const repeatProblem = (repeat: RepeatValue) =>
     toast.error(repeat.choice === "interval" ? t("repeatBadInterval") : t("repeatPickDay"));
@@ -789,6 +805,7 @@ export default function CalendarPage() {
     }
 
     try {
+      let created: string | undefined;
       if (rule) {
         await createSeries.mutateAsync({
           calendar_id: newEvent.calendar_id,
@@ -804,7 +821,7 @@ export default function CalendarPage() {
           time_zone: familyZone ?? deviceTimeZone(),
         });
       } else {
-        await createEvent.mutateAsync({
+        ({ id: created } = await createEvent.mutateAsync({
           calendar_id: newEvent.calendar_id,
           title: newEvent.title,
           start_at: times.start_at,
@@ -816,9 +833,10 @@ export default function CalendarPage() {
           location: newEvent.location || undefined,
           description: newEvent.description.trim() || undefined,
           person_id: newEvent.person_id || null,
-        });
+        }));
       }
       setNewEvent(null);
+      showSaved(created);
     } catch {
       toast.error(t("toastCreateFailed"));
     }
@@ -850,9 +868,10 @@ export default function CalendarPage() {
       return;
     }
     const event = selectedEvent;
-    const finish = () => {
+    const finish = (saved = event.id) => {
       setEditForm(null);
       closeEventDetail();
+      showSaved(saved);
     };
 
     try {
@@ -891,6 +910,7 @@ export default function CalendarPage() {
           calendar_id: editForm.calendar_id,
           description: editForm.description.trim() || null,
         };
+        let moved: string | undefined;
         const undo = rule
           ? await createSeries
               .mutateAsync({ ...made, rule: formatRepeatRule(rule), time_zone: familyZone ?? deviceTimeZone() })
@@ -904,7 +924,10 @@ export default function CalendarPage() {
                 starts_on: made.starts_on ?? undefined,
                 ends_on: made.ends_on ?? undefined,
               })
-              .then(({ id }) => () => deleteEvent.mutateAsync(id));
+              .then(({ id }) => {
+                moved = id;
+                return () => deleteEvent.mutateAsync(id);
+              });
         try {
           await deleteEvent.mutateAsync(event.id);
         } catch (error) {
@@ -912,7 +935,7 @@ export default function CalendarPage() {
           await undo();
           throw error;
         }
-        finish();
+        finish(moved);
       } else {
         await updateEvent.mutateAsync({ id: event.id, ...change });
         finish();
@@ -942,17 +965,15 @@ export default function CalendarPage() {
           undoLabel: tCommon("undo"),
           errorMessage: tCommon("undoFailed"),
           onUndo: async () => {
-            const db = createClient();
-            // useDeleteEvent already deleted the Google-side copy before the
-            // local delete — undo can only restore the local row, so the
-            // Google link is nulled to avoid pointing at a deleted event.
-            const { error } = await db
-              .from("events")
-              .insert({ ...eventSnapshot, google_event_id: null });
-            if (error) throw error;
-            if (family?.id) {
-              queryClient.invalidateQueries({ queryKey: queryKeys.events(family.id) });
-            }
+            // The delete took the event off Google or the CalDAV server as
+            // well, so it is made anew there like any new event (a toast says
+            // when that fails), without the links to what was deleted.
+            await createEvent.mutateAsync({
+              ...eventSnapshot,
+              google_event_id: null,
+              caldav_href: null,
+              caldav_etag: null,
+            });
           },
         });
       }
@@ -996,7 +1017,7 @@ export default function CalendarPage() {
   // Format subtitle based on view
   const getSubtitle = () => {
     if (view === "month") {
-      return format(currentDate, "MMMM yyyy", { locale: dateLocale });
+      return formatDay(currentDate, intlLocale, "monthYear");
     } else {
       const weekStart = startOfWeek(currentDate, { weekStartsOn });
       const weekEnd = endOfWeek(currentDate, { weekStartsOn });
@@ -1065,6 +1086,20 @@ export default function CalendarPage() {
   const listState: "loading" | "error" | "ready" = eventsError ? "error" : loadingEvents ? "loading" : "ready";
   const familyNow = familyTime.now();
 
+  // ICS and CalDAV calendars keep only the last weeks here: said when the
+  // month or week shown goes further back, and when a search finds nothing past.
+  const shownFrom = view === "month" ? startOfMonth(currentDate) : startOfWeek(currentDate, { weekStartsOn });
+  const historyNote = (from: Date | null) => {
+    const names = shortHistoryCalendars(calendars, from, familyNow);
+    if (names.length === 0) return null;
+    return (
+      <p className={`break-words ${TYPE.meta}`} data-history-note>
+        {t("shortHistory", { names: names.join(", "), days: CALENDAR_SYNC_PAST_DAYS })}
+      </p>
+    );
+  };
+  const shownHistoryNote = historyNote(shownFrom);
+
   const dayPanel = (hideHeading: boolean) => (
     <DayPanel
       day={displayDate}
@@ -1079,9 +1114,14 @@ export default function CalendarPage() {
       upcoming={listState === "ready" ? upcomingAfter(displayDate) : []}
       onSelectDate={selectDate}
       hideHeading={hideHeading}
+      onAdd={writableCalendars.length && !hideHeading ? () => openAddDialog() : undefined}
       onAddSlot={writableCalendars.length ? (start, end) => openAddDialog(eventFormFromEvent({ start, end, allDay: false })) : undefined}
     />
   );
+
+  const gridDrag: GridDrag | undefined = dragging.code
+    ? { Column: dragging.code.Column, hours: dragging.hours, canMove: (event) => whyItStays(event, calendars) === null }
+    : undefined;
 
   const grid = error ? (
     <Card className="p-4">
@@ -1092,7 +1132,8 @@ export default function CalendarPage() {
         onRetry={handleRetry}
       />
     </Card>
-  ) : isLoading ? (
+  ) : isLoading && !dragging.busy ? (
+    // Not with an event in hand: the week it is carried to fills in under it.
     <Card className="p-4">
       <CalendarSkeleton view={view} />
     </Card>
@@ -1108,6 +1149,7 @@ export default function CalendarPage() {
       schoolBreaks={schoolBreakEntries}
       taskMarkers={taskMarkers}
       wall={isWall}
+      drag={gridDrag}
     />
   ) : (
     <WeekView
@@ -1120,7 +1162,13 @@ export default function CalendarPage() {
       holidayMarkers={holidayMarkers}
       schoolBreaks={schoolBreakEntries}
       taskMarkers={taskMarkers}
+      drag={gridDrag}
     />
+  );
+  const gridBox = (
+    <div ref={setGridRoot} data-event-drag>
+      {grid}
+    </div>
   );
 
   // The event sheet's calendar and whether it is read-only.
@@ -1275,6 +1323,9 @@ export default function CalendarPage() {
                       })}
                     </ul>
                   )}
+                  {!search.searching && search.total <= search.hits.length && !search.hits.some((hit) => hit.past) && (
+                    <div className="px-3 py-2 empty:hidden">{historyNote(null)}</div>
+                  )}
                   {search.total > search.hits.length && (
                     <Button
                       variant="ghost"
@@ -1310,10 +1361,12 @@ export default function CalendarPage() {
             />
           </div>
 
+          {shownHistoryNote && <div className="mb-3">{shownHistoryNote}</div>}
+
           {isWall ? (
             /* The kitchen's portrait screen: the month, and the week ahead under it in large type. */
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-              {grid}
+            <div>
+              {gridBox}
               {view === "month" && !error && (
                 <WallAgenda
                   from={new Date(todayMs)}
@@ -1324,30 +1377,20 @@ export default function CalendarPage() {
                   state={listState}
                 />
               )}
-            </motion.div>
+            </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] xl:grid-cols-[minmax(0,1fr)_27rem]">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="min-w-0"
-              >
-                {grid}
-              </motion.div>
+              <div className="min-w-0">
+                {gridBox}
+              </div>
 
               {/* The selected day: beside the grid from lg, under it below. As
                   tall as the day is — the page scrolls, not a box in it. */}
-              <motion.div
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.2 }}
-                className="min-w-0"
-              >
+              <div className="min-w-0">
                 <Card className="p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-var(--nav-spacing)-2rem)] lg:overflow-y-auto">
                   {dayPanel(false)}
                 </Card>
-              </motion.div>
+              </div>
             </div>
           )}
 
@@ -1559,6 +1602,7 @@ export default function CalendarPage() {
                       onChange={(repeat) => setEditForm((prev) => (prev ? { ...prev, repeat } : prev))}
                       startDate={editForm.times.startDate}
                       disabled={!repeatableCalendar(editForm.calendar_id)}
+                      newSeries={!selectedEvent.series_id}
                     />
                   )}
 
@@ -1732,14 +1776,8 @@ export default function CalendarPage() {
                             onConfirm={() => void deleteOneEvent(selectedEvent)}
                           >
                             <Button variant="destructive" className="h-11 flex-1" disabled={deleteEvent.isPending}>
-                              {deleteEvent.isPending ? (
-                                <Loader2 className="size-4 animate-spin" />
-                              ) : (
-                                <>
-                                  <Trash2 className="size-4 mr-2" />
-                                  {tCommon("delete")}
-                                </>
-                              )}
+                              <BusyIcon busy={deleteEvent.isPending} icon={Trash2} className="size-4 mr-2" />
+                              {tCommon("delete")}
                             </Button>
                           </ConfirmDestructive>
                         )}
@@ -1759,8 +1797,33 @@ export default function CalendarPage() {
             className="sm:hidden"
           />
 
+          {dragging.code && (
+            <dragging.code.Layer
+              root={gridRoot}
+              events={events}
+              rows={eventsData}
+              shown={visibleEvents}
+              calendars={calendars}
+              people={people ?? undefined}
+              familyTime={familyTime}
+              place={{ currentDate, selectedDate }}
+              onPlace={(place) => {
+                setCurrentDate(place.currentDate);
+                setSelectedDate(place.selectedDate);
+              }}
+              onTurn={(direction) => (direction > 0 ? goToNext() : goToPrevious())}
+              onOpen={openEventDetail}
+              askScope={setScopeAsk}
+              setHours={dragging.setHours}
+              setHeld={dragging.setHeld}
+              pending={dragging.pending}
+              showAt={dragging.showAt}
+              showSaved={dragging.showSaved}
+            />
+          )}
+
           {/* Which occurrences of a repeating event a change or a delete is for */}
-          <AlertDialog open={scopeAsk !== null} onOpenChange={(open) => !open && setScopeAsk(null)}>
+          <AlertDialog open={scopeAsk !== null} onOpenChange={(open) => !open && closeScopeAsk()}>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>
@@ -1794,18 +1857,18 @@ export default function CalendarPage() {
                 </div>
               ) : (
               <div className="flex flex-col gap-2">
-                <Button variant={scopeAsk?.kind === "delete" ? "destructive" : "default"} onClick={() => void runScope("this")}>
+                <Button className="h-12" variant={scopeAsk?.kind === "delete" ? "destructive" : "default"} onClick={() => void runScope("this")}>
                   {t("scopeThis")}
                 </Button>
                 {scopeAsk?.kind === "delete" && (
-                  <Button variant="destructive" onClick={() => void runScope("following")}>
+                  <Button className="h-12" variant="destructive" onClick={() => void runScope("following")}>
                     {t("scopeFollowing")}
                   </Button>
                 )}
-                <Button variant={scopeAsk?.kind === "delete" ? "destructive" : "outline"} onClick={() => void runScope("all")}>
+                <Button className="h-12" variant={scopeAsk?.kind === "delete" ? "destructive" : "outline"} onClick={() => void runScope("all")}>
                   {t("scopeAll")}
                 </Button>
-                <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+                <AlertDialogCancel className="min-h-12">{tCommon("cancel")}</AlertDialogCancel>
               </div>
               )}
             </AlertDialogContent>

@@ -151,6 +151,14 @@ export function useSaveLayout() {
   });
 }
 
+/** The stamp a layout has on the server right now, for a save meant to replace what is there. */
+export async function currentLayoutStamp(id: string): Promise<string> {
+  const { layouts } = await request<{ layouts: Layout[] }>("/api/layouts", "GET");
+  const layout = layouts.find((l) => l.id === id);
+  if (!layout) throw new LayoutRequestError("not_found", 404);
+  return layout.updated_at;
+}
+
 /**
  * A layout just created, with the ids of the copied items that did not fit its
  * size (`from: <id>`; otherwise empty): the screensaver's in `dropped`, Home's
@@ -197,10 +205,11 @@ export function useAssignLayout() {
   });
 }
 
+/** Saves the slots given; one left out stays as the server has it. */
 export function useSetLayoutDefaults() {
   const onSuccess = useAfterWrite(["settings"]);
   return useMutation({
-    mutationFn: (defaults: LayoutDefaults) =>
+    mutationFn: (defaults: Partial<LayoutDefaults>) =>
       request<{ defaults: LayoutDefaults }>("/api/layouts/defaults", "PUT", defaults).then((r) => r.defaults),
     onSuccess,
   });

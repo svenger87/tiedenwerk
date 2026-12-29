@@ -37,6 +37,7 @@ interface CalendarPayload {
   password: string;
   person_id: string | null;
   is_holidays: boolean;
+  closes_school: boolean | null;
   is_waste_collection: boolean;
   read_only: boolean;
 }
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest) {
     password: typeof body.password === "string" ? body.password : "",
     person_id: typeof body.person_id === "string" ? body.person_id : null,
     is_holidays: body.is_holidays === true,
+    closes_school: typeof body.closes_school === "boolean" ? body.closes_school : null,
     is_waste_collection: body.is_waste_collection === true,
     read_only: body.read_only === true,
   };
@@ -118,6 +120,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // What the first sync needs, read before anything is stored: a calendar
+  // whose request then failed could not be added again (409).
+  let firstSync;
+  try {
+    firstSync = {
+      mappingRules: await getMappingRules(payload.family_id),
+      futureDays: await familyCalendarSyncFutureDays(payload.family_id, db),
+      people: await getFamilyPeople(payload.family_id),
+    };
+  } catch (err) {
+    console.error("[caldav-calendars] Could not read the family's settings:", (err as { message?: string })?.message ?? err);
+    return NextResponse.json({ error: "Failed to create calendar" }, { status: 500 });
+  }
+
   const { data: calendar, error } = await db
     .from("calendars")
     .insert({
@@ -126,6 +142,7 @@ export async function POST(request: NextRequest) {
       color: payload.color,
       person_id: payload.person_id,
       is_holidays: payload.is_holidays,
+      closes_school: payload.closes_school,
       is_waste_collection: payload.is_waste_collection,
       caldav_url: payload.calendar_url,
       caldav_server_url: payload.server_url,
@@ -163,9 +180,9 @@ export async function POST(request: NextRequest) {
       caldav_ctag: null,
       person_id: payload.person_id,
     },
-    await getMappingRules(payload.family_id),
-    await familyCalendarSyncFutureDays(payload.family_id, db),
-    await getFamilyPeople(payload.family_id),
+    firstSync.mappingRules,
+    firstSync.futureDays,
+    firstSync.people,
   );
 
   return NextResponse.json({ ok: true, calendar, sync });
@@ -205,6 +222,7 @@ export async function PATCH(request: NextRequest) {
     updates.person_id = body.person_id;
   }
   if (typeof body.is_holidays === "boolean") updates.is_holidays = body.is_holidays;
+  if (typeof body.closes_school === "boolean") updates.closes_school = body.closes_school;
   if (typeof body.is_waste_collection === "boolean") {
     updates.is_waste_collection = body.is_waste_collection;
   }

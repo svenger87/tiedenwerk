@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { format } from "date-fns";
 import {
@@ -9,6 +10,7 @@ import {
   DatabaseBackup,
   Lock,
   Pencil,
+  QrCode,
   RefreshCw,
   Rss,
   Settings,
@@ -24,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsEntryContent } from "@/components/settings/settings-entry-content";
 import { useRealtimeStatusStore } from "@/stores/realtime-status-store";
 import { usePushServerConfigured } from "@/hooks/use-push-notifications";
+import { forgetFamily } from "@/lib/forget-family";
 import { useFamilyStore } from "@/stores/family-store";
 import { useKeyboardShortcuts, useSwipeNavigation, useIsOnline, useDeleteDevice, useHomeAssistantStatus, useHomeAssistantConnectionCheck, isHaUnreachable, useGoogleCalendarStatus, useBringSettings, useImmichStatus, isImmichConnected, useUnsplashStatus, useDlnaStatus, useIcloudStatus, useRegenerateJoinCode, useRenameFamily, useCalendars
 } from "@/hooks";
@@ -38,12 +41,14 @@ import { PushResetNotice } from "@/components/settings/push-reset-notice";
 import { useComposeRevision } from "@/hooks/use-compose-revision";
 import { useOldDatabase } from "@/hooks/use-old-database";
 import { OldDatabaseNotice } from "@/components/settings/old-database-notice";
-import { ScheduledBackupNotice, ScheduledBackupSection } from "@/components/settings/scheduled-backup-section";
+import { NoBackupFolder, ScheduledBackupNotice, ScheduledBackupSection } from "@/components/settings/scheduled-backup-section";
 import { useScheduledBackup } from "@/hooks/use-scheduled-backup";
 import { ComposeHoldNotice, ComposeRevisionNotice } from "@/components/settings/compose-revision-notice";
 import { InstanceCard } from "@/components/settings/instance-card";
 import { InsecureTransportNotice } from "@/components/settings/insecure-transport-notice";
-import { PinDigits, saveSettingsPin, type PinDigitsHandle } from "@/components/settings/pin-digits";
+import { cn } from "@/lib/utils";
+import { PinDigits, pinDialog, pinDialogBody, saveSettingsPin, type PinDigitsHandle } from "@/components/settings/pin-digits";
+import { calendarSourceStatus } from "@/lib/calendar-source-status";
 import { showsRollbackNotice, showsUpdatedLine } from "@/lib/update-status";
 import { usePWA } from "@/hooks/use-pwa";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
@@ -52,6 +57,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -70,6 +76,10 @@ import { copyText } from "@/lib/clipboard";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { isUnread, readFailed, type SettingRead } from "@/components/settings/settings-load-gate";
+import { usePhotoSourceSetting } from "@/hooks/use-photo-source";
+import { useFamilyPhotos } from "@/hooks/use-family-photos";
+import { photoSourceReady } from "@/lib/photo-status";
 
 /** Where Tiedenwerk's source lives, linked from the version line at the foot of the page. */
 const SOURCE_CODE_URL = "https://github.com/svenger87/tiedenwerk";
@@ -105,6 +115,40 @@ function DiagnosticsPushRow({
   );
 }
 
+/** Whether the scheduled jobs run, and by name the ones that have not succeeded lately (/api/jobs). */
+function DiagnosticsJobsRow({ label, okLabel, overdueLabel }: { label: string; okLabel: string; overdueLabel: (jobs: string) => string }) {
+  const { data } = useQuery({
+    queryKey: ["overdue-jobs"],
+    queryFn: async (): Promise<{ overdue: string[] | null }> => {
+      const res = await fetch("/api/jobs");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    },
+  });
+  const overdue = data?.overdue;
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5 border-b border-border/50 last:border-b-0" data-testid="diagnostics-jobs">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 items-center gap-2 text-right text-sm font-medium">
+        {!overdue ? (
+          <span className="font-normal text-muted-foreground">—</span>
+        ) : overdue.length > 0 ? (
+          <span className="min-w-0 break-words text-warning-strong">{overdueLabel(overdue.join(", "))}</span>
+        ) : (
+          <span className="text-success-strong">{okLabel}</span>
+        )}
+        <span
+          className={`block size-2 shrink-0 rounded-full ${!overdue ? "bg-muted-foreground/40" : overdue.length > 0 ? "bg-warning" : "bg-success"}`}
+          aria-hidden="true"
+        />
+      </span>
+    </div>
+  );
+}
+
+/** Fetched when its dialog opens: the QR encoder is of no use to the rest of the page. */
+const JoinQr = dynamic(() => import("@/components/join-qr").then((m) => m.JoinQr), { ssr: false });
+
 export default function SettingsPage() {
   useKeyboardShortcuts();
   useSwipeNavigation();
@@ -123,7 +167,8 @@ export default function SettingsPage() {
   const { data: pushReset } = usePushReset(!!family);
   const { data: composeRevision } = useComposeRevision();
   const { data: oldDatabase } = useOldDatabase();
-  const { data: scheduledBackup } = useScheduledBackup();
+  const { data: backupAnswer } = useScheduledBackup();
+  const scheduledBackup = backupAnswer?.status;
   const realtimeStatus = useRealtimeStatusStore((s) => s.status);
   const { data: instanceSetup } = useInstanceSetup();
   const { open: openCategory, toggle: toggleCategory } = useOpenSettingsCategory();
@@ -134,31 +179,52 @@ export default function SettingsPage() {
   const { updateServiceWorker } = usePWA();
   const bundleIsStale =
     !!version?.current && bundleVersion !== "—" && bundleVersion !== version.current;
-  const { data: haStatus } = useHomeAssistantStatus();
+  const haQuery = useHomeAssistantStatus();
+  const { data: haStatus } = haQuery;
   const haConnected = !!haStatus?.url && !!haStatus?.access_token;
   const haCheck = useHomeAssistantConnectionCheck(haConnected);
   const haNeedsReauth = haConnected && haCheck.data === "unauthorized";
   const haUnreachable = haConnected && isHaUnreachable(haCheck);
-  const { data: googleStatus } = useGoogleCalendarStatus();
-  const googleConnected = !!googleStatus?.access_token;
-  const googleNeedsReauth = googleConnected && !!googleStatus?.needs_reauth;
-  const { data: bringSettings } = useBringSettings();
+  const googleQuery = useGoogleCalendarStatus();
+  const { data: googleStatus } = googleQuery;
+  // Any source counts, not just Google. Reported by a tester on discussion
+  // #18: a household syncing via CalDAV — or ICS before that — saw "not
+  // connected" permanently, with nothing wrong at their end and no way to
+  // tell the label was lying.
+  const calendarsQuery = useCalendars();
+  const { data: calendarRows } = calendarsQuery;
+  const calendarStatus = calendarSourceStatus(googleStatus, calendarRows);
+  const bringQuery = useBringSettings();
+  const { data: bringSettings } = bringQuery;
   const bringConnected = !!bringSettings?.credentials;
-  const { data: immichStatus } = useImmichStatus();
-  const { data: unsplashStatus } = useUnsplashStatus();
-  const { data: dlnaSettings } = useDlnaStatus();
-  const { data: icloudSettings } = useIcloudStatus();
+  const bringNeedsReauth = bringConnected && !!bringSettings?.needs_reauth;
+  const immichQuery = useImmichStatus();
+  const { data: immichStatus } = immichQuery;
+  const unsplashQuery = useUnsplashStatus();
+  const { data: unsplashStatus } = unsplashQuery;
+  const dlnaQuery = useDlnaStatus();
+  const { data: dlnaSettings } = dlnaQuery;
+  const icloudQuery = useIcloudStatus();
+  const { data: icloudSettings } = icloudQuery;
   // "Photos are set up", from what the browser can actually see. The keys for
   // Immich and Unsplash live in `integration_secrets` and are merged in
   // server-side, so testing for them here is false on every correctly
   // configured install. DLNA and iCloud are counted too: this row speaks for
   // the Photos settings page, which has offered four sources since 1.9.0-rc.7
-  // while this line knew about two.
-  const photosConnected =
-    isImmichConnected(immichStatus) ||
-    !!unsplashStatus ||
-    !!dlnaSettings?.control_url ||
-    !!icloudSettings?.token;
+  // while this line knew about two. Asked of the source the family chose:
+  // another one being connected shows nobody a photo. Its own uploads need no
+  // connection, only a photo.
+  const photoSourceQuery = usePhotoSourceSetting();
+  const { data: photoSource } = photoSourceQuery;
+  const { data: uploads } = useFamilyPhotos(photoSource === "upload", { pageSize: 1 });
+  const photosConnected = photoSourceReady(photoSource, {
+    immich: isImmichConnected(immichStatus),
+    unsplash: !!unsplashStatus,
+    dlna: !!dlnaSettings?.control_url,
+    icloud: !!icloudSettings?.token,
+    uploadedPhotos: uploads?.total ?? 0,
+  });
+  const photoQueries = [photoSourceQuery, immichQuery, unsplashQuery, dlnaQuery, icloudQuery];
   const [copied, setCopied] = useState(false);
   const queryClient = useQueryClient();
   const { data: pinStatus } = useQuery({
@@ -300,7 +366,9 @@ export default function SettingsPage() {
   const integrationStatus = (
     connected: boolean,
     needsReauth: boolean,
-    unreachable = false
+    unreachable = false,
+    /** What the answer was read from: "Not connected" is only said once all of it was. */
+    reads: SettingRead[] = []
   ): { node: React.ReactNode; right: React.ReactNode } => {
     if (needsReauth) {
       return {
@@ -318,6 +386,13 @@ export default function SettingsPage() {
       return {
         node: <span className="text-success-strong font-medium">{t("statusConnected")}</span>,
         right: statusDot("bg-success"),
+      };
+    }
+    if (reads.some(isUnread)) {
+      const failed = reads.some(readFailed);
+      return {
+        node: <span className="text-muted-foreground">{failed ? t("statusUnknown") : tCommon("loading")}</span>,
+        right: statusDot(failed ? "bg-warning" : "bg-muted-foreground/40"),
       };
     }
     return {
@@ -400,6 +475,7 @@ export default function SettingsPage() {
         return;
       }
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
+      await forgetFamily();
       clearSession();
       window.location.href = "/join";
     } catch (err) {
@@ -463,28 +539,11 @@ export default function SettingsPage() {
     () => (device?.name ? { devices: device.name } : ({} as Record<string, string>)),
     [device?.name],
   );
-  // A calendar counts as connected if ANY source is set up, not just
-  // Google. Reported by a tester on discussion #18: a household syncing
-  // via CalDAV — or ICS before that — saw "not connected" permanently,
-  // with nothing wrong at their end and no way to tell the label was
-  // lying.
-  const { data: calendarRows } = useCalendars();
-  const calendarConnected =
-    googleConnected ||
-    (calendarRows ?? []).some((c) => !!c.ics_url || !!c.caldav_url);
-
-  // A CalDAV calendar that has stopped syncing — usually an expired app
-  // password — is the same situation as Google needing re-auth, so it
-  // gets the same "needs attention" treatment rather than sitting there
-  // looking healthy.
-  const calendarNeedsReauth =
-    googleNeedsReauth || (calendarRows ?? []).some((c) => !!c.caldav_last_error);
-
-  const integrationStatusByHref: Record<string, { connected: boolean; needsReauth: boolean; unreachable?: boolean }> = {
-    "/settings/calendar": { connected: calendarConnected, needsReauth: calendarNeedsReauth },
-    "/settings/bring": { connected: bringConnected, needsReauth: false },
-    "/settings/photos": { connected: photosConnected, needsReauth: false },
-    "/settings/homeassistant": { connected: haConnected, needsReauth: haNeedsReauth, unreachable: haUnreachable },
+  const integrationStatusByHref: Record<string, { connected: boolean; needsReauth: boolean; unreachable?: boolean; reads: SettingRead[] }> = {
+    "/settings/calendar": { connected: calendarStatus.connected, needsReauth: calendarStatus.failing, reads: [googleQuery, calendarsQuery] },
+    "/settings/bring": { connected: bringConnected, needsReauth: bringNeedsReauth, reads: [bringQuery] },
+    "/settings/photos": { connected: photosConnected, needsReauth: false, reads: photoQueries },
+    "/settings/homeassistant": { connected: haConnected, needsReauth: haNeedsReauth, unreachable: haUnreachable, reads: [haQuery] },
   };
 
   // A page's link in its category, from the registry: the same rule (and
@@ -504,7 +563,7 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {items.map((item) => {
           const status = integrationStatusByHref[item.href];
-          const connection = status && integrationStatus(status.connected, status.needsReauth, status.unreachable);
+          const connection = status && integrationStatus(status.connected, status.needsReauth, status.unreachable, status.reads);
           return (
             <Link key={item.id} href={item.href} className="settings-entry">
               <SettingsEntryContent
@@ -596,6 +655,22 @@ export default function SettingsPage() {
               : t("joinCodeNoExpiry")}
           </p>
           <p className="text-xs text-muted-foreground mt-1">{t("joinCodeHint")}</p>
+          {family.join_code && (
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="mt-3 min-h-11" data-testid="join-qr-open">
+                  <QrCode className="size-4" aria-hidden="true" />
+                  {t("joinQrButton")}
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
+                <DialogHeader>
+                  <DialogTitle>{t("joinQrTitle")}</DialogTitle>
+                </DialogHeader>
+                <JoinQr code={family.join_code} />
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
           <Button
@@ -726,11 +801,11 @@ export default function SettingsPage() {
                 {pinIsSet ? t("pinChangeButton") : t("pinSetButton")}
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-sm">
+            <DialogContent className={cn(pinDialog, "sm:max-w-sm")}>
               <DialogHeader>
                 <DialogTitle>{pinIsSet ? t("pinDialogTitleChange") : t("pinDialogTitleSet")}</DialogTitle>
               </DialogHeader>
-              <div className="flex flex-col items-center gap-4 py-4">
+              <div className={cn(pinDialogBody, "items-center")}>
                 <p className="text-sm text-muted-foreground text-center">{t("pinDialogDescription")}</p>
                 <PinDigits ref={pinDigitsRef} onComplete={handlePinComplete} disabled={pinSaving} />
               </div>
@@ -756,8 +831,8 @@ export default function SettingsPage() {
         {t("exportButton")}
       </Button>
 
-      {/* The all-in-one image's automatic backups, for the install's operator (lib/scheduled-backup/). */}
-      <ScheduledBackupSection status={scheduledBackup} />
+      {/* The automatic backups, or that there are none, for the install's operator (lib/scheduled-backup/). */}
+      {backupAnswer?.noFolder ? <NoBackupFolder /> : <ScheduledBackupSection status={scheduledBackup} />}
     </Card>
   );
 
@@ -785,6 +860,7 @@ export default function SettingsPage() {
               console.error("leave-family: device delete failed:", err);
             }
           }
+          await forgetFamily();
           clearSession();
           window.location.href = "/join";
         }}
@@ -889,15 +965,22 @@ export default function SettingsPage() {
           notConfiguredLabel={t("diagnosticsStatusNotConfigured")}
         />
       )}
+      {openCategory === "about" && (
+        <DiagnosticsJobsRow
+          label={t("diagnosticsJobsLabel")}
+          okLabel={t("diagnosticsStatusOk")}
+          overdueLabel={(jobs) => t("diagnosticsJobsOverdue", { jobs })}
+        />
+      )}
       {(() => {
-        const ha = integrationStatus(haConnected, haNeedsReauth, haUnreachable);
-        const google = integrationStatus(googleConnected, googleNeedsReauth);
-        const bring = integrationStatus(bringConnected, false);
-        const photos = integrationStatus(photosConnected, false);
+        const ha = integrationStatus(haConnected, haNeedsReauth, haUnreachable, [haQuery]);
+        const calendars = integrationStatus(calendarStatus.connected, calendarStatus.failing, false, [googleQuery, calendarsQuery]);
+        const bring = integrationStatus(bringConnected, bringNeedsReauth, false, [bringQuery]);
+        const photos = integrationStatus(photosConnected, false, false, photoQueries);
         return (
           <>
             {diagRow(t("itemHomeAssistantLabel"), ha.node, ha.right)}
-            {diagRow(t("itemCalendarLabel"), google.node, google.right)}
+            {diagRow(t("itemCalendarLabel"), calendars.node, calendars.right)}
             {diagRow(t("itemBringLabel"), bring.node, bring.right)}
             {diagRow(t("itemPhotosLabel"), photos.node, photos.right)}
           </>
@@ -943,7 +1026,7 @@ export default function SettingsPage() {
     {
       id: "calendars",
       summary: summary(...menuNames("calendars"), t("feedTitle")),
-      attention: calendarNeedsReauth ? "error" : undefined,
+      attention: calendarStatus.failing ? "error" : undefined,
       content: (
         <>
           {menuLinks("calendars")}
@@ -1114,7 +1197,7 @@ export default function SettingsPage() {
               {t("sourceCode")}
             </a>
             {" · "}
-            <Link href="/" className="hover:text-foreground hover:underline transition-colors">
+            <Link href="/" data-way-back="" className="hover:text-foreground hover:underline transition-colors">
               {t("backToDashboard")}
             </Link>
           </p>
@@ -1138,6 +1221,7 @@ export default function SettingsPage() {
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t("regenerateCode")}</DialogTitle>
+          <DialogDescription>{t("ttlQuestion")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 py-2">
           {(

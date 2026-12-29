@@ -66,6 +66,8 @@ export interface DesktopBridge {
     kiosk_supported: boolean;
     /** What a link to another site does: opens the sheet, or nothing (kiosk with other sites blocked). Apps before 1.52 leave it out. */
     other_sites?: "sheet" | "blocked";
+    /** The version an update last failed to bring; null when none did. Apps before 1.53 leave it out. */
+    update_failed?: string | null;
   }>;
   /** Rejects with `kiosk-needs-cage` (Linux outside Cage) or `kiosk-unsupported`. */
   setMode(mode: "kiosk" | "window"): Promise<void>;
@@ -96,12 +98,19 @@ export interface DesktopBridge {
 declare global {
   interface Window {
     __TIEDENWERK_DESKTOP__?: DesktopBridge;
+    /** The app's own answer on every page it shows: is this a wall screen right now? */
+    __tiedenwerkIsWall?: () => boolean;
   }
 }
 
 export function desktopBridge(): DesktopBridge | null {
   if (typeof window === "undefined") return null;
   return window.__TIEDENWERK_DESKTOP__ ?? null;
+}
+
+/** This page is on a wall screen of the desktop app, where nothing may open a system window. */
+export function isDesktopWallScreen(): boolean {
+  return typeof window !== "undefined" && window.__tiedenwerkIsWall?.() === true;
 }
 
 /** The design size of the layout a screen runs, or null when it runs the built-in one. */

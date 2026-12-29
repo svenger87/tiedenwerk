@@ -251,10 +251,26 @@ export function isSafetyAlert(entity: EntityLike): boolean {
   return entity.state === "on" && isSafetySensor(entity);
 }
 
-/** The family's `ha_safety_alerts` setting: on unless it is saved as `false`. */
+/** The family's `ha_safety_alerts` or `ha_burglar_alerts` setting: on unless it is saved as `false`. */
 export function safetyAlertsOn(value: unknown): boolean {
   return value !== false;
 }
+
+/** The house's own alarm system, whatever its state. */
+export function isBurglarAlarm(entity: Pick<EntityLike, "entity_id">): boolean {
+  return domainOf(entity.entity_id) === "alarm_control_panel";
+}
+
+/**
+ * A burglar alarm that has been set off. `pending` is not one: that is the
+ * delay in which the family comes in and disarms it.
+ */
+export function isBurglarAlert(entity: EntityLike): boolean {
+  return entity.state === "triggered" && isBurglarAlarm(entity);
+}
+
+/** What a line of the live banner is about: a detector's class, or the burglar alarm. */
+export type AlertKind = SafetyAlertClass | "burglar";
 
 /** The tile's alert tone: the safety classes, and two more that only colour a tile. */
 const ALERT_TONE_CLASSES: readonly string[] = [...SAFETY_ALERT_CLASSES, "safety", "problem"];
@@ -471,10 +487,19 @@ export function expectedStateOf(call: HAServiceCall): string | null {
     return null;
   }
   switch (`${domain}.${service}`) {
+    // On its way, not there yet: only Home Assistant says "Locked" or "Armed".
     case "lock.lock":
-      return "locked";
+      return "locking";
     case "lock.unlock":
-      return "unlocked";
+      return "unlocking";
+    case "alarm_control_panel.alarm_disarm":
+      return "disarming";
+    case "alarm_control_panel.alarm_arm_home":
+    case "alarm_control_panel.alarm_arm_away":
+    case "alarm_control_panel.alarm_arm_night":
+    case "alarm_control_panel.alarm_arm_vacation":
+    case "alarm_control_panel.alarm_arm_custom_bypass":
+      return "arming";
     case "cover.open_cover":
     case "valve.open_valve":
       return "open";
@@ -504,6 +529,32 @@ export function expectedStateOf(call: HAServiceCall): string | null {
       const value = finite(data.value);
       return value === undefined ? null : String(value);
     }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The state a lock or alarm call ends in, or `null` for every other call.
+ *
+ * The household leaves the house on these, so a surface says "Locking…" until
+ * Home Assistant reports the end, and "Not confirmed" when it never does
+ * (`useEntityAction`).
+ */
+export function confirmedStateOf(call: Pick<HAServiceCall, "domain" | "service">): string | null {
+  switch (`${call.domain}.${call.service}`) {
+    case "lock.lock":
+      return "locked";
+    case "lock.unlock":
+      return "unlocked";
+    case "alarm_control_panel.alarm_disarm":
+      return "disarmed";
+    case "alarm_control_panel.alarm_arm_home":
+    case "alarm_control_panel.alarm_arm_away":
+    case "alarm_control_panel.alarm_arm_night":
+    case "alarm_control_panel.alarm_arm_vacation":
+    case "alarm_control_panel.alarm_arm_custom_bypass":
+      return call.service.replace("alarm_arm_", "armed_");
     default:
       return null;
   }

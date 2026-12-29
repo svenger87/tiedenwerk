@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
 import { DlnaSection } from "./dlna-section";
 import { IcloudSection } from "./icloud-section";
 import { UploadSection } from "./upload-section";
@@ -16,12 +15,13 @@ import {
   HardDrive,
   Cloud,
   Key,
-  Loader2,
   Image as ImageIcon,
   FolderOpen,
   Upload,
   RotateCcw,
 } from "lucide-react";
+import { SaveButton, useSavedFlash } from "@/components/save-button";
+import { BusyIcon } from "@/components/busy-icon";
 import { Card } from "@/components/ui/card";
 import { IntegrationStatusBanner } from "@/components/integration-status-banner";
 import { Button } from "@/components/ui/button";
@@ -68,9 +68,12 @@ import { useDateFnsLocale } from "@/hooks/use-intl-locale";
 import { ImmichError } from "@/lib/immich/album-list";
 import { monthAlbum } from "@/lib/immich/screensaver-album";
 import { pressable } from "@/lib/pressable";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function PhotoSettingsPage() {
   const t = useTranslations("settings.photos");
+  const [justSaved, flashSaved] = useSavedFlash();
   const dateLocale = useDateFnsLocale();
 
   // Localized month names (1-indexed)
@@ -80,13 +83,15 @@ export default function PhotoSettingsPage() {
   };
 
   // ── Photo source toggle ──
-  const { data: photoSourceRaw, isLoading: loadingSource } = useSetting<{ source: string } | null>("photo_source", null);
-  const updateSetting = useUpdateSetting();
+  const sourceQuery = useSetting<{ source: string } | null>("photo_source", null);
+  const { data: photoSourceRaw } = sourceQuery;
+  const updateSetting = useUpdateSetting({ meta: ANNOUNCE_FAILURE });
   const photoSource: "immich" | "unsplash" | "dlna" | "icloud" | "upload" =
     (photoSourceRaw?.source as "immich" | "unsplash" | "dlna" | "icloud" | "upload") || "immich";
 
   // ── Immich hooks ──
-  const { data: immichSettings, isLoading: loadingImmich } = useImmichStatus();
+  const immichQuery = useImmichStatus();
+  const { data: immichSettings } = immichQuery;
   const saveImmichSettings = useSaveImmichSettings();
   const testImmichConnection = useTestImmichConnection();
   const disconnectImmichMutation = useDisconnectImmich();
@@ -102,7 +107,8 @@ export default function PhotoSettingsPage() {
   const [immichTestSuccess, setImmichTestSuccess] = useState(false);
 
   // ── Unsplash hooks ──
-  const { data: unsplashSettings, isLoading: loadingUnsplash } = useUnsplashStatus();
+  const unsplashQuery = useUnsplashStatus();
+  const { data: unsplashSettings } = unsplashQuery;
   const saveUnsplashSettings = useSaveUnsplashSettings();
   const testUnsplashConnection = useTestUnsplashConnection();
   const disconnectUnsplashMutation = useDisconnectUnsplash();
@@ -111,8 +117,10 @@ export default function PhotoSettingsPage() {
   // server-side — the browser never sees it, so the row existing is the
   // strongest signal available here.
   const unsplashConnected = !!unsplashSettings;
-  const { data: dlnaSettings } = useDlnaStatus();
-  const { data: icloudSettings } = useIcloudStatus();
+  const dlnaQuery = useDlnaStatus();
+  const icloudQuery = useIcloudStatus();
+  const { data: dlnaSettings } = dlnaQuery;
+  const { data: icloudSettings } = icloudQuery;
   const dlnaConnected = !!dlnaSettings?.control_url;
   const icloudConnected = !!icloudSettings?.token;
 
@@ -131,25 +139,18 @@ export default function PhotoSettingsPage() {
   const [newTermInputs, setNewTermInputs] = useState<Record<string, string>>({});
 
   // ── Loading state ──
-  const isLoading = loadingSource || loadingImmich || loadingUnsplash;
+  const pageQueries = [sourceQuery, immichQuery, unsplashQuery];
 
-  if (isLoading) {
+  if (pageQueries.some(isUnread)) {
     return (
       <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-        <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
+        <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
           <PageHeader
             icon={Camera}
             title={t("title")}
-            subtitle={t("subtitleLoading")}
+            subtitle={t("subtitle")}
           />
-          <Card>
-            <div className="p-4 sm:p-6">
-              <div className="flex items-center gap-3">
-                <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                <span className="text-muted-foreground">{t("loadingHint")}</span>
-              </div>
-            </div>
-          </Card>
+          <SettingsLoadGate queries={pageQueries} />
         </div>
       </main>
     );
@@ -282,7 +283,7 @@ export default function PhotoSettingsPage() {
         monthly_terms: customizedTerms(monthlyTerms),
       });
       termsDraft.settle();
-      toast.success(t("termsSavedToast"));
+      flashSaved();
     } catch {
       toast.error(t("termsSaveFailed"));
     }
@@ -290,7 +291,7 @@ export default function PhotoSettingsPage() {
 
   return (
     <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
-      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal [&_h1+div]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
+      <div className="relative z-10 max-w-3xl mx-auto [overflow-wrap:anywhere] [&_h1]:whitespace-normal max-[400px]:[&_h1]:text-lg flex flex-col gap-6">
         <PageHeader
           icon={Camera}
           title={t("title")}
@@ -300,8 +301,9 @@ export default function PhotoSettingsPage() {
         {/* "Nothing is set up yet" has to mean all four, or a family who
             connected a NAS is told they have no photo source — and the
             uploaded library needs no connection at all: choosing it is
-            setting it up. */}
-        {photoSource !== "upload" && !immichConnected && !unsplashConnected && !dlnaConnected && !icloudConnected && (
+            setting it up. One that could not be read is not known to be
+            unset; its own section says so. */}
+        {photoSource !== "upload" && !isUnread(dlnaQuery) && !isUnread(icloudQuery) && !immichConnected && !unsplashConnected && !dlnaConnected && !icloudConnected && (
           <IntegrationConfigHint
             title={t("notConfiguredTitle")}
             description={t("notConfiguredDescription")}
@@ -311,10 +313,7 @@ export default function PhotoSettingsPage() {
         )}
 
         {/* Source Selector */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <div>
           <Card id="source" data-setting="source">
             <div className="p-4 sm:p-6">
               <h2 className="font-medium mb-4">{t("sourceHeading")}</h2>
@@ -367,7 +366,7 @@ export default function PhotoSettingsPage() {
               </RadioGroup>
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* ═══════════════ IMMICH SECTION ═══════════════ */}
         {photoSource === "immich" && (
@@ -444,17 +443,8 @@ export default function PhotoSettingsPage() {
                     disabled={!immichUrl || !immichApiKey || testImmichConnection.isPending || saveImmichSettings.isPending}
                     className="w-full"
                   >
-                    {testImmichConnection.isPending || saveImmichSettings.isPending ? (
-                      <>
-                        <Loader2 className="size-4 mr-2 animate-spin" />
-                        {t("immichConnecting")}
-                      </>
-                    ) : (
-                      <>
-                        <Check className="size-4 mr-2" />
-                        {t("immichConnectSubmit")}
-                      </>
-                    )}
+                    <BusyIcon busy={testImmichConnection.isPending || saveImmichSettings.isPending} icon={Check} className="size-4 mr-2" />
+                    {testImmichConnection.isPending || saveImmichSettings.isPending ? t("immichConnecting") : t("immichConnectSubmit")}
                   </Button>
                 </div>
               </DialogContent>
@@ -538,11 +528,7 @@ export default function PhotoSettingsPage() {
 
             {/* Album Preview */}
             {immichConnected && albums && albums.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-              >
+              <div>
                 <Card id="albums" data-setting="albums">
                   <div className="p-4 sm:p-6">
                     <div className="flex items-center gap-3 mb-4">
@@ -575,7 +561,7 @@ export default function PhotoSettingsPage() {
                     )}
                   </div>
                 </Card>
-              </motion.div>
+              </div>
             )}
           </>
         )}
@@ -647,17 +633,8 @@ export default function PhotoSettingsPage() {
                     disabled={!unsplashKey || testUnsplashConnection.isPending || saveUnsplashSettings.isPending}
                     className="w-full"
                   >
-                    {testUnsplashConnection.isPending || saveUnsplashSettings.isPending ? (
-                      <>
-                        <Loader2 className="size-4 mr-2 animate-spin" />
-                        {t("unsplashConnecting")}
-                      </>
-                    ) : (
-                      <>
-                        <Check className="size-4 mr-2" />
-                        {t("unsplashConnectSubmit")}
-                      </>
-                    )}
+                    <BusyIcon busy={testUnsplashConnection.isPending || saveUnsplashSettings.isPending} icon={Check} className="size-4 mr-2" />
+                    {testUnsplashConnection.isPending || saveUnsplashSettings.isPending ? t("unsplashConnecting") : t("unsplashConnectSubmit")}
                   </Button>
                 </div>
               </DialogContent>
@@ -665,11 +642,7 @@ export default function PhotoSettingsPage() {
 
             {/* Monthly Search Terms */}
             {unsplashConnected && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-              >
+              <div>
                 <Card id="search-terms" data-setting="search-terms">
                   <div className="p-4 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -744,40 +717,29 @@ export default function PhotoSettingsPage() {
                         );
                       })}
                     </div>
-                    {termsChanged && (
+                    {(termsChanged || justSaved) && (
                       <div className="flex justify-end mt-4">
-                        <Button
+                        <SaveButton
                           onClick={handleSaveTerms}
-                          disabled={saveUnsplashSettings.isPending}
+                          saving={saveUnsplashSettings.isPending}
+                          saved={justSaved}
+                          disabled={!termsChanged}
                           size="sm"
                         >
-                          {saveUnsplashSettings.isPending ? (
-                            <>
-                              <Loader2 className="size-4 mr-2 animate-spin" />
-                              {t("termsSavingButton")}
-                            </>
-                          ) : (
-                            <>
-                              <Check className="size-4 mr-2" />
-                              {t("termsSaveButton")}
-                            </>
-                          )}
-                        </Button>
+                          {t("termsSaveButton")}
+                        </SaveButton>
                       </div>
                     )}
                   </div>
                 </Card>
-              </motion.div>
+              </div>
             )}
           </>
         )}
 
-        {/* Info */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
+        {/* Info. The other sources say what there is to say in their own card. */}
+        {(photoSource === "immich" || photoSource === "unsplash") && (
+        <div>
           <Card>
             <div className="p-4 sm:p-6">
               <h3 className="font-medium mb-2">{t("infoHeading")}</h3>
@@ -800,7 +762,8 @@ export default function PhotoSettingsPage() {
               </ul>
             </div>
           </Card>
-        </motion.div>
+        </div>
+        )}
       </div>
     </main>
   );

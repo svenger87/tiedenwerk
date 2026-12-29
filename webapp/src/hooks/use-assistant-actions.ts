@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFamilyStore } from "@/stores/family-store";
 import type { ScreenRequest } from "@/lib/home/action-requests";
 import { isTerminal } from "@/lib/home/action-prompt";
+import { pinWaitMinutes } from "@/lib/sign-in-failures";
+import { useLiveBackstop } from "./use-live-backstop";
 import { invalidatePocketMoney } from "./use-pocket-money-accounts";
 import { POINT_PURCHASES_KEY, POINT_REDEMPTIONS_KEY, POINT_REWARDS_KEY } from "./use-point-rewards";
 
@@ -16,11 +18,13 @@ const EMPTY: ScreenRequest[] = [];
  * What assistants are waiting on a person for (RFC-011 §4.3).
  *
  * Realtime (`use-realtime.ts`) invalidates this on every change to the
- * table; the 10-second poll is the backstop for a dropped realtime message,
- * which here would mean a door request nobody sees until it expires.
+ * table; the poll is the backstop for a change that never arrived, which here
+ * would mean a door request nobody sees until it expires: once a minute, and
+ * every 10 seconds while live updates are down.
  */
 export function usePendingAssistantActions(enabled = true): ScreenRequest[] {
   const { family } = useFamilyStore();
+  const refetchInterval = useLiveBackstop(10_000, 60_000);
   const { data = EMPTY } = useQuery({
     queryKey: [KEY, family?.id],
     enabled: enabled && Boolean(family?.id),
@@ -29,7 +33,7 @@ export function usePendingAssistantActions(enabled = true): ScreenRequest[] {
       if (!r.ok) throw new Error(`assistant-actions: ${r.status}`);
       return ((await r.json()) as { requests: ScreenRequest[] }).requests;
     },
-    refetchInterval: 10_000,
+    refetchInterval,
   });
   return data;
 }
@@ -56,7 +60,12 @@ export function useAssistantAction(id: string) {
 }
 
 export class DecisionError extends Error {
-  constructor(readonly code: string, readonly request?: ScreenRequest) {
+  constructor(
+    readonly code: string,
+    readonly request?: ScreenRequest,
+    /** rate_limited: minutes until the PIN can be tried again. */
+    readonly waitMinutes = 1,
+  ) {
     super(code);
     this.name = "DecisionError";
   }
@@ -74,7 +83,7 @@ export function useDecideAssistantAction() {
         body: JSON.stringify(args.decision === "approve" ? { decision: "approve", pin: args.pin } : { decision: "deny" }),
       });
       const body = (await r.json().catch(() => null)) as { request?: ScreenRequest; error?: string } | null;
-      if (!r.ok || !body?.request) throw new DecisionError(body?.error ?? "generic", body?.request);
+      if (!r.ok || !body?.request) throw new DecisionError(body?.error ?? "generic", body?.request, pinWaitMinutes(r));
       return body.request;
     },
     onSuccess: (request) => {

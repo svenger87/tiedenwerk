@@ -85,7 +85,6 @@ test.describe("videos plugin", () => {
     expect(manifest).toContain('id: "videos"');
     expect(manifest).toContain("defaultEnabled: false");
     expect(manifest).toContain('href: "/videos"');
-    expect(manifest).toContain('i18nNamespace: "videos"');
     const registry = read(join(SRC, "plugins", "registry.ts"));
     expect(registry).toContain("videosPlugin");
     const constants = read(join(SRC, "lib", "constants.ts"));
@@ -164,7 +163,7 @@ test.describe("videos plugin", () => {
       "settings.videos.resetButton",
       "settings.videos.invalidService",
       "settings.videos.saveButton",
-      "settings.videos.saved",
+      "common.saved",
       "settings.videos.saveFailed",
       "settings.plugins.label.videos",
       "settings.plugins.description.videos",

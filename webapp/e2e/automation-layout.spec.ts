@@ -1681,12 +1681,10 @@ test.describe("Home Assistant's own dashboards as tabs", () => {
   }, testInfo) => {
     const opened = await stubHomeAssistantPages(page);
     const house = await stubbedHouse(page, baseURL, testInfo, []);
-    const mobile = testInfo.project.name === "mobile";
-    // The bar on a wide screen; on a phone, the More sheet.
+    // Every page is in the overview the bar opens, on a wide screen and on a phone.
     const entries = async () => {
-      if (!mobile) return page.locator("nav").getByRole("link");
-      await page.getByRole("button", { name: "More", exact: true }).click();
-      return page.getByRole("dialog").getByRole("button");
+      await page.getByRole("button", { name: "All pages" }).click();
+      return page.getByTestId("page-overview").getByRole("listitem").getByRole("link");
     };
     try {
       await setDashboardTabs(page, house.familyId, [
@@ -1703,7 +1701,9 @@ test.describe("Home Assistant's own dashboards as tabs", () => {
       await expect(list.filter({ hasText: "Probe tab only" })).toHaveCount(0);
       const names = (await list.allTextContents()).map((text) => text.trim());
       const at = names.findIndex((text) => text.includes("Probe energy"));
-      expect(names[at - 1], names.join(" | ")).toBe("Automation");
+      // Its group is the house, after the built-in pages.
+      expect(names[0], names.join(" | ")).toContain("Calendar");
+      expect(names.findIndex((text) => text.startsWith("Automation")), names.join(" | ")).toBeLessThan(at);
       await energy.scrollIntoViewIfNeeded();
       await expect(energy).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("nav-entry.png") });
@@ -1750,7 +1750,7 @@ test.describe("Home Assistant's own dashboards as tabs", () => {
       await page.goto("/home-automation", { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1, name: "Home automation" })).toBeVisible({ timeout: 30_000 });
       await expect((await entries()).filter({ hasText: "Probe energy" })).toHaveCount(0, { timeout: 20_000 });
-      if (mobile) await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
 
       // Taken out of Tiedenwerk: the old link says so instead of an empty frame.
       await setDashboardTabs(page, house.familyId, [
@@ -1834,7 +1834,8 @@ test.describe("Home Assistant's own dashboards as tabs", () => {
       await page.getByRole("option", { name: "Probe garden", exact: true }).click();
       await expect(page.locator("#ha-dashboard-title")).toHaveAttribute("placeholder", "Probe garden");
       await page.getByRole("button", { name: "Add", exact: true }).click();
-      await expect(page.getByText("Probe garden added")).toBeVisible();
+      // The new tab lights up in the list (use-show-saved.ts).
+      await expect(page.getByTestId("ha-dashboard-tab").filter({ hasText: "/dashboard-probe" })).toHaveAttribute("data-mark", "saved", { timeout: 15_000 });
       await expect.poll(tabsSaved, { timeout: 10_000 }).toEqual(["Probe garden|dashboard-probe|true|true"]);
 
       // A typed path, cleaned of its slashes, with a name of its own.
@@ -1878,7 +1879,7 @@ test.describe("Home Assistant's own dashboards as tabs", () => {
       await expect
         .poll(tabsSaved, { timeout: 10_000 })
         .toEqual(["Probe renamed|dashboard-probe-typed|true|false", "Probe garden|dashboard-probe|false|true"]);
-      await expect(page.getByText("Name saved")).toBeVisible();
+      await expect(typedRow.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: "Remove Probe garden" }).click();
       await expect.poll(tabsSaved, { timeout: 10_000 }).toEqual(["Probe renamed|dashboard-probe-typed|true|false"]);

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { ImageIcon, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ImageIcon, Plus, Save, Trash2 } from "lucide-react";
+import { BusyIcon } from "@/components/busy-icon";
 import { TYPE } from "@/components/type-scale";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RecipeImagePicker } from "@/components/recipe-image-picker";
 import { RecipeTagInput } from "@/components/recipe-tag-input";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useUnitWord } from "@/hooks/use-unit-word";
 import { formatAmount } from "@/lib/recipe-amount";
 import { lineToIngredient } from "@/lib/recipe-ingredient-line";
 import { newKey, type Difficulty, type RecipeFormValues } from "@/lib/recipe-edit";
@@ -32,6 +34,7 @@ const NONE = "none";
 function LinePreview({ line }: { line: string }) {
   const t = useTranslations("recipes.form");
   const locale = useIntlLocale();
+  const unitWord = useUnitWord();
   if (!line.trim()) return null;
   const parsed = lineToIngredient(line);
   const amount = formatAmount(parsed.quantity, parsed.unit, locale);
@@ -42,7 +45,7 @@ function LinePreview({ line }: { line: string }) {
       </span>
       {parsed.unit && (
         <span className="rounded bg-muted px-1.5 py-0.5">
-          {t("placeholderUnit")}: {parsed.unit}
+          {t("placeholderUnit")}: {unitWord(parsed.unit, parsed.quantity ?? 1)}
         </span>
       )}
       <span className="rounded bg-muted px-1.5 py-0.5">
@@ -312,7 +315,7 @@ export function RecipeForm({
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         {cancel}
         <Button type="submit" disabled={!values.title.trim() || submitting} className="h-auto min-h-11 whitespace-normal sm:flex-1">
-          {submitting ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+          <BusyIcon busy={submitting} icon={Save} className="size-4" />
           {submitLabel}
         </Button>
       </div>

@@ -74,7 +74,7 @@ export function BirthdaySheet({
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <DialogHeader className={`${SHEET_HEADING} flex-row items-center gap-3 space-y-0 pb-4`}>
+        <DialogHeader data-entry={row?.id ?? entry.key} className={`${SHEET_HEADING} flex-row items-center gap-3 space-y-0 pb-4`}>
           <PersonAvatar name={entry.name} color={color} avatarUrl={entry.imageUrl} size={64} />
           <div className="min-w-0">
             <DialogTitle className="break-words">{entry.name}</DialogTitle>
@@ -105,6 +105,7 @@ export function BirthdaySheet({
                 <dt className="text-muted-foreground">{t("fieldReminder")}</dt>
                 <dd data-testid="birthday-sheet-remind">
                   {!remindsAhead(remind) ? t("remindNone") : REMIND_KEY[remind] ? t(REMIND_KEY[remind]) : t("remindDays", { count: remind })}
+                  {remind > 0 && row?.notify_on_day && <span className="block">{t("remindOnDayToo")}</span>}
                 </dd>
               </>
             )}

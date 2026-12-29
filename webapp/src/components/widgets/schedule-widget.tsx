@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useFamilyDisplayZone } from "@/hooks/use-family-time";
 import { toFamilyWall } from "@/lib/family-wall-time";
-import { motion } from "framer-motion";
 import {
   GraduationCap,
   Clock,
@@ -22,12 +21,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import Link from "@/components/intent-link";
-import { personText, personTint } from "@/lib/person-color";
+import { personOn, personText, personTint } from "@/lib/person-color";
 import { useTranslations } from "next-intl";
 import { useSchedules, usePeople } from "@/hooks";
 import { useSchoolBreaks } from "@/hooks/use-school-days";
 import { addDays, toLocalDateKey } from "@/lib/local-date";
-import { dayOfWeekOf, nextSchoolDay, NEXT_SCHOOL_DAY_HORIZON, schoolDayStatusOn } from "@/lib/school-day-rule";
+import { nextSchoolDay, NEXT_SCHOOL_DAY_HORIZON, schoolDayStatusOn } from "@/lib/school-day-rule";
 import { keyToDate } from "@/lib/holiday-entries";
 import { useSetting } from "@/hooks";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -35,16 +34,13 @@ import { DEFAULT_SCHEDULE_WIDGET_SETTINGS, type ScheduleWidgetSettings } from "@
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
-import { useEntrance } from "@/hooks/use-entrance";
 import { useSubjectStyle } from "@/hooks/use-subject-style";
+import { useScheduleChanges } from "@/hooks/use-schedule-changes";
+import { dayLessons, takingPlace, type DayLesson } from "@/lib/timetable-day";
+import { CancelledLine, LessonMark, LessonName } from "@/components/schedule/lesson-mark";
 
-export interface TimeSlot {
-  period: number;
-  start: string;
-  end: string;
-  subject: string;
-  room?: string;
-}
+/** A lesson of the day shown, with what is different about it that day. */
+export type TimeSlot = DayLesson;
 
 interface ScheduleWidgetProps {
   personId?: string;
@@ -168,6 +164,8 @@ export function useScheduleDay(propPersonId: string | undefined, shared?: Schedu
     addDays(todayKey, NEXT_SCHOOL_DAY_HORIZON),
   );
 
+  const { data: changes, isLoading: loadingChanges, isError: changesFailed } = useScheduleChanges(todayKey);
+
   // Update every minute
   useEffect(() => {
     const interval = setInterval(() => setTick(Date.now()), 60000);
@@ -176,12 +174,12 @@ export function useScheduleDay(propPersonId: string | undefined, shared?: Schedu
 
   // Waiting for the holidays too: lessons first and a day off a moment later
   // would flash a timetable nobody has today (the card shows its skeleton).
-  const loading = loadingSchedules || loadingPeople || loadingBreaks;
+  const loading = loadingSchedules || loadingPeople || loadingBreaks || loadingChanges;
   // Failed, with nothing loaded: without the people the card would say no
-  // child is set up, without the timetable that there are no lessons today.
-  const failed = (peopleFailed && !people) || (schedulesFailed && !schedules);
+  // child is set up, without the timetable that there are no lessons today,
+  // and without the day's changes that a cancelled lesson takes place.
+  const failed = (peopleFailed && !people) || (schedulesFailed && !schedules) || (changesFailed && !changes);
 
-  // day_of_week is JavaScript's: 0 = Sunday … 6 = Saturday.
   const nowTime = `${currentTime.getHours().toString().padStart(2, "0")}:${currentTime.getMinutes().toString().padStart(2, "0")}`;
   const tomorrowFrom = widgetSettings?.tomorrowFrom ?? DEFAULT_SCHEDULE_WIDGET_SETTINGS.tomorrowFrom!;
   const previewNextDay = tomorrowFrom !== "off" && nowTime >= tomorrowFrom;
@@ -189,14 +187,15 @@ export function useScheduleDay(propPersonId: string | undefined, shared?: Schedu
   // Today, by the same rule as the server's "school tomorrow": a weekend, a
   // school break, a holiday-calendar event or a public holiday is no school.
   const today = schoolDayStatusOn(todayKey, breaks);
-  let dbDay = today.school_day ? dayOfWeekOf(todayKey) : -1;
+
+  // The child's lessons on a date: the right week, and the day's changes.
+  const person = people?.find((p) => p.id === personId);
+  const lessonsOn = (date: string) => (person ? dayLessons(person, date, { schedules, changes }) : []);
 
   // In the evening, the next day there is school and this child has lessons:
   // past the weekend, and past every holiday and break, not just Saturday and Sunday.
-  const hasLessons = (dow: number) =>
-    !!schedules?.some((schedule) => schedule.day_of_week === dow && Array.isArray(schedule.time_slots) && schedule.time_slots.length > 0);
+  const hasLessons = (_dow: number, date: string) => takingPlace(lessonsOn(date)).length > 0;
   const next = previewNextDay && schedules?.length ? nextSchoolDay(todayKey, breaks, { hasLessons }) : null;
-  if (next) dbDay = dayOfWeekOf(next.date);
   const nextLabel = !next
     ? null
     : next.date === addDays(todayKey, 1)
@@ -205,25 +204,20 @@ export function useScheduleDay(propPersonId: string | undefined, shared?: Schedu
           date: formatDay(keyToDate(next.date), intlLocale, "weekdayDayMonthCompact"),
         });
 
-  // Find schedule for today
-  const todayScheduleData = schedules?.find((s) => s.day_of_week === dbDay);
-  const todaySchedule: TimeSlot[] = todayScheduleData?.time_slots
-    ? (Array.isArray(todayScheduleData.time_slots)
-        ? (todayScheduleData.time_slots as unknown as TimeSlot[])
-        : [])
-    : [];
+  // The day shown, cancelled lessons included; what is on now, what comes
+  // next and when school is over go by the lessons that take place.
+  const todaySchedule: TimeSlot[] = next ? lessonsOn(next.date) : today.school_day ? lessonsOn(todayKey) : [];
+  const attended = takingPlace(todaySchedule);
 
-  // Get person details
-  const person = people?.find((p) => p.id === personId);
   const personName = person?.name || t("title");
   const personColor = person?.color || "#a855f7";
 
-  const currentPeriod = getCurrentPeriod(todaySchedule, currentTime);
-  const nextPeriod = getNextPeriod(todaySchedule, currentTime);
-  const currentSlot = todaySchedule.find((s) => s.period === currentPeriod);
+  const currentPeriod = getCurrentPeriod(attended, currentTime);
+  const nextPeriod = getNextPeriod(attended, currentTime);
+  const currentSlot = attended.find((s) => s.period === currentPeriod);
 
   // Check if school day is over
-  const lastSlot = todaySchedule[todaySchedule.length - 1];
+  const lastSlot = attended[attended.length - 1];
   const timeNow = `${currentTime.getHours().toString().padStart(2, "0")}:${currentTime.getMinutes().toString().padStart(2, "0")}`;
   const schoolOver = lastSlot && timeNow > lastSlot.end;
 
@@ -268,7 +262,6 @@ export function ScheduleWidget({
   // 24-hour whatever Settings → Design said (issue #244). Same renderer the
   // weather widget uses for sunrise and sunset.
   const { formatWallClock } = useTimeFormat();
-  const entrance = useEntrance({ scale: 0.98, delay: 0.06, duration: 0.24 });
   const t = useTranslations("scheduleWidget");
   const {
     now,
@@ -325,9 +318,7 @@ export function ScheduleWidget({
 
   return (
     <TooltipProvider>
-    <motion.div
-      {...entrance}
-    >
+    <div>
       <WidgetCard
         icon={GraduationCap}
         title={t("title")}
@@ -421,7 +412,9 @@ export function ScheduleWidget({
                 return (
                   <div key={slot.period} className="flex items-center gap-3 rounded-lg bg-muted/30 px-3 py-2">
                     <SubjectIcon className="size-5 shrink-0" style={{ color: getSubjectColor(slot.subject) }} />
-                    <span className="min-w-0 flex-1 truncate font-medium">{slot.subject}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      <LessonName lesson={slot} /> <LessonMark lesson={slot} className="text-xs" />
+                    </span>
                     <span className="shrink-0 text-xs text-muted-foreground">{formatWallClock(slot.start)}–{formatWallClock(slot.end)}</span>
                   </div>
                 );
@@ -442,7 +435,7 @@ export function ScheduleWidget({
                 }}
               >
                 <div className="flex items-center gap-2 mb-1">
-                  <Badge style={{ backgroundColor: getSubjectColor(currentSlot.subject) }}>
+                  <Badge style={{ backgroundColor: getSubjectColor(currentSlot.subject), color: personOn(getSubjectColor(currentSlot.subject)) }}>
                     {t("nowBadge")}
                   </Badge>
                   <span className="text-xs text-muted-foreground">
@@ -456,6 +449,7 @@ export function ScheduleWidget({
                   })()}
                   <p className="text-xl font-medium">{currentSlot.subject}</p>
                 </div>
+                <LessonMark lesson={currentSlot} className="text-sm" />
                 <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Clock className="size-3" />
@@ -468,13 +462,7 @@ export function ScheduleWidget({
                 </div>
                 {/* Period progress bar */}
                 <div className="mt-2.5 h-1 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full"
-                    style={{ backgroundColor: getSubjectColor(currentSlot.subject) }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${getPeriodProgress(currentSlot, now)}%` }}
-                    transition={{ duration: 0.8, ease: "easeOut" }}
-                  />
+                  <div className="h-full rounded-full" style={{ backgroundColor: getSubjectColor(currentSlot.subject), width: `${getPeriodProgress(currentSlot, now)}%` }} />
                 </div>
               </div>
 
@@ -492,6 +480,7 @@ export function ScheduleWidget({
                   </div>
                 </div>
               )}
+              <CancelledLine lessons={todaySchedule} className="text-sm" />
             </div>
           ) : nextPeriod ? (
             /* Before school or between classes */
@@ -511,6 +500,7 @@ export function ScheduleWidget({
                   })()}
                   <p className="text-xl font-medium">{nextPeriod.subject}</p>
                 </div>
+                <LessonMark lesson={nextPeriod} className="text-sm" />
                 <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Clock className="size-3" />
@@ -532,21 +522,25 @@ export function ScheduleWidget({
                       className="text-xs"
                       style={{
                         borderColor: getSubjectColor(slot.subject),
-                        color: getSubjectColor(slot.subject),
+                        color: personText(getSubjectColor(slot.subject)),
                       }}
                     >
-                      {slot.subject}
+                      <LessonName lesson={slot} />
                     </Badge>
                   ))}
               </div>
+              <CancelledLine lessons={todaySchedule} className="text-sm" />
             </div>
           ) : (
-            /* No schedule today */
-            <WidgetStatus icon={BookOpen} message={t("noLessonsToday")} />
+            /* No schedule today, or every lesson of it cancelled */
+            <>
+              <WidgetStatus icon={BookOpen} message={t("noLessonsToday")} />
+              <CancelledLine lessons={todaySchedule} className="text-center text-sm" />
+            </>
           )}
         </div>
       </WidgetCard>
-    </motion.div>
+    </div>
     </TooltipProvider>
   );
 }

@@ -1,11 +1,12 @@
 import type { calendar_v3 } from "@/lib/google-apis";
 import type { PersonMappingRule } from "@/lib/calendar-person-matcher";
-import { familyMembers, familyPersonIds, syncedEventPersonId } from "@/lib/google-sync-person";
+import { familyMembers, familyPersonIds, familyPersonOnGoogle, syncedEventPersonId } from "@/lib/google-sync-person";
 import { orphanedEventIds, prunableCalendars, type CalendarFetch } from "@/lib/google-sync-prune";
-import { eventRowChanged, syncedColumns } from "@/lib/event-sync-write";
+import { eventRowChanged, readStoredEvents } from "@/lib/event-sync-write";
 import { familyTimeZone } from "@/lib/family-time";
-import { rowIdForGoogleEvent } from "@/lib/google-event-create";
-import { googleAllDayRow } from "@/lib/google-event-times";
+import { googleEventValues, rowIdForGoogleEvent } from "@/lib/google-event-create";
+import { keepSent, mergeChangesRow, mergeUnsent, mergedRow, type SentFields } from "@/lib/event-unsent";
+import { sendUnsentGoogleEvents, type GoogleEventsSender } from "@/lib/google-unsent";
 
 /**
  * Google Calendar → Tiedenwerk, for one family. Shared by:
@@ -19,6 +20,9 @@ import { googleAllDayRow } from "@/lib/google-event-times";
  * its calendar (so a Google calendar two families share could delete the
  * other family's row) and ignored failed inserts. This is the cron's
  * version, moved here unchanged, so both routes run it.
+ *
+ * A change made here that has not reached Google (lib/event-unsent.ts) is sent
+ * before the calendar is read, and is not overwritten while it cannot be.
  *
  * Token refresh and the unticked-calendar reconcile stay in the routes;
  * they run before this. An error inside one calendar is returned in
@@ -59,6 +63,8 @@ export interface FailedGoogleCalendar {
   /** The name the family knows it by, or Google's id for one never read. */
   name: string;
   reason: string;
+  /** Read, but some of its events could not be stored. */
+  partial?: true;
 }
 
 /** Google's own short message ("Not Found"), without a response dump. */
@@ -70,6 +76,8 @@ function failureReason(error: unknown): string {
 export async function syncGoogleCalendarEvents(args: {
   db: unknown;
   calendar: GoogleCalendarReader;
+  /** The calls that send what is unsent; both routes pass Google's `calendar.events`. */
+  sender?: GoogleEventsSender;
   familyId: string;
   enabledCalendars: string[];
   mappingRules: PersonMappingRule[];
@@ -86,10 +94,12 @@ export async function syncGoogleCalendarEvents(args: {
   const timeZone = args.timeZone ?? (await familyTimeZone(familyId, db));
 
   // Get calendars from database
-  const { data: dbCalendars } = await db
+  const { data: dbCalendars, error: calendarsError } = await db
     .from("calendars")
     .select("id, name, google_calendar_id, person_id")
     .eq("family_id", familyId);
+  // An empty list would add every ticked calendar a second time.
+  if (calendarsError) throw new Error(`Could not read the calendars: ${calendarsError.message}`);
 
   const familyPeople = await familyPersonIds(db, familyId);
   const familyMembersList = await familyMembers(db, familyId);
@@ -119,9 +129,25 @@ export async function syncGoogleCalendarEvents(args: {
   const failed: FailedGoogleCalendar[] = [];
   const fail = (id: string, error: unknown) =>
     failed.push({ id, name: calendarNames.get(id) ?? id, reason: failureReason(error) });
+  // Events the database did not take, by Google calendar. The client returns
+  // errors instead of throwing; the other events go on.
+  const unsaved = new Map<string, number>();
+  const notSaved = (googleCalendarId: string, error: { message: string } | null): boolean => {
+    if (!error) return false;
+    const before = unsaved.get(googleCalendarId) ?? 0;
+    if (before === 0) console.error(`[${logTag}] Could not save an event of calendar ${googleCalendarId}:`, error.message);
+    unsaved.set(googleCalendarId, before + 1);
+    return true;
+  };
+  const googleIds = new Map<string, string>();
 
   for (const googleCalendarId of enabledCalendars) {
     try {
+      const known = calendarPersonMap.get(googleCalendarId);
+      const justSent = args.sender && known
+        ? await sendUnsentGoogleEvents({ db, events: args.sender, googleCalendarId, timeZone, familyPeople }, known.id, logTag)
+        : new Map() as SentFields;
+
       // Every page, not just the first. `maxResults` caps a page at 2500 and
       // the old call ignored `nextPageToken`, so a calendar bigger than one
       // page was silently truncated. That was survivable while nothing acted
@@ -185,62 +211,24 @@ export async function syncGoogleCalendarEvents(args: {
           .eq("id", localCalendar.id);
       }
 
+      googleIds.set(localCalendar.id, googleCalendarId);
       const seenInCalendar = new Set<string>();
+      const cancelled = new Set<string>();
+      const rows = new Map<string, Record<string, unknown>>();
+      /** Which of the family Google itself names, for a change not sent yet. */
+      const namedPersons = new Map<string, string | undefined>();
 
       for (const event of items) {
         if (!event.id) continue;
 
         // Handle cancelled/deleted events
         if (event.status === "cancelled") {
-          // Scoped to this calendar, and maybeSingle rather than
-          // single. Unscoped, a Google calendar subscribed by two
-          // families matched the OTHER family's row and deleted it.
-          // `.single()` also errors on more than one match, which the
-          // caller read as "not found".
-          const { data: existingToDelete } = await db
-            .from("events")
-            .select("id")
-            .eq("google_event_id", event.id)
-            .eq("calendar_id", localCalendar.id)
-            .maybeSingle();
-
-          if (existingToDelete) {
-            await db.from("events").delete().eq("id", existingToDelete.id);
-            deleted++;
-          }
+          cancelled.add(event.id);
           continue;
         }
 
-        // Skip events without required fields
-        if (!event.summary) continue;
-
-        const isAllDay = !event.start?.dateTime;
-        let startAt: string;
-        let endAt: string;
-        let startsOn: string | null = null;
-        let endsOn: string | null = null;
-
-        if (isAllDay) {
-          // All-day events: Google returns date strings like "2024-01-01"
-          // The end date is EXCLUSIVE (a 1-day event on Jan 1 has end "2024-01-02")
-          const startDate = event.start?.date;
-          const endDate = event.end?.date;
-
-          if (!startDate || !endDate) continue;
-
-          // Noon UTC on each day, as ICS stores them, except where that is
-          // already the next day in the family's zone (lib/google-event-times.ts).
-          ({ startAt, endAt, startsOn, endsOn } = googleAllDayRow(startDate, endDate, timeZone));
-        } else {
-          // Timed events: use the dateTime directly (includes timezone info)
-          const start = event.start?.dateTime;
-          const end = event.end?.dateTime;
-
-          if (!start || !end) continue;
-
-          startAt = new Date(start).toISOString();
-          endAt = new Date(end).toISOString();
-        }
+        const values = googleEventValues(event, timeZone);
+        if (!values) continue;
 
         googleEventIds.add(event.id);
         seenInCalendar.add(event.id);
@@ -253,68 +241,72 @@ export async function syncGoogleCalendarEvents(args: {
           fromGoogle: event.extendedProperties?.private?.person_id,
           familyPeople,
           calendarPersonId: localCalendar.person_id,
-          title: event.summary,
+          title: event.summary ?? "",
           mappingRules,
           people: familyMembersList,
         });
 
-        // Same scoping as the delete above. Without the calendar
-        // filter, two families subscribed to the same Google calendar
-        // updated each other's rows — and because the update also sets
-        // calendar_id, the event moved out of one family's calendar
-        // into the other's.
-        //
-        // maybeSingle, not single: `.single()` errors when 0 OR >1 rows
-        // match, and both cases returned null data, so a duplicate made
-        // the code take the insert branch and add ANOTHER duplicate on
-        // every run — every 15 minutes, indefinitely.
         const eventData = {
           calendar_id: localCalendar.id,
           google_event_id: event.id,
-          title: event.summary,
-          description: event.description || null,
-          location: event.location || null,
-          start_at: startAt,
-          end_at: endAt,
-          all_day: isAllDay,
-          starts_on: startsOn,
-          ends_on: endsOn,
+          ...values,
           person_id: personId || null,
           updated_at: new Date().toISOString(),
         };
+        rows.set(event.id, eventData);
+        namedPersons.set(event.id, familyPersonOnGoogle(event.extendedProperties?.private?.person_id, familyPeople));
+      }
 
-        const { data: linked } = await db
-          .from("events")
-          .select(syncedColumns(eventData))
-          .eq("google_event_id", event.id)
-          .eq("calendar_id", localCalendar.id)
-          .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+      // This calendar's rows only. Unscoped, a Google calendar two families
+      // subscribe to matched the other family's row, which was then deleted
+      // or moved. Read after Google's list, so an event made here and already
+      // listed there is among them.
+      const stored = await readStoredEvents(db, localCalendar.id, [...rows.values()]);
 
+      for (const id of cancelled) {
+        const existing = stored.bySourceId.get(id);
+        // One with a change that was never sent stays, and says so.
+        if (!existing || existing.unsent_at) continue;
+        const { error } = await db.from("events").delete().eq("id", existing.id);
+        if (!notSaved(googleCalendarId, error)) deleted++;
+      }
+
+      for (const [googleEventId, listed] of rows) {
         // Created from a row here whose link is still missing, because
         // Google's answer was lost or is on its way: that row is this event,
         // and gets the link with the update below instead of a second copy.
-        const madeFromRow = linked ? null : rowIdForGoogleEvent(event.id);
-        const { data: unlinked } = madeFromRow
-          ? await db
-              .from("events")
-              .select(syncedColumns(eventData))
-              .eq("id", madeFromRow)
-              .eq("calendar_id", localCalendar.id)
-              .is("google_event_id", null)
-              .maybeSingle()
-          : { data: null };
-        const existing = linked ?? unlinked;
+        const madeFromRow = stored.byId.get(rowIdForGoogleEvent(googleEventId) ?? "");
+        const existing =
+          stored.bySourceId.get(googleEventId) ?? (madeFromRow && !madeFromRow.google_event_id ? madeFromRow : undefined);
 
-        if (existing && !eventRowChanged(existing, eventData)) {
+        // Sent a moment ago: Google's list may still have it as it was.
+        const eventData = existing ? keepSent(existing, listed, justSent.get(existing.id)) : listed;
+
+        if (existing?.unsent_at) {
+          // Changed here and not sent: only what was not changed here is taken over.
+          const person = justSent.get(existing.id)?.includes("person_id") ? eventData.person_id : namedPersons.get(googleEventId);
+          const change = mergeUnsent(existing, { ...eventData, person_id: person });
+          const merged = mergedRow(existing, eventData, change, new Date().toISOString());
+          if (!mergeChangesRow(existing, merged, change)) {
+            unchanged++;
+            continue;
+          }
+          const { error: mergeErr } = await db
+            .from("events")
+            .update(merged)
+            .eq("id", existing.id)
+            .eq("unsent_at", existing.unsent_at);
+          if (!notSaved(googleCalendarId, mergeErr)) updated++;
+        } else if (existing && !eventRowChanged(existing, eventData)) {
           unchanged++;
         } else if (existing) {
-          await db
+          const { error: updateErr } = await db
             .from("events")
             .update(eventData)
-            .eq("id", existing.id);
-          updated++;
+            .eq("id", existing.id)
+            // Not one changed on a screen since it was read above.
+            .is("unsent_at", null);
+          if (!notSaved(googleCalendarId, updateErr)) updated++;
         } else {
           const { error: insertErr } = await db
             .from("events")
@@ -325,16 +317,16 @@ export async function syncGoogleCalendarEvents(args: {
             // this event between our lookup and our insert. That's the
             // race the index exists to catch, and the row we wanted is
             // already there, so there is nothing to repair.
-            if (insertErr.code !== "23505") {
-              console.error(
-                `[${logTag}] insert failed for ${event.id}:`,
-                insertErr.message,
-              );
-            }
+            if (insertErr.code !== "23505") notSaved(googleCalendarId, insertErr);
           } else {
             created++;
           }
         }
+      }
+      // An event just sent is there, listed yet or not.
+      for (const id of justSent.keys()) {
+        const googleEventId = stored.byId.get(id)?.google_event_id;
+        if (googleEventId) seenInCalendar.add(googleEventId);
       }
       // Reached only if every page was read and every row processed. A
       // calendar that threw falls through to the catch and is never
@@ -358,13 +350,17 @@ export async function syncGoogleCalendarEvents(args: {
   // timeMin..timeMax were never fetched, so their absence says nothing.
   // ---------------------------------------------------------------------
   for (const fetch of prunableCalendars(fetches)) {
-    const { data: localEvents } = await db
+    const googleCalendarId = googleIds.get(fetch.calendarId)!;
+    const { data: localEvents, error: listError } = await db
       .from("events")
       .select("id, google_event_id")
       .eq("calendar_id", fetch.calendarId)
       .not("google_event_id", "is", null)
+      // A change that was never sent keeps its event here.
+      .is("unsent_at", null)
       .gte("start_at", timeMin)
       .lte("start_at", timeMax);
+    if (notSaved(googleCalendarId, listError)) continue;
 
     const orphans = orphanedEventIds(localEvents ?? [], fetch.seen);
     if (orphans.length === 0) continue;
@@ -377,13 +373,16 @@ export async function syncGoogleCalendarEvents(args: {
       const { error: pruneError } = await db
         .from("events")
         .delete()
-        .in("id", chunk);
-      if (pruneError) {
-        console.error(`[${logTag}] Error pruning events for family ${familyId}:`, pruneError);
-        break;
-      }
+        .in("id", chunk)
+        .is("unsent_at", null);
+      if (notSaved(googleCalendarId, pruneError)) break;
       deleted += chunk.length;
     }
+  }
+
+  for (const [id, count] of unsaved) {
+    if (failed.some((f) => f.id === id)) continue;
+    failed.push({ id, name: calendarNames.get(id) ?? id, reason: `${count} event(s) could not be saved`, partial: true });
   }
 
   return { synced: googleEventIds.size, created, updated, unchanged, deleted, failed };

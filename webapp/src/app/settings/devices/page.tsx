@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
-import { Monitor, Smartphone, Tablet, Pencil, Trash2, Check, Wifi, WifiOff, Loader2, AlertCircle, RefreshCw, TvMinimal, Radar, Copy, HelpCircle } from "lucide-react";
+import { Monitor, Smartphone, Tablet, Pencil, Trash2, Check, Wifi, WifiOff, AlertCircle, RefreshCw, TvMinimal, Radar, Copy, HelpCircle } from "lucide-react";
+import { BusyIcon } from "@/components/busy-icon";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +47,8 @@ import { DeviceDisplayPolicy } from "@/components/settings/device-display-policy
 import { DesktopAppControls } from "@/components/settings/desktop-app-controls";
 import { copyText } from "@/lib/clipboard";
 import { useVersionCheck } from "@/hooks/use-version-check";
-import { desktopAppVersion, missedDesktopRelease } from "@/lib/desktop-app-version";
+import { cn } from "@/lib/utils";
+import { desktopAppVersion, failedDesktopUpdate, missedDesktopRelease } from "@/lib/desktop-app-version";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
 
 function getDeviceType(userAgent: string | null): string {
@@ -192,18 +193,14 @@ export default function DevicesSettingsPage() {
           icon={Monitor}
           title={t("title")}
           subtitle={isLoading ? t("subtitleLoading") : t("subtitleCount", { online: onlineCount, total: totalCount })}
-          className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] [&_h1+div]:whitespace-normal"
+          className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere]"
         />
 
         {/* Exit app / Leave fullscreen: only inside the desktop app (RFC-025 §5.4). */}
         <DesktopAppControls />
 
         {/* Devices List */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
+        <div>
           <p id="wall-screen-hint" className="mb-3 px-1 text-sm text-muted-foreground">{t("wallScreenHint")}</p>
           <Card className="divide-y divide-border/50">
             {error ? (
@@ -234,22 +231,20 @@ export default function DevicesSettingsPage() {
                 </div>
               ))
             ) : devices && devices.length > 0 ? (
-              devices.map((device, index) => {
+              devices.map((device) => {
                 const deviceType = getDeviceType(null); // user_agent not available in current schema
                 const Icon = getDeviceIcon(deviceType);
                 const isCurrentDevice = currentDevice?.id === device.id;
                 const isEditing = editingId === device.id;
                 const deviceIsOnline = isOnline(device.last_seen);
                 const appVersion = desktopAppVersion(device.user_agent);
+                const failed = failedDesktopUpdate(device.user_agent);
                 const missed = appVersion && missedDesktopRelease(appVersion, release?.latest);
 
                 return (
-                  <motion.div
+                  <div
                     key={device.id}
                     data-device-id={device.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.05 }}
                     // A device row carries an icon, a name that can wrap, up to
                     // two badges, two switches and two icon buttons. On a phone
                     // that never fit one line: the name wrapped, the controls
@@ -293,11 +288,7 @@ export default function DevicesSettingsPage() {
                             disabled={updateDevice.isPending}
                             aria-label={t("saveNameAria")}
                           >
-                            {updateDevice.isPending ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              <Check className="size-4 text-success" />
-                            )}
+                            <BusyIcon busy={updateDevice.isPending} icon={Check} className="size-4 text-success" />
                           </Button>
                         </div>
                       ) : (
@@ -348,10 +339,12 @@ export default function DevicesSettingsPage() {
                               })}
                             </p>
                           )}
-                          {/* Runs in the desktop app: its version, and the release it lacks. */}
+                          {/* Runs in the desktop app: its version, and the update that failed or the release it lacks. */}
                           {appVersion && (
-                            <p className="mt-0.5 text-xs text-muted-foreground" data-testid="device-app-version">
-                              {missed
+                            <p className={cn("mt-0.5 text-xs", failed ? "text-warning-strong" : "text-muted-foreground")} data-testid="device-app-version">
+                              {failed
+                                ? t("desktopAppUpdateFailed", { version: appVersion, latest: failed })
+                                : missed
                                 ? t("desktopAppMissed", { version: appVersion, latest: missed })
                                 : t("desktopApp", { version: appVersion })}
                             </p>
@@ -505,7 +498,7 @@ export default function DevicesSettingsPage() {
                         <DeviceDisplayPolicy device={device} screensaverNight={screensaverSettings.night} bedtime={bedtime} />
                       </div>
                     )}
-                  </motion.div>
+                  </div>
                 );
               })
             ) : (
@@ -515,7 +508,7 @@ export default function DevicesSettingsPage() {
               </div>
             )}
           </Card>
-        </motion.div>
+        </div>
 
         {/* The sensor's token (RFC-023 §4.4), once a screen has a sensor or the family has a token of its own. */}
         {showPresenceToken && (
@@ -525,12 +518,7 @@ export default function DevicesSettingsPage() {
         )}
 
         {/* Info */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-          className="text-sm text-muted-foreground text-center mt-6 flex flex-col gap-3"
-        >
+        <div className="text-sm text-muted-foreground text-center mt-6 flex flex-col gap-3">
           <p>{t("infoText")}</p>
           <p>{t("belongsToHint")}</p>
 
@@ -628,7 +616,7 @@ export default function DevicesSettingsPage() {
               </div>
             </DialogContent>
           </Dialog>
-        </motion.div>
+        </div>
       </div>
     </main>
   );

@@ -370,7 +370,10 @@ hand_back_env() {
 # from their name. The busybox tar every remaining image has is enough.
 # ---------------------------------------------------------------------------
 
-BACKUP_KEEP="${BACKUP_KEEP:-5}"
+# How many backups stay: the newest five dumps, and of the uploaded files'
+# archives, which take the most room, the newest three. A BACKUP_KEEP the
+# household sets holds for both. No number, or 0, is not one.
+case "${BACKUP_KEEP:-}" in "" | *[!0-9]* | 0) BACKUP_KEEP=5 BACKUP_KEEP_UPLOADS=3 ;; *) BACKUP_KEEP_UPLOADS="$BACKUP_KEEP" ;; esac
 
 # Which compose file the stack runs: "legacy" (webapp/docker/docker-compose.yml
 # and COMPOSE_FILES, as every git install before RFC-023) or "compose" (the
@@ -529,13 +532,25 @@ mv "$part" "$out/$name" || fail "could not rename the archive into place"
 echo "files=$n"
 '
 
-# $1: how many backups to keep. Keeps the newest $1 dumps and, with each one it
-# removes, that run's storage and config archives. A half-written config
-# archive left by a run that was killed is removed too.
+# $1: how many dumps to keep, each with that run's config archive; $2: how
+# many archives of the uploaded files; $3: the dump just taken, which counts as
+# the newest whatever the files' times say. A half-written config archive left
+# by a run that was killed is removed too.
 PRUNE_SH='
 cd "${KB_OUT:-/out}" 2>/dev/null || exit 0
-ls -1t pre-upgrade-*.sql.gz 2>/dev/null | tail -n +$(($1 + 1)) | while read -r f; do
-  rm -f "$f" "${f%.sql.gz}-storage.tar.gz" "${f%.sql.gz}-config.tar.gz"
+cur="${3:-}"
+newest_first() {
+  if [ -n "$cur" ] && [ -f "$cur" ]; then printf "%s\n" "$cur"; fi
+  ls -1t pre-upgrade-*.sql.gz 2>/dev/null | grep -vxF -e "$cur"
+}
+n=0
+newest_first | while read -r f; do
+  n=$((n + 1))
+  if [ "$n" -gt "$1" ]; then
+    rm -f "$f" "${f%.sql.gz}-storage.tar.gz" "${f%.sql.gz}-config.tar.gz"
+  elif [ "$n" -gt "$2" ]; then
+    rm -f "${f%.sql.gz}-storage.tar.gz"
+  fi
 done
 rm -f .pre-upgrade-*.partial
 '
@@ -612,6 +627,15 @@ take_backup() {
     fi
   fi
   return 1
+}
+
+# Keeps the last few backups. Only after an update that worked: one that failed
+# must not cost the household a backup from before it. The all-in-one image's
+# own backup script looks after its dumps itself.
+prune_backups() {
+  [ -z "$AIO" ] && [ -n "$BACKUP_FILE" ] || return 0
+  docker run --rm -v "$backup_dir":/out --entrypoint sh "$helper_image" \
+    -c "$PRUNE_SH" sh "$BACKUP_KEEP" "$BACKUP_KEEP_UPLOADS" "$BACKUP_FILE" >>"$LOG_FILE" 2>&1 || true
 }
 
 # Whether $backup_dir has room for the uploaded files' archive (photos do not
@@ -757,12 +781,14 @@ make_backup() {
   dump_part=".pre-upgrade-$stamp.sql.gz.partial"
   files_part=".pre-upgrade-$stamp-storage.tar.gz.partial"
 
-  # Streamed into a container that has the backup directory mounted, because
-  # this one does not.
   BACKUP_OWN="$dump_part"
+  # Streamed into a container that has the backup directory mounted, because
+  # this one does not, and read back there whole: gzip's own exit status is
+  # lost in the pipe, and a network share can keep less than it was given.
+  sql_bytes=$(( $(wc -c < "$tmp_sql") ))
   if ! gzip -c "$tmp_sql" | docker run --rm -i -v "$backup_dir":/out "$helper_image" \
-       sh -c "umask 077; cat > /out/$dump_part" 2>>"$LOG_FILE"; then
-    log "ERROR: could not write the dump to $backup_dir"
+       sh -c "umask 077; cat > /out/$dump_part && gzip -t /out/$dump_part && [ \$(gzip -dc /out/$dump_part | wc -c) -eq $sql_bytes ]" 2>>"$LOG_FILE"; then
+    log "ERROR: could not write the dump to $backup_dir, or it did not read back whole — refusing to upgrade"
     rm -f "$tmp_sql"
     return 1
   fi
@@ -830,10 +856,6 @@ make_backup() {
     log "ERROR: could not rename the verified backup into place in $backup_dir — refusing to upgrade"
     return 1
   fi
-
-  # Keep the last few, and never prune to empty.
-  docker run --rm -v "$backup_dir":/out --entrypoint sh "$helper_image" \
-    -c "$PRUNE_SH" sh "$BACKUP_KEEP" >>"$LOG_FILE" 2>&1 || true
 
   # For the status record Settings shows (see write_status).
   BACKUP_FILE="pre-upgrade-$stamp.sql.gz"
@@ -1053,12 +1075,30 @@ state_get() {
   awk -v k="$1" '$1 == k { print $2; exit }' "$STATE_FILE" 2>/dev/null || true
 }
 
+# The state file's lines an awk filter leaves; no file yet is no lines, a file
+# that cannot be read is an error.
+state_lines() {
+  [ ! -f "$STATE_FILE" ] || awk "$@" "$STATE_FILE"
+}
+
+# $1: the state file's new text. It replaces the file only once it is on disk
+# whole: on a full disk the old one stays, with the versions held back in it.
+state_write() {
+  if { [ -z "$1" ] || printf '%s\n' "$1"; } 2>/dev/null > "$STATE_FILE.tmp" \
+     && [ "$(cat "$STATE_FILE.tmp" 2>/dev/null)" = "$1" ] && mv "$STATE_FILE.tmp" "$STATE_FILE"; then
+    return 0
+  fi
+  rm -f "$STATE_FILE.tmp"
+  log "WARN: could not write $STATE_FILE (is the disk full?); it stays as it was"
+  return 1
+}
+
 # $1 key, $2 value: replaces every line for the key; an empty value removes it.
+# Fails when a value could not be kept. One that could not be removed is no
+# reason to end a run.
 state_set() {
-  tmp="$STATE_FILE.tmp"
-  { awk -v k="$1" '$1 != k' "$STATE_FILE" 2>/dev/null || true
-    [ -z "$2" ] || echo "$1 $2"
-  } > "$tmp" && mv "$tmp" "$STATE_FILE"
+  { state_kept="$(state_lines -v k="$1" '$1 != k')" && state_write "$state_kept${2:+${state_kept:+
+}$1 $2}"; } || [ -z "$2" ]
 }
 
 is_held() {
@@ -1077,9 +1117,7 @@ hold_back() {
 # $1: a reference whose held versions no longer matter (a newer image under it
 # came up healthy), or empty for all of them ("Try again" in Settings).
 release_held() {
-  tmp="$STATE_FILE.tmp"
-  { awk -v r="$1" '!($1 == "held" && (r == "" || $3 == r))' "$STATE_FILE" 2>/dev/null || true; } > "$tmp" \
-    && mv "$tmp" "$STATE_FILE"
+  { state_kept="$(state_lines -v r="$1" '!($1 == "held" && (r == "" || $3 == r))')" && state_write "$state_kept"; } || true
 }
 
 # ---------------------------------------------------------------------------
@@ -3503,7 +3541,6 @@ aio_backup() {
   # At least one kept: kinboard-backup.sh prunes after it writes, and 0 would
   # remove the dump it has just verified.
   ab_keep="$BACKUP_KEEP"
-  case "$ab_keep" in "" | *[!0-9]* | 0) ab_keep=5 ;; esac
   if ! ab_out="$(docker exec -u "${ab_uid:-1000}:${ab_gid:-1000}" -e PGHOST=/run/postgresql -e PGUSER=supabase_admin -e PGDATABASE=postgres -e "BACKUP_KEEP=$ab_keep" "$ab_cid" \
        sh -c 'exec sh /app/kinboard-backup.sh "${TIEDENWERK_MIGRATE_BACKUP_DIR:-${KINBOARD_MIGRATE_BACKUP_DIR:-/data/backups}}" pre-update' 2>>"$LOG_FILE")"; then
     log "ERROR: the verified dump in $AIO_NAME failed (its reason is the [backup] line above in $LOG_FILE) — refusing to update"
@@ -4526,9 +4563,8 @@ for svc in $RECREATE; do
   digests="$(docker image inspect -f '{{join .RepoDigests " "}}' "$id" 2>/dev/null || true)"
   log "before recreating: $svc runs ${id:-an unreadable image} (${ref:-?}${digests:+; $digests})"
 done
-{ awk '$1 != "previous"' "$STATE_FILE" 2>/dev/null || true
-  printf '%s' "$PREVIOUS" | sed 's/^/previous /'
-} > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"
+{ state_kept="$(state_lines '$1 != "previous"')" && state_write "$state_kept${PREVIOUS:+${state_kept:+
+}$(printf '%s' "$PREVIOUS" | sed 's/^/previous /')}"; } || true
 
 # 3b. Back up, but only when something is actually about to change, and
 # before `up -d` recreates anything or the webapp's entrypoint runs a
@@ -4780,6 +4816,7 @@ if [ -n "$RECREATE" ]; then
 else
   log "no service changed; none recreated"
 fi
+case "$OUTCOME" in updated | none) prune_backups ;; esac
 if [ "$MODE" = update ]; then
   if [ -n "$KEEP_HASHES_FILE" ]; then
     log "keeping $HASHES_FILE: a service could not be judged in this run, the next one looks again"

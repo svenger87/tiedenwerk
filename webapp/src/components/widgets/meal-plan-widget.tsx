@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { motion } from "framer-motion";
 import {
   UtensilsCrossed,
   Utensils,
@@ -19,7 +18,6 @@ import { WidgetCard } from "@/components/widget-card";
 import Link from "@/components/intent-link";
 import { useMealPlan, getWeekStart, useWeekStart, useToday } from "@/hooks";
 import type { MealType } from "@/types/database";
-import { useEntrance } from "@/hooks/use-entrance";
 import { formatRecipeTime } from "@/lib/recipe-time";
 
 interface MealPlanWidgetProps {
@@ -99,7 +97,7 @@ export function useTodayMeals() {
       });
   }, [data, today]);
 
-  return { todayMeals, mealTypeLabels, isLoading, isError };
+  return { todayMeals, mealTypeLabels, isLoading, isError, unread: data === undefined };
 }
 
 /** "25 Min.", "1 Std. 30 Min.": a recipe's total time, written as the recipes and the meal plan write it. */
@@ -109,7 +107,6 @@ export function usePrepTimeLabel() {
 }
 
 export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
-  const entrance = useEntrance({ y: 20, delay: 0.5, duration: 0.5 });
   const t = useTranslations("mealPlanWidget");
   const { todayMeals, mealTypeLabels, isLoading, isError } = useTodayMeals();
   const prepTimeLabel = usePrepTimeLabel();
@@ -138,9 +135,7 @@ export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
   }
 
   return (
-    <motion.div
-      {...entrance}
-    >
+    <div>
       <WidgetCard
         icon={Utensils}
         title={t("title")}
@@ -210,6 +205,6 @@ export function MealPlanWidget({ className = "" }: MealPlanWidgetProps) {
           </div>
         )}
       </WidgetCard>
-    </motion.div>
+    </div>
   );
 }

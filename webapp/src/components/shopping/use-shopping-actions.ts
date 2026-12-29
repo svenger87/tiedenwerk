@@ -11,6 +11,7 @@ import type { useOfflineShopping, OfflineShoppingItem } from "@/hooks/use-offlin
 import type { CatalogSearchResult } from "@/hooks/use-item-catalog";
 import type { ScannedItem } from "@/components/shopping/barcode-scanner-dialog";
 import { detectCategory } from "@/lib/shopping-categories";
+import { planTypedMerge, type Quantity } from "@/lib/shopping-merge";
 import { itemFromInput, renameUnlinks, restoredRowForUndo, UNLINKED } from "@/lib/shopping-list";
 import { abortAfter, isUnanswered } from "@/lib/shopping-sync";
 import { canReachServer } from "@/lib/server-connection";
@@ -25,6 +26,8 @@ export interface ShoppingMessages {
   deleteFailed: string;
   updateFailed: string;
   itemDeleted: string;
+  /** The typed item was on the list already; `amount` when it grew. */
+  alreadyOnList: (name: string, amount: Quantity | null) => string;
   cleared: (count: number) => string;
   clearedPartial: (deleted: number, total: number) => string;
   undo: string;
@@ -62,7 +65,7 @@ export function useShoppingActions({
   /** A little feedback once a change went through (the shop app vibrates). */
   done?: () => void;
 }) {
-  const { items, createItem, updateItem, deleteItem } = shopping;
+  const { items, createItem, updateItem, updateIfUnchanged, deleteItem } = shopping;
   const queryClient = useQueryClient();
   // Two-way sync unless switched off, as the server reads it (bring-sync.ts).
   const { data: bringSettings } = useBringSettings();
@@ -76,12 +79,51 @@ export function useShoppingActions({
     done?.();
   }, [changed, done]);
 
+  /**
+   * Typed although it is on the list: the amount goes into the item that is
+   * there. False when it has to be added as an item of its own — also out of
+   * reach of the server, where nobody can say what the others have done to
+   * the item meanwhile.
+   */
+  const addToExisting = async (added: Quantity & { name: string; notes: string | null }): Promise<boolean> => {
+    const plan = planTypedMerge(items.filter((i) => i._syncStatus === "synced"), added);
+    if (!plan) return false;
+    const { item, amount } = plan;
+    const grew = added.quantity !== null;
+    const update = {
+      ...amount,
+      // As in `save`: what Bring! was told before, so the sync sees the change as made here.
+      ...(grew && item.bring_item_id && item.bring_spec == null ? { bring_spec: bringSpecification(item) } : {}),
+    };
+    // Written without a new amount too: it makes sure nobody has bought or deleted the item since.
+    if (!(await updateIfUnchanged.mutateAsync({ id: item.id, seen: item, update }))) return false;
+    after({ sent: true });
+    if (!grew) {
+      toast(messages.alreadyOnList(item.name, null));
+      return true;
+    }
+    showUndoToast({
+      message: messages.alreadyOnList(item.name, amount),
+      undoLabel: messages.undo,
+      errorMessage: messages.undoFailed,
+      onUndo: async () => {
+        const before = { quantity: item.quantity, unit: item.unit };
+        if (!(await updateIfUnchanged.mutateAsync({ id: item.id, seen: { ...item, ...amount }, update: before }))) {
+          throw new Error("The item has changed since");
+        }
+        changed();
+      },
+    });
+    return true;
+  };
+
   /** One typed line, read from the line alone (see itemFromInput). */
   const addText = async (text: string, catalog: readonly CatalogSearchResult[] = []): Promise<boolean> => {
     const parsed = itemFromInput(text);
     if (!parsed) return false;
     const match = catalogMatch(parsed.name, catalog);
     try {
+      if (await addToExisting(parsed)) return true;
       const result = await createItem.mutateAsync({
         ...parsed,
         image_url: match ? match.thumbnail_url || match.image_url || null : null,
@@ -104,13 +146,13 @@ export function useShoppingActions({
     const name = suggestion.name.trim();
     if (!name) return false;
     const extra = itemFromInput(typed);
+    const amount = { quantity: extra?.quantity ?? null, unit: extra?.unit ?? null, notes: extra?.notes ?? null };
     try {
+      if (await addToExisting({ name, ...amount })) return true;
       const result = await createItem.mutateAsync({
         name,
         category: suggestion.category || detectCategory(name),
-        quantity: extra?.quantity ?? null,
-        unit: extra?.unit ?? null,
-        notes: extra?.notes ?? null,
+        ...amount,
         image_url: suggestion.thumbnail_url || suggestion.image_url || null,
         catalog_item_id: suggestion.id,
       });
@@ -122,16 +164,20 @@ export function useShoppingActions({
     }
   };
 
-  /** What the barcode scanner found. Throws on failure so the scanner keeps the product up. */
+  /**
+   * What the barcode scanner found. Each package held up is one to buy, so it
+   * counts as one, and the same product scanned again (same name, brand and
+   * size) makes it two. A bare "Milch" typed twice stays one: that is the
+   * same wish said again. Throws on failure so the scanner keeps the product up.
+   */
   const addScanned = async (item: ScannedItem) => {
+    const added = { name: item.name, quantity: 1, unit: "Stück", notes: item.notes };
     let result;
     try {
+      if (await addToExisting(added)) return;
       result = await createItem.mutateAsync({
-        name: item.name,
+        ...added,
         category: item.category,
-        quantity: null,
-        unit: null,
-        notes: item.notes,
         image_url: item.image_url,
         catalog_item_id: item.catalog_item_id,
       });
@@ -249,10 +295,11 @@ export function useShoppingActions({
   /**
    * "Erledigte löschen": every ticked item, with an undo. It used to delete
    * them all at once with neither, and shopping items have no recycle bin.
+   * Whether all of them are gone (or will be, once the queue is sent).
    */
-  const clearChecked = async () => {
+  const clearChecked = async (): Promise<boolean> => {
     const ticked = items.filter((i) => i.checked);
-    if (ticked.length === 0) return;
+    if (ticked.length === 0) return true;
     const gone: { item: OfflineShoppingItem; sent: boolean }[] = [];
     for (const item of ticked) {
       try {
@@ -264,13 +311,14 @@ export function useShoppingActions({
     }
     if (gone.length > 0) after({ sent: gone.some((d) => d.sent) });
     if (gone.length < ticked.length) toast.error(messages.clearedPartial(gone.length, ticked.length));
-    if (gone.length === 0) return;
+    if (gone.length === 0) return false;
     showUndoToast({
       message: messages.cleared(gone.length),
       undoLabel: messages.undo,
       errorMessage: messages.undoFailed,
       onUndo: () => restore(gone),
     });
+    return gone.length === ticked.length;
   };
 
   return { addText, addSuggestion, addScanned, toggle, save, remove, clearChecked };

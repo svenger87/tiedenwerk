@@ -75,25 +75,27 @@ Unsupported types show their name and state, with the details a tap away.
 
 **Alarm panels and codes.** Tiedenwerk never sends a code. An alarm panel or a lock that needs one can only be used from Tiedenwerk if a default code is saved for it in Home Assistant, which Home Assistant then fills in itself (see [Home Assistant](Home-Assistant)). Without a default code, use Home Assistant or the panel itself. A panel without a code can: the arm buttons act at once, and **disarm asks you to confirm** first.
 
+**Locks and alarms wait for Home Assistant.** After a tap the tile reads *Locking…*, *Unlocking…* or *Arming…* until Home Assistant reports that it is done. If nothing has changed after about 15 seconds, the state it still has is shown with *Not confirmed* beside it, until the lock moves or you try again.
+
 State updates are real-time — toggle a light from the kiosk, the actual bulb changes within ~200 ms.
 
-### Dashboards (custom card grids)
-
-Beyond rooms, [dashboards](Home-Assistant#3-configure-dashboards) let you curate a flat grid of cards across rooms. Use cases:
-
-- A "morning routine" dashboard with the bedroom light, coffee maker, and weather
-- A "media room" dashboard with TV media player + ambient lights + Roku scenes
-- A "security check" dashboard with all locks + alarm + cameras
-
-Dashboards are the legacy surface (predates rooms in the codebase). The room screen is the recommended primary surface; dashboards still work and aren't going away, just not the first thing to reach for.
-
 ## Smoke, leak and gas alerts
+
+> **New in 1.52.** On 1.51 and earlier no screen warns about smoke, water, gas or carbon monoxide.
 
 If a smoke, water-leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen shows a red banner at the top of every page except the join and setup pages, and a screen on the [screensaver](Screensaver) wakes up to show it. Every such sensor counts, whether or not you added it to Things in your house. The banner names the detector and its room and says how long ago it started; tap it to see the sensor. It has no close button: it stays while any of these sensors reports an alarm and goes by itself when all of them are clear. A sensor that is merely unavailable doesn't raise it (the "A device has gone quiet" [hint](Home-Assistant#hints-from-home-assistant) is for that). If Home Assistant can't be reached while an alarm is showing, the banner stays and says it isn't confirmed. If a screen has had no reading for three minutes, a quiet line says the detectors aren't being watched and when they were last read, over the screensaver too.
 
 It is on by default. To switch it off: **Settings → Home Assistant → Smoke, leak and gas alarms → Show on every screen**. Changing it needs the settings PIN. Off means no banner and no waking, so leave it on unless something else already looks after your smoke alarms.
 
-The banner is an extra, not an alarm. Keep your real smoke alarms working without Tiedenwerk.
+### Burglar alarm
+
+> **Newer than 1.52.** On 1.52 and earlier no screen warns about a burglar alarm.
+
+An alarm panel in Home Assistant (`alarm_control_panel`) that is **triggered** raises the same red banner, worded *Burglar alarm*, and wakes a screen from the screensaver. The entry delay (*pending*) doesn't. The banner goes when the panel is no longer triggered. The green "all clear" follows only when somebody disarmed it, not when the siren ran out and the panel armed itself again. The banner has no keypad: disarm at the panel, or on the panel's tile on the Smart Home page if it needs no code.
+
+It has a switch of its own, on by default and behind the settings PIN: **Settings → Home Assistant → Burglar alarm → Show on every screen**.
+
+The banner is an extra, not an alarm. Keep your real smoke and burglar alarms working without Tiedenwerk.
 
 ## Energy
 

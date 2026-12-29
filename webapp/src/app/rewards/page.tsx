@@ -87,8 +87,8 @@ export default function RewardsPage() {
   const failed = (people.isError && !people.data) || (creatures.isError && !creatures.data);
   if (failed) {
     return (
-      <main id="main-content" className="mx-auto w-full max-w-2xl space-y-6 p-4 sm:p-6 safe-area-inset" data-testid="rewards-error">
-        <PageHeader backHref="/" title={t("title")} icon={Gift} />
+      <main id="main-content" className="mx-auto w-full max-w-2xl space-y-6 p-4 md:p-8 safe-area-inset" data-testid="rewards-error">
+        <PageHeader backHref="/" className="mb-6" title={t("title")} icon={Gift} />
         <ErrorState
           message={t("loadFailed")}
           onRetry={() => {
@@ -102,7 +102,7 @@ export default function RewardsPage() {
 
   if (people.isPending || creatures.isPending) {
     return (
-      <main id="main-content" className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6 lg:max-w-6xl" data-testid="rewards-loading" aria-busy="true">
+      <main id="main-content" className="mx-auto w-full max-w-3xl space-y-4 p-4 md:p-8 safe-area-inset lg:max-w-6xl" data-testid="rewards-loading" aria-busy="true">
         <Skeleton className="h-11 w-48" />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="flex flex-col items-center gap-3">
@@ -122,8 +122,8 @@ export default function RewardsPage() {
 
   if (children.length === 0) {
     return (
-      <main id="main-content" className="p-6 max-w-2xl mx-auto space-y-6 safe-area-inset">
-        <PageHeader backHref="/" title={t("title")} icon={Gift} />
+      <main id="main-content" className="mx-auto w-full max-w-2xl space-y-6 p-4 md:p-8 safe-area-inset">
+        <PageHeader backHref="/" className="mb-6" title={t("title")} icon={Gift} />
         <EmptyState
           icon={PawPrint}
           title={t("emptyTitle")}
@@ -143,7 +143,7 @@ export default function RewardsPage() {
   return (
     <main
       id="main-content"
-      className="mx-auto w-full max-w-3xl space-y-5 p-4 pt-4 sm:p-6 safe-area-inset lg:max-w-6xl"
+      className="mx-auto w-full max-w-3xl space-y-5 p-4 md:p-8 safe-area-inset lg:max-w-6xl"
       data-testid="rewards-page"
       data-child={active.person.id}
     >
@@ -335,7 +335,7 @@ function ChildRewards({ person, creature }: { person: Person; creature: Creature
             <button
               type="button"
               onClick={() => setStagesOpen(true)}
-              className="flex w-full max-w-sm flex-col items-center gap-1.5 rounded-2xl border border-border/70 bg-card px-4 py-3 transition-colors hover:bg-accent/50 hover:border-border active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-month-primary/50"
+              className="flex w-full max-w-sm flex-col items-center gap-1.5 rounded-2xl border border-border/70 bg-card px-4 py-3 transition-colors hover:bg-accent/50 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-month-primary/50"
               // The visible stage and next step are the button's name; what it
               // opens is said after them, not instead of them.
               aria-haspopup="dialog"

@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createWriteStream } from "node:fs";
 import { mkdir, readdir, rm, rmdir, statfs } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { once } from "node:events";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { POST as restoreDocument } from "../route";
 import { createAdminClient } from "@/lib/db/server";
 import { countFamilies, newFamilyRefusal } from "@/lib/family-gate";
-import { clientIp, hitAnonymousLimit, hitLimit } from "@/lib/rate-limit";
+import { clientBucket, hitAnonymousLimit, hitLimit } from "@/lib/rate-limit";
 import { PEER_HEADER } from "@/lib/client-ip";
 import { verifySession } from "@/lib/session";
 import { hasSessionCookie, sessionTokenFrom } from "@/lib/session-cookie";
@@ -25,10 +25,13 @@ import {
   parseEntryName,
   type StagedFile,
 } from "@/lib/backup/archive";
+import { newerBackupRefusal } from "@/lib/backup/newer";
 import { ZipFormatError, readZip } from "@/lib/backup/zip";
 
 // POST /api/import/archive — restore a family from a backup archive (the
-// .zip "Download backup" makes; lib/backup/archive.ts), read as a stream.
+// .zip "Download backup" makes; lib/backup/archive.ts), read as a stream. The
+// join page sends it in parts, through ./parts, which hands them to this
+// handler as one body; one request with the whole archive works as well.
 //
 // Outside proxy.ts on purpose (see its matcher): Next buffers a body for the
 // proxy, up to 26 MB, and cuts off the rest without an error. So this route
@@ -57,19 +60,25 @@ import { ZipFormatError, readZip } from "@/lib/backup/zip";
 // archive has been read and checked, by /api/import's own restore, called in
 // process with the archive's document. Its files are placed through the
 // storage layer (lib/files/store.ts placeObject: under the new family's keys,
-// never over an existing file), and when any insert fails that restore
-// deletes the family and every file it placed. The staging folder goes in
+// never over an existing file), its rows go in in one transaction, and when
+// that fails that restore removes every file it placed. The staging folder goes in
 // every case, and a staging folder left by a process that died mid-restore
 // goes at the start of the next one.
 
 const MIN_FREE_BYTES = 1024 ** 3;
 const STAGING = ".restore";
 
-let running = false;
+// On globalThis: the parts route has its own copy of this module.
+const lock = ((globalThis as Record<symbol, unknown>)[Symbol.for("tiedenwerk.backup.restore")] ??= { running: false }) as { running: boolean };
 
 function json(body: unknown, status: number) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
+
+const noSpace = () => json({ error: "not_enough_space", message: "This server does not have enough free disk space for this backup." }, 507);
+
+/** The disk or the folder's quota is full, whatever freeBytes said a moment ago. */
+const isFull = (err: unknown) => ["ENOSPC", "EDQUOT"].includes((err as NodeJS.ErrnoException | null)?.code ?? "");
 
 async function freeBytes(dir: string): Promise<{ free: number; floor: number }> {
   const s = await statfs(dir);
@@ -93,8 +102,8 @@ export async function POST(request: NextRequest) {
   if (crossOrigin) return json(crossOrigin.body, crossOrigin.status);
 
   // Shares the JSON restore's meter: three attempts a minute from one place.
-  const ip = clientIp(request);
-  const limit = hitAnonymousLimit(`import:ip:${ip}`, 3, 60_000);
+  const bucket = clientBucket(request);
+  const limit = hitAnonymousLimit(`import:ip:${bucket}`, 3, 60_000);
   const globalLimit = hitLimit("global:import", 12, 60_000);
   if (limit.limited || globalLimit.limited) {
     return NextResponse.json(
@@ -124,13 +133,11 @@ export async function POST(request: NextRequest) {
   if (Number.isFinite(declared)) {
     if (declared > MAX_ARCHIVE_BYTES) return json({ error: "The backup archive is larger than this server accepts" }, 413);
     const { free, floor } = await freeBytes(root);
-    if (free - declared < floor) {
-      return json({ error: "not_enough_space", message: "This server does not have enough free disk space for this backup." }, 507);
-    }
+    if (free - declared < floor) return noSpace();
   }
 
-  if (running) return json({ error: "restore_running", message: "Another backup is being restored on this server. Try again when it has finished." }, 409);
-  running = true;
+  if (lock.running) return json({ error: "restore_running", message: "Another backup is being restored on this server. Try again when it has finished." }, 409);
+  lock.running = true;
 
   const stagingRoot = path.join(root, STAGING);
   const staging = path.join(stagingRoot, randomUUID());
@@ -143,6 +150,7 @@ export async function POST(request: NextRequest) {
 
     const staged = new Map<string, StagedFile>();
     let documentText: string | null = null;
+    let misplaced: string | null = null;
     try {
       for await (const entry of readZip(request.body, {
         maxEntryBytes: MAX_FILE_BYTES,
@@ -151,7 +159,13 @@ export async function POST(request: NextRequest) {
         maxTotalBytes: MAX_ARCHIVE_BYTES,
       })) {
         const what = parseEntryName(entry.name);
-        if (!what) throw new ZipFormatError(`${entry.name} has no place in a backup`);
+        if (!what) {
+          // Perhaps a kind of file a newer version keeps: the document, which
+          // comes last, says so. Read past it until then.
+          misplaced ??= entry.name;
+          for await (const chunk of entry.body) void chunk;
+          continue;
+        }
         if (documentText !== null) throw new ZipFormatError("the archive has entries after its backup document");
         if (what.kind === "document") {
           const parts: Buffer[] = [];
@@ -160,21 +174,21 @@ export async function POST(request: NextRequest) {
           continue;
         }
         const { free, floor } = await freeBytes(root);
-        if (free - entry.size < floor) {
-          return json({ error: "not_enough_space", message: "This server does not have enough free disk space for this backup." }, 507);
-        }
+        if (free - entry.size < floor) return noSpace();
         const file = path.join(staging, String(staged.size));
         const sha = createHash("sha256");
-        const out = createWriteStream(file, { flags: "wx" });
-        try {
-          for await (const chunk of entry.body) {
-            sha.update(chunk);
-            if (!out.write(chunk)) await once(out, "drain");
-          }
-        } finally {
-          out.end();
-          await once(out, "close");
-        }
+        // pipeline, not write and drain: a write that fails rejects here,
+        // instead of leaving this waiting for an event that never comes.
+        await pipeline(
+          entry.body,
+          async function* (chunks: AsyncIterable<Buffer>) {
+            for await (const chunk of chunks) {
+              sha.update(chunk);
+              yield chunk;
+            }
+          },
+          createWriteStream(file, { flags: "wx" }),
+        );
         staged.set(`${what.bucket}/${what.key}`, { bucket: what.bucket, key: what.key, file, size: entry.size, sha256: sha.digest("hex") });
       }
     } catch (err) {
@@ -182,13 +196,17 @@ export async function POST(request: NextRequest) {
       throw err;
     }
 
-    if (documentText === null) return json({ error: "Not a usable backup archive: it has no backup document" }, 400);
+    const noPlace = misplaced === null ? null : json({ error: `Not a usable backup archive: ${misplaced} has no place in a backup` }, 400);
+    if (documentText === null) return noPlace ?? json({ error: "Not a usable backup archive: it has no backup document" }, 400);
     let doc: unknown;
     try {
       doc = JSON.parse(documentText);
     } catch {
       return json({ error: "Not a usable backup archive: its backup document is not valid JSON" }, 400);
     }
+    const newer = await newerBackupRefusal(doc);
+    if (newer) return newer;
+    if (noPlace) return noPlace;
     const manifest = manifestFiles(doc);
     if (!manifest) return json({ error: "Not a usable backup archive: its backup document lists no files" }, 400);
     const mismatch = manifestMismatch(staged.values(), manifest);
@@ -208,11 +226,12 @@ export async function POST(request: NextRequest) {
     return await restoreDocument(inner);
   } catch (err) {
     console.error("import/archive: failed:", err);
+    if (isFull(err)) return noSpace();
     return json({ error: err instanceof Error ? err.message : "Restore failed" }, 500);
   } finally {
     // Placed files are links of their own; the staged names can go.
     await rm(staging, { recursive: true, force: true }).catch(() => {});
     await rmdir(stagingRoot).catch(() => {}); // only when empty
-    running = false;
+    lock.running = false;
   }
 }

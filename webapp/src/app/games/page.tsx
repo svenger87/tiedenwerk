@@ -24,9 +24,9 @@ export default function GamesPage() {
   const games = ready && pluginOn ? shownGames(hidden) : [];
 
   return (
-    <main id="main-content" className="min-h-page p-4 sm:p-6 relative safe-area-inset">
+    <main id="main-content" className="min-h-page p-4 md:p-8 relative safe-area-inset">
       <div className="relative z-10 mx-auto max-w-5xl space-y-5">
-        <PageHeader icon={Gamepad2} title={t("title")} />
+        <PageHeader backHref="/" icon={Gamepad2} title={t("title")} />
         <p className="text-sm leading-relaxed text-muted-foreground">{t("intro")}</p>
 
         {ready && !pluginOn && <GamesOffNotice />}

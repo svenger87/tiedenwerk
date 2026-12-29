@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Check, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -66,7 +65,7 @@ export interface IntegrationStatusBannerProps {
  * Flat connection-status banner for credential integrations.
  * - connected           → success-tint, big Check, subtitle + meta, Disconnect.
  * - connected, but unreachable → warning-tint, what it means, retry, Disconnect.
- * - needsReauth          → destructive-tint, reconnect CTA.
+ * - needsReauth          → destructive-tint, reconnect CTA, Disconnect.
  * - disconnected (else)  → neutral, muted icon, Connect CTA.
  * No glass/backdrop-blur. All copy is supplied by the caller.
  */
@@ -98,12 +97,26 @@ export function IntegrationStatusBanner({
     ...(meta ?? []),
   ];
 
+  const disconnect = onDisconnect && (
+    <ConfirmDestructive
+      title={disconnectDialogTitle}
+      description={disconnectDialogDescription}
+      confirmLabel={disconnectLabel}
+      onConfirm={onDisconnect}
+    >
+      <Button
+        variant="outline"
+        className="ml-auto min-h-11 max-w-full shrink-0 whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+      >
+        {disconnectLabel}
+      </Button>
+    </ConfirmDestructive>
+  );
+
   // ── Reconnect needed (destructive) ──
   if (needsReauth) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
+      <div
         className={cn(
           "flex flex-wrap items-center gap-4 rounded-2xl border border-destructive/30 bg-destructive/10 p-4",
           className
@@ -120,36 +133,22 @@ export function IntegrationStatusBanner({
             <p className="mt-0.5 text-sm text-muted-foreground">{reauthBody}</p>
           )}
         </div>
-        {onConnect && (
-          <Button onClick={onConnect} className="ml-auto min-h-11 max-w-full shrink-0 whitespace-normal">
-            {reauthLabel ?? connectLabel}
-          </Button>
-        )}
-      </motion.div>
+        <div className="ml-auto flex max-w-full flex-wrap justify-end gap-3">
+          {onConnect && (
+            <Button onClick={onConnect} className="min-h-11 max-w-full whitespace-normal">
+              {reauthLabel ?? connectLabel}
+            </Button>
+          )}
+          {disconnect}
+        </div>
+      </div>
     );
   }
 
   // ── Connected (success) ──
   if (connected) {
-    const disconnect = onDisconnect && (
-      <ConfirmDestructive
-        title={disconnectDialogTitle}
-        description={disconnectDialogDescription}
-        confirmLabel={disconnectLabel}
-        onConfirm={onDisconnect}
-      >
-        <Button
-          variant="outline"
-          className="ml-auto min-h-11 max-w-full shrink-0 whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-        >
-          {disconnectLabel}
-        </Button>
-      </ConfirmDestructive>
-    );
     return (
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
+      <div
         className={cn(
           "flex flex-wrap items-center gap-4 rounded-2xl border p-4",
           unreachable ? "border-warning/40 bg-warning/10" : "border-success/30 bg-success/10",
@@ -197,15 +196,13 @@ export function IntegrationStatusBanner({
         ) : (
           disconnect
         )}
-      </motion.div>
+      </div>
     );
   }
 
   // ── Disconnected (neutral) ──
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
+    <div
       className={cn(
         "flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-card p-4 elev-sm",
         className
@@ -227,7 +224,7 @@ export function IntegrationStatusBanner({
           {connectLabel}
         </Button>
       )}
-    </motion.div>
+    </div>
   );
 }
 

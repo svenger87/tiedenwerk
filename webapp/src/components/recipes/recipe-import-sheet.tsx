@@ -1,5 +1,7 @@
 "use client";
 
+import { useShowSaved } from "@/hooks/use-show-saved";
+import { BusyIcon } from "@/components/busy-icon";
 import { TYPE } from "@/components/type-scale";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,7 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BOTTOM_SHEET } from "@/components/ui/sheet-placement";
 import { useParseRecipeUrl, useRecipes, useSaveParsedRecipe, type ParsedRecipe } from "@/hooks";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { formatAmount } from "@/lib/recipe-amount";
+import { useUnitWord } from "@/hooks/use-unit-word";
+import { ingredientAmount } from "@/lib/recipe-amount";
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { findBySource } from "@/lib/recipe-library";
 import { importErrorKey } from "@/lib/recipe-import-errors";
@@ -44,7 +47,9 @@ export function RecipeImportPreview({
   const t = useTranslations("recipes");
   const router = useRouter();
   const locale = useIntlLocale();
+  const unitWord = useUnitWord();
   const save = useSaveParsedRecipe();
+  const showSaved = useShowSaved();
   const { data: recipes = [] } = useRecipes();
   const existing = findBySource(recipes, parsed.source_url || url);
   const [again, setAgain] = useState(false);
@@ -54,7 +59,7 @@ export function RecipeImportPreview({
   const handleSave = async () => {
     try {
       const recipe = await save.mutateAsync({ parsed, title });
-      toast.success(t("importSheet.saved", { title }));
+      showSaved(recipe.id, t("importSheet.saved", { title }));
       onSaved?.();
       router.push(`/recipes/${recipe.id}`);
     } catch {
@@ -90,11 +95,11 @@ export function RecipeImportPreview({
           <p className="text-kiosk-label mb-2">{t("importSheet.ingredientsHeading")}</p>
           <ul className="grid gap-1 text-sm sm:grid-cols-2">
             {parsed.ingredients.slice(0, PREVIEW_INGREDIENTS).map((ing) => {
-              const amount = formatAmount(ing.quantity, ing.unit, locale);
+              const amount = ingredientAmount(ing, 1, locale, unitWord);
               return (
                 <li key={ing.sort_order} className="flex gap-2">
                   <span className="w-20 shrink-0 text-right tabular-nums text-muted-foreground">
-                    {[amount, ing.unit].filter(Boolean).join(" ")}
+                    {amount}
                   </span>
                   <span className="min-w-0 [overflow-wrap:anywhere]">{ing.name}</span>
                 </li>
@@ -123,11 +128,7 @@ export function RecipeImportPreview({
         </div>
       ) : (
         <Button onClick={handleSave} disabled={save.isPending} className="w-full">
-          {save.isPending ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Download className="size-4" aria-hidden="true" />
-          )}
+          <BusyIcon busy={save.isPending} icon={Download} className="size-4" />
           {save.isPending ? t("importSheet.saving") : t("importSheet.save")}
         </Button>
       )}

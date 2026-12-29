@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { ChevronRight, ShieldCheck, ShieldOff, WifiOff, X } from "lucide-react";
 import {
@@ -11,6 +11,7 @@ import {
   type SafetyAlert,
   type SafetyUnwatched,
 } from "@/hooks/use-safety-alerts";
+import { useBannerSpace } from "@/hooks/use-banner-space";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { ALL_CLEAR_MAX_LINES, type AllClear, type ClearedSensor } from "@/lib/ha/safety-all-clear";
 import { useHaStates } from "@/hooks/use-ha-states";
@@ -19,19 +20,11 @@ import { EntityDetailSheet } from "@/components/on-demand";
 import { iconFor } from "@/lib/ha/domains";
 import type { HAEntity } from "@/types/home-assistant";
 
-/** The banner's height on the root, for a page that is exactly one screen tall (globals.css, designed-home.tsx). */
-const HEIGHT_VAR = "--safety-banner-h";
-/**
- * Where the banner's bottom edge is, from the top of the screen: its height plus
- * the notch (the banner sits below `--safe-top`). What a top-pinned sheet or a
- * dialog's height budget must clear; 0 with no banner.
- */
-const OFFSET_VAR = "--safety-banner-offset";
 const NO_STATES: ReadonlyMap<string, HAEntity> = new Map();
 
 /**
  * The live safety banner: one line for every smoke, leak, gas and CO detector
- * Home Assistant reports as on (hooks/use-safety-alerts.ts), at the top of
+ * Home Assistant reports as on and every burglar alarm that has been set off (hooks/use-safety-alerts.ts), at the top of
  * every page (providers.tsx puts it above the page in PageShell). It wakes
  * the screen: the screensaver stays off while it has a line.
  *
@@ -41,7 +34,8 @@ const NO_STATES: ReadonlyMap<string, HAEntity> = new Map();
  * lines stay, marked as not confirmed, rather than vanish as if all were well.
  *
  * Tapping a line opens that detector's detail sheet (state, history,
- * attributes; nothing to drive on a binary sensor).
+ * attributes; nothing to drive, a burglar alarm is disarmed at its own panel
+ * or tile).
  *
  * When the last one stops (confirmed off, lib/ha/safety-all-clear.ts), a calm
  * green "all clear" takes its place for two minutes, naming what stopped and
@@ -60,28 +54,7 @@ export function SafetyBanner() {
   const mode = alerts.length > 0 ? "alert" : allClear ? "clear" : unwatched ? "unwatched" : null;
 
   // The page under it is one banner shorter (a designed Home fits the screen exactly).
-  useEffect(() => {
-    const el = ref.current;
-    const root = document.documentElement;
-    if (!el) {
-      root.style.removeProperty(HEIGHT_VAR);
-      root.style.removeProperty(OFFSET_VAR);
-      return;
-    }
-    const update = () => {
-      const h = el.getBoundingClientRect().height;
-      root.style.setProperty(HEIGHT_VAR, `${h}px`);
-      root.style.setProperty(OFFSET_VAR, `calc(${h}px + var(--safe-top, 0px))`);
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty(HEIGHT_VAR);
-      root.style.removeProperty(OFFSET_VAR);
-    };
-  }, [mode]);
+  useBannerSpace(ref, mode);
 
   const opened = alerts.find((a) => a.entityId === openId) ?? null;
 
@@ -165,7 +138,7 @@ function UnwatchedStrip({ unwatched }: { unwatched: SafetyUnwatched }) {
     <div className="flex min-h-12 items-center gap-3 bg-warning/10 px-4 py-2 md:gap-4 md:px-6 lg:px-8">
       <ShieldOff className="size-5 shrink-0 text-warning" aria-hidden="true" />
       <p className="min-w-0 flex-1 break-words text-sm">
-        <span className="block font-medium md:text-base">{t("title")}</span>
+        <span className="block font-medium md:text-base">{t("title", { what: unwatched.what })}</span>
         <span className="block text-muted-foreground">
           {t(unwatched.tokenRejected ? "tokenRejected" : "unreachable", { when })}
         </span>
@@ -197,7 +170,7 @@ function UnwatchedPill({ unwatched }: { unwatched: SafetyUnwatched }) {
     >
       <span className="flex min-w-0 items-center gap-2 rounded-full bg-black/60 px-3 py-1 text-xs text-white/60">
         <ShieldOff className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 break-words">{t("short", { when })}</span>
+        <span className="min-w-0 break-words">{t("short", { what: unwatched.what, when })}</span>
       </span>
     </div>
   );
@@ -282,7 +255,7 @@ function SafetyLine({ alert, onOpen }: { alert: SafetyAlert; onOpen: () => void 
       </span>
       <span className="min-w-0 flex-1">
         <span data-safety-title className="break-words line-clamp-2 text-base font-semibold md:text-lg lg:text-xl">
-          {/* deviceClass is one of SAFETY_ALERT_CLASSES, each with its word. */}
+          {/* Every AlertKind has its word. */}
           {t(`kind.${alert.deviceClass}`)}
           <span aria-hidden="true"> — </span>
           <span className="font-medium">{alert.name}</span>
@@ -298,7 +271,7 @@ function SafetyLine({ alert, onOpen }: { alert: SafetyAlert; onOpen: () => void 
   );
 }
 
-/** The detector's detail sheet: read only, a binary sensor has nothing to drive. */
+/** The detail sheet, read only: a detector has nothing to drive, and disarming is not offered from an alert. */
 function SafetySheet({ alert, onClose }: { alert: SafetyAlert; onClose: () => void }) {
   const entity = useSafetyEntity(alert.entityId);
   const states = useHaStates(false);

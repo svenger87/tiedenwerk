@@ -27,6 +27,8 @@ const KINDS = [
   "photos_sign_in",
   /** Photos this server could not hand over. */
   "photos_refused",
+  /** Parts of the backup this version does not know. */
+  "unknown",
 ] as const;
 export type RestoreNoticeKind = (typeof KINDS)[number];
 
@@ -42,6 +44,7 @@ const AREA_OF: Record<string, string> = {
   shopping_items: "shopping",
   shopping_sync_items: "shopping",
   schedules: "schedule",
+  schedule_changes: "schedule",
   birthday_gift_ideas: "birthdays",
   recipe_ingredients: "recipes",
   recipe_tag_assignments: "recipes",

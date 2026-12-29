@@ -4,7 +4,6 @@ import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations } from "next-intl";
-import { presetColorName } from "@/lib/preset-colors";
 import { Users, Plus, Pencil, Trash2, User, ImagePlus, Link, Upload, Loader2, GraduationCap, RefreshCw } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,20 +28,9 @@ import { ImageCropper } from "@/components/image-cropper";
 import { PageHeader } from "@/components/page-header";
 import { isEmojiAvatar, isImageAvatar } from "@/components/person-avatar";
 import { personRoleLabel } from "@/lib/person-role";
-import { personColorKey } from "@/lib/person-color";
+import { PERSON_COLORS, personColorKey } from "@/lib/person-color";
+import { PersonColorPicker } from "@/components/person-color-picker";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
-
-// Preset colors for family members
-const PRESET_COLORS = [
-  "#3b82f6", // Blue
-  "#ec4899", // Pink
-  "#a855f7", // Purple
-  "#22c55e", // Green
-  "#f97316", // Orange
-  "#06b6d4", // Cyan
-  "#eab308", // Yellow
-  "#ef4444", // Red
-];
 
 // Preset avatar emojis
 const PRESET_AVATARS = [
@@ -54,7 +42,6 @@ const PRESET_AVATARS = [
 export default function PeopleSettingsPage() {
   const t = useTranslations("settings.people");
   const tColor = useTranslations("personColor");
-  const tColorNames = useTranslations("colorNames");
 
   // Fetch people from the database
   const { data: people = [], isLoading, error, refetch } = usePeople();
@@ -65,7 +52,7 @@ export default function PeopleSettingsPage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
   const [newName, setNewName] = useState("");
-  const [newColor, setNewColor] = useState(PRESET_COLORS[0]);
+  const [newColor, setNewColor] = useState(PERSON_COLORS[0].hex);
   const [newAvatar, setNewAvatar] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
@@ -81,7 +68,7 @@ export default function PeopleSettingsPage() {
 
   const resetForm = () => {
     setNewName("");
-    setNewColor(PRESET_COLORS[people.length % PRESET_COLORS.length]);
+    setNewColor(PERSON_COLORS[people.length % PERSON_COLORS.length].hex);
     setNewAvatar(null);
     setAvatarUrl("");
     setUploadedFile(null);
@@ -187,7 +174,8 @@ export default function PeopleSettingsPage() {
   // the form: "Add person" and "Edit person" share it.
   const handleAddOpenChange = (open: boolean) => {
     setIsAddDialogOpen(open);
-    if (!open) resetForm();
+    // On opening too: the suggested colour follows how many people there are now.
+    resetForm();
   };
   const closeEditDialog = () => {
     setEditingPerson(null);
@@ -396,7 +384,7 @@ export default function PeopleSettingsPage() {
             icon={Users}
             title={t("title")}
             subtitle={<Skeleton className="h-4 w-20" />}
-            className="mb-5 max-[400px]:[&_h1]:text-lg [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] [&_h1+div]:whitespace-normal"
+            className="mb-5 max-[400px]:[&_h1]:text-lg [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere]"
           />
           <Card className="divide-y divide-border/50">
             {[1, 2, 3].map((i) => (
@@ -448,7 +436,7 @@ export default function PeopleSettingsPage() {
             icon={Users}
             title={t("title")}
             subtitle={t("subtitleCount", { count: people.length })}
-            className="mb-5 max-[400px]:[&_h1]:text-lg [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] [&_h1+div]:whitespace-normal"
+            className="mb-5 max-[400px]:[&_h1]:text-lg [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere]"
             actions={
               <DialogTrigger asChild>
                 <Button size="sm" className="min-h-11 flex-shrink-0">
@@ -503,19 +491,11 @@ export default function PeopleSettingsPage() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label>{t("colorLabel")}</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {PRESET_COLORS.map((color) => (
-                      <button aria-label={tColorNames(presetColorName(color))} aria-pressed={newColor === color}
-                        key={color}
-                        type="button"
-                        onClick={() => setNewColor(color)}
-                        className={`size-8 rounded-full transition-transform ${
-                          newColor === color ? "ring-2 ring-offset-2 ring-offset-background ring-white scale-110" : ""
-                        }`}
-                        style={{ backgroundColor: color }}
-                      />
-                    ))}
-                  </div>
+                  <PersonColorPicker
+                    className="gap-3 px-1 py-1 [&_button]:size-8"
+                    value={newColor}
+                    onChange={setNewColor}
+                  />
                 </div>
                 {renderAvatarPicker()}
               </div>
@@ -538,20 +518,16 @@ export default function PeopleSettingsPage() {
         </Dialog>
 
         {/* People List */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
+        <div>
           <Card className="divide-y divide-border/50">
-            <AnimatePresence>
-              {people.map((person, index) => (
+            <AnimatePresence initial={false}>
+              {people.map((person) => (
                 <motion.div
                   key={person.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  transition={{ delay: index * 0.05 }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
                   // The birthdays page links a member's birthday here (#person-<id>).
                   id={`person-${person.id}`}
                   className="grid scroll-mt-24 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-4 target:bg-primary/10 min-[460px]:grid-cols-[auto_minmax(0,1fr)_auto]"
@@ -679,21 +655,11 @@ export default function PeopleSettingsPage() {
                           </div>
                           <div className="flex flex-col gap-2">
                             <Label>{t("colorLabel")}</Label>
-                            <div className="flex flex-wrap gap-2">
-                              {PRESET_COLORS.map((color) => (
-                                <button aria-label={tColorNames(presetColorName(color))} aria-pressed={newColor === color}
-                                  key={color}
-                                  type="button"
-                                  onClick={() => setNewColor(color)}
-                                  className={`size-8 rounded-full transition-transform ${
-                                    newColor === color
-                                      ? "ring-2 ring-offset-2 ring-offset-background ring-white scale-110"
-                                      : ""
-                                  }`}
-                                  style={{ backgroundColor: color }}
-                                />
-                              ))}
-                            </div>
+                            <PersonColorPicker
+                              className="gap-3 px-1 py-1 [&_button]:size-8"
+                              value={newColor}
+                              onChange={setNewColor}
+                            />
                           </div>
                           {renderAvatarPicker()}
                         </div>
@@ -740,7 +706,7 @@ export default function PeopleSettingsPage() {
               </div>
             )}
           </Card>
-        </motion.div>
+        </div>
       </div>
 
       {/* Image Cropper Dialog */}

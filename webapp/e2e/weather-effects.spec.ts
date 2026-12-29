@@ -11,6 +11,8 @@ import {
   normalizeWeatherEffects,
   parsePreview,
   storedThreshold,
+  weatherCanvasDensity,
+  WEATHER_CANVAS_PIXELS,
   type WeatherEffectsSettings,
 } from "../src/lib/weather-effects";
 import { WEATHER_POLL_MS } from "../src/lib/weather-age";
@@ -111,7 +113,7 @@ test("the overlay takes the forecast's slot under way, and asks for the forecast
   expect(overlay).toContain("nextSlot: slot ? { chance: slot.precipProbability, conditionMain: slot.conditionMain } : undefined");
   const hook = codeOnly(read("src/hooks/use-weather.ts"));
   expect(hook).toContain("export function useWeatherForecast(options: { enabled?: boolean } = {}) {");
-  expect(hook).toContain("enabled: !locationLoading && !unitsLoading && options.enabled !== false,");
+  expect(hook).toContain("enabled: !!location && !locationLoading && !unitsLoading && options.enabled !== false,");
   expect(overlay).toContain("activeEffects(reading, settings, system)");
   const settings = codeOnly(read("src/components/settings/weather-effects-settings.tsx"));
   expect(settings).toContain('const THRESHOLDS: ThresholdKey[] = ["freezingAtC", "heatAtC", "windAtKmh", "rainChanceAt"];');
@@ -137,7 +139,7 @@ test("a wall display follows by itself: the clock re-picks the slot, and the wea
   const overlay = codeOnly(read("src/components/weather-effects.tsx"));
   expect(overlay).toContain("const slot = currentSlot(forecast?.hourly, now);");
   expect(overlay).toContain("const timer = window.setInterval(() => setNow(Date.now()), 60_000);");
-  expect(overlay).toContain("useSetting<unknown>(SETTINGS_KEYS.weatherEffects, DEFAULT_WEATHER_EFFECTS, { refetchInterval: 60_000 })");
+  expect(overlay).toContain("useSetting<unknown>(SETTINGS_KEYS.weatherEffects, DEFAULT_WEATHER_EFFECTS, { backstop: true })");
   const hook = codeOnly(read("src/hooks/use-weather.ts"));
   // As often as the server's copies change (lib/weather-provider.ts): 10 and 30 minutes.
   expect(hook).toContain("refetchInterval: (query) => weatherPollMs(query.state.data, Date.now()),");
@@ -202,8 +204,7 @@ test("the overlay never takes a tap, follows the device's animation switch, stop
   expect(overlay).toContain("{!reducedMotion && (moving.length > 0 || flying) && (");
   expect(overlay).toContain('{on.has("storm") && !reducedMotion && <StormGlow strength={strength} className={`${layer} ${above}`} />}');
   expect(overlay).toContain("const onVisibility = () => (document.hidden || covered() ? stop() : start());");
-  expect(overlay).toContain("if (t - last < FRAME_MS) return;");
-  expect(overlay).toContain("const FRAME_MS = 1000 / 30;");
+  expect(overlay).toContain("if (!frameDue(t, last)) return;"); // frame-cap.spec.ts
   expect(overlay.match(/const dpr = Math\.min\(window\.devicePixelRatio \|\| 1, 1\.5\);/g)?.length).toBe(2);
   // Lightning comes with the glow, and only in a storm.
   expect(overlay).toContain("window.dispatchEvent(new Event(LIGHTNING_EVENT));");
@@ -246,5 +247,18 @@ test("every string is there in every language", () => {
   expect(effectsKeys("fr")).toEqual(en);
   for (const lang of ["en", "de", "fr"]) {
     expect(JSON.parse(read(`messages/${lang}.json`)).settingsSearch.keywords.weather_effects, lang).toBeTruthy();
+  }
+});
+
+test("the canvas is as sharp as the screen up to 1920x1200, and never larger than that in all", () => {
+  // Wall screens and laptops at their own pixels: unchanged.
+  for (const [w, h] of [[1920, 1080], [1080, 1920], [1920, 1200], [1280, 800]]) expect(weatherCanvasDensity(w, h, 1)).toBe(1);
+  // A phone keeps its sharpness.
+  expect(weatherCanvasDensity(390, 844, 1.5)).toBe(1.5);
+  // 4K, either way round and scaled: 8.3 million pixels before.
+  for (const [w, h, dpr] of [[3840, 2160, 1], [2160, 3840, 1], [2560, 1440, 1.5]]) {
+    const density = weatherCanvasDensity(w, h, dpr);
+    expect(Math.round(w * density) * Math.round(h * density)).toBeLessThanOrEqual(WEATHER_CANVAS_PIXELS * 1.001);
+    expect(density).toBeGreaterThan(0.5);
   }
 });

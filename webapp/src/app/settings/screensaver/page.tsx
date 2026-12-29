@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { LayoutTemplate, Monitor, Clock, Radar, Power, ImageIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
@@ -33,6 +32,7 @@ import {
   SCREENSAVER_PANEL_RGB,
   parseSaverBlocksSelection,
   screensaverOverlayOpacity,
+  photoPlaceNamesOn,
   screensaverPanelColor,
   screensaverPanelTextColor,
   type ScreensaverBlockId,
@@ -40,6 +40,7 @@ import {
   type ScreensaverPanelTextColor,
 } from "@/types/screensaver";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCreatureBedtime } from "@/hooks/use-creature-mood";
 import { formatClock } from "@/lib/creature-mood";
@@ -120,6 +121,20 @@ export default function ScreensaverSettingsPage() {
 
   const updateDisplayOption = (field: "showNews" | "largeDetails" | "showBirthdays" | "showNextEvent" | "night" | "showForecast" | "showLessons" | "showTrivia" | "showPhotoInfo" | "weatherEffects", value: boolean) => {
     updateSettings.mutate({ key: "screensaver", value: { ...settings, [field]: value } });
+  };
+
+  const queryClient = useQueryClient();
+  const setPhotoPlaceNames = (value: boolean) => {
+    updateSettings.mutate(
+      { key: "screensaver", value: { ...settings, photoPlaceNames: value } },
+      {
+        // The names come with the photo lists, which are otherwise kept for half an hour.
+        onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: ["family-photos"] });
+          void queryClient.invalidateQueries({ queryKey: ["icloud-photos"] });
+        },
+      },
+    );
   };
 
   const updateListCount = (field: "eventCount" | "birthdayCount", value: string) => {
@@ -238,7 +253,7 @@ export default function ScreensaverSettingsPage() {
           icon={Monitor}
           title={t("title")}
           subtitle={t("subtitle")}
-          className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] max-[400px]:[&_h1]:text-lg [&_h1+div]:whitespace-normal"
+          className="mb-5 [&_h1]:whitespace-normal [&_h1]:[overflow-wrap:anywhere] max-[400px]:[&_h1]:text-lg"
         />
 
         <Card className="mb-4 border-primary/20 bg-primary/5 p-4">
@@ -376,6 +391,13 @@ export default function ScreensaverSettingsPage() {
               <p className="text-xs text-muted-foreground">{t("showPhotoInfoDescription")}</p>
             </div>
             <Switch id="screensaver-photo-info" checked={settings.showPhotoInfo ?? true} onCheckedChange={(value) => updateDisplayOption("showPhotoInfo", value)} disabled={updateSettings.isPending} />
+          </div>
+          <div id="photo-place-names" data-setting="photo-place-names" className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="screensaver-photo-place-names">{t("photoPlaceNamesLabel")}</Label>
+              <p className="text-xs text-muted-foreground">{t("photoPlaceNamesDescription")}</p>
+            </div>
+            <Switch id="screensaver-photo-place-names" checked={photoPlaceNamesOn(settings)} onCheckedChange={setPhotoPlaceNames} disabled={updateSettings.isPending || settings.showPhotoInfo === false} />
           </div>
           <div id="lists" data-setting="lists" className="flex items-center justify-between gap-4">
             <div>
@@ -535,10 +557,7 @@ export default function ScreensaverSettingsPage() {
         </Card>
 
         {/* Inactivity Timeout */}
-        <motion.div id="timeout" data-setting="timeout"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
+        <div id="timeout" data-setting="timeout"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -575,13 +594,10 @@ export default function ScreensaverSettingsPage() {
               </Select>
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Photo Rotation Interval */}
-        <motion.div id="rotation" data-setting="rotation"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
+        <div id="rotation" data-setting="rotation"
           className="mb-6"
         >
           <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -616,13 +632,10 @@ export default function ScreensaverSettingsPage() {
               </Select>
             </div>
           </Card>
-        </motion.div>
+        </div>
 
         {/* Presence Sensor Section */}
-        <motion.div id="presence" data-setting="presence"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+        <div id="presence" data-setting="presence"
         >
           <div className="flex items-center gap-2 mb-3 px-1">
             <h2 className="text-sm font-medium text-muted-foreground">
@@ -756,15 +769,10 @@ export default function ScreensaverSettingsPage() {
               </div>
             )}
           </Card>
-        </motion.div>
+        </div>
 
         {/* Info Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mt-6"
-        >
+        <div className="mt-6">
           <Card className="p-4">
             <h3 className="font-medium mb-2">{t("infoHeading")}</h3>
             <ul className="text-sm text-muted-foreground flex flex-col gap-1.5">
@@ -786,7 +794,7 @@ export default function ScreensaverSettingsPage() {
               </li>
             </ul>
           </Card>
-        </motion.div>
+        </div>
       </div>
     </main>
   );

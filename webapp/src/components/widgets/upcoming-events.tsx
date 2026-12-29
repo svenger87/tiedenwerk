@@ -1,8 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { motion } from "framer-motion";
-import { useEntrance } from "@/hooks/use-entrance";
 import { Calendar, ChevronRight } from "lucide-react";
 import { addDays, endOfDay, isSameDay } from "date-fns";
 import { useTranslations } from "next-intl";
@@ -10,7 +8,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import Link from "@/components/intent-link";
-import { useHolidayEntries, usePeople, useTodos } from "@/hooks";
+import { usePeople, useTodos } from "@/hooks";
+import { useHolidayEntries } from "@/hooks/use-holiday-entries";
 import { useHomeEvents } from "@/hooks/use-home-data";
 import { eventTaskOccurrences } from "@/lib/task-events";
 import { entryListDay, HOLIDAY_COLOR, keyToDate } from "@/lib/holiday-entries";
@@ -22,7 +21,9 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { formatDay } from "@/lib/format-day";
 import { agendaStart } from "@/lib/all-day";
 import { familyNow } from "@/lib/family-wall-time";
-import { UPCOMING_EVENTS_DAYS, eventsOverlapping } from "@/lib/home-data";
+import { useMinuteClock } from "@/hooks/use-minute-clock";
+import { MINUTE_MS } from "@/lib/minute-clock";
+import { UPCOMING_EVENTS_DAYS, eventsOverlapping, isOver } from "@/lib/home-data";
 
 interface UpcomingEventsProps {
   maxEvents?: number;
@@ -64,7 +65,6 @@ export function UpcomingEvents({
   maxEvents = 5,
   className = "",
 }: UpcomingEventsProps) {
-  const entrance = useEntrance({ y: 6, duration: 0.2 });
   const { formatTime } = useTimeFormat();
   const t = useTranslations("upcomingEvents");
   const tCalendar = useTranslations("calendar");
@@ -86,10 +86,12 @@ export function UpcomingEvents({
   const { data: todos } = useTodos();
 
   // The list's own fortnight, cut from the shared window: the window is
-  // wider on a Home with the countdown card, and this list is not.
+  // wider on a Home with the countdown card, and this list is not. An
+  // appointment that has ended leaves it, as it leaves the today strip.
+  const minute = useMinuteClock() * MINUTE_MS;
   const fortnight = useMemo(
-    () => eventsOverlapping(events, windowStart, windowEnd, zone),
-    [events, windowStart, windowEnd, zone],
+    () => eventsOverlapping(events, windowStart, windowEnd, zone).filter((event) => !isOver(event, minute)),
+    [events, windowStart, windowEnd, zone, minute],
   );
   // Transform events to display format
   const calendarEvents = useMemo(() => fortnight.filter((event) => !event.calendar?.is_waste_collection).map((event) => {
@@ -197,7 +199,7 @@ export function UpcomingEvents({
       className={`h-full ${className}`}
     >
       <ScrollArea fitWidth className="pr-2 sm:max-h-[220px]">
-        <motion.div {...entrance} className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
           {(() => {
             const sliced = displayEvents.slice(0, maxEvents);
             // The family's today and tomorrow (#700), as the starts are its wall time.
@@ -239,7 +241,7 @@ export function UpcomingEvents({
           {displayEvents.length === 0 && (
             <WidgetStatus message={t("emptyState")} />
           )}
-        </motion.div>
+        </div>
       </ScrollArea>
       {displayEvents.length > maxEvents && (
         <Link

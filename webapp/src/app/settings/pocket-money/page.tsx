@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { CalendarClock, ChevronRight, PiggyBank, Plus, Sparkles, Trash2 } from "lucide-react";
+import { SaveButton, useSavedFlash } from "@/components/save-button";
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -44,6 +46,7 @@ import type { PocketMoneyAccount } from "@/types/database";
 import { MoneyInput } from "@/components/pocket-money/money-input";
 import { currencySymbol, formatAmountForInput, parseMoneyInput } from "@/lib/pocket-money/amount-input";
 import { canStillUndo, UNDO_WINDOW_MS } from "@/lib/pocket-money/money-page";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 // Locale-aware short weekday names indexed 0=Sun..6=Sat. Built once
 // per locale via Intl.DateTimeFormat off a known Sunday so we don't
@@ -81,14 +84,16 @@ function decideError(err: unknown, t: (key: string) => string): string {
 export default function PocketMoneySettingsPage() {
   const t = useTranslations("settings.pocketMoney");
   const intlLocale = useIntlLocale();
-  const { data: accounts = [] } = usePocketMoneyAccounts();
-  const { data: people = [] } = usePeople();
+  const accountsQuery = usePocketMoneyAccounts();
+  const { data: accounts = [] } = accountsQuery;
+  const peopleQuery = usePeople();
+  const { data: people = [] } = peopleQuery;
   const kids = people.filter((p) => p.is_child);
   const create = useCreatePocketMoneyAccount();
   const update = useUpdatePocketMoneyAccount();
   const del = useDeletePocketMoneyAccount();
 
-  const { currency } = useCurrency();
+  const { currency, query: currencyQuery } = useCurrency();
   const updateCurrency = useUpdateSetting<string>();
   const [currencySaving, setCurrencySaving] = useState(false);
 
@@ -136,88 +141,91 @@ export default function PocketMoneySettingsPage() {
 
         <p className="text-sm text-muted-foreground">{t("intro")}</p>
 
-        <Card id="currency" data-setting="currency" className="p-4">
-          <div className="mb-3">
-            <p className="font-medium text-sm">{t("currencyLabel")}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {t("currencyDescription")}
-            </p>
-          </div>
-          <Select value={currency} onValueChange={pickCurrency} disabled={currencySaving}>
-            <SelectTrigger aria-label={t("currencyLabel")} className="min-h-11 w-full sm:w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CURRENCIES.map((code) => (
-                <SelectItem key={code} value={code}>
-                  {code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Card>
-
-        {accounts.length > 0 && (
-          <Card className="p-4">
-            <p className="text-sm text-muted-foreground">
-              {t("liabilityTotal")}:{" "}
-              <strong>
-                {formatCents(liabilityTotal, accounts[0].currency, intlLocale)}
-              </strong>
-            </p>
+        {/* All of them together: a new currency is written to every account. */}
+        <SettingsLoadGate queries={[currencyQuery, accountsQuery, peopleQuery]}>
+          <Card id="currency" data-setting="currency" className="p-4">
+            <div className="mb-3">
+              <p className="font-medium text-sm">{t("currencyLabel")}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t("currencyDescription")}
+              </p>
+            </div>
+            <Select value={currency} onValueChange={pickCurrency} disabled={currencySaving}>
+              <SelectTrigger aria-label={t("currencyLabel")} className="min-h-11 w-full sm:w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CURRENCIES.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Card>
-        )}
 
-        {/* Creatures, task points and rewards moved out of pocket money
-            (RFC-017): this page keeps the euros. */}
-        <Link
-          href="/settings/creatures"
-          className="block rounded-xl border border-border p-4 transition hover:bg-white/[0.04]"
-          data-testid="creatures-link"
-        >
-          <span className="flex items-center gap-3">
-            <Sparkles className="size-5 shrink-0 text-month-primary" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{t("creaturesLinkTitle")}</span>
-              <span className="block text-xs text-muted-foreground">{t("creaturesLinkDescription")}</span>
+          {accounts.length > 0 && (
+            <Card className="p-4">
+              <p className="text-sm text-muted-foreground">
+                {t("liabilityTotal")}:{" "}
+                <strong>
+                  {formatCents(liabilityTotal, accounts[0].currency, intlLocale)}
+                </strong>
+              </p>
+            </Card>
+          )}
+
+          {/* Creatures, task points and rewards moved out of pocket money
+              (RFC-017): this page keeps the euros. */}
+          <Link
+            href="/settings/creatures"
+            className="block rounded-xl border border-border p-4 transition hover:bg-white/[0.04]"
+            data-testid="creatures-link"
+          >
+            <span className="flex items-center gap-3">
+              <Sparkles className="size-5 shrink-0 text-month-primary" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{t("creaturesLinkTitle")}</span>
+                <span className="block text-xs text-muted-foreground">{t("creaturesLinkDescription")}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-          </span>
-        </Link>
+          </Link>
 
-        {/* One card per child (page audit 2026-12-11): their requests
-            ("Wünsche von Lena"), money in and out with "Wofür?", the
-            allowance with a Speichern of its own, interest and the
-            forecast. There were two identical "Offene
-            Auszahlungsanträge" cards above the children, with no name. */}
-        {accounts.map((acct) => (
-          <AccountCard
-            key={acct.id}
-            account={acct}
-            name={people.find((p) => p.id === acct.person_id)?.name ?? acct.person_id.slice(0, 8)}
-            days={days}
-            onDelete={() => setPendingDelete(acct.id)}
-          />
-        ))}
+          {/* One card per child (page audit 2026-12-11): their requests
+              ("Wünsche von Lena"), money in and out with "Wofür?", the
+              allowance with a Speichern of its own, interest and the
+              forecast. There were two identical "Offene
+              Auszahlungsanträge" cards above the children, with no name. */}
+          {accounts.map((acct) => (
+            <AccountCard
+              key={acct.id}
+              account={acct}
+              name={people.find((p) => p.id === acct.person_id)?.name ?? acct.person_id.slice(0, 8)}
+              days={days}
+              onDelete={() => setPendingDelete(acct.id)}
+            />
+          ))}
 
-        {kidsWithoutAccount.map((kid) => (
-          <CreateAccountCard
-            key={kid.id}
-            kid={kid}
-            onCreate={() =>
-              create
-                .mutateAsync({ person_id: kid.id, currency })
-                .catch(() => toast.error(t("errorGeneric")))
-            }
-            isPending={create.isPending}
-          />
-        ))}
+          {kidsWithoutAccount.map((kid) => (
+            <CreateAccountCard
+              key={kid.id}
+              kid={kid}
+              onCreate={() =>
+                create
+                  .mutateAsync({ person_id: kid.id, currency })
+                  .catch(() => toast.error(t("errorGeneric")))
+              }
+              isPending={create.isPending}
+            />
+          ))}
 
-        {kids.length === 0 && (
-          <Card className="p-6 text-center text-sm text-muted-foreground">
-            {t("noKidsHint")}
-          </Card>
-        )}
+          {kids.length === 0 && (
+            <Card className="p-6 text-center text-sm text-muted-foreground">
+              {t("noKidsHint")}
+            </Card>
+          )}
+        </SettingsLoadGate>
 
         <ConfirmDestructive
           open={Boolean(pendingDelete)}
@@ -271,6 +279,8 @@ function AccountCard({
   onDelete: () => void;
 }) {
   const t = useTranslations("settings.pocketMoney");
+  const [justSaved, flashSaved] = useSavedFlash();
+  const showSaved = useShowSaved();
   const intlLocale = useIntlLocale();
   const update = useUpdatePocketMoneyAccount();
   const txn = useCreatePocketMoneyTransaction();
@@ -313,7 +323,7 @@ function AccountCard({
             : { allowance_month_day: null, allowance_interval_days: draft.interval, allowance_day_of_week: draft.day }),
         },
       })
-      .then(() => toast.success(t("saved")))
+      .then(flashSaved)
       .catch(() => toast.error(t("errorGeneric")));
   };
 
@@ -328,9 +338,10 @@ function AccountCard({
     // null: the server wanted the PIN again, and PinGuard is asking for it.
     if (!result) return;
     const tx = result.transaction;
+    // The new balance lights up; the message stays for its Undo.
+    showSaved(`balance-${acct.id}`, null);
     const amount = `${direction === "in" ? "+" : "−"}${formatCents(cents, acct.currency, intlLocale)}`;
     if (!tx?.id) {
-      toast.success(t("booked", { name, amount }));
       return;
     }
     const id = tx.id;
@@ -381,7 +392,7 @@ function AccountCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-lg font-medium [overflow-wrap:anywhere]">{name}</h2>
-          <p className="my-1 text-2xl font-medium tabular-nums text-primary [overflow-wrap:anywhere]">
+          <p data-entry={`balance-${acct.id}`} className="my-1 rounded-lg text-2xl font-medium tabular-nums text-primary [overflow-wrap:anywhere]">
             {formatCents(acct.balance_cents, acct.currency, intlLocale)}
           </p>
           <p className="text-sm text-muted-foreground">
@@ -506,14 +517,16 @@ function AccountCard({
         {draft.interval === "month" && draft.monthDay > 28 && (
           <p className="text-sm text-muted-foreground">{t("monthDayShortHint")}</p>
         )}
-        <Button
+        <SaveButton
           className="min-h-11"
-          disabled={!dirty || !parsedAllowance.ok || update.isPending}
+          disabled={!dirty || !parsedAllowance.ok}
+          saving={update.isPending}
+          saved={justSaved}
           onClick={saveAllowance}
           data-testid="allowance-save"
         >
           {t("save")}
-        </Button>
+        </SaveButton>
       </div>
 
       {/* Interest is set once and forgotten, so it sits below the allowance. */}

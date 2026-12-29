@@ -12,27 +12,22 @@ import { toast } from "sonner";
 import { WizardHeading } from "@/components/setup/wizard-heading";
 import { WizardProgress } from "@/components/setup/wizard-progress";
 import { WizardStepFooter } from "@/components/setup/wizard-step-footer";
-import {
-  getGoogleAuthUrl,
-  useCreateIcsCalendar,
-  useGoogleCalendars,
-  useGoogleCalendarStatus,
-  useGoogleCalendarSync,
-  useGoogleSetup,
-  useUpdateEnabledCalendars,
-} from "@/hooks";
+import { getGoogleAuthUrl, useGoogleCalendars, useGoogleCalendarStatus, useGoogleCalendarSync, useGoogleSetup, useUpdateEnabledCalendars } from "@/hooks/use-google-calendar";
+import { useCreateIcsCalendar } from "@/hooks/use-queries";
 import { useDraft } from "@/hooks/use-draft";
 import { useFamilyStore } from "@/stores/family-store";
+import { isPinRequired } from "@/lib/pin-session";
 import { GoogleCalendarPicker } from "@/components/setup/google-calendar-picker";
 import { GoogleRedirectHint } from "@/components/settings/google-redirect-hint";
 import { GoogleClientCard } from "@/components/settings/install-key-cards";
 import { PinNotEnteredError, useSettingsPinRetry } from "@/components/settings/settings-pin-retry";
 import { icsTestReasonKey } from "@/lib/ics-failure";
+import { FROM_DONE, cameFromDone } from "@/lib/first-run";
+import { useFirstRunVisit } from "../setup-shell";
 
 interface TestResult {
   ok: boolean;
   eventCount?: number;
-  error?: string;
   reason?: string;
 }
 
@@ -91,11 +86,13 @@ export default function SetupCalendarPage() {
     }
   }, []);
 
+  const { keepFirstRun } = useFirstRunVisit();
   const connectGoogle = useCallback(() => {
     if (!family?.id) return;
     keepFeedDraft(name, url);
-    window.location.href = getGoogleAuthUrl(family.id, "setup");
-  }, [family, name, url]);
+    keepFirstRun();
+    window.location.href = getGoogleAuthUrl(family.id, cameFromDone() ? "setup-done" : "setup");
+  }, [family, name, url, keepFirstRun]);
 
   // The wizard has no PIN screen of its own. In a family that has a PIN
   // already, it is asked for over the step and the connection starts again.
@@ -115,7 +112,9 @@ export default function SetupCalendarPage() {
     } else if (error) {
       toast.error(tGoogle("errorToastTitle"), { description: tGoogle("errorToastDescriptionPrefix", { error }) });
     }
-    if (error || searchParams.get("success")) window.history.replaceState({}, "", "/setup/calendar");
+    if (error || searchParams.get("success")) {
+      window.history.replaceState({}, "", `/setup/calendar${cameFromDone() ? `?${FROM_DONE}` : ""}`);
+    }
   }, [searchParams, tGoogle, withSettingsPin, connectGoogle]);
 
   const toggleGoogle = async (id: string) => {
@@ -149,15 +148,18 @@ export default function SetupCalendarPage() {
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await fetch("/api/calendar/test-ics", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url.trim() }),
+      const data = await withSettingsPin(async () => {
+        const res = await fetch("/api/calendar/test-ics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: url.trim() }),
+        });
+        if (await isPinRequired(res)) throw new Error("pin_required");
+        return (await res.json()) as TestResult;
       });
-      const data = (await res.json()) as TestResult;
-      if (!data.ok) console.warn("ICS feed test failed:", data.error);
       if (started === revision.current) setTestResult(data);
     } catch (err) {
+      if (err instanceof PinNotEnteredError) return;
       console.error("ICS feed test failed", err);
       if (started === revision.current) setTestResult({ ok: false });
     } finally {
@@ -169,14 +171,15 @@ export default function SetupCalendarPage() {
     // Nothing entered → behave like Skip; the footer navigates forward.
     if (!url.trim()) return;
     try {
-      await createIcs.mutateAsync({
+      await withSettingsPin(() => createIcs.mutateAsync({
         name: name.trim() || t("defaultName"),
         color: DEFAULT_COLOR,
         ics_url: url.trim(),
         person_id: null,
         is_holidays: false,
+        closes_school: false,
         is_waste_collection: false,
-      });
+      }));
     } catch (err) {
       console.error("setup/calendar: save failed:", err);
       toast.error(t("saveError"));

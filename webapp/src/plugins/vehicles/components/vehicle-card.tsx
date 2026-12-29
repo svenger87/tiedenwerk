@@ -1,16 +1,18 @@
 "use client";
 
+import { BusyIcon } from "@/components/busy-icon";
 import { TYPE } from "@/components/type-scale";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTimeZone, useTranslations } from "next-intl";
-import { Car, CircleDot, Loader2, MapPin, RefreshCw, Settings, Zap, type LucideIcon } from "lucide-react";
+import { Car, CircleDot, MapPin, RefreshCw, Settings, Zap, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EntityTile, ValueTile } from "@/components/home-assistant/entity-tile";
+import { HaPollNotice } from "@/components/home-assistant/ha-poll-notice";
 import { EntityDetailSheet } from "@/components/home-assistant/entity-detail-sheet";
 import { useEntityAction } from "@/hooks/use-entity-action";
 import { invalidateHaStates } from "@/hooks/use-ha-states";
@@ -62,7 +64,8 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
   const { clockLocale } = useTimeFormat();
   const qc = useQueryClient();
   const familyId = useFamilyStore((s) => s.family?.id);
-  const { config, readings: r, entities, pluggedIn, haConnected, configured, isLoading } = useVehicleReadings(vehicle);
+  const { config, readings: r, entities, pluggedIn, haConnected, configured, isLoading, failed, tokenRejected, isFetching, refetch } =
+    useVehicleReadings(vehicle);
   const action = useEntityAction(entities);
   const [opened, setOpened] = useState<{ id: string; label: string } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -179,6 +182,8 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
 
   return (
     <div className="flex flex-col gap-6" data-testid="vehicle-card">
+      {/* Otherwise a card of dashes looks like a car that is set up wrongly. */}
+      {failed && <HaPollNotice readOnly tokenRejected={tokenRejected} onRetry={refetch} retrying={isFetching} />}
       <Card className="vehicle-overview">
         <div className="p-4 sm:p-6">
           <div className="mb-2 flex items-center justify-end gap-2">
@@ -198,7 +203,7 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
               disabled={refreshing}
               aria-label={t("refresh")}
             >
-              {refreshing ? <Loader2 className="size-5 animate-spin" /> : <RefreshCw className="size-5" />}
+              <BusyIcon busy={refreshing} icon={RefreshCw} className="size-5" />
             </Button>
           </div>
 
@@ -260,6 +265,7 @@ export function VehicleCard({ vehicle }: { vehicle: Vehicle }) {
                 entityId={id}
                 entity={entities.get(id)}
                 displayState={action.displayState(id)}
+                unconfirmed={action.unconfirmed(id)}
                 name={tileName(label)}
                 size="regular"
                 loading={false}

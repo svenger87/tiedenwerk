@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import {
   ShoppingCart,
@@ -18,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
 import { SecretField } from "@/components/settings/secret-field";
 import {
@@ -47,10 +45,12 @@ import {
   useBringSync,
 } from "@/hooks";
 import { toast } from "sonner";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function BringSettingsPage() {
   const t = useTranslations("settings.bring");
-  const { data: settings, isLoading: loadingSettings } = useBringSettings();
+  const settingsQuery = useBringSettings();
+  const { data: settings } = settingsQuery;
   const { data: lists, isLoading: loadingLists, refetch: refetchLists } = useBringLists();
   const { data: itemsData, refetch: refetchItems, isRefetching } = useBringItems();
   const loginMutation = useBringLogin();
@@ -119,7 +119,7 @@ export default function BringSettingsPage() {
 
   const selectedList = lists?.find((l) => l.id === selectedListId);
 
-  if (loadingSettings) {
+  if (isUnread(settingsQuery)) {
     return (
       <main id="main-content" className="min-h-page p-4 md:p-8 md:pt-20 relative safe-area-inset">
         <div className="relative z-10 max-w-2xl mx-auto">
@@ -129,12 +129,7 @@ export default function BringSettingsPage() {
             subtitle={t("subtitle")}
             className="mb-6"
           />
-          <Card className="p-6">
-            <Skeleton className="h-5 w-32 mb-4" />
-            <Skeleton className="h-10 w-full mb-3" />
-            <Skeleton className="h-10 w-full mb-4" />
-            <Skeleton className="h-10 w-32" />
-          </Card>
+          <SettingsLoadGate queries={[settingsQuery]} />
         </div>
       </main>
     );
@@ -152,7 +147,8 @@ export default function BringSettingsPage() {
           />
 
           <IntegrationStatusBanner
-            connected={isConnected}
+            connected={isConnected && !settings?.needs_reauth}
+            needsReauth={isConnected && !!settings?.needs_reauth}
             icon={<ShoppingCart className="size-6" strokeWidth={1.75} />}
             serviceName={t("accountTitle")}
             connectedLabel={t("connectedBadge")}
@@ -163,6 +159,9 @@ export default function BringSettingsPage() {
             disconnectLabel={t("disconnectButton")}
             disconnectDialogTitle={t("disconnectDialogTitle")}
             disconnectDialogDescription={t("disconnectDialogDescription")}
+            reauthLabel={t("reauthButton")}
+            reauthTitle={t("reauthTitle")}
+            reauthBody={t("reauthBody")}
             disconnectedTitle={t("notConnectedTitle")}
             disconnectedBody={t("notConnectedDescription")}
             className="mb-6"
@@ -232,10 +231,7 @@ export default function BringSettingsPage() {
           {isConnected && (
             <>
               {/* List Selection */}
-              <motion.div id="active-list" data-setting="active-list"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
+              <div id="active-list" data-setting="active-list"
                 className="mb-6"
               >
                 <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -266,15 +262,10 @@ export default function BringSettingsPage() {
                     </p>
                   )}
                 </Card>
-              </motion.div>
+              </div>
 
               {/* Sync Status */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-                className="mb-6"
-              >
+              <div className="mb-6">
                 <Card className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -300,13 +291,10 @@ export default function BringSettingsPage() {
                     </Button>
                   </div>
                 </Card>
-              </motion.div>
+              </div>
 
               {/* Sync Settings */}
-              <motion.div id="sync-settings" data-setting="sync-settings"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
+              <div id="sync-settings" data-setting="sync-settings"
               >
                 <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
                   {t("settingsHeading")}
@@ -358,17 +346,12 @@ export default function BringSettingsPage() {
                     />
                   </div>
                 </Card>
-              </motion.div>
+              </div>
             </>
           )}
 
           {/* Info */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5 }}
-            className="mt-6 p-4 rounded-xl bg-warning/5 border border-warning/10"
-          >
+          <div className="mt-6 p-4 rounded-xl bg-warning/5 border border-warning/10">
             <div className="flex gap-3">
               <AlertCircle className="size-5 text-warning shrink-0" />
               <div className="text-sm">
@@ -378,7 +361,7 @@ export default function BringSettingsPage() {
                 </p>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </main>
     </TooltipProvider>

@@ -12,9 +12,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PinDigits, type PinDigitsHandle } from "@/components/settings/pin-digits";
+import { PinDigits, pinDialog, pinDialogBody, type PinDigitsHandle } from "@/components/settings/pin-digits";
+import { cn } from "@/lib/utils";
 import { grantUnlock, UNLOCK_EVENT } from "@/lib/pin-session";
-import { readPinCheck, type PinCheck } from "@/lib/sign-in-failures";
+import { PinLimitedError, pinWaitMinutes, readPinCheck, type PinCheck } from "@/lib/sign-in-failures";
 import { useFamilyStore } from "@/stores/family-store";
 import { useQuery } from "@tanstack/react-query";
 
@@ -105,9 +106,10 @@ export function useSettingsPinRetry(): {
  * /api/pin is not called, so neither the browser's settings unlock
  * (grantUnlock) nor the server's is written, and "Verwalten" on the same
  * screen asks again. `send` answers "valid" (done: the dialog closes,
- * withPin resolves true), "wrong" / "rateLimited" / "unavailable" (said in
- * the dialog, type again), or throws (the dialog closes, withPin rejects
- * with that error). Cancel resolves false.
+ * withPin resolves true), "wrong" / "unavailable" (said in the dialog, type
+ * again), or throws: a PinLimitedError is said in the dialog too, with how
+ * long to wait; any other closes it, and withPin rejects with that error.
+ * Cancel resolves false.
  */
 export function useSettingsPinPrompt(description?: string): {
   withPin: (send: (pin: string) => Promise<PinCheck>) => Promise<boolean>;
@@ -190,6 +192,7 @@ function SettingsPinDialog({
   const digits = useRef<PinDigitsHandle>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<Exclude<PinCheck, "valid"> | null>(null);
+  const [waitMinutes, setWaitMinutes] = useState(1);
   // Whether this prompt is still the one asking. A check that answers after
   // Cancel (or after the next prompt replaced this one) neither unlocks nor
   // settles anything.
@@ -222,9 +225,13 @@ function SettingsPinDialog({
         outcome = await submit(pin);
       } catch (err) {
         if (!asking.current) return;
-        setChecking(false);
-        onFailed?.(err);
-        return;
+        if (!(err instanceof PinLimitedError)) {
+          setChecking(false);
+          onFailed?.(err);
+          return;
+        }
+        outcome = "rateLimited";
+        setWaitMinutes(err.minutes);
       }
     } else {
       try {
@@ -234,6 +241,7 @@ function SettingsPinDialog({
           body: JSON.stringify({ family_id: familyId, action: "verify", pin }),
         });
         outcome = await readPinCheck(res);
+        if (outcome === "rateLimited") setWaitMinutes(pinWaitMinutes(res));
       } catch {
         outcome = "unavailable";
       }
@@ -256,30 +264,26 @@ function SettingsPinDialog({
         if (!next) cancel();
       }}
     >
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{description ?? t("retryDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col items-center gap-3 py-2">
-          <PinDigits
-            ref={digits}
-            onComplete={check}
-            disabled={checking}
-            idPrefix="settings-pin-retry"
-            digitLabel={(position) => t("digitAria", { position })}
-          />
-          <p className="min-h-5 text-sm text-destructive" role="status">
-            {checking ? (
-              <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
-            ) : error === "rateLimited" ? (
-              t("pinRateLimited")
-            ) : error === "unavailable" ? (
-              t("pinUnavailable")
-            ) : error === "wrong" ? (
-              t("incorrect")
-            ) : null}
-          </p>
+      <DialogContent className={cn(pinDialog, "sm:max-w-sm")}>
+        <div className={pinDialogBody}>
+          <DialogHeader>
+            <DialogTitle>{t("title")}</DialogTitle>
+            <DialogDescription>{description ?? t("retryDescription")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-3 pt-2">
+            <PinDigits ref={digits} onComplete={check} disabled={checking} idPrefix="settings-pin-retry" />
+            <p className="min-h-5 text-sm text-destructive" role="status">
+              {checking ? (
+                <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+              ) : error === "rateLimited" ? (
+                t("pinRateLimited", { minutes: waitMinutes })
+              ) : error === "unavailable" ? (
+                t("pinUnavailable")
+              ) : error === "wrong" ? (
+                t("incorrect")
+              ) : null}
+            </p>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={cancel}>

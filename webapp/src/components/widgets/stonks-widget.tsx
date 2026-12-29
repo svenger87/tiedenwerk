@@ -6,6 +6,7 @@ import Link from "next/link";
 import { LineChart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTickers } from "@/hooks/use-tickers";
+import { useScreensaverCovers } from "@/hooks/use-screensaver-covers";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
 import { getDriver } from "@/plugins/stonks/drivers/registry";
 import { PluginDiscoverCard } from "./plugin-discover-card";
@@ -19,13 +20,14 @@ export function StonksWidget() {
   const { data: tickers = [], isError: tickersFailed, data: tickersLoaded } = useTickers();
   const [activeIdx, setActiveIdx] = useState(0);
 
+  const covered = useScreensaverCovers();
   useEffect(() => {
-    if (tickers.length <= 1) return;
+    if (covered || tickers.length <= 1) return;
     const id = setInterval(() => {
       setActiveIdx((i) => (i + 1) % tickers.length);
     }, ROTATE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [tickers.length]);
+  }, [covered, tickers.length]);
 
   if (!enabled) {
     return (
@@ -66,7 +68,7 @@ export function StonksWidget() {
 
   return (
     <Link href="/stonks" className="block h-full">
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={tk.id}
           initial={{ opacity: 0, y: 8 }}

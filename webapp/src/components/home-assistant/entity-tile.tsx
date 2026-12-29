@@ -8,7 +8,6 @@ import {
   Check,
   ChevronDown,
   ImageIcon,
-  Loader2,
   Lock,
   LockOpen,
   Minus,
@@ -20,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BusyIcon } from "@/components/busy-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
@@ -248,12 +248,17 @@ function useRunControl({
   return { runPhase, runNow, tapRun };
 }
 
+/** A lock or an alarm panel between two states. */
+const ON_ITS_WAY = new Set(["locking", "unlocking", "arming", "disarming"]);
+
 export interface EntityTileProps {
   entityId: string;
   /** The poll's reading, or undefined when the poll does not carry this entity. */
   entity: HAEntity | undefined;
   /** What `useEntityAction.displayState` says: the guess, the reading, or undefined for none. */
   displayState: string | undefined;
+  /** What `useEntityAction.unconfirmed` says: a lock or alarm command nothing confirmed. */
+  unconfirmed: boolean;
   name: string;
   imageUrl?: string | null;
   size: TileSize;
@@ -288,6 +293,7 @@ export function EntityTile({
   entityId,
   entity,
   displayState,
+  unconfirmed,
   name,
   imageUrl,
   size,
@@ -507,13 +513,7 @@ export function EntityTile({
         aria-busy={runPhase === "sending"}
         onClick={tapRun}
       >
-        {runPhase === "sending" ? (
-          <Loader2 className={`${iconCls} animate-spin`} aria-hidden="true" />
-        ) : runPhase === "done" ? (
-          <Check className={iconCls} aria-hidden="true" />
-        ) : (
-          <Play className={iconCls} aria-hidden="true" />
-        )}
+        <BusyIcon busy={runPhase === "sending"} icon={runPhase === "done" ? Check : Play} className={iconCls} />
         {runPhase === "armed" ? t("tapAgain") : t("entityDetail.activateButton")}
       </Button>
     );
@@ -527,13 +527,7 @@ export function EntityTile({
         aria-busy={runPhase === "sending"}
         onClick={() => void runNow("press")}
       >
-        {runPhase === "sending" ? (
-          <Loader2 className={`${iconCls} animate-spin`} aria-hidden="true" />
-        ) : runPhase === "done" ? (
-          <Check className={iconCls} aria-hidden="true" />
-        ) : (
-          <MousePointerClick className={iconCls} aria-hidden="true" />
-        )}
+        <BusyIcon busy={runPhase === "sending"} icon={runPhase === "done" ? Check : MousePointerClick} className={iconCls} />
         {t("tile.press")}
       </Button>
     );
@@ -541,11 +535,11 @@ export function EntityTile({
     // The one action the state calls for; both while it is in no plain state (jammed, no reading).
     const offerLock = displayState !== "locked" && displayState !== "locking";
     const offerUnlock = displayState !== "unlocked" && displayState !== "unlocking" && displayState !== "open";
-    const lockBtn = actionButton(t("lock"), <Lock className={iconCls} aria-hidden="true" />, () => void send("locked", "lock"), offerUnlock);
+    const lockBtn = actionButton(t("lock"), <Lock className={iconCls} aria-hidden="true" />, () => void send("locking", "lock"), offerUnlock);
     const unlockBtn = actionButton(
       t("unlock"),
       <LockOpen className={iconCls} aria-hidden="true" />,
-      () => void send("unlocked", "unlock"),
+      () => void send("unlocking", "unlock"),
       offerLock,
     );
     if (offerLock && offerUnlock) below = [lockBtn, unlockBtn];
@@ -702,10 +696,11 @@ export function EntityTile({
             // Empty only for a number or a list, whose value is in the control below.
             line.text !== "" && (
               <p
-                className={`truncate font-medium ${f.line} ${line.value ? "" : "italic"}`}
+                // "Not confirmed" and "Locking…" wrap: cut short, neither can be told from the state itself.
+                className={`${unconfirmed || ON_ITS_WAY.has(displayState ?? "") ? "break-words" : "truncate"} font-medium ${f.line} ${line.value ? "" : "italic"}`}
                 style={{ color: TONE_TOKEN[tone] }}
               >
-                {line.text}
+                {unconfirmed ? `${line.text} · ${t("notConfirmed")}` : line.text}
               </p>
             )
           )}
@@ -781,13 +776,7 @@ export function RunChip({
       aria-label={runPhase === "armed" ? t("tapAgainNamed", { name }) : undefined}
       onClick={tapRun}
     >
-      {runPhase === "sending" ? (
-        <Loader2 className={`${iconCls} animate-spin`} aria-hidden="true" />
-      ) : runPhase === "done" ? (
-        <Check className={iconCls} aria-hidden="true" />
-      ) : (
-        <Play className={iconCls} aria-hidden="true" />
-      )}
+      <BusyIcon busy={runPhase === "sending"} icon={runPhase === "done" ? Check : Play} className={iconCls} />
       <span className="truncate">{runPhase === "armed" ? t("tapAgain") : name}</span>
     </Button>
   );

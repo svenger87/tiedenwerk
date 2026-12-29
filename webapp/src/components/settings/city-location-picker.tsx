@@ -23,6 +23,8 @@ interface CityResult {
 interface CityLocationPickerProps {
   value: WeatherLocation;
   onChange: (value: WeatherLocation) => void;
+  /** Say that what is entered cannot be saved yet (lib/weather-location.ts). */
+  incomplete?: boolean;
 }
 
 // NaN !== NaN, so a strict comparison would treat an echoed "in-progress
@@ -39,7 +41,7 @@ function numberToInputText(n: number | undefined) {
 // city autocomplete (debounced /api/cities search), coordinates mode, and
 // browser geolocation. Owns its own search/suggestion state; the caller
 // owns the committed WeatherLocation via value/onChange.
-export function CityLocationPicker({ value, onChange }: CityLocationPickerProps) {
+export function CityLocationPicker({ value, onChange, incomplete = false }: CityLocationPickerProps) {
   const t = useTranslations("settings.weather");
 
   const [city, setCity] = useState(value.city ?? "");
@@ -187,10 +189,7 @@ export function CityLocationPicker({ value, onChange }: CityLocationPickerProps)
   return (
     <>
       {/* Location Type */}
-      <motion.div id="location-type" data-setting="location-type"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
+      <div id="location-type" data-setting="location-type"
         className="mb-6"
       >
         <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -218,13 +217,10 @@ export function CityLocationPicker({ value, onChange }: CityLocationPickerProps)
             </div>
           </RadioGroup>
         </Card>
-      </motion.div>
+      </div>
 
       {/* Location Input */}
-      <motion.div id="location" data-setting="location"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
+      <div id="location" data-setting="location"
         className="mb-6"
       >
         <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">
@@ -324,8 +320,13 @@ export function CityLocationPicker({ value, onChange }: CityLocationPickerProps)
               </p>
             </div>
           )}
+          {incomplete && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              {t(value.type === "city" ? "cityMissing" : "coordinatesIncomplete")}
+            </p>
+          )}
         </Card>
-      </motion.div>
+      </div>
     </>
   );
 }

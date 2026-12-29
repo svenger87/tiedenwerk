@@ -2,17 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations } from "next-intl";
+import { useShowSaved } from "@/hooks/use-show-saved";
 import { presetColorName } from "@/lib/preset-colors";
-import { Rss, Plus, Pencil, Trash2, Copy, Check, Loader2, Info, RefreshCw, Users, ChevronRight } from "lucide-react";
+import { Rss, Plus, Copy, Check, AlertTriangle, Loader2, Info, RefreshCw, Users, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +31,7 @@ import { toast } from "sonner";
 import {
   useCalendars,
   useCreateIcsCalendar,
-  useUpdateCalendar,
+  useUpdateIcsCalendar,
   useDeleteCalendar,
   useIcsSync,
   usePeople,
@@ -40,8 +39,13 @@ import {
 import type { Calendar } from "@/types/database";
 import { copyText } from "@/lib/clipboard";
 import { icsTestReasonKey } from "@/lib/ics-failure";
+import { closesSchool } from "@/lib/no-school-calendars";
+import { RequestError } from "@/lib/user-error";
+import { isPinRequired, relockSettings } from "@/lib/pin-session";
 import { useTimeFormat } from "@/hooks/use-time-format";
-import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { CalendarSourceList } from "@/components/settings/calendar-source-list";
+import { ANNOUNCE_FAILURE } from "@/lib/app-query-client";
+import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 const PRESET_COLORS = [
   "#3b82f6",
@@ -61,6 +65,7 @@ interface FeedFormState {
   color: string;
   person_id: string | null;
   is_holidays: boolean;
+  closes_school: boolean;
   is_waste_collection: boolean;
 }
 
@@ -68,7 +73,6 @@ interface TestResult {
   ok: boolean;
   eventCount?: number;
   firstEventTitle?: string | null;
-  error?: string;
   reason?: string;
 }
 
@@ -78,6 +82,7 @@ const emptyForm = (): FeedFormState => ({
   color: PRESET_COLORS[0],
   person_id: null,
   is_holidays: false,
+  closes_school: false,
   is_waste_collection: false,
 });
 
@@ -88,17 +93,21 @@ export default function IcsSettingsPage() {
   const tCommon = useTranslations("common");
   const { clockLocale } = useTimeFormat();
 
-  const { data: allCalendars = [], isLoading } = useCalendars();
+  const calendarsQuery = useCalendars();
+  const { data: allCalendars = [] } = calendarsQuery;
   const { data: people = [] } = usePeople();
+  const showSaved = useShowSaved();
   const createIcs = useCreateIcsCalendar();
-  const updateCalendar = useUpdateCalendar();
-  const deleteCalendar = useDeleteCalendar();
+  const updateCalendar = useUpdateIcsCalendar();
+  const deleteCalendar = useDeleteCalendar({ meta: ANNOUNCE_FAILURE });
   const icsSync = useIcsSync();
 
   async function handleSyncNow() {
     try {
       const result = await icsSync.mutateAsync();
-      toast.success(t("syncSuccessTitle"), {
+      // Some or all feeds failed: each row says why.
+      const partly = result.failed > 0;
+      toast[partly ? "warning" : "success"](t(partly ? "syncPartialTitle" : "syncSuccessTitle"), {
         description: t("syncSuccessBody", {
           succeeded: result.succeeded,
           failed: result.failed,
@@ -138,6 +147,7 @@ export default function IcsSettingsPage() {
       color: cal.color,
       person_id: cal.person_id,
       is_holidays: cal.is_holidays ?? false,
+      closes_school: closesSchool(cal),
       is_waste_collection: cal.is_waste_collection ?? false,
     });
     setTestResult(null);
@@ -154,8 +164,8 @@ export default function IcsSettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: form.url.trim() }),
       });
+      if (await isPinRequired(res)) return relockSettings();
       const data = (await res.json()) as TestResult;
-      if (!data.ok) console.warn("ICS feed test failed:", data.error);
       setTestResult(data);
     } catch (err) {
       console.error("ICS feed test failed", err);
@@ -165,28 +175,35 @@ export default function IcsSettingsPage() {
     }
   };
 
+  const handleSaveError = (err: Error) => {
+    // The PIN screen is back up.
+    if (err.message === "pin_required") return;
+    const reason = err instanceof RequestError ? err.reason : undefined;
+    if (reason) setTestResult({ ok: false, reason });
+    else toast.error(t("toastError"));
+  };
+
   const handleSave = async () => {
     if (!form.name.trim() || !form.url.trim()) return;
 
     if (editingCalendar) {
       updateCalendar.mutate(
         {
-          id: editingCalendar.id,
+          calendar_id: editingCalendar.id,
           name: form.name.trim(),
           color: form.color,
           person_id: form.person_id,
           is_holidays: form.is_holidays,
+          closes_school: form.closes_school,
           is_waste_collection: form.is_waste_collection,
-          ics_url: form.url.trim(),
+          ...(form.url.trim() !== editingCalendar.ics_url ? { ics_url: form.url.trim() } : {}),
         },
         {
           onSuccess: () => {
-            toast.success(t("toastUpdated"));
+            showSaved(editingCalendar.id, t("toastUpdated"));
             setDialogOpen(false);
           },
-          onError: () => {
-            toast.error(t("toastError"));
-          },
+          onError: handleSaveError,
         }
       );
     } else {
@@ -197,16 +214,15 @@ export default function IcsSettingsPage() {
           ics_url: form.url.trim(),
           person_id: form.person_id,
           is_holidays: form.is_holidays,
+          closes_school: form.closes_school,
           is_waste_collection: form.is_waste_collection,
         },
         {
-          onSuccess: () => {
-            toast.success(t("toastAdded"));
+          onSuccess: (calendar) => {
+            showSaved(calendar.id, t("toastAdded"));
             setDialogOpen(false);
           },
-          onError: () => {
-            toast.error(t("toastError"));
-          },
+          onError: handleSaveError,
         }
       );
     }
@@ -270,112 +286,69 @@ export default function IcsSettingsPage() {
           }
         />
 
-        {isLoading ? (
-          <Card className="p-4 space-y-3">
-            {[1, 2].map((i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-lg" />
-            ))}
-          </Card>
-        ) : icsCalendars.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <Card className="p-10 text-center">
-              <div className="flex flex-col items-center gap-3">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  <Rss className="size-8 text-primary" strokeWidth={1.5} />
-                </div>
-                <p className="font-medium">{t("emptyTitle")}</p>
-                <p className="text-sm text-muted-foreground max-w-xs">
-                  {t("emptyDescription")}
-                </p>
-                <Button onClick={openAddDialog} className="mt-2">
-                  <Plus className="size-4 mr-2" />
-                  {t("addButton")}
-                </Button>
-              </div>
-            </Card>
-          </motion.div>
+        {isUnread(calendarsQuery) ? (
+          <SettingsLoadGate queries={[calendarsQuery]} />
         ) : (
-          <Card className="gap-0 divide-y divide-border/50 py-0">
-            <AnimatePresence initial={false}>
-              {icsCalendars.map((cal) => (
-                <motion.div
-                  key={cal.id}
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
-                >
-                  <div
-                    className="mt-1 size-4 rounded-full shrink-0"
-                    style={{ backgroundColor: cal.color }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-medium [overflow-wrap:anywhere]">{cal.name}</p>
-                      {cal.is_holidays && (
-                        <Badge variant="secondary" className="text-xs shrink-0">
-                          {t("holidaysBadge")}
-                        </Badge>
-                      )}
-                      {cal.is_waste_collection && (
-                        <Badge variant="secondary" className="text-xs shrink-0">
-                          {t("wasteBadge")}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {formatLastSynced(cal.last_synced_at)}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5 font-mono">
-                      {cal.ics_url}
-                    </p>
-                  </div>
-                  <div className="col-span-full flex items-center justify-end gap-1 border-t border-border/50 pt-2 sm:col-span-1 sm:border-0 sm:pt-0">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-11"
-                      onClick={() => copyUrl(cal)}
-                      title={t("copyUrlTitle")}
-                    >
-                      {copiedId === cal.id ? (
-                        <Check className="size-4 text-success" />
-                      ) : (
-                        <Copy className="size-4" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-11"
-                      onClick={() => openEditDialog(cal)}
-                      aria-label={t("editAria", { name: cal.name })}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <ConfirmDestructive
-                      title={t("deleteTitle")}
-                      description={t("deleteDescription")}
-                      confirmLabel={t("deleteConfirm")}
-                      onConfirm={() => handleDelete(cal.id)}
-                    >
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-11 text-destructive hover:text-destructive"
-                        aria-label={t("deleteAria", { name: cal.name })}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </ConfirmDestructive>
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </Card>
+          <CalendarSourceList
+            t={t}
+            icon={Rss}
+            calendars={icsCalendars}
+            onAdd={openAddDialog}
+            onEdit={openEditDialog}
+            onDelete={handleDelete}
+            badges={(cal) => (
+              <>
+                {cal.is_holidays && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    {t("holidaysBadge")}
+                  </Badge>
+                )}
+                {closesSchool(cal) && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    {t("noSchoolBadge")}
+                  </Badge>
+                )}
+                {cal.is_waste_collection && (
+                  <Badge variant="secondary" className="text-xs shrink-0">
+                    {t("wasteBadge")}
+                  </Badge>
+                )}
+              </>
+            )}
+            details={(cal) => (
+              <>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {formatLastSynced(cal.last_synced_at)}
+                </p>
+                <p className="text-xs text-muted-foreground truncate mt-0.5 font-mono">
+                  {cal.ics_url}
+                </p>
+                {cal.ics_last_error && (
+                  <p data-sync-error className="text-xs text-destructive mt-1 flex items-start gap-1.5">
+                    <AlertTriangle className="size-3.5 shrink-0 mt-px" />
+                    <span className="min-w-0">
+                      {t("syncProblem", { reason: tReasons(icsTestReasonKey(cal.ics_last_error)) })}
+                    </span>
+                  </p>
+                )}
+              </>
+            )}
+            actions={(cal) => (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                onClick={() => copyUrl(cal)}
+                title={t("copyUrlTitle")}
+              >
+                {copiedId === cal.id ? (
+                  <Check className="size-4 text-success" />
+                ) : (
+                  <Copy className="size-4" />
+                )}
+              </Button>
+            )}
+          />
         )}
 
         {/* Person assignment is family-wide, not per source: a name in an
@@ -543,6 +516,18 @@ export default function IcsSettingsPage() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">{t("isHolidaysHint")}</p>
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="ics-no-school" className="font-normal">
+                  {t("closesSchoolLabel")}
+                </Label>
+                <Switch
+                  aria-label={t("closesSchoolLabel")}
+                  id="ics-no-school"
+                  checked={form.closes_school}
+                  onCheckedChange={(v) => setForm((f) => ({ ...f, closes_school: v }))}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t("closesSchoolHint")}</p>
               <div className="flex items-center justify-between gap-4">
                 <Label htmlFor="ics-waste" className="font-normal">
                   {t("isWasteLabel")}

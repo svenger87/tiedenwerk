@@ -19,7 +19,6 @@ import {
   Minus,
   Plus,
   Loader2,
-  Printer,
   Flame,
   CalendarPlus,
   CookingPot,
@@ -59,6 +58,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { formatRecipeTime } from "@/lib/recipe-time";
 import { parseInstructions } from "@/lib/recipe-instructions";
+import { stepTimes } from "@/lib/recipe-step-times";
 import { ingredientAmount, scaleFactor } from "@/lib/recipe-amount";
 import { groupIngredients } from "@/lib/recipe-ingredient-line";
 import {
@@ -73,8 +73,14 @@ import {
 import { holdWhileCooking } from "@/lib/cooking-hold";
 import type { MealType, RecipeIngredient, RecipeInstruction } from "@/types/database";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
+import { useUnitWord } from "@/hooks/use-unit-word";
 import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { usePageBack } from "@/hooks/use-page-memory";
+import { goBackTo } from "@/lib/page-memory";
+import { pageNameKey } from "@/lib/constants";
+import { RecipePrintButton } from "@/components/recipes/recipe-print-button";
 import { RecipeShoppingSheet } from "@/components/recipes/recipe-shopping-sheet";
+import { StepTimers } from "@/components/recipes/step-timers";
 import { RecipeIngredientList } from "@/components/recipes/recipe-ingredient-list";
 import { cn } from "@/lib/utils";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -129,8 +135,13 @@ export default function RecipeDetailPage() {
   const tMeals = useTranslations("meals");
   const params = useParams();
   const router = useRouter();
+  const back = usePageBack("/recipes");
+  const tNav = useTranslations("nav");
+  const tComponents = useTranslations("components");
+  const cameFrom = back.from ? pageNameKey(back.from) : undefined;
   const recipeId = params.id as string;
   const locale = useIntlLocale();
+  const unitWord = useUnitWord();
 
   const [pickedServings, setPickedServings] = useState<number | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -170,7 +181,7 @@ export default function RecipeDetailPage() {
   const factor = scaleFactor(recipe?.servings, servings);
   const instructions: RecipeInstruction[] = parseInstructions(recipe?.instructions);
   const formatTime = (m: number | null) => formatRecipeTime(t, m);
-  const amountOf = (ing: RecipeIngredient) => ingredientAmount(ing, factor, locale);
+  const amountOf = (ing: RecipeIngredient) => ingredientAmount(ing, factor, locale, unitWord);
 
   const setServings = (value: number) => {
     const next = Math.max(1, Math.min(99, value));
@@ -191,7 +202,8 @@ export default function RecipeDetailPage() {
     try {
       await deleteRecipe.mutateAsync(recipeId);
       saveCooking(recipeId, null);
-      router.push("/recipes");
+      goBackTo(back.href ?? "/recipes");
+      router.push(back.href ?? "/recipes");
       showUndoToast({
         message: t("recipeDeleted"),
         undoLabel: tCommon("undo"),
@@ -264,7 +276,7 @@ export default function RecipeDetailPage() {
               <p className="text-destructive font-medium">{t("detail.notFoundTitle")}</p>
               <p className="text-sm text-muted-foreground mt-1 mb-4">{t("detail.notFoundDescription")}</p>
               <Button asChild variant="outline">
-                <Link href="/recipes">
+                <Link href="/recipes" data-way-back="">
                   <ArrowLeft className="size-4" />
                   {t("detail.backToRecipes")}
                 </Link>
@@ -387,16 +399,23 @@ export default function RecipeDetailPage() {
               {instructions.map((step) => {
                 const done = cooking.steps.includes(step.step);
                 const next = step.step === nextStep;
+                const times = stepTimes(step.text);
                 return (
-                  <li key={step.step}>
+                  <li
+                    key={step.step}
+                    className={cn(
+                      "rounded-2xl border bg-card",
+                      !done && next ? "border-primary ring-2 ring-primary/40" : "border-border",
+                    )}
+                  >
                     <button
                       type="button"
                       role="checkbox"
                       aria-checked={done}
                       onClick={() => saveCooking(recipeId, { ...cooking, steps: toggleIn(cooking.steps, step.step) })}
                       className={cn(
-                        "flex w-full gap-4 rounded-2xl border bg-card p-4 text-left transition-opacity md:p-5",
-                        done ? "border-border opacity-50" : next ? "border-primary ring-2 ring-primary/40" : "border-border",
+                        "flex w-full gap-4 rounded-2xl p-4 text-left transition-opacity md:p-5",
+                        done && "opacity-50",
                       )}
                     >
                       <span
@@ -419,6 +438,12 @@ export default function RecipeDetailPage() {
                         )}
                       </span>
                     </button>
+                    {/* Beside the step's own button, not in it; lined up with its text. */}
+                    {times.length > 0 && (
+                      <div className="pb-4 pl-[4.5rem] pr-4 md:pb-5 md:pl-[4.75rem]">
+                        <StepTimers step={step.step} times={times} recipeTitle={recipe.title} />
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -450,9 +475,9 @@ export default function RecipeDetailPage() {
           {/* One way back, and the actions in one row however long the title is. */}
           <div className="mb-4 flex items-center gap-2" data-print-hide>
             <Button asChild variant="ghost" size="sm" className="-ml-2">
-              <Link href="/recipes">
+              <Link href={back.href ?? "/recipes"} onClick={back.onClick} data-way-back="">
                 <ChevronLeft className="size-5" aria-hidden="true" />
-                {t("title")}
+                {cameFrom ? tNav(cameFrom) : back.from ? tComponents("back") : t("title")}
               </Link>
             </Button>
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -466,9 +491,7 @@ export default function RecipeDetailPage() {
               >
                 <Heart className={cn("size-5", recipe.is_favorite && "fill-destructive text-destructive")} />
               </Button>
-              <Button variant="ghost" size="icon" className="size-11" onClick={() => window.print()} aria-label={t("detail.printAria")}>
-                <Printer className="size-5" />
-              </Button>
+              <RecipePrintButton />
               <Button asChild variant="ghost" size="icon" className="size-11">
                 <Link href={`/recipes/${recipe.id}/edit`} aria-label={t("detail.editAria")}>
                   <Pencil className="size-5" />
@@ -497,7 +520,7 @@ export default function RecipeDetailPage() {
               )}
             </div>
 
-            <div className="flex min-w-0 flex-col gap-4">
+            <div data-entry={recipe.id} className="flex min-w-0 flex-col gap-4 rounded-2xl">
               <h1 className={cn("[overflow-wrap:anywhere]", TYPE.pageTitle)}>{recipe.title}</h1>
               {recipe.description && <p className="text-muted-foreground">{recipe.description}</p>}
 
