@@ -9,6 +9,7 @@ import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { actionChangeMatters } from "@/lib/home/action-prompt";
 import { reactToTaskChange } from "@/stores/creature-reactions";
 import type { TickRow } from "@/lib/pocket-money/creature-reactions";
+import { useHaStream } from "./use-ha-stream";
 import { invalidatePocketMoney } from "./use-pocket-money-accounts";
 import { invalidationBatch } from "@/lib/realtime/invalidation-batch";
 import { feedFollows, feedHeard, feedLost } from "@/lib/realtime/feed-state";
@@ -491,6 +492,7 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
   const handleChangeRef = useRef(handleChange);
   const resyncRef = useRef(resync);
   const catchUpRef = useRef(catchUp);
+  const listenToHa = useHaStream(familyId, batch);
   useEffect(() => {
     handleChangeRef.current = handleChange;
     resyncRef.current = resync;
@@ -559,6 +561,8 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       es.onopen = () => {
         if (disposed) return;
         failures = 0;
+        // Until this stream says otherwise.
+        useRealtimeStatusStore.getState().setHaLive(false);
         setStatus("connected");
         // Every open follows a gap, the first one too: whatever changed
         // between the page's first reads and the stream being there was
@@ -601,6 +605,8 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       es.addEventListener("presence", () => {
         if (!disposed) useRealtimeStatusStore.getState().presenceChanged();
       });
+
+      listenToHa.current(es, heard, () => disposed);
 
       es.addEventListener("change", (event) => {
         if (disposed) return;
@@ -661,7 +667,7 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       stopWaiting();
       source?.close();
     };
-  }, [family?.id, enabled, tablesKey, setStatus]);
+  }, [family?.id, enabled, tablesKey, setStatus, listenToHa]);
 }
 
 /**

@@ -361,6 +361,9 @@ export type Database = {
           created_at: string | null
           family_id: string
           google_calendar_id: string | null
+          history_from: string | null
+          history_full_sync_at: string | null
+          history_reads_left: number | null
           ics_etag: string | null
           ics_last_error: string | null
           ics_url: string | null
@@ -387,6 +390,9 @@ export type Database = {
           created_at?: string | null
           family_id: string
           google_calendar_id?: string | null
+          history_from?: string | null
+          history_full_sync_at?: string | null
+          history_reads_left?: number | null
           ics_etag?: string | null
           ics_last_error?: string | null
           ics_url?: string | null
@@ -413,6 +419,9 @@ export type Database = {
           created_at?: string | null
           family_id?: string
           google_calendar_id?: string | null
+          history_from?: string | null
+          history_full_sync_at?: string | null
+          history_reads_left?: number | null
           ics_etag?: string | null
           ics_last_error?: string | null
           ics_url?: string | null
@@ -699,6 +708,8 @@ export type Database = {
           last_used_at: string | null
           revoked_at: string | null
           settings_unlocked_until: string | null
+          task_points_approved: number | null
+          task_points_approved_until: string | null
           token_hash: string
           user_agent: string | null
         }
@@ -711,6 +722,8 @@ export type Database = {
           last_used_at?: string | null
           revoked_at?: string | null
           settings_unlocked_until?: string | null
+          task_points_approved?: number | null
+          task_points_approved_until?: string | null
           token_hash: string
           user_agent?: string | null
         }
@@ -723,6 +736,8 @@ export type Database = {
           last_used_at?: string | null
           revoked_at?: string | null
           settings_unlocked_until?: string | null
+          task_points_approved?: number | null
+          task_points_approved_until?: string | null
           token_hash?: string
           user_agent?: string | null
         }
@@ -1152,6 +1167,29 @@ export type Database = {
           },
         ]
       }
+      home_assistant_contact: {
+        Row: {
+          family_id: string
+          reached_at: string
+        }
+        Insert: {
+          family_id: string
+          reached_at: string
+        }
+        Update: {
+          family_id?: string
+          reached_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "home_assistant_contact_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: true
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       instance_settings: {
         Row: {
           key: string
@@ -1337,6 +1375,7 @@ export type Database = {
           resource: string | null
           revoked_at: string | null
           scopes: string[]
+          steady_since: string | null
           token_hash: string
           trusted_at: string | null
           trusted_by_device_id: string | null
@@ -1357,6 +1396,7 @@ export type Database = {
           resource?: string | null
           revoked_at?: string | null
           scopes?: string[]
+          steady_since?: string | null
           token_hash: string
           trusted_at?: string | null
           trusted_by_device_id?: string | null
@@ -1377,6 +1417,7 @@ export type Database = {
           resource?: string | null
           revoked_at?: string | null
           scopes?: string[]
+          steady_since?: string | null
           token_hash?: string
           trusted_at?: string | null
           trusted_by_device_id?: string | null
@@ -4096,6 +4137,10 @@ export type Database = {
           p_cost: number
         }
         Returns: Json
+      }
+      purge_calendar_history: {
+        Args: never
+        Returns: number
       }
       purge_deleted: {
         Args: {

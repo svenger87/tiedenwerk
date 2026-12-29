@@ -12,6 +12,9 @@ export const SETTINGS_KEYS = {
   creaturesOnHome: "creatures_on_home",
   shopPrices: "shop_prices",
   growthPoints: "growth_points",
+  // A whole number: giving one task more points than this needs the settings
+  // PIN (lib/task-points-limit.ts). Absent means 100. Changed behind the PIN.
+  taskPointsLimit: "task_points_limit",
   // RFC-021 §3.1: the same creatures on the screensaver; off unless switched on.
   creaturesOnIdle: "creatures_on_idle",
   // RFC-020: { enabled, chosen }, chosen null for the country's common
@@ -39,6 +42,9 @@ export const SETTINGS_KEYS = {
   // { presets: number[] }, the timer widget's buttons in whole minutes;
   // absent means 3, 5, 10 and 15 (lib/timer-presets.ts).
   timerWidget: "timer_widget",
+  // { recyclable: ["LVP"], … }: the family's own words for its bins, beside
+  // the built-in ones (lib/waste-words.ts).
+  wasteWords: "waste_words",
   countdowns: "countdowns",
   taskDisplay: "task_display",
   // { show }: the card at the top of the built-in Home with what matters at
@@ -75,6 +81,10 @@ export const SETTINGS_KEYS = {
   // The same banner for a burglar alarm that has been set off, with a switch
   // of its own. On when absent, like the one above.
   haBurglarAlerts: "ha_burglar_alerts",
+  // Per family, JSON boolean: a screen asks for the settings PIN before it
+  // unlocks, disarms or opens a garage door or gate (lib/ha/opening-guard.ts).
+  // Off when absent. Behind the PIN itself, and only with one set.
+  haPinToOpen: "ha_pin_to_open",
   googleCalendar: "google_calendar",
   // #625: the Google Contacts birthday sync. The family's choice, and how the
   // last run went (written by the sync only). Both through /api/google/contacts.
