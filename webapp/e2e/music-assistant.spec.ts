@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { WebSocketServer } from "ws";
 import { once } from "node:events";
-import { MusicSocket } from "../src/plugins/media/server/socket";
+import { MusicSocket, musicError } from "../src/plugins/media/server/socket";
 import {
   availableQueues,
   artworkTarget,
@@ -11,11 +11,12 @@ import {
   speakers,
   Denied,
   credentials,
+  serverOrigin,
 } from "../src/plugins/media/server/native";
 import { haControl } from "../src/plugins/media/server/service";
 import { stateFromHaEntity } from "../src/plugins/media/drivers/home-assistant";
 import { action } from "../src/plugins/media/server/protocol";
-import { maConfig } from "../src/plugins/media/drivers/music-assistant";
+import { maConfig, stateFromMa } from "../src/plugins/media/drivers/music-assistant";
 import type { MediaPlayer } from "../src/types/database";
 
 function row(player_id: string, mcp = true): MediaPlayer {
@@ -42,9 +43,12 @@ const left = {
     artist: "Artist",
     duration: 90,
     image_url: "/imageproxy/private?token=hidden",
+    elapsed_time: 12,
+    elapsed_time_last_updated: 1700000000,
   },
-  elapsed_time: 12,
-  elapsed_time_last_updated: 1700000000,
+  // Counted from the start of the stream: starts over at every jump in the song.
+  elapsed_time: 2,
+  elapsed_time_last_updated: 1700000009,
   can_group_with: ["right"],
 };
 const right = { player_id: "right", available: true, name: "Right" };
@@ -183,7 +187,10 @@ test("MA WebSocket authenticates, resyncs on events and reconnects without repla
       command: "player_queues/play_media",
       args: { queue_id: "left", media: "library://track/123", option: "add" },
     });
-    expect(await run({ kind: "queue" })).toEqual({ items: [{ queue_item_id: "abc", name: "Song" }] });
+    expect(await run({ kind: "queue" })).toEqual({
+      items: [{ queue_item_id: "abc", name: "Song", artist: undefined, current: false, locked: false }],
+      more: 2,
+    });
     await run({ kind: "move", item: "abc", shift: -1 });
     expect(calls.at(-1)?.args).toEqual({ queue_id: "left", queue_item_id: "abc", pos_shift: -1 });
     await run({ kind: "group", target: "row-right" });
@@ -207,6 +214,172 @@ test("MA WebSocket authenticates, resyncs on events and reconnects without repla
     await expect.poll(() => calls.filter((c) => c.command === "auth").length).toBe(2);
     expect(await get()).toBe(2);
     expect(calls.filter((c) => c.command === "players/cmd/stop")).toHaveLength(1);
+  } finally {
+    socket.close();
+    server.close();
+  }
+});
+
+const speaker = (player_id: string, more: object = {}) => ({ player_id, name: player_id, available: true, ...more });
+const ids = (list: ReturnType<typeof allowedPlayers>) => list.map((d) => d.p.player_id);
+
+test("a group nobody chose blocks its members only while they play in it", () => {
+  const house = (more: object = {}) =>
+    speaker("house", { type: "group", group_members: ["left", "right"], static_group_members: ["left", "right"], ...more });
+  const idle = speakers([house({ playback_state: "idle" }), speaker("left"), speaker("right")]);
+  for (const assistant of [true, false]) {
+    const list = allowedPlayers(rows, idle, assistant);
+    expect(ids(list)).toEqual(["left", "right"]);
+    expect(list.map((d) => d.partial)).toEqual([false, false]);
+  }
+  for (const all of [
+    [house({ playback_state: "playing" }), speaker("left"), speaker("right")],
+    [house(), speaker("left", { active_group: "house" }), speaker("right", { synced_to: "house" })],
+  ])
+    expect(allowedPlayers(rows, speakers(all), true)).toHaveLength(0);
+  // The group itself moves every member, so it needs them all, idle or not.
+  expect(ids(allowedPlayers([row("house"), row("left")], idle, true))).toEqual(["left"]);
+  expect(ids(allowedPlayers([row("house"), ...rows], idle, true))).toEqual(["house", "left", "right"]);
+});
+test("the family's own screens keep a speaker whose group reaches past the chosen ones", async () => {
+  const media = { title: "Song", duration: 90, elapsed_time: 5 };
+  const all = speakers([
+    speaker("left", { playback_state: "playing", current_media: media, supported_features: ["volume_set", "power", "seek"], group_members: ["left", "bath"] }),
+    speaker("bath", { playback_state: "playing", current_media: media, synced_to: "left", supported_features: ["volume_set"] }),
+    speaker("right", { supported_features: ["volume_set"] }),
+  ]);
+  const both = availableQueues(["left", "right"].map((queue_id) => ({ queue_id, active: true, available: true, items: 2 })));
+  const leader = nativeStates(allowedPlayers(rows, all, false), both);
+  expect(leader[0].state).toMatchObject({ status: "playing", title: "Song", partialGroup: true });
+  expect(leader[0].state.capabilities.sort()).toEqual(["next", "previous", "seek", "stop", "transport", "volume"]);
+  expect(leader[1].state.partialGroup).toBeUndefined();
+  expect(leader[1].state.targets).toEqual([]);
+  // Its leader has no card, so the member can be paused and can leave.
+  const member = nativeStates(allowedPlayers([row("bath")], all, false), both);
+  expect(member[0].state.capabilities.sort()).toEqual(["stop", "transport", "ungroup", "volume"]);
+  const nobody = { call: () => Promise.reject(new Error("must not be sent")) } as unknown as MusicSocket;
+  await expect(runNative(nobody, "family", leader, "row-left", { kind: "clear" })).rejects.toThrow(Denied);
+  expect(allowedPlayers(rows, all, true).map((d) => d.p.player_id)).toEqual(["right"]);
+});
+test("the time is the song's, and a player that is off or idle shows none", () => {
+  const playing = speakers([{ ...left, elapsed_time: 0.9, current_media: { ...left.current_media, elapsed_time: 60.9 } }])[0];
+  expect(stateFromMa(playing).position).toBe(60.9);
+  const older = speakers([{ ...left, current_media: { title: "Title", duration: 90 } }])[0];
+  expect(stateFromMa(older).position).toBe(2);
+  const off = stateFromMa(speakers([{ ...left, powered: false }])[0], [], "/ma/x");
+  expect(off.status).toBe("off");
+  for (const key of ["title", "artist", "artworkUrl", "position", "duration"] as const) expect(off[key]).toBeUndefined();
+  const idle = stateFromMa(speakers([{ ...left, playback_state: "idle" }])[0]);
+  expect(idle).toMatchObject({ title: "Title", position: undefined, duration: undefined });
+  expect(idle.capabilities).not.toContain("seek");
+});
+test("a cover comes from the configured server, whatever address the image names", () => {
+  const socket = { config: { url: "http://10.0.0.5:8095", token: "t" }, serverId: "test" } as unknown as MusicSocket;
+  const cover = (image_url: string) => {
+    const p = speakers([{ ...left, current_media: { ...left.current_media, image_url } }])[0];
+    const [device] = nativeStates(allowedPlayers(rows, [p], false), queues);
+    return { src: device.state.artworkUrl, p };
+  };
+  for (const url of ["http://172.20.0.2:8095/imageproxy/abc?size=512&fmt=jpg", "https://music.example/ma/imageproxy/abc", "/imageproxy/abc"]) {
+    const { src, p } = cover(url);
+    expect(artworkTarget(socket, "family", "row-left", p, src!).href).toBe("http://10.0.0.5:8095/imageproxy/abc?size=512");
+  }
+  for (const url of ["http://evil.example/cover.jpg", "http://evil.example/imageproxy?path=http://evil.example/x", "http://a/imageproxy/../info"])
+    expect(cover(url).src).toBeUndefined();
+});
+test("an address is taken as people type it, and never with a login in it", () => {
+  for (const typed of ["music.local:8095", " http://music.local:8095/ ", "http://music.local:8095/#/home"])
+    expect(serverOrigin(typed)).toBe("http://music.local:8095");
+  expect(serverOrigin("https://music.example/x?y")).toBe("https://music.example");
+  for (const typed of ["ftp://host", "http://name:pw@host", "name:pw@host", "http://", "file:///etc", "javascript:alert(1)"])
+    expect(serverOrigin(typed), typed).toBeUndefined();
+});
+test("the queue starts at the song that plays and says which entries stay put", async () => {
+  const asked: object[] = [];
+  const socket = {
+    call: async (_: string, args: { offset: number }) => {
+      asked.push(args);
+      return [120, 121, 122].map((n) => ({
+        queue_item_id: "q" + n,
+        name: "Band - Song " + n,
+        media_item: n === 122 ? null : { name: "Song " + n, artists: [{ name: "Band" }] },
+      }));
+    },
+  } as unknown as MusicSocket;
+  const at = (more: object) =>
+    nativeStates(
+      allowedPlayers(rows, speakers([left, right]), false),
+      availableQueues([{ queue_id: "left", active: true, available: true, items: 136, current_index: 120, last_locked_index: 121, ...more }]),
+    );
+  const read = await runNative(socket, "family", at({}), "row-left", { kind: "queue" });
+  expect(asked[0]).toMatchObject({ offset: 120 });
+  expect(read).toEqual({
+    items: [
+      { queue_item_id: "q120", name: "Song 120", artist: "Band", current: true, locked: true },
+      { queue_item_id: "q121", name: "Song 121", artist: "Band", current: false, locked: true },
+      { queue_item_id: "q122", name: "Band - Song 122", artist: undefined, current: false, locked: false },
+    ],
+    more: 13,
+  });
+  // Played to its end, it starts over from the first entry.
+  await runNative(socket, "family", at({ ended: true }), "row-left", { kind: "queue" });
+  expect(asked[1]).toMatchObject({ offset: 0 });
+});
+test("a slow command is waited for, and one that never answers takes nothing else with it", async () => {
+  test.setTimeout(60_000);
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0, path: "/ws" });
+  await once(server, "listening");
+  const address = server.address();
+  if (typeof address === "string" || !address) throw new Error();
+  let connections = 0;
+  server.on("connection", (ws) => {
+    connections++;
+    ws.send(JSON.stringify({ server_id: "test", schema_version: 101 }));
+    ws.on("message", (raw) => {
+      const { message_id, command, args } = JSON.parse(raw.toString());
+      const answer = () => ws.send(JSON.stringify({ message_id, result: command === "auth" ? true : [] }));
+      if (command === "player_queues/play_media") setTimeout(answer, 5500);
+      else if (command === "player_queues/items" && args.silent) return;
+      else if (command === "players/cmd/volume_set") ws.send(JSON.stringify({ message_id, error_code: 10 }));
+      else answer();
+    });
+  });
+  const socket = new MusicSocket({ url: "http://127.0.0.1:" + address.port, token: "private" });
+  try {
+    await socket.players();
+    const slow = socket.call("player_queues/play_media");
+    const lost = socket.call("player_queues/items", { silent: true }).catch(musicError);
+    await expect(slow).resolves.toEqual([]);
+    expect(await lost).toMatchObject({ failure: "timeout", sent: true });
+    expect(connections).toBe(1);
+    expect(await socket.call("players/cmd/volume_set").catch(musicError)).toMatchObject({ failure: "refused", sent: true });
+    socket.close();
+    expect(await socket.call("players/cmd/play").catch(musicError)).toMatchObject({ failure: "unreachable", sent: false });
+  } finally {
+    socket.close();
+    server.close();
+  }
+});
+test("a connection that answers nothing, not even a ping, is replaced", async () => {
+  test.setTimeout(60_000);
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0, path: "/ws", autoPong: false });
+  await once(server, "listening");
+  const address = server.address();
+  if (typeof address === "string" || !address) throw new Error();
+  let connections = 0;
+  server.on("connection", (ws) => {
+    const frozen = ++connections === 1;
+    ws.send(JSON.stringify({ server_id: "test", schema_version: 101 }));
+    ws.on("message", (raw) => {
+      const { message_id, command } = JSON.parse(raw.toString());
+      if (command === "auth" || !frozen) ws.send(JSON.stringify({ message_id, result: command === "auth" ? true : [] }));
+    });
+  });
+  const socket = new MusicSocket({ url: "http://127.0.0.1:" + address.port, token: "private" });
+  try {
+    expect(await socket.players().catch(musicError)).toMatchObject({ failure: "timeout" });
+    await expect.poll(() => connections, { timeout: 15_000 }).toBe(2);
+    expect(await socket.players()).toEqual([]);
   } finally {
     socket.close();
     server.close();

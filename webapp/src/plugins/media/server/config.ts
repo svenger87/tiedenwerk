@@ -12,8 +12,10 @@ export async function validConfig(family: string, driver: string, value: unknown
   const config = maConfig.safeParse(value);
   if (!config.success) return false;
   const { room_id, player_id, server_id } = config.data;
-  if (room_id && !(await rowInFamily(createAdminClient(), "rooms", room_id, family))) return false;
   const old = maConfig.safeParse(existing).data;
+  // A room deleted since then must not stand in the way of the other settings.
+  if (room_id && room_id !== old?.room_id && !(await rowInFamily(createAdminClient(), "rooms", room_id, family)))
+    return false;
   if (old && old.player_id === player_id && old.server_id === server_id && (!config.data.mcp || old.mcp))
     return true;
   try {

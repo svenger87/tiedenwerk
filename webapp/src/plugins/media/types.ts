@@ -41,6 +41,10 @@ export interface MediaPlayerState {
   source?: string;
   sourceList?: string[];
   capabilities: Capability[];
+  /** The name of the room it stands in. */
+  room?: string;
+  /** Grouped with a player the family did not add, so the group cannot be changed from here. */
+  partialGroup?: boolean;
   targets?: { id: string; name: string; group: boolean; transfer: boolean }[];
 }
 

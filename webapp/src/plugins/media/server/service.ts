@@ -8,7 +8,9 @@ import {
   runNative,
   speakers,
   Denied,
+  Unavailable,
 } from "./native";
+import { musicError } from "./socket";
 import { liveHomeDeps } from "@/lib/home/live";
 import { runHomeAction } from "@/lib/home/devices";
 import { haCommand, stateFromHaEntity } from "../drivers/home-assistant";
@@ -19,8 +21,12 @@ import { z } from "zod";
 
 export async function configured(family: string) {
   const { data, error } = await createAdminClient().from("media_players").select("*").eq("family_id", family);
-  if (error) throw new Error("Cannot load players");
+  if (error) throw new Unavailable("Cannot load players");
   return (data as MediaPlayer[]).filter((row) => row.family_id === family);
+}
+async function roomNames(family: string) {
+  const { data } = await createAdminClient().from("rooms").select("id, name").eq("family_id", family);
+  return new Map((data ?? []).map((room) => [room.id, room.name]));
 }
 type Actor = { tokenId: string; name: string };
 export async function nativeView(family: string, rows: MediaPlayer[], assistant: boolean, fresh = false) {
@@ -91,9 +97,10 @@ export async function listPlayers(family: string, assistant: boolean) {
   const ma = rows.filter(
     (row) => row.driver === "music_assistant" && (!assistant || maConfig.safeParse(row.config).data?.mcp),
   );
-  const [view, ha] = await Promise.all([
+  const [view, ha, rooms] = await Promise.all([
     ma.length ? nativeView(family, rows, assistant).catch(() => null) : null,
     assistant && rows.some(haId) ? homeView(family, rows).catch(() => []) : [],
+    ma.some((row) => maConfig.safeParse(row.config).data?.room_id) ? roomNames(family) : undefined,
   ]);
   const players = ma.flatMap((row) => {
     const device = view?.devices.find((d) => d.row.id === row.id);
@@ -105,19 +112,22 @@ export async function listPlayers(family: string, assistant: boolean) {
         id: row.id,
         name: row.nickname,
         driver: row.driver,
-        room_id: maConfig.safeParse(row.config).data?.room_id,
+        room: rooms?.get(maConfig.safeParse(row.config).data?.room_id ?? ""),
         ...state,
       },
     ];
   });
   return { players: [...players, ...ha] };
 }
+function nothingSent(): never {
+  throw new Unavailable();
+}
 export async function operate(family: string, id: string, op: Operation, actor?: Actor) {
   const rows = await configured(family);
   const row = rows.find((r) => r.id === id);
   if (!row) throw new Denied();
   if (row.driver === "home_assistant" && actor) {
-    const devices = await homeView(family, rows);
+    const devices = await homeView(family, rows).catch(nothingSent);
     const device = devices.find((d) => d.id === id);
     if (!device) throw new Denied();
     const body = haControl(op);
@@ -149,7 +159,7 @@ export async function operate(family: string, id: string, op: Operation, actor?:
   }
   if (row.driver !== "music_assistant" || (actor && !maConfig.safeParse(row.config).data?.mcp))
     throw new Denied();
-  const { socket, devices } = await nativeView(family, rows, !!actor, true);
+  const { socket, devices } = await nativeView(family, rows, !!actor, true).catch(nothingSent);
   const record = async (ok: boolean) => {
     if (!actor || op.kind === "browse" || op.kind === "queue") return;
     await liveHomeDeps
@@ -172,7 +182,9 @@ export async function operate(family: string, id: string, op: Operation, actor?:
     await record(true);
     return { status: 200, body };
   } catch (error) {
-    if (!(error instanceof Denied)) await record(false);
+    if (error instanceof Denied) throw error;
+    await record(false);
+    if (musicError(error)?.sent === false) nothingSent();
     throw error;
   }
 }

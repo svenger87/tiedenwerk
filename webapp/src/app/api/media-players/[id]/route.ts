@@ -57,6 +57,9 @@ export async function PATCH(
     .select()
     .single();
 
+  if (error?.code === "23505") {
+    return NextResponse.json({ error: "player already added" }, { status: 409 });
+  }
   if (error) {
     await logApiError("media-players/[id] PATCH", error);
     return apiError("could not save the media player", "internal_error");

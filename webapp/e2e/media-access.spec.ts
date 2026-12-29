@@ -5,6 +5,8 @@ import { test, expect } from "@playwright/test";
 import { NextRequest } from "next/server";
 import { GET as settings, POST as testConnection } from "../src/app/api/media-players/music-assistant/route";
 import { GET as states } from "../src/app/api/media-players/states/route";
+import { PATCH as change } from "../src/app/api/media-players/[id]/route";
+import { POST as addPlayer } from "../src/app/api/media-players/route";
 import { POST as command } from "../src/app/api/media-players/[id]/command/route";
 import { GET as read, POST as write } from "../src/app/api/integration/v1/media/route";
 import { hashIntegrationToken } from "../src/lib/integration-auth";
@@ -193,6 +195,143 @@ test("discovery, dashboard and bearer reads share a driver but honor opt-in and 
     config.mcp = true;
     config.server_id = "different";
     expect(await assistant()).toEqual({ players: [] });
+  } finally {
+    disconnect(STUB_FAMILY);
+    server.close();
+  }
+});
+
+/** Music Assistant as far as these need it: `on` answers a command, or returns undefined to leave it to the defaults. */
+async function musicServer(on: (command: string, args: { token?: string }) => object | undefined = () => undefined) {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0, path: "/ws" });
+  await once(server, "listening");
+  const address = server.address();
+  if (typeof address === "string" || !address) throw new Error();
+  server.on("connection", (ws) => {
+    ws.send(JSON.stringify({ server_id: "test", schema_version: 101 }));
+    ws.on("message", (raw) => {
+      const { message_id, command, args } = JSON.parse(raw.toString());
+      const defaults: Record<string, unknown> = {
+        "players/all": [{ player_id: "kitchen", name: "Kitchen", available: true, playback_state: "playing", supported_features: ["volume_set"] }],
+        "player_queues/all": [{ queue_id: "kitchen", active: true, items: 2, available: true }],
+      };
+      const good = { result: command === "auth" ? args.token === "secret_value" : (defaults[command] ?? null) };
+      ws.send(JSON.stringify({ message_id, ...(on(command, args) ?? good) }));
+    });
+  });
+  return { url: "http://127.0.0.1:" + address.port, close: () => server.close() };
+}
+const kitchen = { driver: "music_assistant", family_id: STUB_FAMILY, id: player, nickname: "Kitchen" };
+const connect = (body: object) =>
+  testConnection(new NextRequest(origin + "/music-assistant", { method: "POST", headers, body: JSON.stringify(body) }));
+
+test("the settings say why it did not connect, without repeating the address", async () => {
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (line: string) => void warned.push(line);
+  const server = await musicServer((command, args) =>
+    command === "auth" && args.token !== "secret_value" ? { error_code: 23, details: "invalid" } : undefined);
+  try {
+    rows.integration_secrets[0].value = { url: server.url, token: "secret_value" };
+    const reason = async (body: object) => {
+      const result = await connect({ save: false, ...body });
+      return [result.status, (await result.json()).error];
+    };
+    // The same server, written another way, keeps its saved token.
+    expect(await reason({ url: server.url + "/" })).toEqual([200, undefined]);
+    expect(await reason({ url: server.url.replace("http://", "") + "/#/home" })).toEqual([200, undefined]);
+    expect(await reason({ url: server.url, token: "wrong" })).toEqual([400, "token_refused"]);
+    expect(await reason({ url: "http://127.0.0.1:1", token: "x" })).toEqual([400, "unreachable"]);
+    expect(await reason({ url: "http://127.0.0.1:1" })).toEqual([400, "token_missing"]);
+    expect(await reason({ url: "http://me:hidden@host", token: "x" })).toEqual([400, "address_invalid"]);
+    const host = new URL(server.url).host;
+    expect(warned).toEqual([
+      `[media] Music Assistant at ${host}: token refused`,
+      "[media] Music Assistant at 127.0.0.1:1: unreachable",
+    ]);
+  } finally {
+    console.warn = warn;
+    server.close();
+  }
+});
+test("an Idempotency-Key is free again when nothing was sent, and kept when the outcome is unknown", async () => {
+  scopes = ["home:control"];
+  devices = [{ ...kitchen, config: { server_id: "test", player_id: "kitchen", mcp: true } }];
+  const inner = globalThis.fetch;
+  const key: string[] = [];
+  globalThis.fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    if (url.pathname.endsWith("/integration_idempotency")) key.push(init?.method ?? "GET");
+    return inner(input, init);
+  };
+  const send = async () => {
+    key.length = 0;
+    const result = await write(new NextRequest(api, {
+      headers: { ...auth, "idempotency-key": "test-key-media" },
+      method: "POST",
+      body: JSON.stringify({ player_id: player, operation: { kind: "setVolume", volume: 0.2 } }),
+    }));
+    return { status: result.status, code: (await result.json()).code, key: [...key] };
+  };
+  rows.integration_secrets[0].value = { url: "http://127.0.0.1:1", token: "secret_value" };
+  expect(await send()).toEqual({ status: 503, code: "unavailable", key: ["POST", "DELETE"] });
+  const server = await musicServer((command) => (command === "players/cmd/volume_set" ? { error_code: 10 } : undefined));
+  try {
+    rows.integration_secrets[0].value = { url: server.url, token: "secret_value" };
+    expect(await send()).toEqual({ status: 502, code: "upstream_unavailable", key: ["POST", "PATCH"] });
+  } finally {
+    disconnect(STUB_FAMILY);
+    server.close();
+  }
+});
+test("assistant access can be switched off for a player whose room is gone", async () => {
+  const config = { server_id: "test", player_id: "kitchen", mcp: true, room_id: "c1a0de00-5e55-4000-8000-0000000fa0aa" };
+  const inner = globalThis.fetch;
+  const written: unknown[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    if (!url.pathname.endsWith("/media_players")) return inner(input, init);
+    if (init?.method === "PATCH") written.push(JSON.parse(String(init.body)));
+    return Response.json({ ...kitchen, config });
+  };
+  const save = (next: object) =>
+    change(
+      new NextRequest(`${origin}/${player}`, { method: "PATCH", headers, body: JSON.stringify({ family_id: STUB_FAMILY, config: next }) }),
+      { params: Promise.resolve({ id: player }) },
+    );
+  expect((await save({ ...config, mcp: false })).status).toBe(200);
+  expect(written).toEqual([{ config: { ...config, mcp: false } }]);
+  // A room that is not the family's is still refused.
+  expect((await save({ ...config, room_id: "c1a0de00-5e55-4000-8000-0000000fa0bb" })).status).toBe(400);
+});
+test("a player somebody added a moment ago is a conflict, not a failure", async () => {
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    if (url.pathname.endsWith("/media_players") && init?.method === "POST")
+      return Response.json({ code: "23505", message: "duplicate key" }, { status: 409 });
+    return inner(input, init);
+  };
+  const result = await addPlayer(new NextRequest(origin, {
+    method: "POST", headers,
+    body: JSON.stringify({ family_id: STUB_FAMILY, driver: "home_assistant", nickname: "TV", config: { entity_id: "media_player.tv" } }),
+  }));
+  expect(result.status).toBe(409);
+});
+test("a player says which room it stands in, by name", async () => {
+  const room = "c1a0de00-5e55-4000-8000-0000000fa0aa";
+  scopes = ["home:read"];
+  devices = [{ ...kitchen, config: { server_id: "test", player_id: "kitchen", mcp: true, room_id: room } }];
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (input, init) =>
+    new URL(input instanceof Request ? input.url : input.toString()).pathname.endsWith("/rooms")
+      ? Response.json([{ id: room, name: "Upstairs" }])
+      : inner(input, init);
+  const server = await musicServer();
+  try {
+    rows.integration_secrets[0].value = { url: server.url, token: "secret_value" };
+    const { players } = await (await read(new NextRequest(api, { headers: auth }))).json();
+    expect(players[0]).toMatchObject({ name: "Kitchen", room: "Upstairs" });
   } finally {
     disconnect(STUB_FAMILY);
     server.close();

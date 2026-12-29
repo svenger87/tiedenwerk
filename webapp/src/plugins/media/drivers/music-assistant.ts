@@ -9,9 +9,11 @@ export const maConfig = z.strictObject({
 });
 const names = z.array(z.string()).default([]);
 const optional = z.string().nullish();
+const seconds = z.number().min(0).max(8640000000000).nullish();
 export const maPlayer = z.object({
   player_id: z.string(),
   name: z.string(),
+  type: optional,
   available: z.boolean(),
   enabled: z.boolean().default(true),
   playback_state: optional,
@@ -30,7 +32,7 @@ export const maPlayer = z.object({
   mute_control: optional,
   power_control: optional,
   elapsed_time: z.number().nullish(),
-  elapsed_time_last_updated: z.number().min(0).max(8640000000000).nullish(),
+  elapsed_time_last_updated: seconds,
   current_media: z
     .object({
       title: optional,
@@ -38,6 +40,8 @@ export const maPlayer = z.object({
       album: optional,
       image_url: optional,
       duration: z.number().nullish(),
+      elapsed_time: z.number().nullish(),
+      elapsed_time_last_updated: seconds,
     })
     .nullish(),
   source_list: z
@@ -52,17 +56,28 @@ export const maPlayer = z.object({
     .default([]),
 });
 export type Speaker = z.infer<typeof maPlayer>;
+/** What concerns the speaker and the music it plays, not who else plays along. */
+const ALONE: Capability[] = ["volume", "mute", "transport", "stop", "next", "previous", "seek", "ungroup"];
 export function stateFromMa(
   p: Speaker,
   targets: MediaPlayerState["targets"] = [],
   artworkUrl?: string,
   queueAvailable = true,
+  /** Its group reaches a player that was not chosen here: only what the speaker itself needs. */
+  partial = false,
 ): MediaPlayerState {
   if (!p.enabled || !p.available) return { status: "unavailable", capabilities: [] };
-  const media = p.current_media;
   const playback = p.playback_state ?? p.state;
   const status =
     p.powered === false ? "off" : playback === "playing" || playback === "paused" ? playback : "idle";
+  const active = status === "playing" || status === "paused";
+  // Switched off, the server still names the last song.
+  const media = status === "off" ? undefined : p.current_media;
+  // The player counts from the start of its stream, the media from the start of the song.
+  const [position, updated] =
+    media?.elapsed_time != null
+      ? [media.elapsed_time, media.elapsed_time_last_updated]
+      : [p.elapsed_time, p.elapsed_time_last_updated];
   const has = (feature: string) => p.supported_features.includes(feature);
   const controlled = (control?: string | null) => !!control && control !== "none";
   const caps: Capability[] = [];
@@ -71,8 +86,11 @@ export function stateFromMa(
   if (has("power") || controlled(p.power_control)) caps.push("power");
   if (has("volume_set") || controlled(p.volume_control)) caps.push("volume");
   if (has("volume_mute") || controlled(p.mute_control)) caps.push("mute");
-  if (p.synced_to || p.active_group) caps.push("ungroup");
-  else {
+  if (p.synced_to || p.active_group) {
+    caps.push("ungroup");
+    // Its leader has no card here, so the music could be stopped nowhere.
+    if (partial && active) caps.push("transport", "stop");
+  } else {
     if (queueAvailable) caps.push("browse", "favorites", "search", "queue");
     if (targets.some((t) => t.group)) caps.push("group");
     if (queueAvailable && own && targets.some((t) => t.transfer)) caps.push("transfer");
@@ -81,23 +99,22 @@ export function stateFromMa(
       if (status !== "idle") caps.push("stop");
       if ((own && queueAvailable && media) || source?.can_next_previous || has("next_previous"))
         caps.push("next", "previous");
-      if (media?.duration && (source?.can_seek || has("seek"))) caps.push("seek");
+      if (active && media?.duration && (source?.can_seek || has("seek"))) caps.push("seek");
     }
   }
   return {
     status,
-    capabilities: caps,
+    capabilities: partial ? caps.filter((c) => ALONE.includes(c)) : caps,
+    ...(partial ? { partialGroup: true } : {}),
     targets,
     title: media?.title ?? undefined,
     artist: media?.artist ?? undefined,
     album: media?.album ?? undefined,
-    artworkUrl,
+    artworkUrl: media ? artworkUrl : undefined,
     volume: p.volume_level == null ? undefined : p.volume_level / 100,
     muted: p.volume_muted ?? undefined,
-    duration: media?.duration || undefined,
-    position: p.elapsed_time ?? undefined,
-    positionUpdatedAt: p.elapsed_time_last_updated
-      ? new Date(p.elapsed_time_last_updated * 1000).toISOString()
-      : undefined,
+    duration: (active && media?.duration) || undefined,
+    position: active ? (position ?? undefined) : undefined,
+    positionUpdatedAt: active && updated ? new Date(updated * 1000).toISOString() : undefined,
   };
 }

@@ -9,12 +9,15 @@ import {
 } from "@/lib/integration-idempotency";
 import { action, read, player_id } from "@/plugins/media/server/protocol";
 import { listPlayers, operate } from "@/plugins/media/server/service";
-import { Denied } from "@/plugins/media/server/native";
+import { Denied, Unavailable } from "@/plugins/media/server/native";
 const invalid = () =>
   NextResponse.json({ error: "Invalid media request", code: "invalid_request" }, { status: 400 });
+/** 503: nothing was sent, so the key is free for another try. 502: it was, and no confirmation came. */
 function failure(e: unknown) {
-  return e instanceof Denied
-    ? { status: 404, body: { error: "Player or action unavailable", code: "not_found" } }
+  if (e instanceof Denied)
+    return { status: 404, body: { error: "Player or action unavailable", code: "not_found" } };
+  return e instanceof Unavailable
+    ? { status: 503, body: { error: "Media service not reachable", code: "unavailable" } }
     : { status: 502, body: { error: "Media service unavailable", code: "upstream_unavailable" } };
 }
 export async function GET(request: NextRequest) {

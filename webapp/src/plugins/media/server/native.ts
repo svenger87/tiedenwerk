@@ -8,6 +8,14 @@ import { connection, type MusicSocket } from "./socket";
 import type { Operation } from "./protocol";
 import type { Capability, BrowseNode } from "../types";
 
+/** The address as somebody types or pastes it: `music.local:8095`, or the server's own page with `/#/home`. */
+export function serverOrigin(typed: string) {
+  const text = typed.trim();
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : "http://" + text;
+  if (!URL.canParse(url)) return;
+  const u = new URL(url);
+  return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password ? u.origin : undefined;
+}
 export const credentials = z.object({
   url: z.url().refine((value) => {
     const u = new URL(value);
@@ -35,6 +43,18 @@ export function speakers(data: unknown) {
     });
 }
 export class Denied extends Error {}
+/** The players could not be read, so nothing was sent to one. */
+export class Unavailable extends Error {}
+/**
+ * The configured players this caller may see. What a player's group can take
+ * along decides the rest: a group needs all its members, a member the leader
+ * or group it is really in. A group that is idle says nothing about its
+ * members, which play on their own.
+ *
+ * An assistant only gets a player when everything it would move is shared with
+ * it too. The family's own screens keep a chosen speaker in any case, marked
+ * `partial` when the group reaches past the chosen ones.
+ */
 export function allowedPlayers(rows: MediaPlayer[], all: Speaker[], assistant: boolean) {
   const selected = new Map<string, MediaPlayer>();
   for (const row of rows) {
@@ -42,38 +62,50 @@ export function allowedPlayers(rows: MediaPlayer[], all: Speaker[], assistant: b
     if (row.driver === "music_assistant" && config.success && (!assistant || config.data.mcp))
       selected.set(config.data.player_id, row);
   }
-  // Check the whole connected component, including links reported only by
-  // the parent, static groups, nested groups and a missing/offline member.
-  const edges = new Map<string, Set<string>>();
-  function link(a: string, b: string) {
-    if (!edges.has(a)) edges.set(a, new Set());
-    edges.get(a)!.add(b);
-  }
   const live = new Map(all.map((p) => [p.player_id, p]));
-  for (const p of all)
-    for (const id of [...p.group_members, ...p.static_group_members, p.synced_to, p.active_group]) {
-      if (id) {
-        link(p.player_id, id);
-        link(id, p.player_id);
-      }
+  const needs = new Map<string, Set<string>>(all.map((p) => [p.player_id, new Set<string>()]));
+  for (const p of all) {
+    const needed = needs.get(p.player_id)!;
+    for (const id of [...p.group_members, ...p.static_group_members, p.synced_to, p.active_group])
+      if (id) needed.add(id);
+    // A link only the leader reports. A group player lists its members while idle, too.
+    if (p.type !== "group" || ["playing", "paused"].includes(p.playback_state ?? p.state ?? ""))
+      for (const id of p.group_members) needs.get(id)?.add(p.player_id);
+  }
+  function complete(start: string) {
+    const seen = new Set([start]);
+    for (const id of seen) {
+      if (!selected.has(id) || !live.has(id)) return false;
+      for (const next of needs.get(id)!) seen.add(next);
     }
-  const blocked = new Set([...edges.keys()].filter((id) => !selected.has(id) || !live.has(id)));
-  for (const id of blocked) for (const other of edges.get(id) ?? []) blocked.add(other);
+    return true;
+  }
   return all.flatMap((p) => {
     const row = selected.get(p.player_id);
-    return row && !blocked.has(p.player_id) ? [{ p, row }] : [];
+    if (!row) return [];
+    const partial = !complete(p.player_id);
+    return partial && assistant ? [] : [{ p, row, partial }];
   });
 }
-export function picture(p: Speaker) {
+/** An id of Music Assistant's own image proxy, whatever address the server calls itself. */
+const proxied = /\/imageproxy\/([A-Za-z0-9_-]{1,256})$/;
+function proxiedImage(p: Speaker) {
   const raw = p.current_media?.image_url;
-  if (!raw) return;
-  return "/ma/" + createHash("sha256").update(raw).digest("hex");
+  if (!raw || !URL.canParse(raw, "http://server")) return;
+  return proxied.exec(new URL(raw, "http://server").pathname)?.[1];
+}
+export function picture(p: Speaker) {
+  const id = proxiedImage(p);
+  return id && "/ma/" + createHash("sha256").update(id).digest("hex");
 }
 const queueInfo = z.object({
   queue_id: z.string(),
   available: z.boolean(),
   items: z.number(),
   active: z.boolean(),
+  current_index: z.number().nullish(),
+  last_locked_index: z.number().nullish(),
+  ended: z.boolean().nullish(),
 });
 export function availableQueues(data: unknown) {
   const rows = Array.isArray(data)
@@ -88,10 +120,10 @@ export function nativeStates(
   allowed: ReturnType<typeof allowedPlayers>,
   queues: ReturnType<typeof availableQueues>,
 ) {
-  return allowed.map(({ p, row }) => {
+  return allowed.map(({ p, row, partial }) => {
     const queue = queues.get(p.player_id);
-    const targets = allowed.flatMap(({ p: other, row: dest }) => {
-      if (other === p || !other.available || other.synced_to || other.active_group) return [];
+    const targets = allowed.flatMap(({ p: other, row: dest, partial: beyond }) => {
+      if (other === p || partial || beyond || !other.available || other.synced_to || other.active_group) return [];
       const group =
         p.can_group_with.includes(other.player_id) &&
         !other.group_members.some((id) => id !== other.player_id) &&
@@ -109,7 +141,7 @@ export function nativeStates(
         },
       ];
     });
-    return { p, row, state: stateFromMa(p, targets, picture(p), !!queue) };
+    return { p, row, queue, state: stateFromMa(p, targets, picture(p), !!queue, partial) };
   });
 }
 // Only accept provider items actually returned to this household by MA.
@@ -144,15 +176,8 @@ export function artworkTarget(
     return new URL("/imageproxy/" + id + "?size=160", origin);
   }
   if (picture(speaker) !== src) throw new Denied();
-  const url = new URL(speaker.current_media!.image_url!, origin);
-  if (
-    url.origin !== origin ||
-    url.username ||
-    url.password ||
-    !/^\/imageproxy(?:\/[a-zA-Z0-9_-]+)?$/.test(url.pathname)
-  )
-    throw new Denied();
-  return url;
+  // Only the id is taken over: the server may announce itself under another address.
+  return new URL("/imageproxy/" + proxiedImage(speaker)! + "?size=512", origin);
 }
 const libraryItem = z.object({
   metadata: z.unknown(),
@@ -161,7 +186,15 @@ const libraryItem = z.object({
   media_type: z.string(),
   artists: z.array(z.object({ name: z.string() })).optional(),
 });
-const queueItem = z.object({ queue_item_id: z.string(), name: z.string() });
+const queueItem = z.object({
+  queue_item_id: z.string(),
+  name: z.string(),
+  media_item: z
+    .object({ name: z.string(), artists: z.array(z.object({ name: z.string() })).nullish() })
+    .nullish()
+    .catch(null),
+});
+const QUEUE_PAGE = 100;
 export async function runNative(
   socket: MusicSocket,
   family: string,
@@ -227,13 +260,27 @@ export async function runNative(
       if (!uri.safeParse(media).success || handle(socket, family, media) !== key) throw new Denied();
       return edit("play_media", { media, option: op.kind === "add" ? "add" : "replace" });
     }
-    case "queue":
+    case "queue": {
       requireCap("queue");
+      // From the song that is playing: what was played is history.
+      const at = current.queue?.ended ? undefined : (current.queue?.current_index ?? undefined);
+      const offset = at ?? 0;
+      const locked = at === undefined ? -1 : Math.max(at, current.queue?.last_locked_index ?? at);
+      const items = z
+        .array(queueItem)
+        .parse(await socket.call("player_queues/items", { queue_id, limit: QUEUE_PAGE, offset }));
       return {
-        items: z
-          .array(queueItem)
-          .parse(await socket.call("player_queues/items", { queue_id, limit: 100, offset: 0 })),
+        items: items.map(({ queue_item_id, name, media_item }, i) => ({
+          queue_item_id,
+          name: media_item?.name || name,
+          artist: media_item?.artists?.map((a) => a.name).join(", ") || undefined,
+          current: offset + i === at,
+          // Music Assistant refuses to move or remove what plays or is lined up already.
+          locked: offset + i <= locked,
+        })),
+        more: Math.max(0, (current.queue?.items ?? 0) - offset - items.length),
       };
+    }
     case "move":
       requireCap("queue");
       return edit("move_item", { queue_item_id: op.item, pos_shift: op.shift });

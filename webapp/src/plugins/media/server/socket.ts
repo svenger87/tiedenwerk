@@ -8,7 +8,37 @@ type Pending = {
   parts: unknown[];
   timer: NodeJS.Timeout;
 };
-const failure = () => new Error("Music Assistant unavailable");
+
+/**
+ * Why Music Assistant did not do it, and whether the request had left by then:
+ * a command that was sent may have reached the speaker although no answer came.
+ */
+export type Failure = "unreachable" | "token_refused" | "timeout" | "refused";
+export class MusicError extends Error {
+  constructor(
+    readonly failure: Failure,
+    readonly sent: boolean,
+  ) {
+    super("Music Assistant unavailable: " + failure);
+  }
+}
+/** By shape, not by class: a shared socket may come from another route's bundle, with a class of its own. */
+export function musicError(e: unknown): Pick<MusicError, "failure" | "sent"> | undefined {
+  return e instanceof Error && "failure" in e && "sent" in e ? (e as MusicError) : undefined;
+}
+
+// A speaker that wakes up, joins a group or resolves a stream takes its time.
+const COMMAND_MS = 20000;
+const READ_MS = 5000;
+const LIBRARY_MS = 10000;
+const PONG_MS = 3000;
+const limitOf = (command: string) =>
+  command.startsWith("music/") ? LIBRARY_MS : isWrite(command) ? COMMAND_MS : READ_MS;
+const isWrite = (command: string) =>
+  command.startsWith("players/cmd/") ||
+  (command.startsWith("player_queues/") &&
+    command !== "player_queues/all" &&
+    command !== "player_queues/items");
 
 // A socket belongs to one family and one credential pair. Never replay a
 // write on reconnect: the first attempt might have reached the speaker.
@@ -22,9 +52,25 @@ export class MusicSocket {
   private delay = 500;
   private closed = false;
   private snapshots = new Map<string, { at: number; value: Promise<unknown> }>();
+  private probe?: NodeJS.Timeout;
+  private logged?: Failure;
   constructor(readonly config: Connection) {}
-  private connect() {
-    if (this.closed) throw failure();
+  /** One line per change, with the host only: the address and the token stay out of the log. */
+  private log(failure?: Failure) {
+    if (failure === this.logged || this.closed) return;
+    this.logged = failure;
+    const where = "[media] Music Assistant at " + new URL(this.config.url).host;
+    if (failure) console.warn(where + ": " + failure.replace("_", " "));
+    else console.info(where + ": connected again");
+  }
+  /** A slow command says nothing about the connection. A ping does. */
+  private checkAlive(ws: WebSocket) {
+    if (this.probe || ws.readyState !== WebSocket.OPEN) return;
+    this.probe = setTimeout(() => ws.terminate(), PONG_MS);
+    ws.ping();
+  }
+  private async connect() {
+    if (this.closed) throw new MusicError("unreachable", false);
     if (this.ready) return this.ready;
     clearTimeout(this.retry);
     const endpoint = new URL("/ws", this.config.url);
@@ -34,16 +80,24 @@ export class MusicSocket {
       maxPayload: 8 * 1024 * 1024,
       followRedirects: false,
     }));
+    let reason: Failure = "unreachable";
     this.ready = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => ws.terminate(), 4000);
       let greeting = true;
       ws.on("error", () => ws.terminate());
+      ws.on("pong", () => {
+        clearTimeout(this.probe);
+        this.probe = undefined;
+      });
       ws.on("close", () => {
         clearTimeout(timeout);
-        reject(failure());
+        clearTimeout(this.probe);
+        this.probe = undefined;
+        this.log(reason);
+        reject(new MusicError(reason, false));
         for (const entry of this.pending.values()) {
           clearTimeout(entry.timer);
-          entry.reject(failure());
+          entry.reject(new MusicError(reason, true));
         }
         this.pending.clear();
         this.ready = undefined;
@@ -61,20 +115,25 @@ export class MusicSocket {
           if (greeting) {
             greeting = false;
             if (typeof data.server_id !== "string" || !data.server_id || !data.schema_version)
-              throw failure();
+              throw new MusicError("unreachable", false);
             this.serverId = data.server_id;
             void this.send("auth", { token: this.config.token })
               .then((ok) => {
-                if (!ok || ws.readyState !== WebSocket.OPEN) throw failure();
+                if (!ok) throw new MusicError("refused", true);
+                if (ws.readyState !== WebSocket.OPEN) return;
                 clearTimeout(timeout);
                 this.delay = 500;
+                this.log();
                 resolve();
                 if (!this.snapshots.has("players/all")) {
                   void this.players().catch(() => ws.terminate());
                   void this.queues().catch(() => {});
                 }
               })
-              .catch(() => ws.terminate());
+              .catch((e) => {
+                if (musicError(e)?.failure === "refused") reason = "token_refused";
+                ws.terminate();
+              });
             return;
           }
           // MA sends both full objects and partial updates. Invalidate on
@@ -91,7 +150,7 @@ export class MusicSocket {
           }
           clearTimeout(entry.timer);
           this.pending.delete(data.message_id);
-          if (data.error_code != null) entry.reject(failure());
+          if (data.error_code != null) entry.reject(new MusicError("refused", true));
           else entry.resolve(entry.parts.length ? entry.parts.concat(data.result ?? []) : data.result);
         } catch {
           ws.terminate();
@@ -103,15 +162,14 @@ export class MusicSocket {
   private send(command: string, args: object) {
     return new Promise<unknown>((resolve, reject) => {
       const ws = this.ws;
-      if (ws?.readyState !== WebSocket.OPEN) return reject(failure());
+      if (ws?.readyState !== WebSocket.OPEN) return reject(new MusicError("unreachable", false));
       const message_id = randomUUID();
-      const timer = setTimeout(
-        () => {
-          ws.terminate();
-          reject(failure());
-        },
-        command === "music/search" ? 10000 : 3500,
-      );
+      // Only this one is given up: the others on the connection go on.
+      const timer = setTimeout(() => {
+        this.pending.delete(message_id);
+        reject(new MusicError("timeout", true));
+        this.checkAlive(ws);
+      }, limitOf(command));
       this.pending.set(message_id, { resolve, reject, parts: [], timer });
       ws.send(JSON.stringify({ message_id, command, args }));
     });
@@ -119,13 +177,7 @@ export class MusicSocket {
   async call(command: string, args: object = {}) {
     await this.connect();
     const result = await this.send(command, args);
-    if (
-      command.startsWith("players/cmd/") ||
-      (command.startsWith("player_queues/") &&
-        command !== "player_queues/all" &&
-        command !== "player_queues/items")
-    )
-      this.snapshots.clear();
+    if (isWrite(command)) this.snapshots.clear();
     return result;
   }
   private snapshot(command: string, refresh: boolean) {
@@ -156,6 +208,7 @@ export class MusicSocket {
     this.closed = true;
     clearTimeout(this.retry);
     clearTimeout(this.idle);
+    clearTimeout(this.probe);
     this.ws?.terminate();
   }
 }
