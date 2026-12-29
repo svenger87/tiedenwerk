@@ -5,6 +5,7 @@ import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { isEntityIdList, isHaIdentifier } from "@/lib/ha-ids";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { checkVehicleCommand } from "@/lib/vehicles/control-guard";
+import { noteHaContact } from "@/lib/ha/contact";
 import { screenMayCall, screenMayPlayMedia } from "@/lib/ha/allowed-services";
 
 // POST: Call a Home Assistant service
@@ -191,6 +192,7 @@ export async function POST(request: NextRequest) {
     // The call changed something: the family's snapshot of the states no
     // longer says so, and the screen that made the call polls next.
     invalidateSnapshot(family_id);
+    noteHaContact(family_id);
 
     // Service calls return the new states of affected entities
     const result = await response.json();

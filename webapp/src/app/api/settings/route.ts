@@ -25,6 +25,7 @@ import { checkCameraDoorbells } from "@/lib/camera-takeover";
 import { withSettingLock } from "@/lib/setting-lock";
 import { withStoredSyncStatus } from "@/lib/google-sync-status";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
+import { forgetHaContact } from "@/lib/ha/contact";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
 import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } from "@/lib/timer-presets";
@@ -445,6 +446,7 @@ async function removeSetting(family_id: string, key: string): Promise<NextRespon
   }
 
   if (key === SETTINGS_KEYS.homeAssistant) invalidateSnapshot(family_id);
+  if (key === SETTINGS_KEYS.homeAssistant) await forgetHaContact(family_id);
   // The screens' used set reads this setting (USED_ENTITY_KEYS).
   if (usesEntities(key)) invalidateUsedEntities(family_id);
 

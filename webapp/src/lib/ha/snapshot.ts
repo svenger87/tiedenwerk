@@ -24,6 +24,7 @@
 import { createHash } from "node:crypto";
 import type { HomeAssistantSettings } from "@/types/home-assistant";
 import { HomeUpstreamError } from "@/lib/home/errors";
+import { haContactLost, noteHaContact } from "@/lib/ha/contact";
 import {
   HA_STATES_MAX_BYTES,
   haConnection,
@@ -158,7 +159,11 @@ export async function getSnapshot(familyId: string, io: SnapshotIo = {}): Promis
       // Written to this entry only: if it was invalidated meanwhile, the
       // result goes nowhere and the next caller asks again.
       current.snapshot = snapshot;
+      if (!io.fetch && !snapshot.tokenRejected) noteHaContact(familyId, snapshot.fetchedAt);
       return snapshot;
+    } catch (err) {
+      if (!io.fetch) haContactLost(familyId);
+      throw err;
     } finally {
       current.inflight = undefined;
     }

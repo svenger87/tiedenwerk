@@ -36,7 +36,10 @@
     "confirmDeleteGiftBody": "It will be removed from this birthday. This cannot be undone.",
     "httpsGuide": "How to get HTTPS",
     "copyFailed": "Couldn't copy. Select the text and copy it by hand.",
-    "close": "Close"
+    "close": "Close",
+    "momentToday": "today at {time}",
+    "momentYesterday": "yesterday at {time}",
+    "momentOn": "on {date} at {time}"
   },
   "components": {
     "back": "Back",
@@ -2420,7 +2423,8 @@
       "safetyAlertsHint": "When a smoke, leak, gas or carbon monoxide sensor in Home Assistant goes off, every screen wakes up and shows it at the top until the sensor clears. It can't be dismissed on the screen.",
       "burglarAlertsHeading": "Burglar alarm",
       "burglarAlertsHint": "When an alarm panel in Home Assistant is triggered, every screen wakes up and shows it at the top until the alarm stops. It can't be dismissed or disarmed there.",
-      "safetyAlertsSaveFailed": "Couldn't save. Try again."
+      "safetyAlertsSaveFailed": "Couldn't save. Try again.",
+      "lastReachedLabel": "Last reached"
     },
     "homeassistantRooms": {
       "backAria": "Back",
@@ -3911,7 +3915,7 @@
       "createInvalid": "Give the token a name of up to 100 characters and at least one permission.",
       "retry": "Try again",
       "created": "Created {date}",
-      "lastUsed": "last used {date}",
+      "lastUsed": "last used {when}",
       "neverUsed": "never used",
       "revoke": "Revoke",
       "revokeAria": "Revoke the token {name}",
@@ -3944,7 +3948,10 @@
       "trustFailed": "Couldn’t change that. Please try again.",
       "trustPinInvalid": "That PIN isn’t right.",
       "trustRateLimited": "Too many wrong tries. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
-      "trustPinRequired": "Set a settings PIN first. Without one, no assistant can be trusted."
+      "trustPinRequired": "Set a settings PIN first. Without one, no assistant can be trusted.",
+      "usedLastHour": "used within the last hour",
+      "quietTitle": "Silent for {days, plural, one {a day} other {# days}}",
+      "quietBody": "It was in regular use before that. Check that the program is still running and can reach Tiedenwerk. If you no longer need the token, revoke it."
     },
     "itemIntegrationTokensLabel": "Integration tokens",
     "itemIntegrationTokensDescription": "Let Home Assistant and other programs talk to Tiedenwerk",
@@ -5802,7 +5809,8 @@
         "many": "{count, plural, one {# alarm stopped} other {# alarms stopped}}",
         "dismiss": "Dismiss"
       }
-    }
+    },
+    "lastReached": "Last reached {when}."
   },
   "catalogue": {
     "title": "Things in your house",

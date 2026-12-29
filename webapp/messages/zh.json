@@ -36,7 +36,10 @@
     "confirmDeleteGiftBody": "它将从这个生日中移除。此操作无法撤销。",
     "httpsGuide": "如何启用 HTTPS",
     "copyFailed": "无法复制。请手动选择文本并复制。",
-    "close": "关闭"
+    "close": "关闭",
+    "momentToday": "今天 {time}",
+    "momentYesterday": "昨天 {time}",
+    "momentOn": "{date} {time}"
   },
   "components": {
     "back": "返回",
@@ -2420,7 +2423,8 @@
       "safetyAlertsHint": "当 Home Assistant 中的烟雾、漏水、燃气或一氧化碳传感器触发时，每块屏幕都会唤醒并在顶部显示，直到传感器恢复正常。无法在屏幕上关闭。",
       "burglarAlertsHeading": "防盗警报",
       "burglarAlertsHint": "当 Home Assistant 中的警报面板被触发时，每块屏幕都会唤醒并在顶部显示，直到警报结束。在那里无法关闭提示，也无法撤防。",
-      "safetyAlertsSaveFailed": "无法保存。请重试。"
+      "safetyAlertsSaveFailed": "无法保存。请重试。",
+      "lastReachedLabel": "上次连接成功"
     },
     "homeassistantRooms": {
       "backAria": "返回",
@@ -3911,7 +3915,7 @@
       "createInvalid": "请为令牌填写不超过 100 个字符的名称，并至少选择一项权限。",
       "retry": "重试",
       "created": "创建于 {date}",
-      "lastUsed": "上次使用 {date}",
+      "lastUsed": "上次使用：{when}",
       "neverUsed": "从未使用",
       "revoke": "撤销",
       "revokeAria": "撤销令牌 {name}",
@@ -3944,7 +3948,10 @@
       "trustFailed": "无法更改。请重试。",
       "trustPinInvalid": "这个 PIN 不对。",
       "trustRateLimited": "错误次数过多。请在 {minutes} 分钟后再试。",
-      "trustPinRequired": "先设置一个设置 PIN。没有 PIN，没有助手可以被信任。"
+      "trustPinRequired": "先设置一个设置 PIN。没有 PIN，没有助手可以被信任。",
+      "usedLastHour": "过去一小时内使用过",
+      "quietTitle": "已 {days, plural, other {# 天}}没有动静",
+      "quietBody": "此前该令牌一直在定期使用。请检查该程序是否仍在运行并能连接到 Tiedenwerk。如果不再需要，请将其撤销。"
     },
     "itemIntegrationTokensLabel": "集成令牌",
     "itemIntegrationTokensDescription": "让 Home Assistant 和其他程序与 Tiedenwerk 通信",
@@ -5802,7 +5809,8 @@
         "many": "{count, plural, other {# 个警报已解除}}",
         "dismiss": "关闭"
       }
-    }
+    },
+    "lastReached": "上次连接成功：{when}。"
   },
   "catalogue": {
     "title": "家里的物品",

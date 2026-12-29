@@ -136,6 +136,27 @@ export function isHaUnreachable(check: { data?: HAConnectionState; isError: bool
   return check.isError || check.data === "unreachable";
 }
 
+/**
+ * When the server last had a good answer from Home Assistant, ISO; null when
+ * that is not known (/api/homeassistant/contact). Asks Home Assistant nothing.
+ */
+export function useHaLastReached(enabled = true) {
+  const { family } = useFamilyStore();
+
+  return useQuery({
+    queryKey: ["ha-last-reached", family?.id],
+    queryFn: async (): Promise<string | null> => {
+      const response = await fetch(`/api/homeassistant/contact?family_id=${family!.id}`);
+      if (!response.ok) throw new Error("Failed to fetch the last contact");
+      return ((await response.json()) as { last_reached: string | null }).last_reached;
+    },
+    enabled: enabled && !!family?.id,
+    retry: false,
+    staleTime: 10_000,
+    refetchInterval: 60_000,
+  });
+}
+
 // Hook to test Home Assistant connection before saving
 export function useTestHomeAssistantConnection() {
   return useMutation({

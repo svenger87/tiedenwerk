@@ -274,6 +274,10 @@
     "uploaded_at",
     "width"
   ],
+  "home_assistant_contact": [
+    "family_id",
+    "reached_at"
+  ],
   "instance_settings": [
     "key",
     "updated_at",
@@ -328,6 +332,7 @@
     "resource",
     "revoked_at",
     "scopes",
+    "steady_since",
     "token_hash",
     "trusted_at",
     "trusted_by_device_id"

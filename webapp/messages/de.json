@@ -36,7 +36,10 @@
     "confirmDeleteGiftBody": "Sie wird von diesem Geburtstag entfernt. Das lässt sich nicht rückgängig machen.",
     "httpsGuide": "So bekommst du HTTPS",
     "copyFailed": "Kopieren nicht möglich. Markiere den Text und kopiere ihn von Hand.",
-    "close": "Schließen"
+    "close": "Schließen",
+    "momentToday": "heute um {time}",
+    "momentYesterday": "gestern um {time}",
+    "momentOn": "am {date} um {time}"
   },
   "components": {
     "back": "Zurück",
@@ -2420,7 +2423,8 @@
       "safetyAlertsHint": "Schlägt in Home Assistant ein Rauch-, Wasser-, Gas- oder Kohlenmonoxid-Melder an, wacht jeder Bildschirm auf und zeigt es oben an, bis der Melder wieder ruhig ist. Am Bildschirm lässt es sich nicht wegklicken.",
       "burglarAlertsHeading": "Einbruchalarm",
       "burglarAlertsHint": "Löst eine Alarmanlage in Home Assistant aus, wacht jeder Bildschirm auf und zeigt es oben an, bis der Alarm vorbei ist. Wegklicken lässt es sich dort nicht, und die Anlage lässt sich dort nicht deaktivieren.",
-      "safetyAlertsSaveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal."
+      "safetyAlertsSaveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal.",
+      "lastReachedLabel": "Zuletzt erreicht"
     },
     "homeassistantRooms": {
       "backAria": "Zurück",
@@ -3911,7 +3915,7 @@
       "createInvalid": "Gib dem Token einen Namen mit höchstens 100 Zeichen und mindestens eine Berechtigung.",
       "retry": "Erneut versuchen",
       "created": "Erstellt am {date}",
-      "lastUsed": "zuletzt genutzt am {date}",
+      "lastUsed": "zuletzt genutzt {when}",
       "neverUsed": "nie genutzt",
       "revoke": "Widerrufen",
       "revokeAria": "Token {name} widerrufen",
@@ -3944,7 +3948,10 @@
       "trustFailed": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
       "trustPinInvalid": "Diese PIN stimmt nicht.",
       "trustRateLimited": "Zu viele falsche Versuche. Versuche es in {minutes, plural, one {# Minute} other {# Minuten}} noch einmal.",
-      "trustPinRequired": "Lege zuerst eine Einstellungs-PIN fest. Ohne sie kann keinem Assistenten vertraut werden."
+      "trustPinRequired": "Lege zuerst eine Einstellungs-PIN fest. Ohne sie kann keinem Assistenten vertraut werden.",
+      "usedLastHour": "in der letzten Stunde genutzt",
+      "quietTitle": "Seit {days, plural, one {einem Tag} other {# Tagen}} still",
+      "quietBody": "Vorher war dieses Token regelmäßig im Einsatz. Sieh nach, ob das Programm noch läuft und Tiedenwerk erreicht. Brauchst du es nicht mehr, widerrufe es."
     },
     "itemIntegrationTokensLabel": "Integrations-Tokens",
     "itemIntegrationTokensDescription": "Home Assistant und andere Programme mit Tiedenwerk sprechen lassen",
@@ -5802,7 +5809,8 @@
         "many": "{count, plural, one {# Alarm vorbei} other {# Alarme vorbei}}",
         "dismiss": "Schließen"
       }
-    }
+    },
+    "lastReached": "Zuletzt erreicht {when}."
   },
   "catalogue": {
     "title": "Dinge im Haus",

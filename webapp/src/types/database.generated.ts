@@ -1152,6 +1152,29 @@ export type Database = {
           },
         ]
       }
+      home_assistant_contact: {
+        Row: {
+          family_id: string
+          reached_at: string
+        }
+        Insert: {
+          family_id: string
+          reached_at: string
+        }
+        Update: {
+          family_id?: string
+          reached_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "home_assistant_contact_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: true
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       instance_settings: {
         Row: {
           key: string
@@ -1337,6 +1360,7 @@ export type Database = {
           resource: string | null
           revoked_at: string | null
           scopes: string[]
+          steady_since: string | null
           token_hash: string
           trusted_at: string | null
           trusted_by_device_id: string | null
@@ -1357,6 +1381,7 @@ export type Database = {
           resource?: string | null
           revoked_at?: string | null
           scopes?: string[]
+          steady_since?: string | null
           token_hash: string
           trusted_at?: string | null
           trusted_by_device_id?: string | null
@@ -1377,6 +1402,7 @@ export type Database = {
           resource?: string | null
           revoked_at?: string | null
           scopes?: string[]
+          steady_since?: string | null
           token_hash?: string
           trusted_at?: string | null
           trusted_by_device_id?: string | null
