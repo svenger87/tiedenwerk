@@ -253,6 +253,38 @@ test.describe("a camera with a small stream", () => {
     expect(first.closed).toBe(true);
   });
 
+  test("High with a large stream that comes and drops each time tries it less and less often", async () => {
+    test.setTimeout(120_000);
+    await mount(small, "low");
+    await dom.wait(1_500);
+    await choose("high");
+    for (let i = 0; i < 4; i++) {
+      await until(() => qualities().filter((q) => q === "high").length === i + 1, 40_000);
+      expect(qualities()).toEqual(["low", ...Array.from({ length: i }, () => ["high", "low"]).flat(), "high"]);
+      const large = FakePeer.all.at(-1)!;
+      await until(() => onScreen() === large);
+      await dom.wait(500);
+      await drop(large);
+    }
+    // How long the small picture was left alone each time: 2, 4 and 8 seconds.
+    const left = [2, 4, 6].map((i) => askedAt[i + 1] - askedAt[i]);
+    for (const [i, least] of [2_000, 4_000, 8_000].entries()) expect(left[i]).toBeGreaterThanOrEqual(least - 20);
+  });
+
+  for (const choice of ["auto", "low"] as const) {
+    test(`${choice}: a short drop soon after the small stream came up asks for the small one again`, async () => {
+      test.setTimeout(60_000);
+      if (choice === "auto") answer = (quality) => ({ status: 200, stream: quality === "high" ? "large" : "small" });
+      await mount(small, choice);
+      await dom.wait(4_000);
+      await drop(FakePeer.all[0]);
+      await until(() => asked.length === 2);
+      await dom.wait(3_000);
+      expect(qualities()).toEqual([choice, "low"]);
+      expect(onScreen()).toBe(FakePeer.all[1]);
+    });
+  }
+
   test("a large stream too much for the line gives the small one back that made room for it", async () => {
     test.setTimeout(60_000);
     answer = (quality) => ({ status: 200, stream: quality === "high" ? "large" : "small" });

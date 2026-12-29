@@ -205,8 +205,8 @@ export function createStreamSwitch(choice: QualityChoice, hooks: SwitchHooks): S
       measured = pc;
       tell({ type: "shown", stream, at: hooks.now() });
     }
-    // Nothing to find out where the choice is fixed.
-    if (state.choice === "auto") {
+    // Nothing to find out where the choice is fixed, but whether Low has its picture.
+    if (state.choice === "auto" || (state.choice === "low" && !state.pictured)) {
       const sample = await sampleOf(pc);
       if (disposed || measured !== pc || hooks.current() !== pc || !hooks.visible()) return;
       if (sample) tell({ type: "measured", sample });

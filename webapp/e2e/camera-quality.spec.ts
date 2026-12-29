@@ -224,7 +224,38 @@ test.describe("choices and what does not come", () => {
     const auto = nextQuality(state, { type: "choose", choice: "auto", at });
     expect(wantedStream(nextQuality(auto, { type: "choose", choice: "high", at }), at)).toBe("large");
     const came = nextQuality(state, { type: "shown", stream: "large", at, picture: true });
-    expect([came.largeTries, wantedStream(came, at)]).toEqual([0, "large"]);
+    expect(wantedStream(came, at)).toBe("large");
+    // Up for half a minute, it starts over with the short waits.
+    expect(nextQuality(came, { type: "lost", stream: "large", at: at + QUALITY.ranMs }).largeTries).toBe(0);
+  });
+  test("High with a large stream that comes and stalls each time: the tries get rarer too", () => {
+    let state = nextQuality({ ...on("small"), awakeAt: -9_000 }, { type: "choose", choice: "high", at: 1_000 });
+    let at = 1_000;
+    for (const wait of [2_000, 4_000, 8_000, 15_000, 30_000, 30_000]) {
+      expect(wantedStream(state, at)).toBe("large");
+      state = nextQuality(state, { type: "shown", stream: "large", at, picture: true });
+      state = nextQuality(state, { type: "lost", stream: "large", at: at + 9_500 });
+      expect(requestedQuality(state)).toBe("low");
+      at += 13_500;
+      state = nextQuality(state, { type: "shown", stream: "small", at });
+      expect([wantedStream(state, at + wait - 1), wantedStream(state, at + wait)], `${wait} ms`).toEqual(["small", "large"]);
+      at += wait;
+    }
+  });
+  test("a small stream that had its picture is asked for once more after a short drop, not twice", () => {
+    for (const choice of ["auto", "low"] as const) {
+      let state = nextQuality({ ...on("large", 0, choice), weak: true, awakeAt: -9_000 }, { type: "shown", stream: "small", at: 6_000, picture: true });
+      state = nextQuality(state, { type: "lost", stream: "small", at: 18_000 });
+      expect(requestedQuality(state), choice).toBe("low");
+      // Its picture seen by looking at the connection counts the same.
+      state = nextQuality(state, { type: "shown", stream: "small", at: 20_000 });
+      for (const sample of good(20_000, 5)) state = look(state, sample);
+      expect(requestedQuality(nextQuality(state, { type: "lost", stream: "small", at: 32_000 })), choice).toBe("high");
+      // One that ran for a while in between has its second chance again.
+      const ran = nextQuality(state, { type: "lost", stream: "small", at: 60_000 });
+      const back = nextQuality(ran, { type: "shown", stream: "small", at: 62_000, picture: true });
+      expect(requestedQuality(nextQuality(back, { type: "lost", stream: "small", at: 70_000 })), choice).toBe("low");
+    }
   });
   test("coming back to the page starts the measuring afresh", () => {
     let state = on("large", 0);

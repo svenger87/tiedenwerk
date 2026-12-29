@@ -122,6 +122,10 @@ export interface QualityState {
   /** The stream on screen; null before the first one. */
   shown: CameraStream | null;
   shownAt: number;
+  /** It has brought a picture. */
+  pictured: boolean;
+  /** The small stream was lost soon after its picture came, and asked for once more. */
+  smallDropped: boolean;
   meter: Meter;
   /** The last bad look, or when looking began. */
   badAt: number;
@@ -157,7 +161,7 @@ export type QualityEvent =
 
 export function startQuality(choice: QualityChoice, at: number): QualityState {
   return {
-    choice, shown: null, shownAt: at, meter: freshMeter(at), badAt: at, weak: false, largeTries: 0, trying: false,
+    choice, shown: null, shownAt: at, pictured: false, smallDropped: false, meter: freshMeter(at), badAt: at, weak: false, largeTries: 0, trying: false,
     smallTries: 0, smallAgainAt: 0, largeAgainAt: 0, reopening: null, awakeAt: at,
     next: choice === "auto" ? null : choice === "low" ? "small" : "large",
   };
@@ -177,7 +181,7 @@ export function nextQuality(state: QualityState, event: QualityEvent): QualitySt
       const fresh = startQuality(event.choice, event.at);
       return {
         ...fresh,
-        shown: state.shown, shownAt: state.shownAt, awakeAt: state.awakeAt,
+        shown: state.shown, shownAt: state.shownAt, pictured: state.pictured, awakeAt: state.awakeAt,
         next: fresh.next ?? state.shown,
         // Automatic from the small stream: the large one is tried at once.
         badAt: event.at - QUALITY.quietMs,
@@ -191,16 +195,15 @@ export function nextQuality(state: QualityState, event: QualityEvent): QualitySt
       const gone = state.reopening?.stream === event.stream ? null : state.reopening;
       const outage = gone?.ran && gone.stream === "large" && state.choice === "auto";
       const before = gone && !outage ? nextQuality(state, { type: "missed", stream: gone.stream, at: event.at }) : state;
-      const lasts = event.stream === "large" && event.picture && state.choice === "high";
       return {
         ...before,
         reopening: null,
-        shown: event.stream, shownAt: event.at, next: event.stream, meter: freshMeter(event.at), badAt: event.at,
+        shown: event.stream, shownAt: event.at, pictured: event.picture ?? false, next: event.stream, meter: freshMeter(event.at), badAt: event.at,
         weak: event.stream === "small" && before.weak,
         trying: event.stream === "large" && state.shown === "small",
         // It came up, looked good, and did not last.
         smallTries: event.stream === "small" && event.picture ? 0 : before.smallTries,
-        largeTries: lasts ? 0 : before.largeTries + (event.stream === "small" && before.trying && state.choice === "auto" ? 1 : 0),
+        largeTries: before.largeTries + (event.stream === "small" && before.trying && state.choice === "auto" ? 1 : 0),
       };
     }
 
@@ -211,6 +214,7 @@ export function nextQuality(state: QualityState, event: QualityEvent): QualitySt
       return {
         ...state,
         meter,
+        pictured: state.pictured || meter.seen,
         badAt: bad ? event.sample.at : state.badAt,
         weak: state.weak || (state.choice === "auto" && isWeak(meter)),
         largeTries: held ? 0 : state.largeTries,
@@ -237,9 +241,17 @@ export function nextQuality(state: QualityState, event: QualityEvent): QualitySt
       if (state.reopening) return { ...state, next: otherStream(event.stream) };
       // A long-running connection that dropped says nothing against its
       // stream, nor does one that ended while nobody was looking.
-      const ran = event.at - state.awakeAt < 1_000 || (event.stream === state.shown && event.at - state.shownAt >= QUALITY.ranMs);
+      const held = event.stream === state.shown && event.at - state.shownAt >= QUALITY.ranMs;
+      // The small one is there for lines that drop: once its picture came, a
+      // short run is enough. Only once in a row, or one that keeps stalling
+      // would never give way.
+      const dropped = event.stream === "small" && state.shown === "small" && state.pictured && !held;
+      const ran = event.at - state.awakeAt < 1_000 || held || (dropped && !state.smallDropped);
       return {
         ...state,
+        smallDropped: dropped,
+        // With High a large one that comes and does not hold counts as a failed try.
+        largeTries: held && event.stream === "large" && state.choice === "high" ? 0 : state.largeTries,
         reopening: { stream: event.stream, ran },
         next: ran ? event.stream : otherStream(event.stream),
         smallTries: ran && event.stream === "small" ? 0 : state.smallTries,
