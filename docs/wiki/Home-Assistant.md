@@ -149,7 +149,7 @@ A certificate you signed yourself has to be known to the Tiedenwerk container (`
 
 Locking, arming, closing and stopping never ask. The server checks it, so it holds for the tiles, the Home menu, favourites and the details alike. Having Settings open on that screen does not replace the PIN.
 
-Scenes, scripts and automations are looked into: one that does any of this asks, one that locks up does not. If Home Assistant does not show what is in a script (a blueprint, or a token without administrator rights for scenes), it asks. Two things it cannot know: what a switch or a button drives, and what is in a scene of another system, such as a Hue bridge. Those do not ask.
+Scenes, scripts and automations are looked into: one that does any of this asks, one that locks up does not. If Home Assistant does not show what is in a script (a blueprint, or a token without administrator rights for scenes), it asks. So does a command or a step that does not name its target: a whole area, a label, "all" or a template. Groups are looked into as well. Two things it cannot know: what a switch or a button drives, and what is in a scene of another system, such as a Hue bridge. Those do not ask.
 
 It is for Tiedenwerk's screens. AI assistants ask for the PIN on a screen anyway, unless you trust them ([details](AI-Assistants-Permissions-and-Safety)), and a [Home Assistant dashboard shown as a tab](#home-assistant-dashboards-as-tabs) follows Home Assistant's own rules.
 

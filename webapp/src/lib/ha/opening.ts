@@ -42,7 +42,8 @@ export function callTargets(call: OpeningCall): { ids: string[]; unclear: boolea
   const data = isObject(call.service_data) ? call.service_data : {};
   const target = isObject(data.target) ? data.target : {};
   const ids: string[] = [];
-  let unclear = false;
+  // A target in one piece of template text could be anything.
+  let unclear = data.target !== undefined && data.target !== null && !isObject(data.target);
   for (const value of [call.entity_id, data.entity_id, target.entity_id]) {
     if (value === undefined || value === null || value === "none") continue;
     for (const id of Array.isArray(value) ? value : String(value).split(",")) {
@@ -53,6 +54,26 @@ export function callTargets(call: OpeningCall): { ids: string[]; unclear: boolea
   }
   for (const key of OTHER_TARGETS) if (data[key] !== undefined || target[key] !== undefined) unclear = true;
   return { ids, unclear: unclear || ids.length === 0 };
+}
+
+type StateOf = (entityId: string) => Target | undefined;
+
+/** As callTargets, with every group replaced by what is in it. A group whose members are not known is unclear. */
+function reached(call: OpeningCall, stateOf: StateOf): { ids: string[]; unclear: boolean } {
+  const named = callTargets(call);
+  const ids = new Set<string>();
+  const groups = new Set<string>();
+  let unclear = named.unclear;
+  const add = (id: string) => {
+    if (!id.startsWith("group.")) return void ids.add(id);
+    if (groups.has(id)) return;
+    groups.add(id);
+    const inside = stateOf(id)?.attributes.entity_id;
+    if (Array.isArray(inside)) for (const member of inside) add(String(member));
+    else unclear = true;
+  };
+  named.ids.forEach(add);
+  return { ids: [...ids], unclear };
 }
 
 /** Lowering a door that is open to 80 to 20 is closing it. */
@@ -67,22 +88,17 @@ function movesUp(wanted: unknown, current: unknown): boolean {
  * Does this call open something? `stateOf` answers with what Home Assistant
  * reports for an entity; one it does not know counts as something that opens.
  *
- * A scene, a script or an automation is not judged here: what is in it is
- * looked up on the server.
+ * What is in a scene, a script or an automation is looked up on the server
+ * (runsOf); a call that does not say which one it runs counts as opening.
  */
-export function opensSomething(call: OpeningCall, stateOf: (entityId: string) => Target | undefined): boolean {
+export function opensSomething(call: OpeningCall, stateOf: StateOf): boolean {
   const { domain, service } = call;
   const data = isObject(call.service_data) ? call.service_data : {};
   if (domain === "lock") return service === "unlock" || service === "open";
   if (domain === "alarm_control_panel") return service === "alarm_disarm";
 
-  /** The covers it moves that somebody could walk in through; one that is not clear counts. */
-  const { ids, unclear } = callTargets(call);
-  const members = (id: string, seen: string[] = []): string[] => {
-    const inside = id.startsWith("group.") && !seen.includes(id) ? stateOf(id)?.attributes.entity_id : undefined;
-    return Array.isArray(inside) ? inside.flatMap((m) => members(String(m), [...seen, id])) : [id];
-  };
-  const all = ids.flatMap((id) => members(id));
+  const { ids: all, unclear } = reached(call, stateOf);
+  /** The covers it moves that somebody could walk in through. */
   const guarded = all.filter((id) => (domain === "cover" || domainOf(id) === "cover") && !isHarmlessCover(stateOf(id)?.attributes.device_class));
 
   if (domain === "cover") {
@@ -101,21 +117,25 @@ export function opensSomething(call: OpeningCall, stateOf: (entityId: string) =>
   // Home Assistant's generic pair goes to each entity's own domain. Which way
   // that turns a lock is not worth guessing at.
   if (domain === "homeassistant" && (service === "turn_on" || service === "turn_off" || service === "toggle")) {
-    return guarded.length > 0 || all.some((id) => domainOf(id) === "lock" || domainOf(id) === "alarm_control_panel");
+    return unclear || guarded.length > 0 || all.some((id) => domainOf(id) === "lock" || domainOf(id) === "alarm_control_panel");
   }
-  return false;
+  return runsNamed(call) && unclear;
 }
 
-/** The scenes, scripts and automations a call runs, whose content decides. */
-export function runsOf(call: OpeningCall): string[] {
-  const { domain, service } = call;
-  const { ids } = callTargets(call);
-  if (domain === "script" && !["turn_on", "turn_off", "toggle", "reload"].includes(service)) return [`script.${service}`];
-  const runs =
+/** Does it run the scenes, scripts or automations it names? */
+function runsNamed({ domain, service }: OpeningCall): boolean {
+  return (
     (domain === "scene" && service === "turn_on") ||
     (domain === "script" && (service === "turn_on" || service === "toggle")) ||
     (domain === "automation" && service === "trigger") ||
-    (domain === "homeassistant" && (service === "turn_on" || service === "toggle"));
-  if (!runs) return [];
-  return ids.filter((id) => ["scene", "script"].includes(domainOf(id)) || (domain === "automation" && domainOf(id) === "automation"));
+    (domain === "homeassistant" && (service === "turn_on" || service === "toggle"))
+  );
+}
+
+/** The scenes, scripts and automations a call runs, in groups too, whose content decides. */
+export function runsOf(call: OpeningCall, stateOf: StateOf): string[] {
+  const { domain, service } = call;
+  if (domain === "script" && !["turn_on", "turn_off", "toggle", "reload"].includes(service)) return [`script.${service}`];
+  if (!runsNamed(call)) return [];
+  return reached(call, stateOf).ids.filter((id) => ["scene", "script"].includes(domainOf(id)) || (domain === "automation" && domainOf(id) === "automation"));
 }

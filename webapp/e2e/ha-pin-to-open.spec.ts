@@ -192,6 +192,89 @@ test.describe("what is in a scene, a script or an automation decides", () => {
     expect(await outcome(call("script.turn_off", "script.test"))).toBe("goes");
   });
 
+  test("a call that does not name what it runs asks; groups are looked into", async () => {
+    const unlock = { sequence: [{ action: "lock.unlock", target: { entity_id: "lock.front" } }] };
+    const light = { sequence: [{ action: "light.turn_on", target: { entity_id: "light.hall" } }] };
+    ha.put("scene.house", "2026", { entity_id: ["lock.front"], id: "17" });
+    ha.scenes["17"] = { entities: { "lock.front": "unlocked" } };
+    ha.put("scene.lights", "2026", { entity_id: ["light.hall"], id: "1" });
+    for (const id of ["script.open", "automation.open"]) scripts[id] = unlock;
+    for (const id of ["script.light", "automation.light"]) scripts[id] = light;
+    for (const id of Object.keys(scripts)) ha.put(id, "off");
+    const group = (name: string, ...members: string[]) => ha.put(`group.${name}`, "off", { entity_id: members });
+    group("scenes", "scene.house");
+    group("scripts", "script.light", "script.open");
+    group("automations", "automation.open");
+    group("garage", "cover.garage");
+    group("nested", "light.hall", "group.scripts", "group.nested");
+    group("harmless", "light.hall", "script.light", "scene.lights", "automation.light", "cover.blind", "group.harmless");
+
+    const asks = [
+      ...["scene.turn_on", "script.turn_on", "automation.trigger", "homeassistant.turn_on", "homeassistant.turn_off"].flatMap((service) => [
+        call(service),
+        call(service, undefined, { entity_id: "all" }),
+        ...["area_id", "device_id", "floor_id", "label_id"].flatMap((key) => [
+          call(service, undefined, { [key]: "hall" }),
+          call(service, undefined, { target: { [key]: ["hall"] } }),
+        ]),
+        call(service, "group.not_known"),
+      ]),
+      call("scene.turn_on", "scene.lights", { area_id: "hall" }),
+      call("scene.turn_on", "group.scenes"),
+      call("script.turn_on", "group.scripts"),
+      call("script.turn_on", "group.nested"),
+      call("automation.trigger", "group.automations"),
+      ...["scene.house", "script.open", "group.scenes", "group.scripts", "group.nested", "group.garage"].map((id) => call("homeassistant.turn_on", id)),
+    ];
+    for (const c of asks) expect(await outcome(c), JSON.stringify(c)).toBe("403 pin_required");
+    expect(await outcome({ ...call("scene.turn_on", undefined, { entity_id: "all" }), pin: PIN })).toBe("goes");
+
+    const goes = [
+      call("scene.turn_on", "scene.lights"),
+      call("script.turn_on", "script.light"),
+      call("automation.trigger", "automation.light"),
+      call("homeassistant.turn_on", "light.hall"),
+      call("homeassistant.turn_off", "light.hall"),
+      call("light.turn_off", undefined, { area_id: "hall" }),
+      ...["scene.turn_on", "script.turn_on", "automation.trigger", "homeassistant.turn_on", "homeassistant.turn_off"].map((s) => call(s, "group.harmless")),
+    ];
+    for (const c of goes) expect(await outcome(c), JSON.stringify(c)).toBe("goes");
+  });
+
+  test("a step that does not say what it does asks", async () => {
+    ha.put("scene.lights", "2026", { entity_id: ["light.hall"], id: "1" });
+    const template = "{{ which }}";
+    const unclear: unknown[] = [
+      { action: "scene.turn_on", target: { entity_id: template } },
+      { scene: template },
+      { action: "script.turn_on", entity_id: template },
+      { action: "automation.trigger", target: { label_id: "evening" } },
+      { action: "homeassistant.turn_on", target: { entity_id: template } },
+      { action: "homeassistant.toggle", target: { area_id: "drive" } },
+      { action: "scene.turn_on", data: "{{ { 'entity_id': which } }}" },
+      { action: "scene.turn_on", target: template },
+      { action: "scene.turn_on", target: { entity_id: "scene.lights" }, data: template },
+      { action: "scene.apply", data: { entities: template } },
+      { action: "scene.apply", data: { entities: { "Lock.Front": "unlocked" } } },
+      { action: "Lock.Unlock", target: { entity_id: "lock.front" } },
+      { action: " lock.unlock ", target: { entity_id: "lock.front" } },
+      { service_template: template },
+      { action: "not a service" },
+    ];
+    for (const step of unclear) expect(await script([step]), JSON.stringify(step)).toBe("403 pin_required");
+    expect(
+      await script([
+        { action: "Light.Turn_On", target: { entity_id: template } },
+        { action: "scene.turn_on", target: { entity_id: "scene.lights" } },
+        { action: "scene.apply", data: { entities: { "lock.front": "locked", "light.hall": "on" } } },
+        // An answer to a notification, not a step.
+        { wait_for_trigger: [{ trigger: "event", event_type: "mobile_app_notification_action", event_data: { action: "YES_{{ context.id }}" } }] },
+        { event: "said", event_data: { action: "Good night" } },
+        { variables: { action: "Good night" } },
+      ]),
+    ).toBe("goes");
+  });
+
   test("a script that closes up, or only waits for a door, does not", async () => {
     expect(
       await script([

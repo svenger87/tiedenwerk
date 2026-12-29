@@ -91,6 +91,12 @@ const live: OpeningDeps = {
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isMissing = (v: unknown) => v === undefined || v === null;
+/** What is beside a script's steps, not among them: an event's own "action" field is no step. */
+const NOT_STEPS: ReadonlySet<string> = new Set([
+  "trigger", "triggers", "wait_for_trigger", "condition", "conditions", "data", "data_template", "target",
+  "event_data", "event_data_template", "variables", "trigger_variables", "fields", "metadata", "for_each",
+]);
 const SERVICE = /^([a-z0-9_]+)\.([a-z0-9_]+)$/;
 
 /** A device action as the script editor writes it: `{ device_id, domain: "lock", type: "unlock" }`. */
@@ -113,7 +119,7 @@ class Inspection {
 
   async opens(call: OpeningCall, depth = 0): Promise<boolean> {
     if (opensSomething(call, this.stateOf)) return true;
-    for (const id of runsOf(call)) if (await this.runOpens(id, depth)) return true;
+    for (const id of runsOf(call, this.stateOf)) if (await this.runOpens(id, depth)) return true;
     return false;
   }
 
@@ -149,12 +155,12 @@ class Inspection {
     return !entities || relevant.some((id) => this.leavesOpen(id, entities[id]));
   }
 
-  private canOpen(id: string): boolean {
+  private canOpen(id: string, groups: string[] = []): boolean {
     const domain = id.split(".")[0];
     if (domain === "lock" || domain === "alarm_control_panel") return true;
     if (domain === "cover") return !isHarmlessCover(this.byId.get(id)?.attributes.device_class);
-    const inside = domain === "group" ? this.byId.get(id)?.attributes.entity_id : undefined;
-    return Array.isArray(inside) && inside.some((m) => typeof m === "string" && !m.startsWith("group.") && this.canOpen(m));
+    const inside = domain === "group" && !groups.includes(id) ? this.byId.get(id)?.attributes.entity_id : undefined;
+    return Array.isArray(inside) && inside.some((m) => typeof m === "string" && this.canOpen(m, [...groups, id]));
   }
 
   /** The state a scene puts this entity in: locked, armed and closed are the only ones that do not open it. */
@@ -178,18 +184,22 @@ class Inspection {
     if ("use_blueprint" in node) return true;
     if (node.enabled === false) return false;
 
-    const name = typeof node.action === "string" ? node.action : node.service;
-    if (typeof name === "string") {
-      if (/[{][{%]/.test(name)) return true;
+    const written = [node.action, node.service, node.service_template].find((v) => typeof v === "string");
+    // Home Assistant reads "Lock.Unlock" as lock.unlock.
+    const name = typeof written === "string" ? written.trim().toLowerCase() : "";
+    if (name) {
       const [, domain, service] = SERVICE.exec(name) ?? [];
-      if (domain) {
-        const data = { ...(isObject(node.data_template) ? node.data_template : {}), ...(isObject(node.data) ? node.data : {}) };
-        const service_data = { ...data, target: node.target ?? data.target };
-        if (await this.opens({ domain, service, entity_id: node.entity_id, service_data }, depth + 1)) return true;
-        if (domain === "scene" && service === "apply" && isObject(data.entities)) {
-          const entities = data.entities;
-          if (Object.keys(entities).some((id) => this.canOpen(id) && this.leavesOpen(id, entities[id]))) return true;
-        }
+      // A template, or something else that does not say what it calls.
+      if (!domain) return true;
+      const parts = [node.data, node.data_template, node.target];
+      const inOnePiece = parts.find((v) => !isMissing(v) && !isObject(v));
+      const data: Record<string, unknown> = Object.assign({}, ...parts.slice(0, 2).filter(isObject));
+      const service_data = { ...data, target: inOnePiece ?? node.target ?? data.target };
+      if (await this.opens({ domain, service, entity_id: node.entity_id, service_data }, depth + 1)) return true;
+      if (domain === "scene" && service === "apply") {
+        const { entities } = data;
+        if (inOnePiece !== undefined || !isObject(entities)) return true;
+        if (Object.entries(entities).some(([id, wanted]) => this.canOpen(id.toLowerCase()) && this.leavesOpen(id.toLowerCase(), wanted))) return true;
       }
     }
     if (typeof node.device_id === "string" && typeof node.type === "string" && DEVICE_OPENS[String(node.domain)]?.includes(node.type)) {
@@ -199,7 +209,7 @@ class Inspection {
     if (typeof node.scene === "string" && (await this.opens({ domain: "scene", service: "turn_on", entity_id: node.scene }, depth + 1))) return true;
 
     for (const [key, value] of Object.entries(node)) {
-      if (key === "trigger" || key === "triggers" || key === "condition" || key === "conditions" || key === "data") continue;
+      if (NOT_STEPS.has(key)) continue;
       if (typeof value === "object" && (await this.stepsOpen(value, depth))) return true;
     }
     return false;
@@ -220,7 +230,8 @@ export async function callOpens(
 ): Promise<boolean> {
   // Unlocking and disarming need no look at the house.
   if (opensSomething(call, () => undefined) && (call.domain === "lock" || call.domain === "alarm_control_panel")) return true;
-  if (runsOf(call).length === 0 && !opensSomething(call, () => undefined)) return false;
+  // A group or a target that is not clear counts as opening here, so it goes on to the look.
+  if (!opensSomething(call, () => undefined) && runsOf(call, () => undefined).length === 0) return false;
   // Home Assistant not readable: every cover counts as one that opens.
   const states = await deps.states(familyId).catch(() => [] as HaState[]);
   return new Inspection(states, (entity) => deps.contents(connection, entity)).opens(call);
