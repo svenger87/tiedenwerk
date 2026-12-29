@@ -23,15 +23,22 @@ export function listenToMedia(
       act(message);
     });
 
+  /** Asks again even while a first reading is under way, which TanStack Query would only join. */
+  const queueChanged = (...id: string[]) => {
+    const queryKey = ["media-queue", ...id];
+    void queryClient.cancelQueries({ queryKey });
+    void queryClient.invalidateQueries({ queryKey });
+  };
+
   on<{ up: boolean }>("media_live", ({ up }) => {
     useRealtimeStatusStore.setState({ mediaLive: up });
-    void queryClient.invalidateQueries({ queryKey: ["media-queue"] });
+    queueChanged();
   });
   on<MediaLivePush>("media", ({ players, queues }) => {
     const queryKey = ["media-states", familyId];
     // A reading on its way is older than this.
     void queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, Object.fromEntries(players.map((p) => [p.id, p])));
-    for (const id of queues) void queryClient.invalidateQueries({ queryKey: ["media-queue", id] });
+    for (const id of queues) queueChanged(id);
   });
 }

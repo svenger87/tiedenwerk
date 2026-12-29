@@ -44,6 +44,7 @@ test.describe("Music Assistant's changes on the family's stream", () => {
   /** Holds an answer back until it is called. */
   let gate: Promise<void> | null;
   let intervals: number[];
+  let failing: boolean;
   const realFetch = globalThis.fetch;
   const realSetInterval = globalThis.setInterval;
   const g = globalThis as { EventSource?: unknown };
@@ -55,6 +56,7 @@ test.describe("Music Assistant's changes on the family's stream", () => {
     states = queues = 0;
     title = "alt";
     gate = null;
+    failing = false;
     intervals = [];
     g.EventSource = FakeEventSource;
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
@@ -63,13 +65,16 @@ test.describe("Music Assistant's changes on the family's stream", () => {
       const url = String(input);
       if (url === "/api/media-players/states") {
         states++;
+        if (failing) return new Response(null, { status: 503 });
         const body = { players: [player(title)] };
         if (gate) await gate;
         return Response.json(body);
       }
       if (url.endsWith("/command")) {
-        queues++;
-        return Response.json({ items: [{ queue_item_id: "q", name: "Eintrag " + queues, current: true, locked: true }], remaining: 0 });
+        const entry = "Eintrag " + ++queues;
+        if (failing) return new Response(null, { status: 502 });
+        if (gate) await gate;
+        return Response.json({ items: [{ queue_item_id: "q", name: entry, current: true, locked: true }], remaining: 0 });
       }
       return Response.json({ value: null });
     }) as typeof fetch;
@@ -165,6 +170,44 @@ test.describe("Music Assistant's changes on the family's stream", () => {
     expect(queues).toBe(before);
     await push("neu", ["p1"]);
     await until(() => !!dom.document.body.textContent?.includes("Eintrag " + (before + 1)));
+  });
+
+  test("a queue that changes while it is first read is read again", async () => {
+    let open = () => {};
+    for (const change of [() => push("neu", ["p1"]), () => FakeEventSource.last.send("media_live", { up: true })]) {
+      gate = new Promise((r) => (open = r));
+      const before = queues;
+      await mount(true);
+      await connect();
+      await dom.wait(100);
+      const asked = queues;
+      expect(asked).toBeGreaterThan(before);
+      await change();
+      await until(() => queues === asked + 1);
+      open();
+      await until(() => !!dom.document.body.textContent?.includes("Eintrag " + (asked + 1)));
+      await dom.render(null);
+      client.clear();
+      states = 0;
+    }
+  });
+
+  test("a reading that failed is not left standing until the slow check", async () => {
+    await mount(true);
+    await until(() => shown() === "alt" && queues === 1);
+    await connect();
+    await push("neu");
+    await dom.wait(400);
+    failing = true;
+    intervals = [];
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ["media-states"] });
+      void client.invalidateQueries({ queryKey: ["media-queue"] });
+    });
+    await until(() => shown() === "unavailable");
+    await dom.wait(100);
+    expect(intervals).toContain(20_000);
+    expect(intervals).toContain(10_000);
   });
 
   test("the reading slows down while changes arrive, and is back when they stop or the stream does", async () => {

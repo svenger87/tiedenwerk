@@ -10,7 +10,7 @@ import {
   Denied,
   Unavailable,
 } from "./native";
-import { musicError } from "./socket";
+import { musicError, watchers } from "./socket";
 import { liveHomeDeps } from "@/lib/home/live";
 import { runHomeAction } from "@/lib/home/devices";
 import { haCommand, stateFromHaEntity } from "../drivers/home-assistant";
@@ -31,13 +31,15 @@ async function roomNames(family: string) {
 type Actor = { tokenId: string; name: string };
 export async function nativeView(family: string, rows: MediaPlayer[], assistant: boolean, fresh = false) {
   const socket = await nativeSocket(family);
-  const [data, queueData] = await Promise.all([socket.players(fresh), socket.queues(fresh).catch(() => [])]);
+  const [data, queueData] = await Promise.all([socket.players(fresh), socket.queues(fresh).catch(() => undefined)]);
   const all = speakers(data);
   const matching = rows.filter(
     (row) => row.family_id === family && maConfig.safeParse(row.config).data?.server_id === socket.serverId,
   );
   return {
     socket,
+    /** Without the queues the players are there, but not all their controls. */
+    complete: queueData !== undefined,
     devices: nativeStates(allowedPlayers(matching, all, assistant), availableQueues(queueData)),
   };
 }
@@ -94,9 +96,13 @@ async function homeView(family: string, rows: MediaPlayer[]) {
 }
 export async function listPlayers(family: string, assistant: boolean) {
   const { players, ha } = await readPlayers(family, assistant);
+  if (!assistant) watchers.get(family)?.answered(players);
   return { players: [...players, ...ha] };
 }
-/** `chosen`: the family has players of Music Assistant. `devices`: what it said about them, if it answered. */
+/**
+ * `chosen`: the family has players of Music Assistant. `devices`: what it said
+ * about them, if it answered; `complete`: about their queues too.
+ */
 export async function readPlayers(family: string, assistant: boolean) {
   const rows = await configured(family);
   const ma = rows.filter(
@@ -122,7 +128,7 @@ export async function readPlayers(family: string, assistant: boolean) {
       },
     ];
   });
-  return { players, ha, chosen: ma.length > 0, devices: view?.devices };
+  return { players, ha, chosen: ma.length > 0, devices: view?.devices, complete: !!view?.complete };
 }
 function nothingSent(): never {
   throw new Unavailable();

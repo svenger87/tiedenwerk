@@ -4,7 +4,7 @@ import { maPlayer, maConfig, stateFromMa, type Speaker } from "../drivers/music-
 import { getStoredSecrets } from "@/lib/integration-secrets";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import type { MediaPlayer } from "@/types/database";
-import { connection, type MusicSocket } from "./socket";
+import { connection, drop, type MusicSocket } from "./socket";
 import type { Operation } from "./protocol";
 import type { Capability, BrowseNode } from "../types";
 
@@ -31,7 +31,13 @@ export const credentials = z.object({
   token: z.string().trim().min(1).max(4096),
 });
 export async function nativeSocket(family: string) {
-  return connection(family, credentials.parse(await getStoredSecrets(family, SETTINGS_KEYS.musicAssistant)));
+  const login = credentials.safeParse(await getStoredSecrets(family, SETTINGS_KEYS.musicAssistant));
+  // A request that still had the old login may have connected again after it was removed.
+  if (!login.success) {
+    drop(family);
+    throw login.error;
+  }
+  return connection(family, login.data);
 }
 export function speakers(data: unknown) {
   return z

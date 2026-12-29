@@ -1,5 +1,6 @@
 import WebSocket from "ws";
 import { randomUUID } from "node:crypto";
+import type { MediaPlayerReading } from "../types";
 
 export type Connection = { url: string; token: string };
 type Pending = {
@@ -51,6 +52,8 @@ export interface Watcher {
   event(name: string, id: unknown): void;
   /** Another address or token, or none. */
   changed(): void;
+  /** A screen that asked by itself was given these. */
+  answered(players: MediaPlayerReading[]): void;
 }
 
 // A socket belongs to one family and one credential pair. Never replay a
@@ -224,6 +227,9 @@ export class MusicSocket {
     }, IDLE_MS);
     this.idle.unref();
   }
+  get open() {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
   close() {
     this.closed = true;
     clearTimeout(this.retry);
@@ -239,13 +245,14 @@ const shared = globalThis as typeof globalThis & {
 };
 const sockets = (shared.musicSockets ??= new Map<string, MusicSocket>());
 export const watchers = (shared.musicWatchers ??= new Map<string, Watcher>());
-function drop(family: string) {
+export function drop(family: string) {
   const socket = sockets.get(family);
   if (!socket) return;
   sockets.delete(family);
   socket.close();
   watchers.get(family)?.lost();
 }
+export const isOpen = (family: string) => !!sockets.get(family)?.open;
 export function disconnect(family: string) {
   drop(family);
   watchers.get(family)?.changed();

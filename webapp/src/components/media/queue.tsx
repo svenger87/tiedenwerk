@@ -15,7 +15,7 @@ export function Queue({ id }: { id: string }) {
   const queue = useQuery<{ items: Item[]; remaining: number }>({
     queryKey: ["media-queue", id],
     queryFn: () => playerRequest(id, { kind: "queue" }),
-    refetchInterval: live ? LIVE_POLL_MS : 10_000,
+    refetchInterval: (q) => (live && !q.state.error ? LIVE_POLL_MS : 10_000),
   });
   const edit = useMutation({
     mutationFn: (command: object) => playerRequest(id, command),

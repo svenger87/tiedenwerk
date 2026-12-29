@@ -49,10 +49,11 @@ export function useMediaPlayerStates(
     },
     retry: false,
     refetchInterval: (q) =>
-      live
-        ? LIVE_POLL_MS
-        : q.state.error || (q.state.data && Object.values(q.state.data).every((p) => p.status === "unavailable"))
-          ? OFFLINE_POLL_MS
+      // First, so that one reading that failed is not what a screen shows until the slow check.
+      q.state.error || (q.state.data && Object.values(q.state.data).every((p) => p.status === "unavailable"))
+        ? OFFLINE_POLL_MS
+        : live
+          ? LIVE_POLL_MS
           : activeId && native
             ? ACTIVE_POLL_MS
             : ALL_POLL_MS,

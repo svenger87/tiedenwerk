@@ -26,23 +26,38 @@ let servers: MusicStandIn[];
 let hub: RealtimeHub;
 let notify: (payload: string) => void;
 let abort: AbortController;
+let databaseReads = 0;
+/** Holds the next answer about the saved login back, as it was when it was asked for. */
+let hold: Promise<void> | null;
+/** Some of the waits, shorter. */
+const shorten = (waits: Record<number, number>) => {
+  globalThis.setTimeout = ((callback: () => void, ms?: number, ...args: []) =>
+    realSetTimeout(callback, waits[ms ?? 0] ?? ms, ...args)) as typeof setTimeout;
+};
 
 test.beforeEach(() => {
   players = [];
   servers = [];
+  hold = null;
   abort = new AbortController();
   hub = holder.__tiedenwerkRealtimeHub = new RealtimeHub(async (handlers) => {
     notify = handlers.onNotify;
     return { ping: async () => {}, end: async () => {} };
   });
-  holder.__tiedenwerkMusicLive = new MusicLive(() => hub, { ...MUSIC_TIMES, linger: 100 });
+  holder.__tiedenwerkMusicLive = new MusicLive(() => hub, { ...MUSIC_TIMES, linger: 100, retry: 200 });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    databaseReads++;
     const url = new URL(String(input instanceof Request ? input.url : input));
     if (url.pathname.endsWith("/media_players")) {
       const family = url.searchParams.get("family_id")?.slice(3);
       return Response.json(players.filter((p) => p.family_id === family));
     }
     const answer = routeDbAnswer(input, init);
+    if (hold && url.pathname.endsWith("/integration_secrets")) {
+      const held = hold;
+      hold = null;
+      await held;
+    }
     if (!answer) throw new Error("unexpected request");
     return answer;
   }) as typeof fetch;
@@ -251,8 +266,7 @@ test("another address is followed at once, and a removed one is let go", async (
 });
 
 test("the connection is not closed for being idle while a screen is there, and is afterwards", async () => {
-  globalThis.setTimeout = ((callback: () => void, ms?: number, ...args: []) =>
-    realSetTimeout(callback, ms === 120_000 ? 150 : ms, ...args)) as typeof setTimeout;
+  shorten({ 120_000: 150 });
   const music = await house();
   const s = await settled();
   await pause(600);
@@ -278,4 +292,103 @@ test("without players of Music Assistant there is no connection, and the first o
   players[0].nickname = "Herd";
   notify(JSON.stringify({ table: "media_players", op: "UPDATE", family_id: STUB_FAMILY, new: { id: "x" }, old: null }));
   await expect.poll(() => s.first()?.name).toBe("Herd");
+});
+
+test("a screen that caught a passing state is told how things are", async () => {
+  const music = await house();
+  const s = await settled();
+  const told = s.media().length;
+  music.set("kitchen", { volume_level: 90 });
+  music.emit("player_updated", "kitchen");
+  await pause(30);
+  expect((await listPlayers(STUB_FAMILY, false)).players[0]).toMatchObject({ volume: 0.9 });
+  music.set("kitchen", { volume_level: 20 });
+  music.emit("player_updated", "kitchen");
+  await expect.poll(() => s.media().length).toBe(told + 1);
+  expect(s.first().volume).toBe(0.2);
+  // One that was given what everybody has changes nothing.
+  await listPlayers(STUB_FAMILY, false);
+  await pause(400);
+  expect(s.media()).toHaveLength(told + 1);
+});
+
+test("a screen whose own reading failed gets the players back", async () => {
+  shorten({ 5_000: 100 });
+  const music = await house();
+  const s = await settled();
+  const told = s.media().length;
+  music.emit("queue_time_updated", "kitchen");
+  await pause(30);
+  music.mute.add("players/all");
+  expect((await listPlayers(STUB_FAMILY, false)).players[0].status).toBe("unavailable");
+  music.mute.clear();
+  await expect.poll(() => s.media().length).toBe(told + 1);
+  expect(s.first().status).toBe("playing");
+  expect(s.live()).toEqual([true]);
+});
+
+test("a login removed while a request still had it does not leave a connection", async () => {
+  const music = await house();
+  const s = await settled();
+  let go = () => {};
+  hold = new Promise((resolve) => (go = resolve));
+  const late = listPlayers(STUB_FAMILY, false);
+  await pause(50);
+  rows.integration_secrets = [];
+  disconnect(STUB_FAMILY);
+  await expect.poll(() => music.open).toBe(0);
+  // Without a login there is nothing to try again.
+  await pause(100);
+  const asked = databaseReads;
+  await pause(700);
+  expect(databaseReads).toBe(asked);
+  go();
+  await late;
+  await expect.poll(() => music.connections).toBe(2);
+  await expect.poll(() => music.open).toBe(0);
+  await pause(800);
+  expect(music.connections).toBe(2);
+  expect(s.live()).toEqual([true, false]);
+});
+
+test("players without their queues are not told, but read again, with the change to the queue", async () => {
+  shorten({ 5_000: 100 });
+  const music = await house();
+  const s = await settled();
+  const told = s.media().length;
+  music.mute.add("player_queues/all");
+  music.set("kitchen", { volume_level: 60 });
+  music.emit("queue_items_updated", "kitchen");
+  await pause(900);
+  expect(s.media()).toHaveLength(told);
+  music.mute.clear();
+  await expect.poll(() => s.media().length).toBe(told + 1);
+  expect(s.first()).toMatchObject({ volume: 0.6, capabilities: expect.arrayContaining(["queue"]) });
+  expect(s.media().at(-1).queues).toEqual(["row-kitchen"]);
+  expect(s.live()).toEqual([true]);
+});
+
+test("readings that fail go on being tried, one at a time and with a wait between", async () => {
+  shorten({ 5_000: 100 });
+  const music = await house();
+  const s = await settled();
+  const { reads } = music;
+  music.mute.add("players/all");
+  music.emit("player_updated", "kitchen");
+  await pause(2_000);
+  expect(s.live()).toEqual([true, false]);
+  // Each takes 100 ms to fail and is followed by a wait of 200.
+  expect(music.reads - reads).toBeGreaterThan(2);
+  expect(music.reads - reads).toBeLessThan(9);
+  music.mute.clear();
+  await expect.poll(() => s.live()).toEqual([true, false, true]);
+  expect(s.first().status).toBe("playing");
+  expect(music.connections).toBe(1);
+  // Without a server there is nothing to read: the socket's own growing waits decide.
+  await music.stop();
+  servers = [];
+  await pause(100);
+  const asked = databaseReads;
+  await pause(1_500);
+  expect(databaseReads).toBe(asked);
 });

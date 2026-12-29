@@ -16,6 +16,8 @@ export class MusicStandIn {
   players: Speaker[] = [];
   queues: { queue_id: string; [field: string]: unknown }[] = [];
   items: { queue_item_id: string; name: string }[] = [];
+  /** Commands it leaves unanswered. */
+  readonly mute = new Set<string>();
   private server!: WebSocketServer;
 
   constructor(readonly serverId = "stand-in") {}
@@ -29,6 +31,7 @@ export class MusicStandIn {
       ws.on("message", (raw) => {
         const { message_id, command, args } = JSON.parse(raw.toString());
         this.calls.push(command);
+        if (this.mute.has(command)) return;
         const answers: Record<string, unknown> = {
           auth: args.token === this.token,
           "players/all": this.players,

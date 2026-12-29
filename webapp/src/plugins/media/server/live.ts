@@ -16,7 +16,7 @@ import { interpolatedPosition } from "@/components/media/progress";
 import { getRealtimeHub, type RealtimeHub } from "@/lib/realtime/hub";
 import type { MediaPlayerReading } from "../types";
 import { readPlayers } from "./service";
-import { watchers, type Watcher } from "./socket";
+import { isOpen, watchers, type Watcher } from "./socket";
 
 export const MUSIC_TIMES = {
   /** How long the link outlives the last screen. */
@@ -25,7 +25,7 @@ export const MUSIC_TIMES = {
   quiet: 120,
   /** but no longer than this after the first of them. */
   most: 300,
-  /** After a reading that failed although the connection stands. */
+  /** Until the next reading after one that failed although the connection stands. */
   retry: 5_000,
 };
 
@@ -53,7 +53,8 @@ class MusicLink implements Watcher {
   held = false;
   /** What the screens were told; null while changes do not arrive by themselves. */
   players: MediaPlayerReading[] | null = null;
-  private connected = false;
+  /** A screen has something else than was told: the next reading is told in any case. */
+  private astray = false;
   /** Bumped when the connection is gone, so a reading from before says nothing. */
   private generation = 0;
   private reading = false;
@@ -74,13 +75,16 @@ class MusicLink implements Watcher {
   }
 
   up() {
-    this.connected = true;
     void this.read();
   }
 
   lost() {
     this.generation++;
-    this.connected = false;
+    this.sayDown();
+  }
+
+  /** Changes do not arrive for now, and the players cannot be reached. */
+  private sayDown() {
     if (!this.players) return;
     const gone = this.players.map(({ id, name, driver, room }): MediaPlayerReading => ({
       id, name, driver, room, status: "unavailable", capabilities: [],
@@ -93,6 +97,17 @@ class MusicLink implements Watcher {
   event(name: string, id: unknown) {
     if (!(this.held || this.reading) || !TELLING.test(name)) return;
     if (name === "queue_items_updated") this.editedQueues.add(id);
+    this.gather();
+  }
+
+  /** It may have caught a state that is over by now, and that nobody was told of. */
+  answered(players: MediaPlayerReading[]) {
+    if (!this.players || !differs(this.players, players)) return;
+    this.astray = true;
+    this.gather();
+  }
+
+  private gather() {
     const now = Date.now();
     this.firstEvent ||= now;
     this.readIn(Math.min(this.times.quiet, Math.max(0, this.firstEvent + this.times.most - now)));
@@ -133,35 +148,32 @@ class MusicLink implements Watcher {
     this.editedQueues.clear();
     const answer = await readPlayers(this.family, false).catch(() => null);
     if (this.closed || generation !== this.generation) return;
-    // The database did not answer: nothing is known, so nothing is said.
-    if (!answer) {
+    this.held = answer?.chosen ?? this.held;
+    if (answer && !answer.chosen) return this.sayDown();
+    if (!answer?.complete) {
       for (const id of edited) this.editedQueues.add(id);
-      return this.readIn(this.times.retry);
-    }
-    this.held = answer.chosen;
-    if (!answer.chosen) return this.lost();
-    if (!answer.devices) {
-      const { connected } = this;
-      this.lost();
-      if (connected) this.readIn(this.times.retry);
+      if (answer && !answer.devices) this.sayDown();
+      // Without a connection the next one asks for a reading, and socket.ts decides when to try.
+      // An event since then has asked for one already.
+      if (!this.firstEvent && (!answer || isOpen(this.family))) this.readIn(this.times.retry);
       return;
     }
-    this.connected = true;
 
+    const { players, devices = [] } = answer;
     const before = this.queues;
     this.queues = new Map(
-      answer.devices.map(({ row, queue: q }) => [
+      devices.map(({ row, queue: q }) => [
         row.id,
         JSON.stringify([q?.items, q?.current_index, q?.last_locked_index, q?.ended]),
       ]),
     );
-    const { players } = answer;
-    const queues = answer.devices
+    const queues = devices
       .filter(({ row, p }) => edited.has(p.player_id) || before.get(row.id) !== this.queues.get(row.id))
       .map(({ row }) => row.id);
     const last = this.players;
-    if (last && !queues.length && !differs(last, players)) return;
+    if (last && !this.astray && !queues.length && !differs(last, players)) return;
     this.players = players;
+    this.astray = false;
     if (!last) this.hub().announce(this.family, { kind: "media_live", up: true });
     this.hub().announce(this.family, { kind: "media", push: { players, queues } });
   }
