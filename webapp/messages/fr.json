@@ -3536,7 +3536,7 @@
         "stonks": "Suivez les actions, ETF, crypto, indices et devises sur une liste de suivi avec graphiques en chandelles. Alimenté par Yahoo Finance.",
         "pocket-money": "Comptes d'argent de poche virtuels par enfant avec allocation configurable, intérêts courus quotidiennement, objectifs d'épargne et un avatar qui évolue à mesure que l'enfant économise.",
         "photos": "Parcourez la photothèque sur le tableau lui-même, pas seulement sur l'écran de veille. Utilise la source que vous avez connectée — Immich, un serveur multimédia DLNA ou un album partagé iCloud.",
-        "media": "Contrôlez depuis le tableau les enceintes et écrans que Home Assistant connaît déjà.",
+        "media": "Contrôlez depuis le tableau les enceintes et écrans que Home Assistant ou Music Assistant connaît.",
         "games": "Des jeux intégrés à Tiedenwerk — puzzle, démineur, sudoku, mot mystère, quiz et solitaire, joués directement sur le tableau.",
         "videos": "Les services de streaming sur le tableau : YouTube, Netflix et les autres services de la famille, à un toucher.",
         "notes": "Les notes de la famille, tapées ou manuscrites : épinglez-en une à côté de l'horloge, dans l'écran de veille et sur la page d'accueil."

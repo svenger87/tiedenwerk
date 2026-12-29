@@ -85,41 +85,43 @@ export default function MediaPlayersSettingsPage() {
             )}
 
             <h2 className="mb-2 font-semibold">Home Assistant</h2>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <select
-                className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm"
-                aria-label={t("pickEntity")}
-                disabled={save.isPending}
-                value={picked}
-                onChange={(e) => setPicked(e.target.value)}
-              >
-                <option value="">{t("pickEntity")}</option>
-                {available.map((e) => (
-                  <option key={e.entity_id} value={e.entity_id}>
-                    {String(e.attributes?.friendly_name ?? e.entity_id)}
-                  </option>
-                ))}
-              </select>
-              <Button
-                className="h-auto min-h-11 whitespace-normal"
-                disabled={!picked || save.isPending}
-                onClick={() => {
-                  const entity = entities.find((e) => e.entity_id === picked);
-                  save.mutate({
-                    driver: "home_assistant",
-                    nickname: String(entity?.attributes?.friendly_name ?? picked),
-                    position: players.length,
-                    config: { entity_id: picked },
-                  }, {
-                    onSuccess: () => setPicked(""),
-                    onError: () => toast.error(t("commandFailed")),
-                  });
-                }}
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                {t("addPlayer")}
-              </Button>
-            </div>
+            <SettingsLoadGate queries={[haStatusQuery]}>
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <select
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm"
+                  aria-label={t("pickEntity")}
+                  disabled={save.isPending}
+                  value={picked}
+                  onChange={(e) => setPicked(e.target.value)}
+                >
+                  <option value="">{t("pickEntity")}</option>
+                  {available.map((e) => (
+                    <option key={e.entity_id} value={e.entity_id}>
+                      {String(e.attributes?.friendly_name ?? e.entity_id)}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  className="h-auto min-h-11 whitespace-normal"
+                  disabled={!picked || save.isPending}
+                  onClick={() => {
+                    const entity = entities.find((e) => e.entity_id === picked);
+                    save.mutate({
+                      driver: "home_assistant",
+                      nickname: String(entity?.attributes?.friendly_name ?? picked),
+                      position: players.length,
+                      config: { entity_id: picked },
+                    }, {
+                      onSuccess: () => setPicked(""),
+                      onError: () => toast.error(t("commandFailed")),
+                    });
+                  }}
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t("addPlayer")}
+                </Button>
+              </div>
+            </SettingsLoadGate>
           </SettingsLoadGate>
         </Card>
         <MusicSettings players={players} />

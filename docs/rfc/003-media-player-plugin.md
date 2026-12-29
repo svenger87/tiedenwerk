@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 implemented: the Home Assistant driver, shipped in 1.9.0 (#248, power #258). Of M3, the Home Assistant library browsing shipped in 1.9.0 too (#259). The rest, M2's native drivers (UPnP renderer, Frontier Silicon, manual add, dedup grouping) and M3's Frontier Silicon nav lists, is won't do (owner, 2026-12-03). Added since: a direct Music Assistant driver with its library, queue, grouping and transfer (December 2026) |
+| **Status** | M1 implemented: the Home Assistant driver, shipped in 1.9.0 (#248, power #258). Of M3, the Home Assistant library browsing shipped in 1.9.0 too (#259). The rest, M2's native drivers (UPnP renderer, Frontier Silicon, manual add, dedup grouping) and M3's Frontier Silicon nav lists, is won't do (owner, 2026-12-03). Music Assistant is the exception: a direct driver with its library, queue, grouping and transfer is wanted (owner, 2026-12-29) and in 1.55 |
 | **Date** | 2026-09-07 |
 | **Target release** | unscheduled |
 | **Depends on** | the plugin contract (`src/plugins/types.ts`), the Home Assistant integration |
@@ -376,6 +376,12 @@ which is the thing M1 cannot prove on its own.
 
 **M3 — browsing.** The HA WebSocket client (§5.1), the uniform tree, the browse
 UI, and the Frontier Silicon nav lists. The largest and most cuttable piece.
+
+**Music Assistant** (added in December 2026). A driver that talks to the household's
+own Music Assistant server, beside Home Assistant's players, so that search, the
+queue, speaker groups and moving the music do not get lost on the way through
+Home Assistant. It does not reopen M2: other devices are still reached through one
+of these two servers.
 
 Each gets its own plan. M1 is the one to write first.
 
