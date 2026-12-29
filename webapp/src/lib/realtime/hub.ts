@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import type { HaLiveDelta, HaLiveStatus } from "@/lib/ha/live/messages";
 
 /**
  * The change feed's server half: one LISTEN connection per server process,
@@ -8,9 +9,9 @@ import postgres from "postgres";
  * The database announces each row change on the `tiedenwerk_changes` channel (and, for an older webapp, `kinboard_changes`, until 2.0)
  * (migrations/084_change_feed.sql). Postgres delivers a NOTIFY only to a
  * session that is listening at the moment it commits; there is no replay. So
- * whenever the connection is lost and comes back, every subscriber is told to
- * `resync` — refetch what it shows — because anything committed in between is
- * gone for good.
+ * whenever the connection comes up, the first time and after a loss, every
+ * subscriber that was there before it is told to `resync` — refetch what it
+ * shows — because anything committed until then is gone for good.
  *
  * Kept on `globalThis` so the dev server's hot reload, which re-evaluates this
  * module, reuses the one connection instead of opening another per edit.
@@ -37,6 +38,9 @@ export type HubMessage =
   | { kind: "change"; change: ChangeEvent }
   /** A device's own sensor saw somebody come or go. Kept in memory, so no row change says it. */
   | { kind: "presence"; deviceId: string }
+  /** What changed in the family's Home Assistant, and whether that is being heard (lib/ha/live). In memory too. */
+  | { kind: "ha"; delta: HaLiveDelta }
+  | { kind: "ha_live"; status: HaLiveStatus }
   | { kind: "resync" }
   | { kind: "down" };
 
@@ -164,6 +168,11 @@ export class RealtimeHub {
     this.broadcast({ kind: "presence", deviceId });
   }
 
+  /** Tell the open streams of one family something the database did not say. */
+  announce(familyId: string, message: HubMessage): void {
+    this.deliver(this.byFamily.get(familyId), message);
+  }
+
   getStatus(): HubStatus {
     return this.status;
   }
@@ -204,11 +213,13 @@ export class RealtimeHub {
     let tables = this.lastChange.get(change.family_id);
     if (!tables) this.lastChange.set(change.family_id, (tables = new Map()));
     tables.set(change.table, this.now());
-    const set = this.byFamily.get(change.family_id);
-    if (!set) return;
-    for (const listener of [...set]) {
+    this.deliver(this.byFamily.get(change.family_id), { kind: "change", change });
+  }
+
+  private deliver(listeners: Set<Listener> | undefined, message: HubMessage): void {
+    for (const listener of [...(listeners ?? [])]) {
       try {
-        listener({ kind: "change", change });
+        listener(message);
       } catch {
         // One broken stream must not starve the others.
       }
@@ -216,15 +227,7 @@ export class RealtimeHub {
   }
 
   private broadcast(message: HubMessage): void {
-    for (const set of this.byFamily.values()) {
-      for (const listener of [...set]) {
-        try {
-          listener(message);
-        } catch {
-          // As above.
-        }
-      }
-    }
+    for (const set of this.byFamily.values()) this.deliver(set, message);
   }
 
   private start(): void {
@@ -249,16 +252,17 @@ export class RealtimeHub {
       }
       // After a `down` — a lost connection, or a first one that was refused
       // (a server that started before its database) — every stream was told
-      // the feed is paused, and only a resync tells it otherwise.
+      // the feed is paused, and only a resync tells it otherwise. A stream
+      // that opened while the first connection was being made was told
+      // nothing: what changed since then was heard by nobody, so it reads
+      // again as well, and knows from this that changes arrive now.
       const wasDown = this.status === "down";
       this.connection = connection;
       this.status = "listening";
       this.listeningSince = this.now();
       this.attempts = 0;
-      if (wasDown) {
-        console.info("[realtime] listening again; asking every screen to resync");
-        this.broadcast({ kind: "resync" });
-      }
+      if (wasDown) console.info("[realtime] listening again; asking every screen to resync");
+      this.broadcast({ kind: "resync" });
       this.pingTimer = setInterval(() => void this.ping(gen), PING_INTERVAL_MS);
       this.pingTimer.unref?.();
     } catch (err) {

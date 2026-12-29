@@ -9,8 +9,11 @@ import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { actionChangeMatters } from "@/lib/home/action-prompt";
 import { reactToTaskChange } from "@/stores/creature-reactions";
 import type { TickRow } from "@/lib/pocket-money/creature-reactions";
+import { useHaStream } from "./use-ha-stream";
 import { invalidatePocketMoney } from "./use-pocket-money-accounts";
 import { invalidationBatch } from "@/lib/realtime/invalidation-batch";
+import { feedFollows, feedHeard, feedLost } from "@/lib/realtime/feed-state";
+import { NAV_SUMMARY_TABLES, navSummaryKey } from "@/lib/nav-summary";
 import { RECENT_WAIT_MS, changedWhileReading, readingForMs } from "@/lib/realtime/first-open";
 
 /**
@@ -137,6 +140,17 @@ const ALL_TABLES: TableName[] = [
   "media_players",
 ];
 
+/** Lists that leave out what belongs to a person in the recycle bin. */
+const OF_A_PERSON = [
+  "schedules",
+  "schedule-changes",
+  "creatures",
+  "pocket-money-accounts",
+  "point-redemptions",
+  "point-purchases",
+  "todo-point-awards",
+] as const;
+
 interface UseRealtimeOptions {
   tables?: TableName[];
   enabled?: boolean;
@@ -169,6 +183,9 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       // Realtime change received - invalidate query
       if (!family?.id) return;
 
+      // Which entries the navigation shows, and the numbers on them.
+      if (NAV_SUMMARY_TABLES.has(table)) batch.invalidateQueries({ queryKey: navSummaryKey(family.id) });
+
       // Invalidate the appropriate query based on the table
       switch (table) {
         case "devices":
@@ -183,6 +200,8 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
           batch.invalidateQueries({
             queryKey: queryKeys.people(family.id),
           });
+          // Into the recycle bin or out of it, a person takes their rows along.
+          for (const list of OF_A_PERSON) batch.invalidateQueries({ queryKey: [list, family.id] });
           break;
         case "events":
           batch.invalidateQueries({
@@ -473,6 +492,7 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
   const handleChangeRef = useRef(handleChange);
   const resyncRef = useRef(resync);
   const catchUpRef = useRef(catchUp);
+  const listenToHa = useHaStream(familyId, batch);
   useEffect(() => {
     handleChangeRef.current = handleChange;
     resyncRef.current = resync;
@@ -512,6 +532,7 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       let lastHeard = 0;
       const heard = () => {
         lastHeard = Date.now();
+        feedHeard();
       };
       if (watchdog) clearInterval(watchdog);
       watchdog = setInterval(() => {
@@ -520,6 +541,7 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
         if (watchdog) clearInterval(watchdog);
         watchdog = null;
         es.close();
+        feedLost();
         setStatus("disconnected");
         retryLater();
       }, STREAM_CHECK_MS);
@@ -539,6 +561,8 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       es.onopen = () => {
         if (disposed) return;
         failures = 0;
+        // Until this stream says otherwise.
+        useRealtimeStatusStore.getState().setHaLive(false);
         setStatus("connected");
         // Every open follows a gap, the first one too: whatever changed
         // between the page's first reads and the stream being there was
@@ -547,8 +571,14 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
         // everything is read once more. The batch never cancels a read still
         // under way, so a query whose first fetch has not come back is not
         // asked twice.
+        // An open stream is not yet a feed to rely on (feedFollows): the
+        // server may not be hearing the database, or not yet. `recent` or
+        // `resync` says that it does.
         stopWaiting();
-        if (openedBefore) return resyncRef.current();
+        if (openedBefore) {
+          resyncRef.current();
+          return;
+        }
         openedBefore = true;
         waitingForRecent = setTimeout(() => {
           waitingForRecent = null;
@@ -557,7 +587,10 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       };
 
       es.addEventListener("recent", (event) => {
-        if (disposed || !waitingForRecent) return;
+        if (disposed) return;
+        feedFollows();
+        // A later stream, or an answer after the wait: everything is being read again already.
+        if (!waitingForRecent) return;
         stopWaiting();
         let recent: unknown = null;
         try {
@@ -572,6 +605,8 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
       es.addEventListener("presence", () => {
         if (!disposed) useRealtimeStatusStore.getState().presenceChanged();
       });
+
+      listenToHa.current(es, heard, () => disposed);
 
       es.addEventListener("change", (event) => {
         if (disposed) return;
@@ -593,17 +628,20 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
         setStatus("connected");
         stopWaiting();
         resyncRef.current();
+        feedFollows();
       });
 
       // The server has lost its database connection: the stream is open, but
       // nothing will arrive until the next resync.
       es.addEventListener("down", () => {
         heard();
+        feedLost();
         if (!disposed) setStatus("disconnected");
       });
 
       es.onerror = () => {
         if (disposed) return;
+        feedLost();
         setStatus("disconnected");
         // A dropped connection is retried by the browser itself (readyState
         // CONNECTING). A refused one — not a 200 event stream, such as a 401
@@ -623,12 +661,13 @@ export function useRealtime(options: UseRealtimeOptions = {}) {
     // `disposed` first, so an event already queued cannot touch the store.
     return () => {
       disposed = true;
+      feedLost();
       if (retryTimer) clearTimeout(retryTimer);
       if (watchdog) clearInterval(watchdog);
       stopWaiting();
       source?.close();
     };
-  }, [family?.id, enabled, tablesKey, setStatus]);
+  }, [family?.id, enabled, tablesKey, setStatus, listenToHa]);
 }
 
 /**
