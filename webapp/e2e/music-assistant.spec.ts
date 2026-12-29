@@ -189,7 +189,7 @@ test("MA WebSocket authenticates, resyncs on events and reconnects without repla
     });
     expect(await run({ kind: "queue" })).toEqual({
       items: [{ queue_item_id: "abc", name: "Song", artist: undefined, current: false, locked: false }],
-      more: 2,
+      remaining: 2,
     });
     await run({ kind: "move", item: "abc", shift: -1 });
     expect(calls.at(-1)?.args).toEqual({ queue_id: "left", queue_item_id: "abc", pos_shift: -1 });
@@ -319,7 +319,7 @@ test("the queue starts at the song that plays and says which entries stay put", 
       { queue_item_id: "q121", name: "Song 121", artist: "Band", current: false, locked: true },
       { queue_item_id: "q122", name: "Band - Song 122", artist: undefined, current: false, locked: false },
     ],
-    more: 13,
+    remaining: 13,
   });
   // Played to its end, it starts over from the first entry.
   await runNative(socket, "family", at({ ended: true }), "row-left", { kind: "queue" });

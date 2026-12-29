@@ -6,12 +6,16 @@ import { useMutation } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronLeft, ChevronRight, Loader2, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Play, Plus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import type { BrowseNode } from "@/plugins/media/types";
 import type { MediaPlayer } from "@/types/database";
+import { Artwork } from "./artwork";
 import { artworkSrc } from "./artwork-src";
+
+/** What a search result is: a song, an album and an artist may share a name. */
+const KINDS = ["track", "album", "artist", "playlist", "radio", "podcast", "audiobook"] as const;
 
 /** One step of where we are, so Back is a step rather than a reload. */
 interface Crumb {
@@ -61,6 +65,12 @@ export function MediaBrowseSheet({
   const [term, setTerm] = useState("");
   const latest = useRef(0);
   const add = useMutation({ mutationFn: (item: string) => playerRequest(player.id, { kind: "add", item }) });
+  const { status: added, reset: forgetAdded } = add;
+  useEffect(() => {
+    if (added !== "success") return;
+    const id = setTimeout(forgetAdded, 4000);
+    return () => clearTimeout(id);
+  }, [added, forgetAdded]);
   const here = trail[trail.length - 1];
 
   const load = useCallback(
@@ -133,7 +143,7 @@ export function MediaBrowseSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="center" className="max-h-[min(80vh,var(--bottom-sheet-ceiling))] sm:h-[80vh]">
         <SheetHeader>
-          <SheetTitle>{here?.title ?? t("browseTitle", { name: player.nickname })}</SheetTitle>
+          <SheetTitle>{queue ? t("queue") : (here?.title ?? t("browseTitle", { name: player.nickname }))}</SheetTitle>
           <SheetDescription>{player.nickname}</SheetDescription>
         </SheetHeader>
 
@@ -176,6 +186,7 @@ export function MediaBrowseSheet({
               <Button
                 className="min-h-11"
                 variant={here?.favorite && !queue ? "default" : "outline"}
+                aria-pressed={!!here?.favorite && !queue}
                 onClick={() =>
                   show({ category: here?.category, favorite: !here?.favorite, title: t("library") })
                 }
@@ -185,6 +196,7 @@ export function MediaBrowseSheet({
               <Button
                 className="min-h-11"
                 variant={queue ? "default" : "outline"}
+                aria-pressed={queue}
                 onClick={() => setQueue(!queue)}
               >
                 {t("queue")}
@@ -229,17 +241,20 @@ export function MediaBrowseSheet({
                       className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => (node.expandable ? openNode(node) : onPlay(node))}
                     >
-                      {artworkSrc(player.id, familyId, node.artworkUrl) ? (
-                        <img
-                          src={artworkSrc(player.id, familyId, node.artworkUrl)}
-                          alt=""
-                          loading="lazy"
-                          className="size-10 shrink-0 rounded object-cover"
-                        />
-                      ) : (
+                      <Artwork
+                        src={artworkSrc(player.id, familyId, node.artworkUrl)}
+                        className="size-10 shrink-0 rounded object-cover"
+                      >
                         <div className="size-10 shrink-0 rounded bg-muted" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{node.title}</span>
+                      </Artwork>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{node.title}</span>
+                        {native && here?.query && KINDS.some((kind) => kind === node.type) && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t(`kinds.${node.type as (typeof KINDS)[number]}`)}
+                          </span>
+                        )}
+                      </span>
                       {node.expandable ? (
                         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                       ) : (
@@ -248,13 +263,14 @@ export function MediaBrowseSheet({
                     </button>
                     {native && (
                       <Button
-                        className="min-h-11"
+                        size="icon"
+                        className="shrink-0"
                         variant="ghost"
                         disabled={add.isPending}
                         aria-label={t("enqueue")}
                         onClick={() => add.mutate(node.id)}
                       >
-                        +
+                        <Plus />
                       </Button>
                     )}
                   </li>

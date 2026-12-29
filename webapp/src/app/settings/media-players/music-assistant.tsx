@@ -9,11 +9,21 @@ import { useFamilyStore } from "@/stores/family-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
+import { ConfirmDestructive } from "@/components/confirm-destructive";
+import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 import type { MediaPlayer } from "@/types/database";
 
 const path = "/api/media-players/music-assistant";
 type Speaker = { server_id: string; id: string; name: string };
 type Config = { player_id: string; room_id?: string; mcp?: boolean };
+/** What the server says is wrong (api/media-players/music-assistant), in words. */
+const PROBLEMS = {
+  address_invalid: "addressInvalid",
+  token_missing: "tokenMissing",
+  token_refused: "tokenRefused",
+  unreachable: "serverUnreachable",
+} as const;
+type Problem = (typeof PROBLEMS)[keyof typeof PROBLEMS] | "commandFailed";
 
 export function PlayerAccess({ player }: { player: MediaPlayer }) {
   const t = useTranslations("media");
@@ -35,7 +45,7 @@ export function PlayerAccess({ player }: { player: MediaPlayer }) {
         disabled={save.isPending}
         onChange={(e) => change({ room_id: e.target.value || undefined })}
       >
-        <option value="">{t("room")}</option>
+        <option value="">{t("noRoom")}</option>
         {rooms.data.map((room) => (
           <option key={room.id} value={room.id}>
             {room.name}
@@ -45,6 +55,7 @@ export function PlayerAccess({ player }: { player: MediaPlayer }) {
       <label className="flex items-center gap-2 min-h-11 text-sm">
         <input
           type="checkbox"
+          className="size-5 shrink-0"
           checked={!!config.mcp}
           disabled={save.isPending}
           onChange={(e) => change({ mcp: e.target.checked })}
@@ -57,24 +68,36 @@ export function PlayerAccess({ player }: { player: MediaPlayer }) {
 
 export function MusicSettings({ players }: { players: MediaPlayer[] }) {
   const family = useFamilyStore((s) => s.family);
-  const t = useTranslations("media");
-  const save = useSaveMediaPlayer();
-  const qc = useQueryClient();
   const settings = useQuery({
     queryKey: ["music-settings", family?.id],
     enabled: !!family,
     queryFn: async () => {
       const response = await fetch(path);
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw new Error("music settings: " + response.status);
       return (await response.json()).url as string;
     },
   });
+  return (
+    <Card className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4">
+      <h2 className="font-semibold">Music Assistant</h2>
+      <SettingsLoadGate queries={[settings]}>
+        <Connection players={players} saved={settings.data ?? ""} reload={settings.refetch} />
+      </SettingsLoadGate>
+    </Card>
+  );
+}
+
+function Connection({ players, saved, reload }: { players: MediaPlayer[]; saved: string; reload: () => Promise<unknown> }) {
+  const t = useTranslations("media");
+  const save = useSaveMediaPlayer();
+  const qc = useQueryClient();
   const [url, setUrl] = useState<string>();
   const [token, setToken] = useState("");
   const [found, setFound] = useState<Speaker[]>([]);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState("");
-  const address = url ?? settings.data ?? "";
+  const [problem, setProblem] = useState<Problem>();
+  const address = url ?? saved;
   const selected = players
     .filter((p) => p.driver === "music_assistant")
     .map((p) => (p.config as Config).player_id);
@@ -84,6 +107,7 @@ export function MusicSettings({ players }: { players: MediaPlayer[] }) {
     setBusy(true);
     setFound([]);
     setPicked("");
+    setProblem(undefined);
     try {
       const response = await fetch(
         path,
@@ -95,29 +119,34 @@ export function MusicSettings({ players }: { players: MediaPlayer[] }) {
               body: JSON.stringify({ url: address, token: token || undefined, save: mode === "save" }),
             },
       );
-      if (!response.ok) throw new Error();
       const result = await response.json();
+      if (!response.ok) {
+        setProblem(PROBLEMS[result.error as keyof typeof PROBLEMS] ?? "commandFailed");
+        return;
+      }
       if (mode !== "test") {
         setUrl(result.url ?? "");
         setToken("");
         setFound(result.players ?? []);
-        await settings.refetch();
+        await reload();
         await qc.invalidateQueries({ queryKey: ["media-states"] });
       }
-      toast.success(t(mode === "test" ? "connected" : "saved"));
+      toast.success(t(mode === "test" ? "connected" : mode === "save" ? "saved" : "disconnected"));
     } catch {
-      toast.error(t("commandFailed"));
+      setProblem("commandFailed");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <Card className="grid gap-3 p-4">
-      <h2 className="font-semibold">Music Assistant</h2>
+    <>
       <label>
         {t("server")}
         <Input
-          type="url"
+          type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          spellCheck={false}
           disabled={busy}
           value={address}
           placeholder="http://music-assistant.local:8095"
@@ -125,40 +154,60 @@ export function MusicSettings({ players }: { players: MediaPlayer[] }) {
             setUrl(e.target.value);
             setFound([]);
             setToken("");
+            setProblem(undefined);
           }}
         />
       </label>
-      <label>
-        {t("token")}
-        <Input
-          type="password"
-          autoComplete="new-password"
-          value={token}
-          disabled={busy}
-          placeholder={settings.data && settings.data === address ? "••••••••" : ""}
-          onChange={(e) => {
-            setToken(e.target.value);
-            setFound([]);
-          }}
-        />
-      </label>
+      <div>
+        <label>
+          {t("token")}
+          <Input
+            type="password"
+            autoComplete="new-password"
+            aria-describedby="music-token-hint"
+            value={token}
+            disabled={busy}
+            placeholder={saved && saved === address ? "••••••••" : ""}
+            onChange={(e) => {
+              setToken(e.target.value);
+              setFound([]);
+              setProblem(undefined);
+            }}
+          />
+        </label>
+        <p id="music-token-hint" className="mt-1 text-sm text-muted-foreground">
+          {t("tokenHint")}
+        </p>
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-destructive">
+          {t(problem)}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={!address || busy} onClick={() => connect("test")}>
           {t("checkConnection")}
         </Button>
-        <Button disabled={!address || busy} onClick={() => connect("save")}>
+        <Button className="h-auto min-h-11 whitespace-normal" disabled={!address || busy} onClick={() => connect("save")}>
           {t("discover")}
         </Button>
-        {settings.data && (
-          <Button variant="ghost" disabled={busy} onClick={() => connect("delete")}>
-            {t("disconnect")}
-          </Button>
+        {saved && (
+          <ConfirmDestructive
+            title={t("disconnectTitle")}
+            description={t("disconnectBody")}
+            confirmLabel={t("disconnect")}
+            onConfirm={() => void connect("delete")}
+          >
+            <Button variant="ghost" disabled={busy}>
+              {t("disconnect")}
+            </Button>
+          </ConfirmDestructive>
         )}
       </div>
       {found.length > 0 && (
-        <div className="flex flex-wrap gap-3">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           <select
-            className="min-w-0 flex-1 min-h-11 rounded-xl border bg-background px-2"
+            className="w-full min-w-0 min-h-11 rounded-xl border bg-background px-2"
             aria-label={t("pickEntity")}
             value={picked}
             onChange={(e) => setPicked(e.target.value)}
@@ -181,7 +230,14 @@ export function MusicSettings({ players }: { players: MediaPlayer[] }) {
                   position: players.length,
                   config: { player_id: speaker.id, server_id: speaker.server_id },
                 },
-                { onSuccess: () => setPicked(""), onError: () => toast.error(t("commandFailed")) },
+                {
+                  onSuccess: () => setPicked(""),
+                  onError: () => {
+                    toast.error(t("commandFailed"));
+                    // Another screen may have added it a moment ago.
+                    void qc.invalidateQueries({ queryKey: ["media-players"] });
+                  },
+                },
               )
             }
           >
@@ -189,6 +245,6 @@ export function MusicSettings({ players }: { players: MediaPlayer[] }) {
           </Button>
         </div>
       )}
-    </Card>
+    </>
   );
 }

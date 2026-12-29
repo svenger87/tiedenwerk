@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Music, ListMusic, Pause, Play, Power, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { MediaBrowseSheet } from "./browse-sheet";
+import { Artwork } from "./artwork";
+import { TargetMenu } from "./target-menu";
 import { artworkSrc } from "./artwork-src";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -55,6 +57,7 @@ export function PlayerCard({
   const [browseOpen, setBrowseOpen] = useState(false);
   const isUnavailable = state.status === "unavailable";
   const position = interpolatedPosition(state, now);
+  const shownPosition = seek ?? position;
 
   const send = async (fn: () => Promise<void>) => {
     setFailed(false);
@@ -78,13 +81,14 @@ export function PlayerCard({
       }`}
     >
       <div className="flex items-center gap-3">
-        {artwork ? (
-          <img src={artwork} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
-        ) : (
+        <Artwork src={artwork} className="size-16 shrink-0 rounded-xl object-cover">
           <Music className="size-16 shrink-0 rounded-xl bg-primary/10 p-4 text-primary" aria-hidden="true" />
-        )}
+        </Artwork>
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 break-words font-display font-semibold">{player.nickname}</p>
+          {state.room && state.room !== player.nickname && (
+            <p className="truncate text-xs text-muted-foreground">{state.room}</p>
+          )}
           <p className="line-clamp-2 [overflow-wrap:anywhere] text-sm text-muted-foreground">
             {isUnavailable
               ? t("unavailable")
@@ -98,15 +102,35 @@ export function PlayerCard({
         </div>
       </div>
 
-      {!isUnavailable && position !== undefined && state.duration !== undefined && (
+      {!isUnavailable && shownPosition !== undefined && state.duration !== undefined && (
         <div className="flex items-center gap-2 text-2xs tabular-nums text-muted-foreground">
-          <span>{fmt(position)}</span>
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full bg-primary"
-              style={{ width: `${Math.min(100, (position / state.duration) * 100)}%` }}
+          <span>{fmt(shownPosition)}</span>
+          {can("seek") ? (
+            // As high as a finger, in the space of the bar it replaces.
+            <Slider
+              aria-label={t("seek")}
+              aria-valuetext={t("seekValue", {
+                minutes: Math.floor(shownPosition / 60),
+                seconds: Math.floor(shownPosition % 60),
+              })}
+              min={0}
+              max={Math.floor(state.duration)}
+              step={5}
+              value={[Math.floor(shownPosition)]}
+              className="-my-3.5 min-h-11 flex-1 cursor-pointer"
+              onValueChange={([value]) => setSeek(value)}
+              onValueCommit={([value]) =>
+                void send(() => run(player, { kind: "seek", position: value })).then(() => setSeek(null))
+              }
             />
-          </div>
+          ) : (
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary"
+                style={{ width: `${Math.min(100, (shownPosition / state.duration) * 100)}%` }}
+              />
+            </div>
+          )}
           <span>{fmt(state.duration)}</span>
         </div>
       )}
@@ -219,21 +243,6 @@ export function PlayerCard({
         </div>
       )}
 
-      {can("seek") && state.duration && position !== undefined && (
-        <Slider
-          aria-label={t("seek")}
-          min={0}
-          max={state.duration}
-          value={[seek ?? Math.floor(position)]}
-          className="w-full min-h-11"
-          disabled={isPending}
-          onValueChange={([value]) => setSeek(value)}
-          onValueCommit={([position]) => {
-            setSeek(null);
-            void send(() => run(player, { kind: "seek", position }));
-          }}
-        />
-      )}
       <div className="flex flex-wrap gap-2 empty:hidden">
         {(["stop", "ungroup"] as const).map(
           (kind) =>
@@ -252,31 +261,17 @@ export function PlayerCard({
         {(["group", "transfer"] as const).map(
           (kind) =>
             can(kind) && (
-              <select
+              <TargetMenu
                 key={kind}
-                value=""
-                aria-label={t(kind)}
-                className="min-h-11 max-w-full rounded-xl border bg-background px-2"
+                label={t(kind)}
+                targets={state.targets?.filter((target) => target[kind]) ?? []}
                 disabled={isPending}
-                onChange={(e) => {
-                  const target = e.target.value;
-                  void send(() => run(player, { kind, target }));
-                }}
-              >
-                <option value="" disabled>
-                  {t(kind)}
-                </option>
-                {state.targets
-                  ?.filter((target) => target[kind])
-                  .map((target) => (
-                    <option key={target.id} value={target.id}>
-                      {target.name}
-                    </option>
-                  ))}
-              </select>
+                onPick={(target) => void send(() => run(player, { kind, target }))}
+              />
             ),
         )}
       </div>
+      {state.partialGroup && <p className="text-xs text-muted-foreground">{t("partialGroup")}</p>}
       {can("sources") && state.sourceList && state.sourceList.length > 0 && (
         <select
           className="min-h-[44px] w-full min-w-0 rounded-xl border border-border bg-background px-2 py-2 text-sm"
@@ -295,7 +290,8 @@ export function PlayerCard({
 
       {failed && <p className="text-xs text-destructive">{t("commandFailed")}</p>}
 
-      {can("browse") && (
+      {/* Open, it stays and says what is wrong when the speaker or the server goes away. */}
+      {(can("browse") || browseOpen) && (
         <MediaBrowseSheet
           player={player}
           familyId={familyId}

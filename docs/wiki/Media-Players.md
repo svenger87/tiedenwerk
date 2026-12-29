@@ -7,15 +7,18 @@ choose the connection you want to use for it.
 
 ## Connect Music Assistant
 
-1. Create a token for a Music Assistant account with access to the intended
-   players and library. Use a separate account per household.
-2. Enter the server origin (for example `http://music-assistant.local:8095`)
-   and token. Prefer HTTPS. Plain HTTP also sends the token in clear text over
+1. In Music Assistant, sign in with an account that may use the intended
+   players and library (a separate account per household) and open
+   **Settings → Profile → Security → Long-lived access tokens**. Create a token
+   and copy it: it is shown once. This is the path in Music Assistant 2.11.
+2. Enter the server address (for example `http://music-assistant.local:8095`)
+   and the token as **Access key**. Prefer HTTPS. Plain HTTP also sends the token in clear text over
    the local network. The Tiedenwerk server must be able to reach the address.
 3. Choose **Check connection**, then **Save and find players**. Select a
-   speaker and **Add a player**. Assign a room beside its name.
+   speaker and **Add a player**. Assign a room beside its
+   name: the card and assistants show it.
 4. To refresh discovery, save again. The stored token can be reused only at
-   the same address. **Disconnect** deletes the credentials. Remove old
+   the same address. **Disconnect** deletes the address and token. Remove old
    player rows before replacing the server.
 
 Settings changes require the settings unlock when a PIN is set. Only the server
@@ -28,15 +31,19 @@ Tiedenwerk reconnects and reads the players again. It does not retry commands.
 **Browse** lists tracks, albums, artists, playlists and radio. Favorites filter
 the selected category. Search uses the connected music providers. Selecting a
 result replaces the queue and starts playback. **+** appends it. **Queue** shows
-the first 100 entries with controls to move, remove or clear them.
+the current entry and up to 99 after it, with controls to move, remove or clear
+them. What plays or is lined up already stays where it is.
 Use the leader's card to group compatible speakers, the member's card to leave,
-and **Transfer playback** to move a queue. Every group member must be selected.
+and **Transfer playback** to move a queue. A speaker grouped with a player you
+did not add keeps volume, playback and **Leave group**; its card says so, and
+the queue, grouping and power come back once every member is added. A group
+player that is not playing does not affect its members.
 Current covers use the configured server's image proxy. External image hosts
 are not fetched by the server.
 
 ### Assistant access
 
-**Allow MCP access** is off by default for each Music Assistant player. A
+**Assistants may control this player** is off by default for each Music Assistant player. A
 connection with `home:read` can see shared players and browse the connected
 account's library and queues. With `home:control` it can change playback,
 including queue edits, grouping and transfer. Every affected member and target
@@ -88,6 +95,8 @@ players are active, use the player names above the card to switch between them.
 | A control is missing | Check the entity's supported features in Home Assistant. Tiedenwerk hides controls the entity does not advertise. |
 | Browse is missing or empty | The Home Assistant entity or its integration must support media browsing and return a library. |
 | Artwork is blank | Confirm Home Assistant can load the entity picture and that Tiedenwerk can reach the Home Assistant URL from the server. |
+| Music Assistant does not connect | The message under the fields says whether the address, the server or the access key is the problem. The address must be reachable from the Tiedenwerk server. The container log has one line when the connection is lost and one when it is back. |
+| A speaker is missing for an assistant | It and every player in its current group need **Assistants may control this player**. |
 | Commands fail | Try the same command in Home Assistant, then check `docker logs tiedenwerk-webapp`. |
 
 See [Home Assistant](Home-Assistant) for connection setup and [Dashboard](Dashboard)

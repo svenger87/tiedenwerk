@@ -278,7 +278,7 @@ export async function runNative(
           // Music Assistant refuses to move or remove what plays or is lined up already.
           locked: offset + i <= locked,
         })),
-        more: Math.max(0, (current.queue?.items ?? 0) - offset - items.length),
+        remaining: Math.max(0, (current.queue?.items ?? 0) - offset - items.length),
       };
     }
     case "move":

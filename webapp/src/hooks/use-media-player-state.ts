@@ -3,13 +3,15 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useCallService, useHomeAssistantEntityStates } from "./use-home-assistant";
-import { haCommand, stateFromHaEntity } from "@/plugins/media/drivers/home-assistant";
+import { stateFromHaEntity } from "@/plugins/media/drivers/home-assistant";
 import type { MediaCommand, MediaPlayerState } from "@/plugins/media/types";
 import type { MediaPlayer } from "@/types/database";
 
 /** RFC-003 §2.3. */
 const ALL_POLL_MS = 10_000;
 const ACTIVE_POLL_MS = 3_000;
+/** Nothing is reachable: rarer, but a server that comes back is noticed soon. */
+const OFFLINE_POLL_MS = 20_000;
 
 /** The HA entity a row points at. `config` is `Json`, so the cast happens here. */
 export function entityIdOf(player: MediaPlayer): string {
@@ -42,7 +44,7 @@ export function useMediaPlayerStates(
     retry: false,
     refetchInterval: (q) =>
       q.state.error || (q.state.data && Object.values(q.state.data).every((p) => p.status === "unavailable"))
-        ? 60_000
+        ? OFFLINE_POLL_MS
         : activeId && native
           ? ACTIVE_POLL_MS
           : ALL_POLL_MS,
@@ -105,9 +107,38 @@ export function useMediaCommand() {
     const entity_id = entityIdOf(player);
     if (!entity_id) throw new Error("player has no entity_id");
 
-    const call = haCommand(command);
-    if (!call) throw new Error("unsupported command");
-    await mutateAsync({ domain: "media_player", service: call.service, entity_id, service_data: call.data });
+    // HAServiceCall (src/types/home-assistant.ts) nests extra fields under
+    // `service_data`, not at the top level — every other convenience hook in
+    // use-home-assistant.ts (useMediaPlayerControl, useVacuumCommand, ...)
+    // follows that shape, so this does too.
+    const call = (service: string, service_data?: Record<string, unknown>) =>
+      mutateAsync({ domain: "media_player", service, entity_id, service_data });
+
+    switch (command.kind) {
+      case "power":
+        return void (await call(command.on ? "turn_on" : "turn_off"));
+      case "playPause":
+        return void (await call("media_play_pause"));
+      case "next":
+        return void (await call("media_next_track"));
+      case "previous":
+        return void (await call("media_previous_track"));
+      case "seek":
+        return void (await call("media_seek", { seek_position: command.position }));
+      case "setVolume":
+        return void (await call("volume_set", { volume_level: command.volume }));
+      case "setMuted":
+        return void (await call("volume_mute", { is_volume_muted: command.muted }));
+      case "playMedia":
+        return void (await call("play_media", {
+          media_content_id: command.contentId,
+          media_content_type: command.contentType,
+        }));
+      case "selectSource":
+        return void (await call("select_source", { source: command.source }));
+      default:
+        throw new Error("unsupported command");
+    }
   };
 
   return { run, isPending: isPending || native.isPending };

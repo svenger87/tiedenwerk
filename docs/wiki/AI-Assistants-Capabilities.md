@@ -414,7 +414,7 @@ See [Troubleshooting](AI-Assistants-Troubleshooting#energy-today-looks-wrong-or-
 |---|---|---|---|
 | `media_get_players` | Shared players, capabilities and compatible targets | `home:read` | Reads |
 | `media_search` | Music Assistant search, library and favorites | `home:read` | Reads |
-| `media_get_queue` | First 100 queue entries | `home:read` | Reads |
+| `media_get_queue` | The current queue entry and up to 99 after it | `home:read` | Reads |
 | `media_play` | Replace a queue and start a search result | `home:control` | Changes playback |
 | `media_control` | Playback, power, mute, seek and volume | `home:control` | Changes playback |
 | `media_group` | Join a compatible speaker or leave a group | `home:control` | Changes grouping |

@@ -1,5 +1,5 @@
 import type { HAEntity } from "@/types/home-assistant";
-import type { BrowseNode, Capability, MediaPlayerState, MediaStatus } from "../types";
+import type { BrowseNode, Capability, MediaCommand, MediaPlayerState, MediaStatus } from "../types";
 
 /**
  * MediaPlayerEntityFeature, from Home Assistant's media_player/const.py.
@@ -149,14 +149,12 @@ export function browseNodesFromHa(result: HaBrowseMedia | null | undefined): Bro
     .filter((n) => n.id !== "" && n.title !== "");
 }
 
-/** One translation for the dashboard and the subset allowed by home policy. */
-export function haCommand(command: import("../types").MediaCommand | { kind: "play" | "pause" }):
-  | {
-      service: string;
-      cap: Capability;
-      data?: Record<string, unknown>;
-    }
-  | undefined {
+/** The Home Assistant service behind an operation an assistant may ask for. The screens send their own (use-media-player-state.ts). */
+export function haCommand(
+  command:
+    | { kind: "play" | "pause" | "stop" | "playPause" | "previous" | "next" }
+    | Extract<MediaCommand, { kind: "power" | "setVolume" | "setMuted" }>,
+): { service: string; cap: Capability; data?: Record<string, unknown> } {
   switch (command.kind) {
     case "power":
       return { service: command.on ? "turn_on" : "turn_off", cap: "power" };
@@ -169,19 +167,9 @@ export function haCommand(command: import("../types").MediaCommand | { kind: "pl
     case "previous":
     case "next":
       return { service: "media_" + command.kind + "_track", cap: command.kind };
-    case "seek":
-      return { service: "media_seek", cap: "seek", data: { seek_position: command.position } };
     case "setVolume":
       return { service: "volume_set", cap: "volume", data: { volume_level: command.volume } };
     case "setMuted":
       return { service: "volume_mute", cap: "mute", data: { is_volume_muted: command.muted } };
-    case "selectSource":
-      return { service: "select_source", cap: "sources", data: { source: command.source } };
-    case "playMedia":
-      return {
-        service: "play_media",
-        cap: "playUrl",
-        data: { media_content_id: command.contentId, media_content_type: command.contentType },
-      };
   }
 }

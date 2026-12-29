@@ -198,7 +198,7 @@ export function haControl(op: Operation) {
     case "setMuted":
     case "setVolume":
     case "power":
-      return haCommand(op)!;
+      return haCommand(op);
     default:
       throw new Denied();
   }

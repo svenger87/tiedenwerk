@@ -16,6 +16,7 @@ test("a failed add keeps the player selected for a retry, success clears it", as
     route.fulfill({ json: { url: "https://example.invalid", access_token: "__secret__" } }));
   await page.route("**/api/homeassistant/states?*", route =>
     route.fulfill({ json: { entities: [entity] } }));
+  await page.route("**/api/media-players/music-assistant", route => route.fulfill({ json: { url: "" } }));
   await page.route("**/api/media-players?*", route => route.fulfill({ json: { players: [] } }));
   const submitted: string[] = [];
   await page.route("**/api/media-players", route => {
@@ -28,7 +29,7 @@ test("a failed add keeps the player selected for a retry, success clears it", as
   await page.goto("/settings/media-players");
   const picker = page.locator("main select");
   await picker.selectOption(entity.entity_id);
-  const add = page.locator("main").getByRole("button").last();
+  const add = page.locator("main").getByRole("button", { name: "Gerät hinzufügen" });
   await add.click();
   await expect.poll(() => submitted.length).toBe(1);
   await expect(add).toBeEnabled();

@@ -237,6 +237,8 @@ paths:
         {"kind":"browse","category":"albums","favorite":true,"offset":0}.
         A query searches providers instead of listing a category. Item IDs returned
         by browse are scoped to this family's configured Music Assistant connection.
+        A queue is read from the current item on: items carry queue_item_id, name,
+        artist, current and locked (cannot be moved or removed).
       x-required-scope: home:read
       parameters:
         - { name: player_id, in: query, schema: { type: string, format: uuid } }
@@ -253,6 +255,7 @@ paths:
                   nodes: { type: array, items: { type: object } }
                   more: { type: boolean }
                   items: { type: array, items: { type: object } }
+                  remaining: { type: integer, description: Queue items after the ones listed }
         "400": { description: Invalid media request }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { description: Player or action unavailable }
@@ -307,8 +310,8 @@ paths:
         "409": { description: Idempotency key conflict }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
-        "502": { description: Media service unavailable }
-        "503": { $ref: "#/components/responses/Unavailable" }
+        "502": { description: Sent but not confirmed. The answer is kept for its Idempotency-Key. }
+        "503": { description: Not reachable (code unavailable). Nothing was sent and the Idempotency-Key can be used again. }
 
   /home/devices:
     get:
