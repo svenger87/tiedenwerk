@@ -1,6 +1,6 @@
 "use client";
 
-import { onDemand } from "@/components/on-demand";
+import { onDemand } from "@/components/on-demand-part";
 import { OnDemandModule } from "@/lib/on-demand";
 
 /**
