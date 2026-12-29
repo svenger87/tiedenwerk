@@ -393,7 +393,6 @@ export {
   useVehicle,
   useSaveVehicle,
   useDeleteVehicle,
-  useVehiclesCount,
 } from "./use-vehicles";
 
 // Plugin Enable/Disable Hooks
@@ -412,7 +411,6 @@ export {
   useUpdateTicker,
   useDeleteTicker,
   useReorderTickers,
-  useTickersCount,
 } from "./use-tickers";
 export { useQuotes, useChart, useSymbolSearch } from "./use-stonks";
 
@@ -426,7 +424,6 @@ export {
   useDeletePocketMoneyAccount,
   useCreatePocketMoneyTransaction,
   useUndoPocketMoneyTransaction,
-  usePocketMoneyAccountsCount,
 } from "./use-pocket-money-accounts";
 export {
   usePocketMoneyGoals,
@@ -445,7 +442,6 @@ export {
 export {
   usePointRewards,
   usePointRedemptions,
-  usePendingRedemptionCount,
   usePointTotals,
   useSaveReward,
   useDeleteReward,
