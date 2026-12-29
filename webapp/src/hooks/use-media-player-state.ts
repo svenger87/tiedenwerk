@@ -2,9 +2,10 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useRealtimeStatusStore } from "@/stores/realtime-status-store";
 import { useCallService, useHomeAssistantEntityStates } from "./use-home-assistant";
 import { stateFromHaEntity } from "@/plugins/media/drivers/home-assistant";
-import type { MediaCommand, MediaPlayerState } from "@/plugins/media/types";
+import type { MediaCommand, MediaPlayerReading, MediaPlayerState } from "@/plugins/media/types";
 import type { MediaPlayer } from "@/types/database";
 
 /** RFC-003 §2.3. */
@@ -12,6 +13,10 @@ const ALL_POLL_MS = 10_000;
 const ACTIVE_POLL_MS = 3_000;
 /** Nothing is reachable: rarer, but a server that comes back is noticed soon. */
 const OFFLINE_POLL_MS = 20_000;
+
+/** The server hears Music Assistant and passes every change on (listen-to-media.ts): a slow check behind that. */
+export const LIVE_POLL_MS = 60_000;
+export const useMediaLive = () => useRealtimeStatusStore((s) => s.mediaLive && s.status === "connected");
 
 /** The HA entity a row points at. `config` is `Json`, so the cast happens here. */
 export function entityIdOf(player: MediaPlayer): string {
@@ -32,22 +37,25 @@ export function useMediaPlayerStates(
   activeId?: string,
 ): Record<string, MediaPlayerState> {
   const native = players.find((p) => p.driver === "music_assistant");
+  const live = useMediaLive();
   const states = useQuery({
     queryKey: ["media-states", native?.family_id],
     enabled: Boolean(native),
     queryFn: async () => {
       const response = await fetch("/api/media-players/states");
       if (!response.ok) throw new Error("unavailable");
-      const { players } = (await response.json()) as { players: (MediaPlayerState & { id: string })[] };
+      const { players } = (await response.json()) as { players: MediaPlayerReading[] };
       return Object.fromEntries(players.map((p) => [p.id, p]));
     },
     retry: false,
     refetchInterval: (q) =>
-      q.state.error || (q.state.data && Object.values(q.state.data).every((p) => p.status === "unavailable"))
-        ? OFFLINE_POLL_MS
-        : activeId && native
-          ? ACTIVE_POLL_MS
-          : ALL_POLL_MS,
+      live
+        ? LIVE_POLL_MS
+        : q.state.error || (q.state.data && Object.values(q.state.data).every((p) => p.status === "unavailable"))
+          ? OFFLINE_POLL_MS
+          : activeId && native
+            ? ACTIVE_POLL_MS
+            : ALL_POLL_MS,
   });
   const allIds = useMemo(() => players.map(entityIdOf).filter(Boolean), [players]);
   const activeEntity = useMemo(() => {

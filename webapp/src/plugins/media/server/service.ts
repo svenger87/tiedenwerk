@@ -93,6 +93,11 @@ async function homeView(family: string, rows: MediaPlayer[]) {
   });
 }
 export async function listPlayers(family: string, assistant: boolean) {
+  const { players, ha } = await readPlayers(family, assistant);
+  return { players: [...players, ...ha] };
+}
+/** `chosen`: the family has players of Music Assistant. `devices`: what it said about them, if it answered. */
+export async function readPlayers(family: string, assistant: boolean) {
   const rows = await configured(family);
   const ma = rows.filter(
     (row) => row.driver === "music_assistant" && (!assistant || maConfig.safeParse(row.config).data?.mcp),
@@ -117,7 +122,7 @@ export async function listPlayers(family: string, assistant: boolean) {
       },
     ];
   });
-  return { players: [...players, ...ha] };
+  return { players, ha, chosen: ma.length > 0, devices: view?.devices };
 }
 function nothingSent(): never {
   throw new Unavailable();
