@@ -14,10 +14,11 @@
  *
  * A scene, a script and an automation are looked into. One that opens
  * something, or that cannot be looked into, asks, and so does a step that
- * names a lock, an alarm or a gate for another integration's service. Not
- * covered, because Home Assistant does not say what they do: a switch or a
- * button that happens to drive a door, a step that opens by another way and
- * names none of these (a shell or REST command, MQTT, an event), and a scene
+ * itself hands a lock, an alarm or a gate to another integration's service,
+ * unless it only arms the alarm. Not covered, because Home Assistant does not
+ * say what they do: a switch or a button that happens to drive a door, a step
+ * that opens by another way and names none of these itself (a shell or REST
+ * command, MQTT, an event, an ID in a variable or a template), and a scene
  * that belongs to a device of its own (a Hue bridge's scenes are the usual
  * case).
  */
@@ -116,14 +117,16 @@ const ONLY_TELL: ReadonlySet<string> = new Set([
   "persistent_notification", "recorder", "system_log", "todo", "tts",
 ]);
 /** The same for single services of an integration that can also move something. */
-const ONLY_READ: ReadonlySet<string> = new Set(["zwave_js.ping", "zwave_js.refresh_notifications", "zwave_js.refresh_value"]);
+const ONLY_READ: ReadonlySet<string> = new Set(["browser_mod.more_info", "zwave_js.ping", "zwave_js.refresh_notifications", "zwave_js.refresh_value"]);
+/** alarmo.arm, totalconnect.arm_home_instant: arming an alarm opens nothing, whoever does it. */
+const ARMS = /^(alarm_)?arm(_|$)/;
 
 /**
  * Could this service open a lock, an alarm or a gate it is given by name? One
  * of Home Assistant's own kinds of device reaches entities of its kind only
  * (light.turn_off with a group leaves the group's lock alone), and what opens
- * among them has rules of its own (lib/ha/opening.ts). Every other service,
- * an integration's own or a script of somebody's, may.
+ * among them has rules of its own (lib/ha/opening.ts); a script is looked
+ * into, not judged by what it is given. Every other service may.
  */
 const mayOpenByName = (domain: string, service: string) =>
   !Object.hasOwn(SCREEN_SERVICES, domain) && !ONLY_TELL.has(domain) && !ONLY_READ.has(`${domain}.${service}`);
@@ -236,7 +239,8 @@ class Inspection {
       const service_data = { ...data, target: inOnePiece ?? node.target ?? data.target };
       if (await this.opens({ domain, service, entity_id: node.entity_id, service_data }, depth + 1)) return true;
       if (mayOpenByName(domain, service)) {
-        for (const id of namedIn([node.entity_id, ...parts])) if (this.canOpen(id)) return true;
+        const armsOnly = (id: string) => ARMS.test(service) && id.startsWith("alarm_control_panel.");
+        for (const id of namedIn([node.entity_id, ...parts])) if (this.canOpen(id) && !armsOnly(id)) return true;
       }
       if (domain === "scene" && service === "apply") {
         const { entities } = data;
