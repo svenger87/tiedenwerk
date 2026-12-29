@@ -1,23 +1,52 @@
 # Media players
 
-Tiedenwerk can show and control speakers, televisions, and other media players
-that are already connected to Home Assistant. The Media page gives each player
-its own card, while the optional dashboard widget follows whatever is currently
-playing.
+Enable **Media** in **Settings → Plugins**, then open **Settings → Media players**.
+Home Assistant and Music Assistant can run separately or together. Each selected
+device has one card on the Media page. If both systems know the same speaker,
+choose the connection you want to use for it.
 
-## Before you start
+## Connect Music Assistant
 
-Connect Tiedenwerk to Home Assistant under **Settings → Home Assistant**. The
-player must appear in Home Assistant as a `media_player` entity. Tiedenwerk does
-not connect directly to Sonos, Apple TV, Spotify, or a speaker vendor; Home
-Assistant is the driver.
+1. Create a token for a Music Assistant account with access to the intended
+   players and library. Use a separate account per household.
+2. Enter the server origin (for example `http://music-assistant.local:8095`)
+   and token. Prefer HTTPS. Plain HTTP also sends the token in clear text over
+   the local network. The Tiedenwerk server must be able to reach the address.
+3. Choose **Check connection**, then **Save and find players**. Select a
+   speaker and **Add a player**. Assign a room beside its name.
+4. To refresh discovery, save again. The stored token can be reused only at
+   the same address. **Disconnect** deletes the credentials. Remove old
+   player rows before replacing the server.
 
-Enable the **Media** plugin under **Settings → Plugins**, then open
-**Settings → Media players**:
+Settings changes require the settings unlock when a PIN is set. Only the server
+holds the saved token, in the family's `integration_secrets` row. Music Assistant
+streams audio directly to the speakers. Tiedenwerk uses its
+[WebSocket API](https://github.com/music-assistant/client/tree/main/music_assistant_client)
+at `/ws` for authentication, commands and change events. After a disconnect,
+Tiedenwerk reconnects and reads the players again. It does not retry commands.
 
-1. Choose a Home Assistant media-player entity.
-2. Select **Add a player**.
-3. Repeat for each speaker or screen you want on the board.
+**Browse** lists tracks, albums, artists, playlists and radio. Favorites filter
+the selected category. Search uses the connected music providers. Selecting a
+result replaces the queue and starts playback. **+** appends it. **Queue** shows
+the first 100 entries with controls to move, remove or clear them.
+Use the leader's card to group compatible speakers, the member's card to leave,
+and **Transfer playback** to move a queue. Every group member must be selected.
+Current covers use the configured server's image proxy. External image hosts
+are not fetched by the server.
+
+### Assistant access
+
+**Allow MCP access** is off by default for each Music Assistant player. A
+connection with `home:read` can see shared players and browse the connected
+account's library and queues. With `home:control` it can change playback,
+including queue edits, grouping and transfer. Every affected member and target
+must be shared with the same family. Home Assistant control uses the existing
+device catalogue and action policy. See [assistant tools](AI-Assistants-Capabilities).
+
+## Connect Home Assistant
+
+Connect under **Settings → Home Assistant**, then choose a `media_player`
+entity in **Settings → Media players** and select **Add a player**.
 
 The Media navigation item appears after the first player is added. Removing a
 player from Tiedenwerk does not remove or change the entity in Home Assistant.
@@ -26,7 +55,7 @@ player from Tiedenwerk does not remove or change the entity in Home Assistant.
 
 Open **Media** from the navigation bar to see every configured player. A card
 can show artwork, title, artist, playback progress, volume, and the current
-source. Controls appear only when the device tells Home Assistant it supports
+source. Controls appear only when the driver reports that the device supports
 them, so different players can have different buttons:
 
 - power on or off;

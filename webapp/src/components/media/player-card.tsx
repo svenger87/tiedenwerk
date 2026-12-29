@@ -12,8 +12,7 @@ import { useMediaCommand } from "@/hooks/use-media-player-state";
 import type { Capability, MediaPlayerState } from "@/plugins/media/types";
 import type { MediaPlayer } from "@/types/database";
 
-const fmt = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /**
  * One media player: artwork, track, progress and its controls.
@@ -42,6 +41,7 @@ export function PlayerCard({
   // Radix Slider's own drag position, shown in place of `state.volume` while
   // the thumb is moving so a slow poll can't fight the finger on it,
   // committed on release rather than on every step.
+  const [seek, setSeek] = useState<number | null>(null);
   const [localVolume, setLocalVolume] = useState<number | null>(null);
 
   // Only the clock ticks; the position comes from arithmetic, not a request.
@@ -66,9 +66,7 @@ export function PlayerCard({
     }
   };
 
-  const artwork = state.artworkUrl
-    ? artworkSrc(player.id, familyId, state.artworkUrl)
-    : null;
+  const artwork = state.artworkUrl ? artworkSrc(player.id, familyId, state.artworkUrl) : null;
 
   const volumePercent = Math.round((state.volume ?? 0) * 100);
   const displayVolume = state.muted ? 0 : (localVolume ?? volumePercent);
@@ -113,7 +111,12 @@ export function PlayerCard({
         </div>
       )}
 
-      {(can("power") || can("transport") || can("next") || can("previous") || can("mute") || can("browse")) && (
+      {(can("power") ||
+        can("transport") ||
+        can("next") ||
+        can("previous") ||
+        can("mute") ||
+        can("browse")) && (
         <div className="flex flex-wrap items-center justify-center gap-1">
           {/* Power first: on a player reporting `off` it is the only control
               that does anything, and it is what the rest depend on. */}
@@ -124,9 +127,7 @@ export function PlayerCard({
               className="min-h-[44px] min-w-[44px]"
               aria-label={state.status === "off" ? t("turnOn") : t("turnOff")}
               disabled={isPending}
-              onClick={() =>
-                send(() => run(player, { kind: "power", on: state.status === "off" }))
-              }
+              onClick={() => send(() => run(player, { kind: "power", on: state.status === "off" }))}
             >
               <Power className={`size-5 ${state.status === "off" ? "" : "text-primary"}`} />
             </Button>
@@ -153,11 +154,7 @@ export function PlayerCard({
                 disabled={isPending}
                 onClick={() => send(() => run(player, { kind: "playPause" }))}
               >
-                {state.status === "playing" ? (
-                  <Pause className="size-5" />
-                ) : (
-                  <Play className="size-5" />
-                )}
+                {state.status === "playing" ? <Pause className="size-5" /> : <Play className="size-5" />}
               </Button>
             </>
           )}
@@ -222,15 +219,71 @@ export function PlayerCard({
         </div>
       )}
 
+      {can("seek") && state.duration && position !== undefined && (
+        <Slider
+          aria-label={t("seek")}
+          min={0}
+          max={state.duration}
+          value={[seek ?? Math.floor(position)]}
+          className="w-full min-h-11"
+          disabled={isPending}
+          onValueChange={([value]) => setSeek(value)}
+          onValueCommit={([position]) => {
+            setSeek(null);
+            void send(() => run(player, { kind: "seek", position }));
+          }}
+        />
+      )}
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {(["stop", "ungroup"] as const).map(
+          (kind) =>
+            can(kind) && (
+              <Button
+                key={kind}
+                variant="outline"
+                className="min-h-11"
+                disabled={isPending}
+                onClick={() => send(() => run(player, { kind }))}
+              >
+                {t(kind)}
+              </Button>
+            ),
+        )}
+        {(["group", "transfer"] as const).map(
+          (kind) =>
+            can(kind) && (
+              <select
+                key={kind}
+                value=""
+                aria-label={t(kind)}
+                className="min-h-11 max-w-full rounded-xl border bg-background px-2"
+                disabled={isPending}
+                onChange={(e) => {
+                  const target = e.target.value;
+                  void send(() => run(player, { kind, target }));
+                }}
+              >
+                <option value="" disabled>
+                  {t(kind)}
+                </option>
+                {state.targets
+                  ?.filter((target) => target[kind])
+                  .map((target) => (
+                    <option key={target.id} value={target.id}>
+                      {target.name}
+                    </option>
+                  ))}
+              </select>
+            ),
+        )}
+      </div>
       {can("sources") && state.sourceList && state.sourceList.length > 0 && (
         <select
           className="min-h-[44px] w-full min-w-0 rounded-xl border border-border bg-background px-2 py-2 text-sm"
           aria-label={t("source")}
           value={state.source ?? ""}
           disabled={isPending}
-          onChange={(e) =>
-            send(() => run(player, { kind: "selectSource", source: e.target.value }))
-          }
+          onChange={(e) => send(() => run(player, { kind: "selectSource", source: e.target.value }))}
         >
           {state.sourceList.map((s) => (
             <option key={s} value={s}>
@@ -250,9 +303,7 @@ export function PlayerCard({
           onOpenChange={setBrowseOpen}
           onPlay={(node) => {
             setBrowseOpen(false);
-            send(() =>
-              run(player, { kind: "playMedia", contentId: node.id, contentType: node.type }),
-            );
+            send(() => run(player, { kind: "playMedia", contentId: node.id, contentType: node.type }));
           }}
         />
       )}

@@ -74,10 +74,8 @@ function statusFromHaState(state: string): MediaStatus {
   }
 }
 
-const num = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
-const str = (v: unknown): string | undefined =>
-  typeof v === "string" && v.length > 0 ? v : undefined;
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
 /**
  * An entity we could not read at all is `unavailable`, never `idle`.
@@ -108,9 +106,7 @@ export function stateFromHaEntity(entity: HAEntity | undefined): MediaPlayerStat
       ? (a.source_list.filter((s) => typeof s === "string") as string[])
       : undefined,
     capabilities:
-      status === "unavailable"
-        ? []
-        : capabilitiesFromSupportedFeatures(num(a.supported_features) ?? 0),
+      status === "unavailable" ? [] : capabilitiesFromSupportedFeatures(num(a.supported_features) ?? 0),
   };
 }
 
@@ -151,4 +147,41 @@ export function browseNodesFromHa(result: HaBrowseMedia | null | undefined): Bro
       expandable: c.can_expand ?? false,
     }))
     .filter((n) => n.id !== "" && n.title !== "");
+}
+
+/** One translation for the dashboard and the subset allowed by home policy. */
+export function haCommand(command: import("../types").MediaCommand | { kind: "play" | "pause" }):
+  | {
+      service: string;
+      cap: Capability;
+      data?: Record<string, unknown>;
+    }
+  | undefined {
+  switch (command.kind) {
+    case "power":
+      return { service: command.on ? "turn_on" : "turn_off", cap: "power" };
+    case "playPause":
+      return { service: "media_play_pause", cap: "transport" };
+    case "play":
+    case "pause":
+    case "stop":
+      return { service: "media_" + command.kind, cap: "transport" };
+    case "previous":
+    case "next":
+      return { service: "media_" + command.kind + "_track", cap: command.kind };
+    case "seek":
+      return { service: "media_seek", cap: "seek", data: { seek_position: command.position } };
+    case "setVolume":
+      return { service: "volume_set", cap: "volume", data: { volume_level: command.volume } };
+    case "setMuted":
+      return { service: "volume_mute", cap: "mute", data: { is_volume_muted: command.muted } };
+    case "selectSource":
+      return { service: "select_source", cap: "sources", data: { source: command.source } };
+    case "playMedia":
+      return {
+        service: "play_media",
+        cap: "playUrl",
+        data: { media_content_id: command.contentId, media_content_type: command.contentType },
+      };
+  }
 }
