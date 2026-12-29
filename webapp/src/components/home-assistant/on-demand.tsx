@@ -14,6 +14,9 @@ export const openingPinDialog = new OnDemandModule(
 
 export const OpeningPinDialog = onDemand(openingPinDialog);
 
+/** Which commands open something, for a family that wants the PIN for them (hooks/use-pin-to-open.ts). */
+export const openingRule = new OnDemandModule(() => import("@/lib/ha/opening"), { reloadWhenGone: false });
+
 /** Only wanted on Home while Home Assistant does not answer, so not in its first load. */
 export const HaLastReachedLater = onDemand(
   new OnDemandModule(() => import("@/components/home-assistant/ha-last-reached").then((m) => m.HaLastReached), { reloadWhenGone: false }),

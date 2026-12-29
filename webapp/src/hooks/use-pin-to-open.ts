@@ -4,7 +4,9 @@ import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
 import { useSetting } from "@/hooks/use-queries";
-import { opensSomething, type OpeningCall } from "@/lib/ha/opening";
+import { openingRule } from "@/components/home-assistant/on-demand";
+import { useOnDemand } from "@/components/on-demand-part";
+import type { OpeningCall } from "@/lib/ha/opening";
 import { isHaConnected } from "@/lib/ha-connection";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { useFamilyStore } from "@/stores/family-store";
@@ -29,8 +31,10 @@ export function usePinToOpen(): (call: OpeningCall, attributes?: Record<string, 
     enabled: !!familyId && on === true,
   });
   const asks = on === true && pin?.set === true;
+  // The rule is only fetched for a family that uses it.
+  const rule = useOnDemand(openingRule, asks);
   return useCallback(
-    (call, attributes) => asks && opensSomething(call, (id) => (attributes ? { entity_id: id, attributes } : undefined)),
-    [asks],
+    (call, attributes) => asks && !!rule?.opensSomething(call, (id) => (attributes ? { entity_id: id, attributes } : undefined)),
+    [asks, rule],
   );
 }

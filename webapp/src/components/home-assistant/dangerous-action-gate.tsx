@@ -35,7 +35,6 @@ import { ConfirmDestructive } from "@/components/confirm-destructive";
 import { useCallService } from "@/hooks/use-home-assistant";
 import { dangerousAction, type DangerousAction } from "@/lib/ha-dangerous-actions";
 import { expectedStateOf } from "@/lib/ha/domains";
-import { withPin } from "@/lib/ha/opening";
 import { serviceNeedsCode } from "@/lib/ha/code-needed";
 import { HaServiceError, controlFailedCopy } from "@/lib/ha/service-error";
 import { OpeningPinDialog } from "@/components/home-assistant/on-demand";
@@ -68,6 +67,9 @@ export type RunAction = (
    */
   attributes?: Record<string, unknown>,
 ) => Promise<boolean>;
+
+/** The same call with the settings PIN beside it, which the server takes off again. */
+const withPin = <T extends object>(call: T, pin: string): T & { pin: string } => ({ ...call, pin });
 
 /** The failure toast's sonner id; a second refusal replaces the first instead of stacking under it. */
 export const CONTROL_FAILED_TOAST_ID = "ha-control-failed";

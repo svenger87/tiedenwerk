@@ -106,11 +106,6 @@ export function opensSomething(call: OpeningCall, stateOf: (entityId: string) =>
   return false;
 }
 
-/** The same call with the settings PIN beside it, which the server takes off again. */
-export function withPin<T extends object>(call: T, pin: string): T & { pin: string } {
-  return { ...call, pin };
-}
-
 /** The scenes, scripts and automations a call runs, whose content decides. */
 export function runsOf(call: OpeningCall): string[] {
   const { domain, service } = call;
