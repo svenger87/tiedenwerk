@@ -4,7 +4,7 @@ import { createElement, type ComponentProps } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { GET } from "../src/app/api/homeassistant/contact/route";
-import { CONTACT_SAVE_MS, forgetHaContact, haContactLost, haLastReached, noteHaContact, type ContactStore } from "../src/lib/ha/contact";
+import { CONTACT_RETRY_MS, CONTACT_SAVE_MS, forgetHaContact, haContactLost, haLastReached, noteHaContact, type ContactStore } from "../src/lib/ha/contact";
 import { useFamilyStore } from "../src/stores/family-store";
 import { SESSION_ROW, STUB_FAMILY, installRouteDbStub, routeDbAnswer, stubCookie } from "./helpers/route-db-stub";
 import { domRender } from "./helpers/dom-render";
@@ -66,10 +66,34 @@ test("after a restart the stored time stands; a failed save is made up for; a di
   noteHaContact(id, 5_000_000, s);
   await new Promise((r) => setTimeout(r, 0));
   s.broken = false;
-  noteHaContact(id, 5_010_000, s);
-  expect(saves).toEqual([5_010_000]);
+  noteHaContact(id, 5_000_000 + CONTACT_RETRY_MS, s);
+  expect(saves).toEqual([5_000_000 + CONTACT_RETRY_MS]);
   await forgetHaContact(id, s);
   expect(await haLastReached(id, s)).toBeNull();
+});
+
+test("a database that does not answer is asked once a minute, however much Home Assistant says", async () => {
+  const id = family();
+  const { s } = store();
+  let tries = 0;
+  s.save = async () => {
+    tries++;
+    throw new Error("no database");
+  };
+  const start = 1_000_000_000_000;
+  // Fifty messages a second for two and a half minutes.
+  for (let ms = 0; ms < 150_000; ms += 20) {
+    noteHaContact(id, start + ms, s);
+    if (ms % 1_000 === 0) await new Promise((r) => setTimeout(r, 0));
+  }
+  expect(tries).toBe(3);
+  await new Promise((r) => setTimeout(r, 0));
+  // The last time before an outage is worth one more try, not one per reading that fails.
+  for (let i = 0; i < 5; i++) {
+    haContactLost(id, s);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  expect(tries).toBe(4);
 });
 
 test("the route answers a signed-in screen of the family, and no other", async () => {

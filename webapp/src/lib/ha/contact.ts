@@ -16,11 +16,15 @@
 import { createAdminClient } from "@/lib/db/server";
 
 export const CONTACT_SAVE_MS = 5 * 60_000;
+/** After a failed save. The live connection notes every message of a busy house, so the next one must not try again at once. */
+export const CONTACT_RETRY_MS = 60_000;
 
 interface Entry {
   at: number;
   /** The time last written to the database, 0 while none was. */
   savedAt: number;
+  /** The time last handed to the database, whether or not it took it. */
+  triedAt: number;
 }
 
 export interface ContactStore {
@@ -57,25 +61,26 @@ const known: Map<string, Entry> = (g.__tiedenwerkHaContact ??= new Map());
 
 function save(familyId: string, entry: Entry, store: ContactStore): Promise<void> {
   const before = entry.savedAt;
-  entry.savedAt = entry.at;
+  entry.savedAt = entry.triedAt = entry.at;
   return store.save(familyId, entry.at).catch(() => {
-    // Tried again with the next answer.
+    // Tried again with an answer CONTACT_RETRY_MS later.
     entry.savedAt = before;
   });
 }
 
 /** Home Assistant has just answered this family. */
 export function noteHaContact(familyId: string, at: number = Date.now(), store: ContactStore = database): void {
-  const entry = known.get(familyId) ?? { at: 0, savedAt: 0 };
+  const entry = known.get(familyId) ?? { at: 0, savedAt: 0, triedAt: 0 };
   known.set(familyId, entry);
   if (at > entry.at) entry.at = at;
-  if (entry.at - entry.savedAt >= CONTACT_SAVE_MS) void save(familyId, entry, store);
+  if (entry.at - entry.savedAt >= CONTACT_SAVE_MS && entry.at - entry.triedAt >= CONTACT_RETRY_MS) void save(familyId, entry, store);
 }
 
 /** It has stopped answering: the exact time of the last answer goes to the database. */
 export function haContactLost(familyId: string, store: ContactStore = database): void {
   const entry = known.get(familyId);
-  if (entry && entry.at > entry.savedAt) void save(familyId, entry, store);
+  // Once per last answer: a page that keeps asking during the outage does not repeat it.
+  if (entry && entry.at > entry.triedAt) void save(familyId, entry, store);
 }
 
 /** Home Assistant was disconnected in Settings: the next one starts without a past. */
