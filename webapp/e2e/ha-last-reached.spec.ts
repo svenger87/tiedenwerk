@@ -93,6 +93,10 @@ test("a page that says it does not answer says since when", async () => {
     Response.json(String(input).startsWith("/api/homeassistant/contact") ? { last_reached: at } : { value: null, server: "Europe/Berlin" })) as typeof fetch;
   const dom = await domRender();
   try {
+    // Not what an earlier spec loaded with another copy of a module it uses.
+    for (const key of Object.keys(require.cache)) {
+      if (/[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
+    }
     const { HaPollNotice } = require("../src/components/home-assistant/ha-poll-notice") as typeof import("../src/components/home-assistant/ha-poll-notice");
     const show = async (tokenRejected: boolean) => {
       await dom.render(

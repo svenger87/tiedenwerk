@@ -340,7 +340,8 @@ export async function requireUnlockOrPin(
   } = {},
 ): Promise<NextResponse | null> {
   const locked = await requireSettingsUnlock(session, deps.hasPin, deps.now);
-  return locked && requirePin(session.familyId, pin, deps.verify);
+  if (!locked) return null;
+  return requirePin(session.familyId, pin, deps.verify);
 }
 
 /**

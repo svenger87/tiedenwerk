@@ -38,7 +38,7 @@ import { expectedStateOf } from "@/lib/ha/domains";
 import { withPin } from "@/lib/ha/opening";
 import { serviceNeedsCode } from "@/lib/ha/code-needed";
 import { HaServiceError, controlFailedCopy } from "@/lib/ha/service-error";
-import { OpeningPinDialog } from "@/components/on-demand";
+import { OpeningPinDialog } from "@/components/home-assistant/on-demand";
 import { usePinToOpen } from "@/hooks/use-pin-to-open";
 import type { PinCheck } from "@/lib/sign-in-failures";
 import type { HAEntity, HAServiceCall, HAServiceCallMany } from "@/types/home-assistant";

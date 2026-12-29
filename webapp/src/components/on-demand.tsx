@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type ComponentType } from "react";
+import { openingPinDialog } from "@/components/home-assistant/on-demand";
+import { onDemand, useOnDemand, usePreload } from "@/components/on-demand-part";
 import { useHomeAssistantStatus } from "@/hooks/use-home-assistant";
 import { useIsHandheld } from "@/hooks/use-is-handheld";
 import { usePendingAssistantActions } from "@/hooks/use-assistant-actions";
@@ -28,12 +29,6 @@ const entityDetailSheet = new OnDemandModule(
   { reloadWhenGone: false },
 );
 
-// The number pad before something opens. Its command has not gone out yet: a miss must not reload the page over it.
-const openingPinDialog = new OnDemandModule(
-  () => import("@/components/home-assistant/opening-pin-dialog").then((m) => m.OpeningPinDialog),
-  { reloadWhenGone: false },
-);
-
 // The overview of pages is there without its live lines, so a miss is no reason to reload.
 const navNote = new OnDemandModule(() => import("@/components/nav-notes").then((m) => m.NavNote), { reloadWhenGone: false });
 
@@ -53,29 +48,9 @@ const withNavigation = new OnDemandModule(() => import("@/components/with-naviga
   reloadWhenGone: false,
 });
 
-const nothing = () => null;
-
-/** The component once it is loaded; while `wanted`, it is being fetched. */
-function useOnDemand<T>(module: OnDemandModule<T>, wanted: boolean): T | null {
-  const loaded = useSyncExternalStore(module.subscribe, module.get, nothing);
-  const missing = wanted && !loaded;
-  useEffect(() => (missing ? module.need() : undefined), [module, missing]);
-  return loaded;
-}
-
-/** `Waiting` is drawn until the component is loaded; without one, nothing is. */
-export function onDemand<P extends object>(module: OnDemandModule<ComponentType<P>>, Waiting?: ComponentType<P>) {
-  return function OnDemand(props: P) {
-    const Loaded = useOnDemand(module, true);
-    if (Loaded) return <Loaded {...props} />;
-    return Waiting ? <Waiting {...props} /> : null;
-  };
-}
-
 export const Screensaver = onDemand(screensaver);
 export const CameraTakeover = onDemand(cameraTakeover);
 export const EntityDetailSheet = onDemand(entityDetailSheet);
-export const OpeningPinDialog = onDemand(openingPinDialog);
 export const NavNote = onDemand(navNote);
 export const WeatherModal = onDemand(weatherModal);
 export const ShellExtras = onDemand(shellExtras);
@@ -95,30 +70,6 @@ export function AssistantActionPrompt() {
   const pending = usePendingAssistantActions().length;
   const notices = useAssistantActionNotices((s) => s.notices.length);
   return pending + notices > 0 ? <AssistantPrompt /> : null;
-}
-
-function whenIdle(run: () => void): () => void {
-  // Safari has no requestIdleCallback.
-  if (typeof window.requestIdleCallback !== "function") {
-    const id = setTimeout(run, 2_000);
-    return () => clearTimeout(id);
-  }
-  const id = window.requestIdleCallback(run, { timeout: 5_000 });
-  return () => window.cancelIdleCallback(id);
-}
-
-export function usePreload(module: OnDemandModule<unknown>, wanted: boolean) {
-  useEffect(() => {
-    if (!wanted) return;
-    let stop: (() => void) | undefined;
-    const cancel = whenIdle(() => {
-      stop = module.preload();
-    });
-    return () => {
-      cancel();
-      stop?.();
-    };
-  }, [module, wanted]);
 }
 
 /**

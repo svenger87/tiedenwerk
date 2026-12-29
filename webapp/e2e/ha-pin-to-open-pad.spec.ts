@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import de from "../messages/de.json";
 import { useFamilyStore } from "../src/stores/family-store";
 import { domRender, type DomRender } from "./helpers/dom-render";
-import { openingPadAtOnce } from "./helpers/on-demand";
+import { homeAssistantPartsAtOnce } from "./helpers/on-demand";
 import { settingRows } from "./helpers/setting-rows";
 import type { Family } from "../src/types/database";
 import type { HAEntity, HAServiceCall } from "../src/types/home-assistant";
@@ -67,7 +67,7 @@ test.describe("the number pad before something opens", () => {
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
-    openingPadAtOnce();
+    homeAssistantPartsAtOnce();
     const { useEntityAction } = require("../src/hooks/use-entity-action") as typeof import("../src/hooks/use-entity-action");
     function Probe() {
       action = useEntityAction(states);

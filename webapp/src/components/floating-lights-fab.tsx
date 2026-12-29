@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Badge } from "@/components/ui/badge";
 import { useHaRooms } from "@/hooks/use-ha-rooms";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
-import { HaLastReached } from "@/components/home-assistant/ha-last-reached";
+import { HaLastReachedLater } from "@/components/home-assistant/on-demand";
 import { iconFor } from "@/components/home-assistant/room-icon";
 import { EntityTile, RunChip } from "@/components/home-assistant/entity-tile";
 import { RoomStatus } from "@/components/home-assistant/room-status";
@@ -292,7 +292,7 @@ export function FloatingLightsFab() {
                         <p className="font-display text-base font-semibold">{tHA("tokenRejectedTitle")}</p>
                         <p className="text-sm text-muted-foreground">
                           {tHA("tokenRejectedBody")}
-                          <HaLastReached />
+                          <HaLastReachedLater />
                         </p>
                       </div>
                       <Button variant="outline" className="min-h-11" asChild>
@@ -309,7 +309,7 @@ export function FloatingLightsFab() {
                         </p>
                         {!ha.queries.rooms.isLoadingError && (
                           <p className="text-sm text-muted-foreground">
-                            <HaLastReached />
+                            <HaLastReachedLater />
                           </p>
                         )}
                       </div>
@@ -336,7 +336,7 @@ export function FloatingLightsFab() {
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {ha.tokenRejected ? tHA("tokenRejectedBody") : tHA("unreachableBody")}
-                          <HaLastReached />
+                          <HaLastReachedLater />
                         </p>
                       </div>
                     </div>
