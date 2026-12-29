@@ -138,6 +138,7 @@ import type { DayStatus } from "@/lib/todo-turns";
 import { useTodoHistory } from "@/hooks/use-todo-history";
 import { schoolBreaks, schoolBreaksOn, schoolBreakText } from "@/lib/calendar-school-breaks";
 import { useHolidayRegion } from "@/hooks/use-holiday-region";
+import { useHolidayRules } from "@/hooks/use-holiday-rules";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useWeekStart } from "@/hooks/use-week-start";
 
@@ -388,7 +389,8 @@ export default function CalendarPage() {
 
   const { data: calendars, isLoading: loadingCalendars, error: calendarsError, refetch: refetchCalendars } = useCalendars();
   const { data: defaultCalendarId } = useSetting<string | null>("default_calendar_id", null);
-  const { region: holidayRegion } = useHolidayRegion();
+  const { region: chosenRegion } = useHolidayRegion();
+  const { ready: holidayRegion } = useHolidayRules(chosenRegion);
   // Calendars a new event can go to: not a subscription, whose next sync
   // would drop it, nor the waste or holiday calendar.
   const writableCalendars = useMemo(() => (calendars ?? []).filter(takesNewEvents), [calendars]);
