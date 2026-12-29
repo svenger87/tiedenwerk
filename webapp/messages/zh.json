@@ -2407,7 +2407,7 @@
       "info3": "支持：传感器、开关、灯、空调、窗帘等",
       "info4": "带太阳能和电池显示的能源仪表盘",
       "info5": "房间：将灯、开关和传感器分组",
-      "info6": "每 15 秒实时更新",
+      "info6": "家中的变化会立即显示在每个屏幕上",
       "connectedLabel": "已连接",
       "resyncButton": "重新同步",
       "savedToast": "已与 Home Assistant 重新同步",
@@ -5810,7 +5810,8 @@
         "dismiss": "关闭"
       }
     },
-    "lastReached": "上次连接成功：{when}。"
+    "lastReached": "上次连接成功：{when}。",
+    "liveNote": "变化会立即显示"
   },
   "catalogue": {
     "title": "家里的物品",

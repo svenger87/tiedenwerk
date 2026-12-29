@@ -2407,7 +2407,7 @@
       "info3": "Supports: sensors, switches, lights, climate, covers and more",
       "info4": "Energy dashboard with solar and battery display",
       "info5": "Rooms: group lights, switches and sensors",
-      "info6": "Real-time updates every 15 seconds",
+      "info6": "Changes in the house appear on every screen at once",
       "connectedLabel": "Connected",
       "resyncButton": "Re-sync",
       "savedToast": "Re-synced with Home Assistant",
@@ -5810,7 +5810,8 @@
         "dismiss": "Dismiss"
       }
     },
-    "lastReached": "Last reached {when}."
+    "lastReached": "Last reached {when}.",
+    "liveNote": "Changes appear at once"
   },
   "catalogue": {
     "title": "Things in your house",

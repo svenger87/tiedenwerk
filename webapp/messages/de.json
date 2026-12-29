@@ -2407,7 +2407,7 @@
       "info3": "Unterstützt: Sensoren, Schalter, Lichter, Klimaanlagen, Rollläden und mehr",
       "info4": "Energie-Dashboard mit Solar- und Batterieanzeige",
       "info5": "Räume: Gruppiere Lichter, Schalter und Sensoren",
-      "info6": "Echtzeit-Updates alle 15 Sekunden",
+      "info6": "Änderungen im Haus erscheinen sofort auf jedem Bildschirm",
       "connectedLabel": "Verbunden",
       "resyncButton": "Neu synchronisieren",
       "savedToast": "Mit Home Assistant neu synchronisiert",
@@ -5810,7 +5810,8 @@
         "dismiss": "Schließen"
       }
     },
-    "lastReached": "Zuletzt erreicht {when}."
+    "lastReached": "Zuletzt erreicht {when}.",
+    "liveNote": "Änderungen erscheinen sofort"
   },
   "catalogue": {
     "title": "Dinge im Haus",

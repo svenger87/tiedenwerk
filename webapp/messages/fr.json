@@ -2407,7 +2407,7 @@
       "info3": "Supporte : capteurs, interrupteurs, lumières, climatisation, volets et plus encore",
       "info4": "Tableau de bord énergétique avec affichage solaire et batterie",
       "info5": "Pièces : regroupez lumières, interrupteurs et capteurs",
-      "info6": "Mises à jour en temps réel toutes les 15 secondes",
+      "info6": "Les changements dans la maison apparaissent aussitôt sur chaque écran",
       "connectedLabel": "Connecté",
       "resyncButton": "Resynchroniser",
       "savedToast": "Resynchronisé avec Home Assistant",
@@ -5810,7 +5810,8 @@
         "dismiss": "Fermer"
       }
     },
-    "lastReached": "Joint pour la dernière fois {when}."
+    "lastReached": "Joint pour la dernière fois {when}.",
+    "liveNote": "Les changements apparaissent aussitôt"
   },
   "catalogue": {
     "title": "Les objets de la maison",
