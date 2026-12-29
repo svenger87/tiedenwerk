@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Artwork } from "@/components/media/artwork";
 import { artworkSrc } from "@/components/media/artwork-src";
-import { MediaBrowseSheet } from "@/components/media/browse-sheet";
+import { MediaBrowseSheet } from "@/components/media/on-demand";
 import { interpolatedPosition } from "@/components/media/progress";
 import { useNowPlaying } from "@/components/widgets/media-player-widget";
 import { useMediaCommand } from "@/hooks/use-media-player-state";

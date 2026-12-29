@@ -173,11 +173,11 @@ export function artworkTarget(
     const id = Buffer.from(key.slice(44), "base64url").toString();
     if (!proxyId.safeParse(id).success || handle(socket, family + ":" + rowId, id) !== key)
       throw new Denied();
-    return new URL("/imageproxy/" + id + "?size=160", origin);
+    return new URL("/imageproxy/" + encodeURIComponent(id) + "?size=160", origin);
   }
   if (picture(speaker) !== src) throw new Denied();
   // Only the id is taken over: the server may announce itself under another address.
-  return new URL("/imageproxy/" + proxiedImage(speaker)! + "?size=512", origin);
+  return new URL("/imageproxy/" + encodeURIComponent(proxiedImage(speaker)!) + "?size=512", origin);
 }
 const libraryItem = z.object({
   metadata: z.unknown(),

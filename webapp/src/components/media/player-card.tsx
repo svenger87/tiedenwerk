@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Music, ListMusic, Pause, Play, Power, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
-import { MediaBrowseSheet } from "./browse-sheet";
+import { MediaBrowseSheet } from "./on-demand";
 import { Artwork } from "./artwork";
 import { TargetMenu } from "./target-menu";
 import { artworkSrc } from "./artwork-src";
