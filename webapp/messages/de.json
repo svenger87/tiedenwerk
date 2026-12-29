@@ -425,6 +425,7 @@
     "insecureTransportBody": "Du hast Tiedenwerk von außerhalb des Heimnetzes über unverschlüsseltes http geöffnet, deshalb ist die Anmeldung hier abgeschaltet. Nutze die https-Adresse oder öffne es im Heimnetz."
   },
   "holidays": {
+    "loadFailed": "Die Feiertage konnten nicht geladen werden. Es wird gleich noch einmal versucht.",
     "federalHoliday": "{name} (Bundesfeiertag)",
     "neujahr": "Neujahr",
     "karfreitag": "Karfreitag",

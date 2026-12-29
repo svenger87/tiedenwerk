@@ -425,6 +425,7 @@
     "insecureTransportBody": "Vous avez ouvert Tiedenwerk en http non chiffré depuis l'extérieur du réseau domestique, la connexion est donc désactivée ici. Utilisez son adresse https, ou ouvrez-le depuis le réseau de la maison."
   },
   "holidays": {
+    "loadFailed": "Les jours fériés n'ont pas pu être chargés. Nouvel essai dans un instant.",
     "federalHoliday": "{name} (fédéral)",
     "neujahr": "Jour de l'an",
     "karfreitag": "Vendredi saint",

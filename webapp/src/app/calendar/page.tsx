@@ -63,6 +63,7 @@ import { EventFormFields } from "@/components/calendar/event-form-fields";
 import { useGridDrag, type GridDrag } from "@/components/calendar/grid-drag";
 import { WallAgenda } from "@/components/calendar/wall-agenda";
 import { ErrorState } from "@/components/error-state";
+import { HolidaysNotLoaded } from "@/components/holidays-not-loaded";
 import { LocationAutocomplete } from "@/components/location-autocomplete";
 import {
   NO_REPEAT,
@@ -1364,6 +1365,7 @@ export default function CalendarPage() {
           </div>
 
           {shownHistoryNote && <div className="mb-3">{shownHistoryNote}</div>}
+          <HolidaysNotLoaded region={showHolidayMarkers ? chosenRegion : null} className="mb-3" />
 
           {isWall ? (
             /* The kitchen's portrait screen: the month, and the week ahead under it in large type. */

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
+import { HolidaysNotLoaded } from "@/components/holidays-not-loaded";
 import { HolidayRegionPicker } from "@/components/settings/holiday-region-picker";
 import { SchoolHolidaysCard } from "@/components/settings/school-holidays-card";
 import { SchoolHolidaySyncSection } from "@/components/settings/school-holiday-sync-section";
@@ -85,6 +86,7 @@ export default function HolidaySettingsPage() {
               </div>
             )}
 
+            <HolidaysNotLoaded region={region} className="mt-6" />
             {preview.length > 0 && (
               <div className="mt-6">
                 <p className="text-xs font-medium text-muted-foreground mb-2">{t("previewHeading")}</p>

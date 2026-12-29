@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { useFamilyStore } from "../src/stores/family-store";
 import type { Family } from "../src/types/database";
 import { domRender, type DomRender } from "./helpers/dom-render";
+import { freshModules } from "./helpers/fresh-modules";
 
 /**
  * The holiday rules of the family's country, loaded when a screen needs them
@@ -16,6 +17,7 @@ const FAMILY = "fam-holiday-rules";
 let answers: Record<string, { give(): void; fail(): void }>;
 let dom: DomRender;
 let client: QueryClient;
+let oldModules: () => void;
 let hooks: {
   useHolidayRules: typeof import("../src/hooks/use-holiday-rules").useHolidayRules;
   useSchoolBreaks: typeof import("../src/hooks/use-school-days").useSchoolBreaks;
@@ -30,9 +32,7 @@ test.beforeEach(async () => {
   environmentManager.setIsServer(() => false);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   // Nothing loaded yet: an earlier spec in this worker may have loaded every country.
-  for (const id of Object.keys(require.cache)) {
-    if (/\/src\/(hooks|lib\/holidays)\/|\/src\/lib\/(on-demand|school-day|holiday-entries)/.test(id)) delete require.cache[id];
-  }
+  oldModules = freshModules(/holidays-not-loaded|\/src\/(hooks|lib\/holidays)\/|\/src\/lib\/(on-demand|school-day|holiday-entries)/);
   const { COUNTRY_FILES } = require("../src/lib/holidays/country-files") as typeof import("../src/lib/holidays/country-files");
   for (const country of ["DE", "AT"]) {
     (COUNTRY_FILES as Record<string, () => Promise<unknown>>)[country] = () =>
@@ -52,6 +52,7 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await dom.render(null);
   dom.close();
+  oldModules();
   client.clear();
   environmentManager.setIsServer(() => typeof window === "undefined" || "Deno" in globalThis);
   globalThis.fetch = realFetch;
@@ -121,4 +122,23 @@ test("no day is called a school day before the country's rules are known", async
   dom.window.dispatchEvent(new dom.window.Event("online"));
   (await askedFor("DE")).give();
   await says("2026-12-25,2026-12-26 false false false");
+});
+
+test("the calendar and the settings say that the holidays are missing, until they are there", async () => {
+  const { HolidaysNotLoaded } = require("../src/components/holidays-not-loaded") as typeof import("../src/components/holidays-not-loaded");
+  const note = (region: string | null) =>
+    createElement(NextIntlClientProvider, { locale: "de", messages: require("../messages/de.json"), timeZone: "Europe/Berlin" } as never, createElement(HolidaysNotLoaded, { region }));
+  await dom.render(note("DE-NI"));
+  const file = await askedFor("DE");
+  expect(text()).toBe("");
+  file.fail();
+  await says("Die Feiertage konnten nicht geladen werden. Es wird gleich noch einmal versucht.");
+  // Switched off in the calendar, there is nothing to miss.
+  await dom.render(note(null));
+  expect(text()).toBe("");
+  delete answers.DE;
+  await dom.render(note("DE-NI"));
+  await says("Die Feiertage konnten nicht geladen werden. Es wird gleich noch einmal versucht.");
+  (await askedFor("DE")).give();
+  await says("");
 });

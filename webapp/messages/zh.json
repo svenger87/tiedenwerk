@@ -425,6 +425,7 @@
     "insecureTransportBody": "你是从家庭网络之外通过未加密的 http 打开 Tiedenwerk 的，因此这里无法登录。请使用它的 https 地址，或在家庭网络中打开。"
   },
   "holidays": {
+    "loadFailed": "无法加载节假日，稍后会重试。",
     "federalHoliday": "{name}（联邦假日）",
     "neujahr": "元旦",
     "karfreitag": "耶稣受难日",

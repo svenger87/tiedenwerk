@@ -425,6 +425,7 @@
     "insecureTransportBody": "You opened Tiedenwerk over plain http from outside the home network, so signing in is turned off here. Use its https address, or open it from your home network."
   },
   "holidays": {
+    "loadFailed": "The public holidays could not be loaded. Trying again shortly.",
     "federalHoliday": "{name} (federal)",
     "neujahr": "New Year's Day",
     "karfreitag": "Good Friday",
