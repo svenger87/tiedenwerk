@@ -23,3 +23,27 @@ test("a filter on an embedded table's column is refused, not answered with nothi
   expect(data).toBeNull();
   expect(error?.message).toContain("table-db does not know the filter calendar.family_id");
 });
+
+test("one joined with !inner under its own name is applied, and leaves the row out", async () => {
+  db.tables.people = [{ id: "here", deleted_at: null }, { id: "binned", deleted_at: "2026-10-01" }];
+  db.tables.things = [{ id: "a", person_id: "here" }, { id: "b", person_id: "binned" }, { id: "c", person_id: "gone" }];
+  const read = (select: string) => from("things").select(select).is("people.deleted_at" as "id", null);
+  expect((await read("id, people!inner(deleted_at)")).data).toEqual([{ id: "a", people: { deleted_at: null } }]);
+  // Without !inner the database keeps the row and empties the embedded one: not known here.
+  expect((await read("id, people(deleted_at)")).error?.message).toContain("does not know the filter people.deleted_at");
+});
+
+test("a second row with the same key is refused where the table has one", async () => {
+  const add = () => from("integration_idempotency").insert({ family_id: "f", idempotency_key: "k" } as never);
+  expect((await add()).error).toBeNull();
+  expect((await add()).error?.code).toBe("23505");
+  expect(db.rows("integration_idempotency")).toHaveLength(1);
+});
+
+test("order goes by every column asked for, and like by its wildcard", async () => {
+  db.tables.things = [{ id: "b", at: 1 }, { id: "c", at: 0 }, { id: "a", at: 1 }, { id: "a.b_x", at: 2 }];
+  const { data } = await from("things").select("id").order("at" as "id").order("id");
+  expect(data).toEqual([{ id: "c" }, { id: "a" }, { id: "b" }, { id: "a.b_x" }]);
+  expect((await from("things").select("id").like("id", "a.b%")).data).toEqual([{ id: "a.b_x" }]);
+  expect((await from("things").select("id").like("id", "a")).data).toEqual([{ id: "a" }]);
+});

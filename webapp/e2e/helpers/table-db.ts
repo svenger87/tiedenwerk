@@ -58,6 +58,8 @@ export class TableDb {
   elsewhere: (url: string, init?: RequestInit) => Response | Promise<Response> = (url) => {
     throw new Error(`the spec did not expect a request to ${url}`);
   };
+  /** Tables with a key of their own: a second row with the same values is refused as PostgreSQL does (23505). */
+  unique: Record<string, string[]> = { integration_idempotency: ["family_id", "idempotency_key"] };
   /** Makes the database refuse a request: return an error for it. */
   refuse: (method: string, table: string, url: URL) => { status: number; code: string } | null = () => null;
 
@@ -122,12 +124,12 @@ export class TableDb {
     }
 
     const all = this.rows(table);
-    let found = all.filter((row) => matches(row, url.searchParams));
+    let found = all.filter((row) => this.matches(row, url.searchParams));
     if (method === "GET" || method === "HEAD") {
       this.reads.push(table);
-      const order = url.searchParams.get("order")?.split(",")[0].split(".");
-      if (order) {
-        const [column, way] = order;
+      // The last column first: each sort keeps the order the one before gave to equal rows.
+      for (const order of (url.searchParams.get("order")?.split(",") ?? []).reverse()) {
+        const [column, way] = order.split(".");
         found = [...found].sort((a, b) => {
           const [x, y] = [a[column] ?? "", b[column] ?? ""];
           return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * (way === "desc" ? -1 : 1);
@@ -144,7 +146,11 @@ export class TableDb {
       const conflict = url.searchParams.get("on_conflict")?.split(",");
       const prefer = headers.get("prefer") ?? "";
       found = [];
+      const key = conflict ? undefined : this.unique[table];
       for (const one of [sent ?? {}].flat() as Row[]) {
+        if (key && all.some((row) => key.every((c) => row[c] === one[c]))) {
+          return json({ code: "23505", message: `duplicate key in ${table}`, details: null, hint: null }, 409);
+        }
         const known = conflict && all.find((row) => conflict.every((c) => row[c] === one[c]));
         if (known) {
           touched.push({ ...known });
@@ -163,7 +169,7 @@ export class TableDb {
     } else {
       throw new Error(`table-db does not know ${method}`);
     }
-    const heartbeat = ["device_sessions", "integration_tokens"].includes(table) && sent && Object.keys(sent).join() === "last_used_at";
+    const heartbeat = ["device_sessions", "integration_tokens"].includes(table) && sent && Object.keys(sent).every((c) => ["last_used_at", "steady_since"].includes(c));
     if (!heartbeat) this.writes.push({ method, table, body: sent, touched });
     if (!(headers.get("prefer") ?? "").includes("return=representation")) return json(undefined, method === "POST" ? 201 : 204);
     return this.answer(found, url, headers, method === "POST" ? 201 : 200);
@@ -174,6 +180,20 @@ export class TableDb {
     if (!(headers.get("accept") ?? "").includes("vnd.pgrst.object")) return json(picked, status);
     if (picked.length === 1) return json(picked[0], status);
     return json({ code: "PGRST116", message: "not one row", details: `The result contains ${picked.length} rows`, hint: null }, 406);
+  }
+
+  private matches(row: Row, params: URLSearchParams): boolean {
+    return [...params].every(([column, filter]) => {
+      if (NOT_FILTERS.includes(column)) return true;
+      if (column === "or") return splitList(filter.slice(1, -1)).some((f) => one(row, f.slice(0, opStart(f)), f.slice(opStart(f) + 1)));
+      // `people.deleted_at`: a column of an embedded table. It leaves the row out only where that was asked for with !inner.
+      const [table, of] = column.split(".");
+      if (of && EMBEDDED[table] && params.get("select")?.includes(`${table}!inner(`)) {
+        const other = this.rows(table).find((r) => r.id === row[EMBEDDED[table]]);
+        return !!other && one(other, of, filter);
+      }
+      return one(row, column, filter);
+    });
   }
 
   /** The columns asked for, with embedded rows (`families(*)`, `calendar:calendars!inner(id)`). */
@@ -199,14 +219,6 @@ export class TableDb {
 
 const NOT_FILTERS = ["select", "order", "limit", "offset", "on_conflict", "columns"];
 
-function matches(row: Row, params: URLSearchParams): boolean {
-  return [...params].every(([column, filter]) => {
-    if (NOT_FILTERS.includes(column)) return true;
-    if (column === "or") return splitList(filter.slice(1, -1)).some((f) => one(row, f.slice(0, opStart(f)), f.slice(opStart(f) + 1)));
-    return one(row, column, filter);
-  });
-}
-
 /** Where a condition inside `or=(…)` has its operator: after the column, which may be a json path. */
 const opStart = (condition: string) => condition.search(/\.(?:not|eq|neq|gte?|lte?|is|in|like|ilike)\./);
 const splitList = (list: string) => list.match(/(?:"[^"]*"|\([^()]*\)|[^,"()])+/g) ?? [];
@@ -215,7 +227,7 @@ function one(row: Row, column: string, filter: string): boolean {
   const dot = filter.indexOf(".");
   const op = filter.slice(0, dot);
   const wanted = filter.slice(dot + 1);
-  // `calendar.family_id`: a column of an embedded table.
+  // A column of an embedded table that is not joined with !inner, or under another name.
   if (column.split("->")[0].includes(".")) throw new Error(`table-db does not know the filter ${column}=${filter}`);
   if (op === "not") return !one(row, column, wanted);
   const path = column.split(/->>?/);
@@ -231,6 +243,7 @@ function one(row: Row, column: string, filter: string): boolean {
     case "gte": return text !== null && order >= 0;
     case "lt": return text !== null && order < 0;
     case "lte": return text !== null && order <= 0;
+    case "like": return text !== null && new RegExp(`^${wanted.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*")}$`, "s").test(text);
     case "in": return splitList(wanted.slice(1, -1)).map((v) => v.replace(/^"|"$/g, "")).includes(text ?? "");
     default: throw new Error(`table-db does not know the filter ${column}=${filter}`);
   }
