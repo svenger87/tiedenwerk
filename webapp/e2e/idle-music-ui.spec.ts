@@ -144,7 +144,8 @@ test.describe("used without waking the screen", () => {
     await idle(page);
     // The idle screen's words are fetched with it (i18n/idle-texts.ts): in this language, and only its own.
     await expect(card(page)).toContainText("Läuft gerade");
-    const words = await (await context.request.get(`${BASE}/api/idle-texts?locale=de`)).json();
+    // Asked by the page: a connection of the runner's own may be one the server has just closed.
+    const words = await page.evaluate(async () => (await fetch("/api/idle-texts?locale=de")).json());
     expect(words).toEqual({ components: { screensaver: de.components.screensaver, layouts: de.components.layouts } });
     await button(page, "Wiedergabe starten oder pausieren").tap();
     await expect.poll(() => music.of("playPause").length).toBe(1);
