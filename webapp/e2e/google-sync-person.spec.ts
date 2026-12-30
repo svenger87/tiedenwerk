@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { POST as scheduledSync } from "../src/app/api/cron/google-sync/route";
 import { POST as syncNow } from "../src/app/api/google/sync/route";
 import { familyMembers, familyPersonIds, syncedEventPersonId } from "../src/lib/google-sync-person";
 import type { PersonMappingRule } from "../src/lib/calendar-person-matcher";
@@ -109,9 +110,28 @@ test.describe("who a synced Google event is for", () => {
     expect(syncedEventPersonId({ ...base, fromGoogle: undefined, familyPeople: people, title: "Mia eye appointment" })).toBeUndefined();
   });
 
-  test("\"Sync now\" gives an event to a person of the family being synced, never to another family's", async () => {
+  const secret = process.env.CRON_SECRET;
+  test.afterEach(() => {
+    if (secret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = secret;
+  });
+  const scheduled = () => {
+    process.env.CRON_SECRET = "spec-cron-secret";
+    const request = routeRequest("POST", "/api/cron/google-sync", {}, { anonymous: true });
+    request.headers.set("authorization", "Bearer spec-cron-secret");
+    return scheduledSync(request);
+  };
+  for (const [name, run, others] of [
+    // The other family is connected too: only the schedule syncs it, into its own calendar.
+    ["\"Sync now\"", () => syncNow(routeRequest("POST", "/api/google/sync", { family_id: FAMILY })), {}],
+    ["the scheduled sync", scheduled, { f: OTHER_CHILD, g: null }],
+  ] as const) test(`${name} gives an event to a person of the family being synced, never to another family's`, async () => {
+    connectGoogle(db, ["g-2"], {}, OTHER_FAMILY);
     connectGoogle(db, ["g-1"], { mapping_rules: RULES });
-    db.tables.calendars = [{ id: "cal-1", family_id: FAMILY, google_calendar_id: "g-1", name: "Familie", person_id: null }];
+    db.tables.calendars = [
+      { id: "cal-1", family_id: FAMILY, google_calendar_id: "g-1", name: "Familie", person_id: null },
+      { id: "cal-2", family_id: OTHER_FAMILY, google_calendar_id: "g-2", name: "Nebenan", person_id: null },
+    ];
     db.tables.people = [
       { id: MIA, family_id: FAMILY, name: "Mia", deleted_at: null },
       { id: DAD, family_id: FAMILY, name: "Dad", deleted_at: null },
@@ -125,8 +145,17 @@ test.describe("who a synced Google event is for", () => {
       googleItem("d", "Mia eye appointment"),
       googleItem("e", "Zoe visits"),
     ]];
-    const res = await syncNow(routeRequest("POST", "/api/google/sync", { family_id: FAMILY }));
-    expect(res.status).toBe(200);
-    expect(Object.fromEntries(db.rows("events").map((e) => [e.google_event_id, e.person_id]))).toEqual({ a: MIA, b: null, c: DAD, d: MIA, e: null });
+    google.pages["g-2"] = [[googleItem("f", "Zoe visits"), googleItem("g", "Dentist", 1, named(MIA))]];
+    const quiet = console.log;
+    console.log = () => undefined;
+    try {
+      expect((await run()).status).toBe(200);
+    } finally {
+      console.log = quiet;
+    }
+    const synced = (calendar: string) =>
+      Object.fromEntries(db.rows("events").filter((e) => e.calendar_id === calendar).map((e) => [e.google_event_id, e.person_id]));
+    expect(synced("cal-1")).toEqual({ a: MIA, b: null, c: DAD, d: MIA, e: null });
+    expect(synced("cal-2")).toEqual(others);
   });
 });

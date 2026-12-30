@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { POST as recognize } from "../src/app/api/session/recognize/route";
 import { POST as resume } from "../src/app/api/session/resume/route";
@@ -8,6 +9,8 @@ import { DEVICE, FAMILY, routeRequest, withTableDb } from "./helpers/table-db";
  * that device keeps (session-resume-payload.spec.ts has the history), and only
  * the random id saved in the browser is taken for the device itself.
  */
+
+// architecture rule: a device's secret id is compared in constant time. No answer shows how long a comparison took, so only the source can.
 
 const db = withTableDb();
 
@@ -39,4 +42,10 @@ test("a browser fingerprint cannot authorize a resumed session", async () => {
   // Nor is a device recognised by it.
   const seen = await recognize(routeRequest("POST", "/api/session/recognize", { hardware_id: "hw-2", fingerprint: "fp-1" }, { anonymous: true }));
   expect(JSON.stringify(await seen.json())).not.toContain(DEVICE);
+});
+
+test("the device's secret id is compared in constant time", () => {
+  const route = readFileSync("src/app/api/session/resume/route.ts", "utf8");
+  expect(route).toContain("!sameSecret(row.hardware_id, hardwareId)");
+  expect(route).toMatch(/function sameSecret\(a: string, b: string\): boolean \{[^}]*return timingSafeEqual\(digest\(a\), digest\(b\)\);\n\}/);
 });

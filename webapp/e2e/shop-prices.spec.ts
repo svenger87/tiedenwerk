@@ -142,8 +142,22 @@ test.describe("on screen", () => {
     expect(app.said).toEqual([["error", words.pricesInvalid.replace("{min}", "1").replace("{max}", "10000")]]);
     expect([field().value, db.writes]).toEqual(["7", []]);
 
+    // Each save is the whole list, built on what is shown: until its answer is
+    // in, nothing else can be changed, or a second edit would undo the first.
+    const answer = db.elsewhere;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    db.elsewhere = async (url, init) => {
+      await held;
+      return answer(url, init);
+    };
+    const locked = () => [...app.dom.document.querySelectorAll<HTMLInputElement>('[data-testid="shop-prices"] :is(input, button)')].map((el) => el.disabled);
     await enter("9");
-    await app.until(() => field().value === "9" && !field().disabled, "the saved price");
+    await app.until(() => db.outside.length === 1 && field().disabled, "the fields to lock while the price is saved");
+    expect(new Set(locked())).toEqual(new Set([true]));
+    await app.act(release);
+    await app.until(() => !field().disabled, "the saved price");
+    expect(field().value).toBe("9");
     expect(db.setting("shop_prices")).toEqual({ cap: 9 });
 
     // Emptied: back to the standard price, which is not stored.
@@ -152,13 +166,37 @@ test.describe("on screen", () => {
     expect(db.setting("shop_prices") ?? {}).toEqual({});
   });
 
-  test("the shop: every item at the family's price", async () => {
+  test("the shop: the price shown, what a child can afford and what the purchase asks are the family's price", async () => {
+    // With 22 points: the cap (standard 25) is within reach, the scarf (standard 20) is not.
+    const scarf = shopItem("scarf")!;
+    expect([cap.cost, scarf.cost]).toEqual([25, 20]);
+    const prices = { cap: 7, scarf: 30 };
+    db.tables.settings = [{ family_id: FAMILY, key: "shop_prices", value: prices }];
     const { CreatureShop } = require("../src/components/pocket-money/creature-shop") as typeof import("../src/components/pocket-money/creature-shop");
     await app.show(createElement(CreatureShop, {
       personId: KID, name: "Mia", species: "fox", tier: 0, style: "cartoon", look: {}, owned: new Set(),
-      totals: { available: 100, earned: 100, spent: 0 },
+      totals: { available: 22, earned: 22, spent: 0, owed: 0 },
     } as never));
     await app.until(() => app.dom.document.querySelector(`[aria-label*="for 7 "]`) !== null, "the cap at 7 points");
+    const card = (id: string) => app.dom.document.querySelector<HTMLElement>(`[data-testid="shop-item-${id}"]`)!;
+    const buy = (id: string) => card(id).querySelector<HTMLElement>('[data-testid="shop-buy"]')!;
+    const dialog = () => app.dom.document.querySelector('[role="alertdialog"], [role="dialog"]');
+    for (const item of SHOP_ITEMS.filter((i) => !i.retired)) {
+      const price = priceOf(item, prices);
+      expect(card(item.id).textContent, item.id).toContain(`⭐ ${price} point`);
+      expect(buy(item.id).getAttribute("aria-label"), item.id).toContain(`for ${price} point`);
+      expect(buy(item.id).getAttribute("aria-disabled"), item.id).toBe(price > 22 ? "true" : null);
+    }
+
+    expect(card("scarf").textContent).toContain("8 more points");
+    await app.act(() => buy("scarf").click());
+    expect(dialog()).toBeNull();
+    await app.act(() => buy("cap").click());
+    expect(dialog()?.textContent).toContain("Buy it for 7 points?");
+
+    // A wall screen that missed a change asks for the prices again by itself.
+    const asked = app.client.getQueryCache().find({ queryKey: ["settings", FAMILY, "shop_prices"] })!;
+    expect(asked.observers.map((o) => o.options.refetchInterval)).toEqual([60_000]);
   });
 });
 

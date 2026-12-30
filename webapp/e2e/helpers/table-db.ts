@@ -13,7 +13,7 @@ import { hashToken, SESSION_COOKIE } from "../../src/lib/session";
  * browser's (`http://localhost/rest/v1`, the address domRender() gives the
  * page). Filters, column lists and embedded rows are applied for real, so a
  * read of the wrong family's row finds nothing and a column left out of a
- * select is missing. One it does not know throws instead of matching all.
+ * select is missing. A filter it does not know throws instead of matching all or nothing.
  *
  * It holds no policies, triggers or constraints; those need the *-live specs.
  */
@@ -128,7 +128,10 @@ export class TableDb {
       const order = url.searchParams.get("order")?.split(",")[0].split(".");
       if (order) {
         const [column, way] = order;
-        found = [...found].sort((a, b) => String(a[column] ?? "").localeCompare(String(b[column] ?? "")) * (way === "desc" ? -1 : 1));
+        found = [...found].sort((a, b) => {
+          const [x, y] = [a[column] ?? "", b[column] ?? ""];
+          return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * (way === "desc" ? -1 : 1);
+        });
       }
       const from = Number(url.searchParams.get("offset") ?? 0);
       const limit = url.searchParams.get("limit");
@@ -212,18 +215,22 @@ function one(row: Row, column: string, filter: string): boolean {
   const dot = filter.indexOf(".");
   const op = filter.slice(0, dot);
   const wanted = filter.slice(dot + 1);
+  // `calendar.family_id`: a column of an embedded table.
+  if (column.split("->")[0].includes(".")) throw new Error(`table-db does not know the filter ${column}=${filter}`);
   if (op === "not") return !one(row, column, wanted);
   const path = column.split(/->>?/);
   const value = path.reduce<unknown>((v, key) => (v as Row | null | undefined)?.[key], row) ?? null;
   const text = value === null ? null : String(value);
+  // Numbers in their own order, everything else as text (dates are ISO).
+  const order = typeof value === "number" ? value - Number(wanted) : (text ?? "") < wanted ? -1 : (text ?? "") > wanted ? 1 : 0;
   switch (op) {
     case "eq": return text === wanted;
     case "neq": return text !== null && text !== wanted;
     case "is": return String(value) === wanted;
-    case "gt": return text !== null && text > wanted;
-    case "gte": return text !== null && text >= wanted;
-    case "lt": return text !== null && text < wanted;
-    case "lte": return text !== null && text <= wanted;
+    case "gt": return text !== null && order > 0;
+    case "gte": return text !== null && order >= 0;
+    case "lt": return text !== null && order < 0;
+    case "lte": return text !== null && order <= 0;
     case "in": return splitList(wanted.slice(1, -1)).map((v) => v.replace(/^"|"$/g, "")).includes(text ?? "");
     default: throw new Error(`table-db does not know the filter ${column}=${filter}`);
   }
