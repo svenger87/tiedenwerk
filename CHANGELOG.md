@@ -63,7 +63,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **The media widget answers at once.** A muted speaker can be turned up again, which ends the mute. A tap shows straight away instead of greying the card out until the speaker has answered, and the card stays for five minutes after a pause instead of vanishing.
 - **The media widget answers at once.** A muted speaker can be turned up again, which ends the mute, and one that goes silent without ever reporting it, as some internet radios do, can be unmuted. A tap shows straight away instead of greying the card out until the speaker has answered, and the card stays for five minutes after a pause instead of vanishing.
 - **Calendar changes are no longer lost.** One made while Google or the CalDAV server is out of reach says *Not sent to its calendar yet* and is sent at the next sync, before anything is read. If the same field changed in both places, both versions are kept and the event says so. Events that got stuck before this update are sent when you next edit them. *Undo* brings a deleted event back there, too.
 - **Calendar sync says what is wrong.** A lost Google connection asks for a reconnect at once, a feed that stops working shows why, and events that could not be saved are tried again and named in Settings. Google events without a title show as *(untitled)*; clearing a title used to delete the event. A new sync range takes effect at the next sync. Syncs are easier on small servers.
