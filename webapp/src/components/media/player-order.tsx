@@ -10,7 +10,7 @@ const AFTER: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", one: "of
 
 interface OrderProps {
   state: MediaPlayerState;
-  send: (command: MediaCommand) => Promise<void>;
+  send: (command: MediaCommand) => Promise<unknown>;
   /** With its word beside the icon, as over the queue; else the icon alone. */
   labelled?: boolean;
 }

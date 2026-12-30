@@ -24,7 +24,8 @@ interface PickerProps {
   player: MediaPlayer;
   familyId: string;
   state: MediaPlayerState;
-  send: (command: MediaCommand) => Promise<void>;
+  /** Resolves to false when it did not work. */
+  send: (command: MediaCommand) => Promise<boolean>;
 }
 
 /** What plays, at the foot of the picker: choosing goes on while the music does. */
@@ -57,9 +58,15 @@ function PlayingBar({ player, state, send }: PickerProps) {
   );
 }
 
-function PickerBody({ player, familyId, state, send }: PickerProps) {
+function PickerBody({ player, familyId, state, send: sendTo }: PickerProps) {
   const t = useTranslations("media");
   const failure = useMusicFailure();
+  // The card says it, too, but lies behind the picker.
+  const send = async (command: MediaCommand) => {
+    const done = await sendTo(command);
+    if (!done) toast.error(t("commandFailed"), { id: "music" });
+    return done;
+  };
   const phone = useMediaQuery("(max-width: 639px)");
   const [tab, setTab] = useState<"choose" | "queue">("choose");
   const [pages, setPages] = useState<{ key: number; view: MusicView; from: HTMLElement | null }[]>([]);
@@ -101,7 +108,7 @@ function PickerBody({ player, familyId, state, send }: PickerProps) {
             onError: (error) => toast.error(failure(error), { id: "music" }),
           },
         ),
-      favorite: (node, on) => mark({ node, on }, { onError: (error) => toast.error(failure(error), { id: "music" }) }),
+      favorite: (node, on) => mark({ node, on }, { onError: (error) => toast.error(failure(error, true), { id: "music" }) }),
       isPlaying: (node) =>
         node.id === playingId || (!!playingTitle && node.title === playingTitle && (node.artist ?? "") === (playingArtist ?? "")),
     }),

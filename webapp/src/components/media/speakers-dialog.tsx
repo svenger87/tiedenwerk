@@ -19,12 +19,12 @@ import { KNOB } from "./progress";
 const NONE: MediaPlayerState = { status: "unavailable", capabilities: [] };
 
 /** A speaker's own volume, whoever it plays with. */
-function Volume({ player, state: reported }: { player: MediaPlayer; state: MediaPlayerState }) {
+function Volume({ player, state: reported, onFailed }: { player: MediaPlayer; state: MediaPlayerState; onFailed: () => void }) {
   const t = useTranslations("media");
   const format = useFormatter();
   const { shown, send } = usePlayerControls(player, reported);
   const [moving, setMoving] = useState<number | null>(null);
-  const volume = shown.muted ? 0 : (moving ?? Math.round((shown.volume ?? 0) * 100));
+  const volume = moving ?? (shown.muted ? 0 : Math.round((shown.volume ?? 0) * 100));
   return (
     <div className="flex w-[11.875rem] shrink-0 items-center gap-3 text-muted-foreground max-sm:w-[7.5rem] max-sm:gap-2">
       <Volume2 className="size-[1.125rem] shrink-0" aria-hidden="true" />
@@ -39,7 +39,7 @@ function Volume({ player, state: reported }: { player: MediaPlayer; state: Media
         onValueChange={([value]) => setMoving(value)}
         onValueCommit={([value]) => {
           setMoving(null);
-          void send({ kind: "setVolume", volume: value / 100 });
+          void send({ kind: "setVolume", volume: value / 100 }).then((done) => done || onFailed());
         }}
       />
     </div>
@@ -91,11 +91,13 @@ function SpeakerRow({
   failed,
   onTick,
   onMove,
+  onFailed,
 }: {
   row: Row;
   failed: boolean;
   onTick: (on: boolean) => void;
   onMove: () => void;
+  onFailed: () => void;
 }) {
   const t = useTranslations("media");
   const id = useId();
@@ -120,7 +122,7 @@ function SpeakerRow({
         </span>
       </span>
       {on && state.capabilities.includes("volume") ? (
-        <Volume player={player} state={state} />
+        <Volume player={player} state={state} onFailed={onFailed} />
       ) : move && !on ? (
         <Button variant="outline" className="h-auto min-h-[2.875rem] shrink-0 rounded-xl px-3 font-semibold max-sm:max-w-[50%] max-sm:whitespace-normal" aria-label={t("moveTo", { name: player.nickname })} onClick={onMove}>
           {t("moveHere")}
@@ -177,6 +179,12 @@ function Speakers({ player, onClose }: { player: MediaPlayer; onClose: () => voi
       setFailed(other.id);
     }
   };
+  /** Who leads it was not added here, so there is no tick to take off: it goes by itself. */
+  const stuck = own.partialGroup && !own.group?.leader && own.capabilities.includes("ungroup");
+  const leave = async () => {
+    setFailed(null);
+    await run(player, { kind: "ungroup" }).catch(() => setFailed(player.id));
+  };
 
   return (
     <>
@@ -190,11 +198,17 @@ function Speakers({ player, onClose }: { player: MediaPlayer; onClose: () => voi
               failed={failed === row.player.id}
               onTick={(value) => void tick(row, value)}
               onMove={() => void move(row)}
+              onFailed={() => setFailed(row.player.id)}
             />
           );
         })}
       </ul>
       {own.partialGroup && <p className="pt-2 text-sm text-muted-foreground">{t("partialGroup")}</p>}
+      {stuck && (
+        <Button variant="outline" className="mt-3 h-auto min-h-[2.875rem] rounded-xl px-4 font-semibold" onClick={() => void leave()}>
+          {t("leaveGroup")}
+        </Button>
+      )}
     </>
   );
 }

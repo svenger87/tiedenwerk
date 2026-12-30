@@ -76,7 +76,10 @@ Tap **Choose music** on a speaker's card.
 
 ![Search results for "harbour", grouped into tracks, albums and playlists](images/music-search.png)
 
-Results are grouped by kind. **Show all** under a group lists up to fifty.
+Results are grouped by kind, up to five of each. **Show all** under a group lists up
+to fifty. What is called exactly what you typed comes first, and its group stands at
+the top. Capitals, spaces and punctuation don't matter: "1 live" finds the station
+"1LIVE" as well.
 
 **Tap a song or a station** and it plays at once, in place of what was lined up.
 The window stays open, so you can go on choosing.
@@ -113,7 +116,7 @@ Tap **Speakers** on the card.
 ![Choosing speakers: the living room and the kitchen play together, the children's room and the bathroom could join or take over](images/music-speakers.png)
 
 - **Tick a speaker** to let it play along, untick it to take it out.
-- **Each one has its own volume.**
+- **Each one has its own volume.** Turning up a muted speaker ends the mute.
 - **Move here** takes the music along to another speaker.
 
 Not every pair of speakers can play together. Music Assistant decides that, and
@@ -161,6 +164,10 @@ station finds nothing, add
 to the music sources in Music Assistant's settings. It is a free directory of
 internet radio stations and needs no account. Then search again in Tiedenwerk.
 
+When no station was found and none of your music sources has broadcasters, the
+search says so and names this step. With a source Tiedenwerk doesn't know, it says
+nothing.
+
 ## Home Assistant players
 
 Connect Home Assistant under **Settings → Home Assistant** first. Then choose one
@@ -192,10 +199,11 @@ can go on. If several speakers are playing, tap a name above the card to switch.
 | A speaker shows **Not reachable** | It is off, or Music Assistant or Home Assistant can't reach it. The card comes back by itself. |
 | Searching for a radio station finds nothing | [Add RadioBrowser](#add-radio-stations) in Music Assistant. |
 | An album or a song is not found | Look for it in Music Assistant. If it is missing there too, its music source is not set up or not signed in. |
+| **The access key may not do this** | The key belongs to an account that may not control speakers or their queue. Use a key from an ordinary user account. |
 | **The access key may not change the library** | The key belongs to an account that may not save favorites. Use a key from an ordinary user account. |
 | There is no heart | Nothing is playing, or nobody can tell which song it is. This is common on the radio. |
 | A button is missing | The speaker does not offer that function. |
-| **In a group with a player that is not added here** | Add that speaker under **Settings → Media players**, or take this one out of the group under **Speakers**. |
+| **In a group with a player that is not added here** | Add that speaker under **Settings → Media players**, or take this one out of the group with **Speakers → Leave group**. |
 | Media is not among the pages | Turn on the plugin and add at least one player. |
 | A cover is missing | The music source has none, or the server can't load it. |
 | **That did not go through** | Try the same thing in Music Assistant or Home Assistant. If it works there, look at `docker logs tiedenwerk-webapp`. |

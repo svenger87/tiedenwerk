@@ -70,7 +70,7 @@ export function PlayerCard({
   const artwork = state.artworkUrl ? artworkSrc(player.id, familyId, state.artworkUrl) : null;
 
   const volumePercent = Math.round((state.volume ?? 0) * 100);
-  const displayVolume = state.muted ? 0 : (localVolume ?? volumePercent);
+  const displayVolume = localVolume ?? (state.muted ? 0 : volumePercent);
   const volumeText = format.number(Math.round(displayVolume) / 100, { style: "percent" });
 
   const native = player.driver === "music_assistant";

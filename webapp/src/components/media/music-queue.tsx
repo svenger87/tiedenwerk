@@ -50,7 +50,7 @@ export function MusicQueue({
 }: {
   queue: ReturnType<typeof useMusicQueue>;
   state: MediaPlayerState;
-  send: (command: MediaCommand) => Promise<void>;
+  send: (command: MediaCommand) => Promise<unknown>;
 }) {
   const t = useTranslations("media");
   const { player } = useMusicPicker();

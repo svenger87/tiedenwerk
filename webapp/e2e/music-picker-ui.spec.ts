@@ -104,7 +104,8 @@ test("the search says where it looked, shows all of one kind, and leaves the sta
   const all = picker.getByRole("button", { name: "Alle Titel anzeigen" });
   await all.click();
   await expect(picker.getByRole("heading", { name: "Titel" })).toBeVisible();
-  await expect(picker.getByRole("button", { name: /^Zum alten Hafen/ })).toBeVisible();
+  // The sixth, which the first look leaves out.
+  await expect(picker.getByRole("button", { name: /^Harbour Lights/ })).toBeVisible();
   expect(music.of("search").at(-1)).toEqual({ kind: "search", query: "hafen", category: "tracks" });
   await page.keyboard.press("Enter");
   await expect(all).toBeFocused();
@@ -117,6 +118,36 @@ test("the search says where it looked, shows all of one kind, and leaves the sta
   await search(picker).fill("nirgendwo");
   await expect(picker.getByText("Gesucht in allem, was Music Assistant kennt")).toBeVisible();
   await expect(picker.getByText("Nichts gefunden für „nirgendwo“")).toBeVisible();
+  await expect(picker.getByText(/RadioBrowser/)).toHaveCount(0);
+});
+
+test("a search without stations names the way to them, when nothing there has any", async ({ page }) => {
+  music.stationless = true;
+  const picker = await openPicker(page);
+  await search(picker).fill("schnee");
+  const way = picker.getByText("Kein Sender gefunden. Füge in Music Assistant RadioBrowser hinzu (kostenlos, ohne Konto).");
+  await expect(way).toBeVisible();
+  await expect(picker.getByRole("button", { name: /^Schnee/ })).toBeVisible();
+  await search(picker).fill("hafen");
+  await expect(picker.getByRole("region", { name: "Radiosender" })).toBeVisible();
+  await expect(way).toHaveCount(0);
+});
+
+test("what fails in the picker is said there, and only a heart speaks of the library", async ({ page }) => {
+  const picker = await openPicker(page);
+  const said = page.locator("[data-sonner-toast]");
+  music.answer = (command) => (["next", "shuffle"].includes(command.kind) ? { status: 502, json: { error: "unavailable" } } : undefined);
+  await picker.getByRole("button", { name: "Nächster Titel" }).click();
+  await expect(said.getByText("Das hat nicht funktioniert")).toBeVisible();
+  await expect(said).toHaveCount(0, { timeout: 15_000 });
+  await picker.getByRole("group", { name: "Musik auf Wohnzimmer" }).getByText("Warteschlange").click();
+  await picker.getByRole("button", { name: "Zufällig" }).click();
+  await expect(said.getByText("Das hat nicht funktioniert")).toBeVisible();
+
+  music.answer = (command) => (["start", "remove"].includes(command.kind) ? { status: 403, json: { error: "not_allowed" } } : undefined);
+  await picker.getByRole("button", { name: "„Regen“ aus der Warteschlange entfernen" }).click();
+  await expect(said.getByText("Der Zugangsschlüssel darf das nicht.")).toBeVisible();
+  await expect(page.getByText(/Mediathek nicht ändern/)).toHaveCount(0);
 });
 
 test("an album plays whole, mixed, or from one song on, and the picker stays open", async ({ page }) => {
@@ -335,4 +366,70 @@ test("a tick that the speaker refuses goes back and says so", async ({ page }) =
   await page.keyboard.press("Space");
   await expect(page.getByText("Das hat nicht funktioniert")).toBeVisible();
   await expect(tick).toBeChecked();
+});
+
+/** Drags from where a slider's knob is to the middle of its line. */
+async function dragToMiddle(page: Page, knob: Locator) {
+  const at = (await knob.boundingBox())!;
+  const line = (await knob.locator("xpath=ancestor::*[@data-orientation][last()]").boundingBox())!;
+  const y = at.y + at.height / 2;
+  await page.mouse.move(at.x + at.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(line.x + line.width / 2, y, { steps: 8 });
+  await expect(knob).toHaveAttribute("aria-valuenow", /^(45|50|55)$/);
+  await page.mouse.up();
+}
+
+test("a muted speaker is dragged up on the card and among the speakers, and one that refuses says so", async ({ page }) => {
+  music.states.living.muted = true;
+  music.states.bar.muted = true;
+  await openMedia(page);
+  const loud = () => music.sent.filter((c) => /^set(Volume|Muted)$/.test(c.kind)).map(({ player, kind }) => [player, kind]);
+  const card = page.getByRole("slider", { name: "Lautstärke", exact: true }).first();
+  await expect(card).toHaveAttribute("aria-valuenow", "0");
+  await dragToMiddle(page, card);
+  await expect.poll(loud).toEqual([["living", "setMuted"], ["living", "setVolume"]]);
+
+  await page.getByRole("button", { name: "2 Lautsprecher" }).first().click();
+  const bar = page.getByRole("dialog").getByRole("slider", { name: "Lautstärke Soundbar" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "0");
+  await page.waitForTimeout(400);
+  await dragToMiddle(page, bar);
+  await expect.poll(() => loud().slice(2)).toEqual([["bar", "setMuted"], ["bar", "setVolume"]]);
+  await expect(bar).toHaveAttribute("aria-valuenow", /^(45|50|55)$/);
+
+  music.answer = (command) => (command.kind === "setVolume" ? { status: 502, json: { error: "unavailable" } } : undefined);
+  await bar.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("dialog").getByText("Das hat nicht funktioniert")).toBeVisible();
+});
+
+test("a speaker leaves a group whose leader was not added", async ({ page }) => {
+  const { bar } = music.states;
+  delete music.states.living;
+  delete bar.group;
+  Object.assign(bar, { partialGroup: true, capabilities: ["volume", "mute", "ungroup", "transport", "stop"] });
+  let refuse = true;
+  music.answer = (command) => {
+    if (command.kind !== "ungroup") return undefined;
+    if (refuse) return { status: 502, json: { error: "unavailable" } };
+    Object.assign(bar, { partialGroup: undefined, status: "idle", capabilities: ["volume", "mute", "browse", "queue"] });
+    return undefined;
+  };
+  await establishSession(page, code!, "claude-music-picker");
+  await music.install(page);
+  await visit(page, "/media");
+  await expect(page.getByText("Soundbar", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(2_500);
+  // The soundbar's own: the other speaker can take it along, and has the button, too.
+  await page.getByRole("button", { name: "Lautsprecher", exact: true }).last().click();
+  const dialog = page.getByRole("dialog");
+  const leave = dialog.getByRole("button", { name: "Gruppe verlassen" });
+  await leave.click();
+  await expect(dialog.getByText("Das hat nicht funktioniert")).toBeVisible();
+  refuse = false;
+  await leave.click();
+  await expect(leave).toHaveCount(0, { timeout: 20_000 });
+  await expect(dialog.getByText("In einer Gruppe mit einem Gerät", { exact: false })).toHaveCount(0);
+  expect(music.sent.filter((c) => c.kind === "ungroup")).toEqual([{ kind: "ungroup", player: "bar" }, { kind: "ungroup", player: "bar" }]);
 });

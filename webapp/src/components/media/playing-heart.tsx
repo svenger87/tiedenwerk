@@ -41,7 +41,7 @@ export function PlayingHeart({ playerId, state, className }: { playerId: string;
       },
       onError: (error) => {
         setTapped(null);
-        toast.error(failure(error), { id: "music" });
+        toast.error(failure(error, true), { id: "music" });
       },
     });
   };

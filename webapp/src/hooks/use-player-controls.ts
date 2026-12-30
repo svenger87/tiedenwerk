@@ -62,8 +62,9 @@ export function usePlayerControls(player: MediaPlayer, state: MediaPlayerState) 
 
   const shown: MediaPlayerState = state.status === "unavailable" ? state : { ...state, ...expected };
 
-  const send = async (command: MediaCommand) => {
-    if (underWay.current.has(command.kind) && !REPEATABLE.includes(command.kind)) return;
+  /** False when it did not work, for a dialog over the card that says `failed`. */
+  const send = async (command: MediaCommand): Promise<boolean> => {
+    if (underWay.current.has(command.kind) && !REPEATABLE.includes(command.kind)) return true;
     underWay.current.add(command.kind);
     setFailed(false);
     const tap = ++taps.current;
@@ -89,10 +90,12 @@ export function usePlayerControls(player: MediaPlayer, state: MediaPlayerState) 
         }, SETTLE_MS);
         timers.current.add(timer);
       }
+      return true;
     } catch {
       // Quiet: a wall display must not raise a modal nobody is standing at.
       forget();
       setFailed(true);
+      return false;
     } finally {
       underWay.current.delete(command.kind);
     }
