@@ -81,6 +81,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Text and controls are easier to read and hit.** Buttons, ticks, light subject and person colours, samples and messages have enough contrast in every palette and in the dark theme. A dialog's X and the buttons of a hint are 44 pixels high. Page titles start at the same height. Counters have a singular ("1 event"), and German and French use one tone.
 - **Keyboard shortcuts and games.** Option with H, C, T, E, B or S works on a Mac. Minesweeper can be played with a keyboard or a screen reader, and Sudoku fits a tablet on its side.
 - **Notes and the screensaver.** A resting palm no longer spoils a drawing. Trivia and quotes carry on after a missed update, and videos in an iCloud album no longer leave an empty picture.
+- **A camera's name no longer covers "Auto-refresh".** On a tile that shows still pictures, the label is now at the top left.
 
 ### Security
 
