@@ -10,6 +10,7 @@ import { ScreensaverDataProvider, useScreensaverDataValue } from "@/components/l
 import { BirthdayRow, EnergyRows, EventRow, NewsCard, SaverMoreLine, SectionLabel, VehicleRows, useEventWhen, useNewsTime } from "@/components/screensaver-rows";
 import { useMoreLabel } from "@/components/layouts/saver-widgets/shared";
 import { saverListMaxCut, saverListPlan } from "@/lib/screensaver-fit";
+import { UNDER_NEWS } from "@/lib/screensaver-music-place";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type CSSProperties } from "react";
 import { type NewsItem, useNotes } from "@/hooks";
 import { useIsPluginEnabled } from "@/hooks/use-enabled-plugins";
@@ -401,11 +402,14 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
   // to 60vh and over a large clock on a short landscape panel, worse with the
   // line under the clock. Measured, since the blocks below change height.
   const newsListRef = useRef<HTMLDivElement>(null);
+  const newsColumnRef = useRef<HTMLDivElement>(null);
   const triviaBlockRef = useRef<HTMLDivElement>(null);
   const clockBlockRef = useRef<HTMLDivElement>(null);
   const eventsBlockRef = useRef<HTMLDivElement>(null);
   // The card of what plays, while there is one: the news stops above it, the lists make room.
   const [musicCard, setMusicCard] = useState<HTMLDivElement | null>(null);
+  // Where it stands in the stack with the events: how far up they may reach (ScreensaverMusic works it out).
+  const [musicTop, setMusicTop] = useState<number | null>(null);
   // The news list shares the top of the screen with the weather column. Its
   // width used to ignore how wide the weather is: with the forecast on, a
   // portrait screen at 720px ran the news 37px under it (screen matrix).
@@ -457,11 +461,14 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
       : "text-7xl landscape:lg:text-[8rem]";
   const [newsRoom, setNewsRoom] = useState<number | null>(null);
   const [newsClipped, setNewsClipped] = useState(false);
+  // On a small screen with music on it there may be no room for the block under the news.
+  const [blockAway, setBlockAway] = useState(false);
   useEffect(() => {
     const list = newsListRef.current;
-    if (!list) return;
+    const column = newsColumnRef.current;
+    if (!column) return;
     const measure = () => {
-      const box = list.getBoundingClientRect();
+      const box = (list ?? column).getBoundingClientRect();
       let floor = window.innerHeight;
       for (const el of [clockBlockRef.current, eventsBlockRef.current, musicCard]) {
         if (!el) continue;
@@ -474,11 +481,11 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
       // leave the trivia's height (and its gap) below itself. On the
       // pinned note's turn the note hangs there instead, under the
       // same ref.
-      const trivia = triviaBlockRef.current;
-      if (trivia) {
-        const th = trivia.getBoundingClientRect().height;
-        if (th > 0) floor -= th + 20;
-      }
+      const th = triviaBlockRef.current?.getBoundingClientRect().height ?? 0;
+      const away = !!musicCard && th > 0 && floor - column.getBoundingClientRect().top < th + 16;
+      setBlockAway(away);
+      if (!list) return;
+      if (th > 0 && !away) floor -= th + UNDER_NEWS;
       const room = Math.max(0, Math.floor(floor - 24 - box.top));
       setNewsRoom(room);
       // Cut short: fade the last card out rather than slicing it.
@@ -492,7 +499,7 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [news, screensaverSettings.showNews, soon, largeDetails, selectedNews, showTrivia, showQuotes, noteTurn, musicCard]);
+  }, [news, screensaverSettings.showNews, soon, largeDetails, musicCard, selectedNews, showTrivia, showQuotes, noteTurn]);
 
   /*
     How far up the events, birthdays and lessons may reach (#282). The block
@@ -544,11 +551,14 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     const headline = list?.firstElementChild;
     if (!wide && hasNews && list && headline instanceof HTMLElement) {
       const newsTop = newsUnder && weatherBox ? SAVER_EDGE + weatherBox.h + 24 : SAVER_EDGE;
-      top = Math.max(top, newsTop + list.offsetTop + headline.offsetHeight + gap + 1.5 * rem);
+      const headlines = newsTop + list.offsetTop + headline.offsetHeight + gap + 1.5 * rem;
+      top = Math.max(top, musicTop ?? headlines);
+    } else if (musicTop !== null) {
+      top = Math.max(top, musicTop);
     }
     const next = Math.round(top);
     setCeiling((prev) => (prev === next ? prev : next));
-  }, [showBuiltIn, weatherBox, wide, largeDetails, portrait, hasNews, newsUnder, news]);
+  }, [showBuiltIn, weatherBox, wide, largeDetails, portrait, hasNews, newsUnder, news, musicTop]);
 
   const [lessonRows, setLessonRows] = useState(0);
   const totals = useMemo(
@@ -606,6 +616,8 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     }
   }, [fit, ceiling, totals]);
   const moreLabel = useMoreLabel();
+  const newsAway = newsRoom !== null && newsRoom < 48;
+  const blockClass = blockAway ? "invisible absolute inset-x-0 top-0" : hasNews && !newsAway ? "mt-5" : "";
 
   // Night: no photo, no news, no events, the clock alone and dim, moving
   // across the screen against burn-in (NightClock). A touch wakes the
@@ -690,14 +702,15 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             data-no-wake.) */}
         {(hasNews || showTrivia || showQuotes || noteTurn) && (
           <div
+            ref={newsColumnRef}
             className="absolute top-12 left-12 w-[min(25rem,55vw)] screensaver-slide-down"
             style={{ animationDelay: "0.8s", backgroundColor: "rgba(0,0,0,0.001)", ...newsStyle, ...burnInStyle }}
             data-no-wake
             data-saver-block="news"
           >
             {(screensaverSettings.showNews ?? true) && news && news.length > 0 && (
-            // Without room for a headline (a small upright screen with music on it) the heading goes too.
-            <div className={selectedNews ? "opacity-0 pointer-events-none" : newsRoom !== null && newsRoom < 48 ? "invisible" : ""}>
+            // Without room for a headline (a small upright screen with music on it) the heading goes too, and the block moves up.
+            <div className={selectedNews ? "opacity-0 pointer-events-none" : newsAway ? "invisible absolute inset-x-0 top-0" : ""}>
             <SectionLabel icon={Newspaper} label={t("newsLabel")} scale="normal" className="mb-3" />
             <div
               ref={newsListRef}
@@ -714,17 +727,17 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             </div>
             )}
             {showTrivia && !noteTurn && (
-              <div ref={triviaBlockRef} className={hasNews ? "mt-5" : ""}>
+              <div ref={triviaBlockRef} className={blockClass}>
                 <ScreensaverTrivia large={largeDetails} onBusyChange={noteTriviaBusy} onQuestionCycleEnd={spendHeldSlotTick} />
               </div>
             )}
             {showQuotes && !noteTurn && (
-              <div ref={triviaBlockRef} className={hasNews ? "mt-5" : ""}>
+              <div ref={triviaBlockRef} className={blockClass}>
                 <ScreensaverQuotes large={largeDetails} />
               </div>
             )}
             {noteTurn && pinnedNote && (
-              <div ref={triviaBlockRef} className={hasNews ? "mt-5" : ""} data-testid="screensaver-note">
+              <div ref={triviaBlockRef} className={blockClass} data-testid="screensaver-note">
                 <SectionLabel icon={Pin} label={tNote("cardTitle")} scale={largeDetails ? "large" : "normal"} className="mb-3" />
                 <div
                   className={
@@ -988,10 +1001,15 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             large={largeDetails}
             clock={clockBlockRef}
             events={eventsBlockRef}
+            lists={totals.events + totals.birthdays + totals.lessons > 0}
             weather={weatherEl}
+            column={newsColumnRef}
+            block={triviaBlockRef}
             news={hasNews}
+            blockKey={noteTurn ? "note" : (slotBlock ?? "")}
             style={burnInStyle}
             onCard={setMusicCard}
+            onTop={setMusicTop}
           />
         )}
 

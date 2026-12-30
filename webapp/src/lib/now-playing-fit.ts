@@ -57,6 +57,19 @@ const largeHeight = (s: NowPlayingSizes) => 2 * s.pad + s.head + s.gap + PROGRES
 /** Five buttons side by side, one of them the large one. */
 const largeFits = (s: NowPlayingSizes, width: number) => 4 * s.touch + s.play <= width - 2 * s.pad;
 
+/** The large card is drawn down to this much smaller before it turns into a row. */
+const LEAST_LARGE = 0.8;
+/** The least a place needs: one player as a row and the line that counts the others, a little smaller. */
+export function leastHeight(width: number, em: number): number {
+  const size = LEAST_LARGE * em;
+  return headingHeight(size) + sizesAt(width, size).row.height + cardGap(size) + moreHeight(size);
+}
+/** What one player as a large card needs at the least; no height will do where its buttons do not fit side by side. */
+export function largeCardHeight(width: number, em: number): number {
+  const s = sizesAt(width, LEAST_LARGE * em);
+  return largeFits(s, width) ? headingHeight(s.em) + largeHeight(s) : Infinity;
+}
+
 export function nowPlayingFit({ count, width, height, em }: {
   count: number;
   width: number;
@@ -78,7 +91,7 @@ export function nowPlayingFit({ count, width, height, em }: {
     }
     return { ...s, large, shown };
   };
-  for (const size of smaller(1, 0.8)) {
+  for (const size of smaller(1, LEAST_LARGE)) {
     const fit = attempt(size, true);
     if (fit) return fit;
   }

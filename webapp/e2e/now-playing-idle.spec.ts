@@ -205,6 +205,36 @@ test.describe("the players on the idle screen", () => {
     expect(names()).toEqual(["Player b", "Player a"]);
   });
 
+  test("a card paused here stays where it is, so that a second tap goes on with the same player", async () => {
+    await reads(reading("a"), reading("b", { status: "idle" }));
+    await reads(reading("a"), reading("b"));
+    await tap(en.media.playPause, sections()[0]);
+    await until(() => sent.length === 1);
+    await reads(reading("a"), reading("b", { status: "paused" }));
+    expect(names()).toEqual(["Player b", "Player a"]);
+    await tap(en.media.playPause, sections()[0]);
+    await until(() => sent.length === 2);
+    await reads(reading("a"), reading("b"));
+    expect(names()).toEqual(["Player b", "Player a"]);
+    // The other one started later than all of them is large again, as ever.
+    await reads(reading("a"), reading("b"), reading("c"));
+    expect(names()[0]).toBe("Player c");
+  });
+
+  test("a player paused elsewhere makes room for one that plays", async () => {
+    await reads(reading("a"), reading("b", { status: "idle" }));
+    await reads(reading("a"), reading("b"));
+    await reads(reading("a"), reading("b", { status: "paused" }));
+    expect(names()).toEqual(["Player a", "Player b"]);
+  });
+
+  test("the focus stays on the card when the volume leaves by itself", async () => {
+    await tap(en.media.volumeOf.replace("{name}", "Player a"));
+    await act(async () => dom.document.querySelector<HTMLElement>("[role=slider]")!.focus());
+    await fire(VOLUME_MS);
+    expect(dom.document.activeElement?.getAttribute("aria-label")).toBe(en.media.volumeOf.replace("{name}", "Player a"));
+  });
+
   test("what went wrong and which song was saved is said on the card, for a moment", async () => {
     refuse = true;
     await tap(en.media.next);

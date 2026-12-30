@@ -100,6 +100,10 @@ async function wall(context: BrowserContext, music: MusicPageStub, { light = fal
   await page.route(/\/api\/weather\/forecast/, (route) => route.fulfill({ json: { location: "Hamburg", coords: { lat: 1, lon: 1 }, timezone: 3600, daily: [], hourly: slots, units: "metric" } }));
   await page.route(/\/api\/weather(\?|$)/, (route) =>
     route.fulfill({ json: { temp: 6, feelsLike: 3, condition: "Bewölkt", conditionMain: "Clouds", conditionIcon: "03d", humidity: 80, windSpeed: 9, location: "Hamburg", high: 7, low: 1, visibility: 8000, sunrise: "07:48", sunset: "16:12", timezone: 3600 } }));
+  await page.route(/\/api\/quotes(\?|$)/, (route) =>
+    route.fulfill({ json: { quotes: [{ q: "Man sieht nur mit dem Herzen gut. Das Wesentliche ist für die Augen unsichtbar, sagte der Fuchs zum Abschied.", a: "Antoine de Saint-Exupéry", w: "Der kleine Prinz" }] } }));
+  await page.route(/\/api\/trivia(\?|$)/, (route) =>
+    route.fulfill({ json: { questions: [{ q: "Welcher Planet unseres Sonnensystems hat die meisten bekannten Monde?", a: "Saturn", c: "Science: Astronomie", wrong: ["Jupiter", "Uranus", "Neptun"] }] } }));
   if (presence) {
     await page.route("**/api/presence?*", (route) => route.fulfill({ json: { detected: presence(), lastSeen: new Date().toISOString(), stale: false } }));
   }
@@ -153,6 +157,25 @@ test.describe("used without waking the screen", () => {
 
     await page.touchscreen.tap(540, 900);
     await expect(clock(page)).toHaveCount(0);
+  });
+
+  test("with two players a second tap on the same spot goes on with the one that was paused", async ({ context }) => {
+    test.setTimeout(150_000);
+    const music = two(new MusicPageStub());
+    const page = await wall(context, music, { width: 1080, height: 1920 });
+    await idle(page);
+    const large = card(page).getByTestId("now-playing-large");
+    const name = await large.getAttribute("aria-label");
+    const spot = (await large.getByRole("button", { name: "Wiedergabe starten oder pausieren" }).boundingBox())!;
+    const tap = () => page.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await tap();
+    await expect.poll(() => music.of("playPause").length).toBe(1);
+    await page.waitForTimeout(1_500);
+    await expect(large).toHaveAttribute("aria-label", name!);
+    await tap();
+    await expect.poll(() => music.of("playPause").length).toBe(2);
+    const [first, second] = music.sent.filter((c) => c.kind === "playPause").map((c) => c.player);
+    expect(second).toBe(first);
   });
 
   test("the volume is set by dragging, also when the finger leaves the card, and goes away by itself", async ({ context }) => {
@@ -239,18 +262,29 @@ function flaws(): string[] {
     return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
   };
   const blocks = [...document.querySelectorAll<HTMLElement>("[data-saver-block]")].filter(seen);
+  /** The clock's block may be as wide as the screen: what it draws is not. */
+  const drawn = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    if (el.dataset.saverBlock !== "clock") return r;
+    const text = document.createRange();
+    const right = Math.max(...[...el.children].map((line) => {
+      text.selectNodeContents(line);
+      return text.getBoundingClientRect().right;
+    }));
+    return new DOMRect(r.left, r.top, right - r.left, r.height);
+  };
   blocks.forEach((a, i) => {
-    const r = a.getBoundingClientRect();
+    const r = drawn(a);
     if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${a.dataset.saverBlock} leaves the screen`);
     for (const b of blocks.slice(i + 1)) {
-      const s = b.getBoundingClientRect();
+      const s = drawn(b);
       const w = Math.min(r.right, s.right) - Math.max(r.left, s.left);
       const h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
       if (w > 1 && h > 1) out.push(`${a.dataset.saverBlock} and ${b.dataset.saverBlock} overlap by ${Math.round(w)}x${Math.round(h)}`);
     }
   });
-  const music = document.querySelector("[data-testid=now-playing]")!;
-  for (const section of music.querySelectorAll("section")) {
+  const music = document.querySelector("[data-testid=now-playing]");
+  for (const section of music?.querySelectorAll("section") ?? []) {
     const room = section.getBoundingClientRect();
     const buttons = [...section.querySelectorAll("button")].map((b) => ({ name: b.getAttribute("aria-label"), r: b.getBoundingClientRect() }));
     buttons.forEach(({ name, r }, i) => {
@@ -329,6 +363,52 @@ test.describe("where it stands", () => {
       await page.close();
     }
   });
+
+  /**
+   * Under the news stands a quote or a question, and small screens. `seen`:
+   * the block has room as well. `tight`: too small for its own blocks already,
+   * so what plays only must not make it worse. `none`: no room for a card.
+   */
+  const BLOCKS: [number, number, string, { seen?: boolean; largeDetails?: boolean; tight?: boolean; none?: boolean }?][] = [
+    [800, 1280, "quotes", { seen: true }],
+    [768, 1024, "quotes", { seen: true }],
+    [390, 844, "quotes"],
+    [390, 844, "trivia"],
+    [1024, 600, "quotes"],
+    [1024, 600, "trivia"],
+    [1024, 768, "trivia", { largeDetails: true }],
+    [1280, 800, "trivia", { seen: true }],
+    [1080, 1920, "trivia", { seen: true }],
+    [800, 480, ""],
+    [800, 480, "quotes"],
+    [800, 480, "", { largeDetails: true, tight: true }],
+    [600, 1024, ""],
+    [640, 360, "", { tight: true, none: true }],
+  ];
+  for (const [width, height, block, { seen = false, largeDetails = false, tight = false, none = false } = {}] of BLOCKS) {
+    test(`${width}x${height}${block && ` with ${block}`}${largeDetails ? ", large details" : ""}: nothing is covered by what plays`, async ({ context }, { project }) => {
+      test.setTimeout(150_000);
+      const open = async (showNowPlaying: boolean) => {
+        const page = await wall(context, two(new MusicPageStub()), {
+          width, height, settings: { largeDetails, showNowPlaying, showLessons: false, saverBlocks: block ? [block] : [] },
+        });
+        await expect(clock(page)).toBeVisible({ timeout: 60_000 });
+        await expect(page.getByTestId("screensaver-forecast")).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator("[data-saver-block=events]")).toContainText("Fußballtraining", { timeout: 20_000 });
+        if (block) await expect(page.getByTestId(`screensaver-${block}`)).toBeAttached({ timeout: 20_000 });
+        if (showNowPlaying && !none) await idle(page);
+        else await page.waitForTimeout(3_000);
+        return page;
+      };
+      const page = await open(true);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/block-${width}x${height}-${block || "ohne"}${largeDetails ? "-gross" : ""}-${project.name}.png` });
+      if (none) await expect(card(page)).toHaveCount(0);
+      const found = await page.evaluate(flaws);
+      if (seen) await expect(page.getByTestId(`screensaver-${block}`)).toBeVisible();
+      await page.close();
+      expect(found).toEqual(tight ? await (await open(false)).evaluate(flaws) : []);
+    });
+  }
 
   for (const light of SHOTS ? [false, true] : [false]) {
     test(`on a drawn layout${light ? ", light photo" : ""} it fills its box from the foot, and the box beside it wakes`, async ({ context }, { project }) => {

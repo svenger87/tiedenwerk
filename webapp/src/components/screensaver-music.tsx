@@ -1,53 +1,55 @@
 "use client";
 
-import { useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { NowPlaying, useIdleMusic } from "@/components/media/now-playing";
-
-/** The card as it was drawn: this wide, with text of 20px. */
-const WIDTH = 474;
-const EM = 20;
-const MIN_WIDTH = 320;
-const EDGE = 48;
-/** Between the card and what stands beside it. */
-const BESIDE = 24;
-/** Under a news list: its heading and its first headline keep their place. */
-const NEWS_HEAD = 130;
-
-interface Place {
-  /** `flow`: in the stack between the clock and the events, which make room. */
-  how: "flow" | "right" | "free";
-  left?: number;
-  bottom: number;
-  width: number;
-  height: number;
-}
+import { musicPlace, type MusicPlace, type SaverBox } from "@/lib/screensaver-music-place";
 
 /** Where a block stands and how large it is, without the burn-in drift and the slide-in. */
-const box = (el: HTMLElement) => ({ left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
+const box = (el: HTMLElement): SaverBox => ({ left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
+
+/** How far the clock and the lines under it reach: in the stack its block is as wide as the screen, its text is not. */
+function clockWidth(el: HTMLElement): number {
+  const text = document.createRange();
+  return Math.max(0, ...[...el.children].map((line) => {
+    text.selectNodeContents(line);
+    return Math.min((line as HTMLElement).offsetWidth, Math.ceil(text.getBoundingClientRect().width) + 24);
+  }));
+}
 
 /**
  * What plays, on the built-in screensaver. On a portrait screen it stands on
  * the right above the clock, beside the events, or in their stack where the
  * screen is too narrow for both. On a landscape one it stands in the middle
  * between the clock and the events, or above the clock when there is no room.
+ * Which of these, and how high it may be: lib/screensaver-music-place.ts.
  */
-export function ScreensaverMusic({ wide, large, clock, events, weather, news, style, onCard }: {
+export function ScreensaverMusic({ wide, large, clock, events, lists, weather, column, block, news, blockKey, style, onCard, onTop }: {
   /** The clock and the events stand in opposite corners. */
   wide: boolean;
   /** Large details: a wider events column, and more room between the sections. */
   large: boolean;
   clock: RefObject<HTMLDivElement | null>;
   events: RefObject<HTMLDivElement | null>;
+  /** There are events, birthdays or lessons to show. */
+  lists: boolean;
   weather: RefObject<HTMLDivElement | null>;
-  /** There is a news list at the top left. */
+  /** The top left: the news, and the block under them. */
+  column: RefObject<HTMLDivElement | null>;
+  block: RefObject<HTMLDivElement | null>;
   news: boolean;
+  /** Which block stands there now, if any. */
+  blockKey: string;
   style: CSSProperties;
   /** The card's element while there is one: the lists around it keep clear of it. */
   onCard: (el: HTMLDivElement | null) => void;
+  /** In the stack: the line the events above it may not pass. */
+  onTop: (top: number | null) => void;
 }) {
   const music = useIdleMusic();
   const plays = music.list.length > 0;
-  const [place, setPlace] = useState<Place | null>(null);
+  const [place, setPlace] = useState<MusicPlace | null>(null);
+  /** The heights the block has had at this screen size. */
+  const blocks = useRef(new Set<number>());
   useLayoutEffect(() => {
     if (!plays) return;
     const measure = () => {
@@ -56,57 +58,54 @@ export function ScreensaverMusic({ wide, large, clock, events, weather, news, st
       if (!clockEl || !parent) return;
       const time = box(clockEl);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const eventsWidth = rem * (large ? 36 : 24);
-      const gap = rem * (large ? 2.5 : 1.5);
-      const sky = weather.current && weather.current.offsetHeight > 0 ? box(weather.current) : null;
-      /** The lowest thing above a card that spans these columns. */
-      const roof = (left: number, right: number) =>
-        sky && left < sky.left + sky.width && right > sky.left ? sky.top + sky.height + gap : EDGE + 32;
-      let next: Place;
-      if (wide) {
-        const list = events.current && events.current.offsetHeight > 0 ? box(events.current) : null;
-        const end = list ? list.left - BESIDE : parent.clientWidth - EDGE;
-        const start = time.left + time.width + BESIDE;
-        const floor = parent.clientHeight - time.top - time.height;
-        if (end - start >= MIN_WIDTH) {
-          const width = Math.min(WIDTH, end - start);
-          const left = Math.max(start, Math.min(end - width, (parent.clientWidth - width) / 2));
-          next = { how: "free", left, bottom: floor, width, height: time.top + time.height - roof(left, left + width) };
-        } else {
-          const width = Math.min(WIDTH, end - EDGE);
-          const top = Math.max(roof(EDGE, EDGE + width), news ? EDGE + NEWS_HEAD : 0);
-          next = { how: "free", left: EDGE, bottom: parent.clientHeight - time.top + gap, width, height: time.top - gap - top };
-        }
-      } else {
-        const beside = parent.clientWidth - eventsWidth - BESIDE;
-        const width = Math.min(WIDTH, beside >= MIN_WIDTH ? beside : parent.clientWidth);
-        const foot = parent.offsetTop + parent.clientHeight - time.height - gap;
-        const right = parent.offsetLeft + parent.clientWidth;
-        next = beside >= MIN_WIDTH
-          ? { how: "right", bottom: time.height + gap, width, height: foot - roof(right - width, right) }
-          : { how: "flow", bottom: 0, width, height: window.innerHeight * 0.36 };
-      }
-      setPlace((was) => (was && JSON.stringify(was) === JSON.stringify(next) ? was : next));
+      const list = wide && events.current && events.current.offsetHeight > 0 ? box(events.current) : null;
+      const col = column.current;
+      const high = block.current?.offsetHeight ?? 0;
+      if (high > 0) blocks.current.add(high);
+      // The screen itself on a landscape one, the bottom stack elsewhere: the clock stands at the foot of both.
+      const area = wide
+        ? { left: time.left, top: 0, width: parent.clientWidth - 2 * time.left, height: time.top + time.height }
+        : box(parent);
+      const next = musicPlace({
+        wide,
+        area,
+        clock: { width: wide ? time.width : clockWidth(clockEl), height: time.height },
+        events: { width: wide ? (list ? area.left + area.width - list.left : 0) : rem * (large ? 36 : 24), least: lists ? rem * (large ? 10 : 6.75) : 0 },
+        weather: weather.current && weather.current.offsetHeight > 0 ? box(weather.current) : null,
+        column: col && { left: col.offsetLeft, top: col.offsetTop, width: col.offsetWidth, news, blocks: blockKey ? [...blocks.current] : [] },
+        gap: rem * (large ? 2.5 : 1.5),
+        screenHeight: window.innerHeight,
+      });
+      // Placed from the foot of what it hangs in, which on a landscape screen is the screen's.
+      const placed = next && { ...next, left: next.left - (wide ? 0 : parent.offsetLeft), bottom: next.bottom + (wide ? parent.clientHeight - area.height : 0) };
+      setPlace((was) => (JSON.stringify(was) === JSON.stringify(placed) ? was : placed));
+      onTop(placed?.top ?? null);
+    };
+    const resized = () => {
+      blocks.current.clear();
+      measure();
     };
     measure();
     const ro = new ResizeObserver(measure);
-    for (const el of [clock.current, events.current, weather.current]) if (el) ro.observe(el);
-    window.addEventListener("resize", measure);
+    for (const el of [clock.current, events.current, weather.current, column.current, block.current]) if (el) ro.observe(el);
+    window.addEventListener("resize", resized);
     return () => {
       ro.disconnect();
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", resized);
+      onTop(null);
     };
-  }, [plays, wide, large, news, clock, events, weather]);
+  }, [plays, wide, large, news, lists, blockKey, clock, events, weather, column, block, onTop]);
 
   if (!plays || !place) return null;
+  const flow = place.how === "flow";
   return (
     <div
       ref={onCard}
       data-saver-block="music"
-      className={`${place.how === "flow" ? "" : "absolute"} ${place.how === "right" ? "right-0" : ""} screensaver-slide-up`}
-      style={{ width: place.width, ...(place.how === "flow" ? {} : { left: place.left, bottom: place.bottom }), ...style }}
+      className={`${flow ? "" : "absolute"} screensaver-slide-up`}
+      style={{ width: place.width, ...(flow ? {} : { left: place.left, bottom: place.bottom }), ...style }}
     >
-      <NowPlaying music={music} width={place.width} height={place.height} em={Math.min(EM, Math.max(16, (place.width / WIDTH) * EM))} label={large ? "large" : "normal"} />
+      <NowPlaying music={music} width={place.width} height={place.height} em={place.em} label={large ? "large" : "normal"} />
     </div>
   );
 }

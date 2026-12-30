@@ -100,7 +100,7 @@ function Round({ label, side, icon: Icon, size, filled, pressed, className = "",
 }
 
 /** Pause and go on, or stop on a speaker that knows no pause. */
-function PlayButton({ card: { t, state, can, send }, side }: { card: Card; side: number }) {
+function PlayButton({ card: { t, state, can, send }, side, onPress }: { card: Card; side: number; onPress: () => void }) {
   const onlyStop = can("stop") && !can("transport");
   if (!onlyStop && !can("transport")) return null;
   return (
@@ -110,7 +110,10 @@ function PlayButton({ card: { t, state, can, send }, side }: { card: Card; side:
       size={0.45}
       filled
       icon={onlyStop ? Square : state.status === "playing" ? Pause : Play}
-      onClick={() => void send({ kind: onlyStop ? "stop" : "playPause" })}
+      onClick={() => {
+        onPress();
+        void send({ kind: onlyStop ? "stop" : "playPause" });
+      }}
     />
   );
 }
@@ -151,7 +154,8 @@ function Volume({ card: { t, state, can, send }, name, side, volume }: { card: C
   useEffect(() => {
     // Not under a finger that is still on it.
     if (level !== null) return;
-    const id = setTimeout(() => close.current(false), VOLUME_STAYS_MS);
+    // The focus goes back to the button if it was in here: a key pressed on nothing wakes the screen.
+    const id = setTimeout(() => close.current(!!root.current?.contains(document.activeElement)), VOLUME_STAYS_MS);
     return () => clearTimeout(id);
   }, [level, touched]);
   const { takeFocus } = volume;
@@ -267,16 +271,18 @@ interface CardProps {
   familyId: string;
   sizes: NowPlayingSizes;
   volume: { open: boolean; takeFocus: boolean; show: (keys: boolean) => void; close: (keys: boolean) => void };
+  /** Pause or go on was pressed: this card stays where it is. */
+  onPlayPressed: () => void;
 }
 
-function LargeCard({ player, state: reported, name, familyId, sizes, volume }: CardProps) {
+function LargeCard({ player, state: reported, name, familyId, sizes, volume, onPlayPressed }: CardProps) {
   const card = useCard(player, reported);
   const { t, state, can, send, heart, notice, title } = card;
   const button = { side: sizes.touch, size: 0.47 };
   const buttons: ReactNode[] = [
     heart.known && <Round key="heart" {...button} label={heart.label} icon={Heart} pressed={heart.on} className={heart.on ? "panel-sage" : ""} onClick={heart.turn} />,
     can("previous") && <Round key="previous" {...button} label={t("previous")} icon={SkipBack} onClick={() => void send({ kind: "previous" })} />,
-    <PlayButton key="play" card={card} side={sizes.play} />,
+    <PlayButton key="play" card={card} side={sizes.play} onPress={onPlayPressed} />,
     can("next") && <Round key="next" {...button} label={t("next")} icon={SkipForward} onClick={() => void send({ kind: "next" })} />,
     <VolumeButton key="volume" card={card} name={name} side={sizes.touch} volume={volume} />,
   ];
@@ -307,7 +313,7 @@ function LargeCard({ player, state: reported, name, familyId, sizes, volume }: C
   );
 }
 
-function RowCard({ player, state: reported, name, familyId, sizes, volume }: CardProps) {
+function RowCard({ player, state: reported, name, familyId, sizes, volume, onPlayPressed }: CardProps) {
   const card = useCard(player, reported);
   const { state, notice, title } = card;
   return (
@@ -327,7 +333,7 @@ function RowCard({ player, state: reported, name, familyId, sizes, volume }: Car
             {notice ? <p className="panel-fg-80 truncate text-[0.9em] leading-[1.35]" role="status">{notice}</p> : <Room name={name} className="text-[0.9em] leading-[1.35]" />}
           </div>
           {sizes.row.volume && <VolumeButton card={card} name={name} side={sizes.touch} volume={volume} />}
-          <PlayButton card={card} side={sizes.touch} />
+          <PlayButton card={card} side={sizes.touch} onPress={onPlayPressed} />
         </>
       )}
     </section>
@@ -356,11 +362,19 @@ export function NowPlaying({ music: { list, familyId, setHeld }, width, height, 
   const [volume, setVolume] = useState<{ id: string; order: string[] } | null>(null);
   /** The player at whose volume somebody is with a keyboard: the focus goes in and out with them. */
   const [byKeys, setByKeys] = useState<string | null>(null);
+  /**
+   * The order when somebody paused or went on here. A paused player would go
+   * behind those that play, and another room's button come up under the
+   * finger that wants to go on. Until a player comes or leaves.
+   */
+  const [kept, setKept] = useState<string[] | null>(null);
+  if (kept && (kept.length !== list.length || list.some(({ player }) => !kept.includes(player.id)))) setKept(null);
+  const order = volume?.order ?? kept;
   const cards = useMemo(() => {
-    if (!volume) return list;
-    const place = ({ player }: (typeof list)[number]) => (volume.order.indexOf(player.id) + 1 || volume.order.length + 1);
+    if (!order) return list;
+    const place = ({ player }: (typeof list)[number]) => (order.indexOf(player.id) + 1 || order.length + 1);
     return [...list].sort((a, b) => place(a) - place(b));
-  }, [list, volume]);
+  }, [list, order]);
   if (!familyId || cards.length === 0) return null;
 
   const fit = nowPlayingFit({ count: cards.length, width, height, em });
@@ -390,6 +404,7 @@ export function NowPlaying({ music: { list, familyId, setHeld }, width, height, 
               familyId={familyId}
               sizes={fit}
               volume={{ open: volume?.id === id, takeFocus: byKeys === id, show: (keys) => open(id, true, keys), close: (keys) => open(id, false, keys) }}
+              onPlayPressed={() => setKept(cards.map((x) => x.player.id))}
             />
           );
         })}
