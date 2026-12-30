@@ -194,7 +194,8 @@ still lined up. Tap another name to start the music there instead.
 On a [Home you designed yourself](Layouts), the media box has the volume in a
 row of its own when it is large enough. In a smaller box, tap the loudspeaker: the
 slider takes the buttons' place and leaves again after six seconds or with the tick.
-The smallest boxes have only play and pause.
+The heart, shuffle and repeat are there too if the player has them and the box has
+room; in a narrow box they go first. The smallest boxes have only play and pause.
 
 ## On the screensaver
 

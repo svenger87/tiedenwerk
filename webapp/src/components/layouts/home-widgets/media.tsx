@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Artwork } from "@/components/media/artwork";
 import { artworkSrc } from "@/components/media/artwork-src";
+import { PlayingHeart } from "@/components/media/playing-heart";
+import { RepeatButton, ShuffleButton } from "@/components/media/player-order";
 import { MediaBrowseSheet, MusicPicker } from "@/components/media/on-demand";
 import { clock as fmt, interpolatedPosition } from "@/components/media/progress";
 import { useHomePlayer } from "@/components/media/use-home-player";
@@ -28,16 +30,23 @@ interface Step {
   controls: "all" | "main" | "play";
   /** The volume in a row of its own; without it the loudspeaker opens it in the buttons' place. */
   volume?: boolean;
+  /** The heart beside the song, as on the card. */
+  heart?: boolean;
+  /** Shuffle and repeat around the buttons. */
+  order?: boolean;
   /** The shared title row: it goes last, in a box too small for it and a row of play. */
   header: boolean;
 }
 
+/** With the heart, shuffle and repeat, then with the heart alone, then without: they go before anything else does. */
+const extras = (step: Step): Step[] => [{ ...step, heart: true, order: true }, { ...step, heart: true }, step];
+
 /** Richest first; each step drops the next least needed thing. */
 const STEPS: Step[] = [
-  { switcher: true, artwork: true, lines: 3, progress: true, controls: "all", volume: true, header: true },
-  { switcher: true, artwork: true, lines: 3, progress: true, controls: "all", header: true },
-  { switcher: false, artwork: true, lines: 3, progress: true, controls: "all", header: true },
-  { switcher: false, artwork: true, lines: 2, progress: false, controls: "all", header: true },
+  ...extras({ switcher: true, artwork: true, lines: 3, progress: true, controls: "all", volume: true, header: true }),
+  ...extras({ switcher: true, artwork: true, lines: 3, progress: true, controls: "all", header: true }),
+  ...extras({ switcher: false, artwork: true, lines: 3, progress: true, controls: "all", header: true }),
+  ...extras({ switcher: false, artwork: true, lines: 2, progress: false, controls: "all", header: true }),
   { switcher: false, artwork: true, lines: 2, progress: false, controls: "main", header: true },
   { switcher: false, artwork: false, lines: 2, progress: false, controls: "main", header: true },
   { switcher: false, artwork: false, lines: 1, progress: false, controls: "main", header: true },
@@ -128,6 +137,8 @@ function Player({
     ) : null;
   const all = step.controls === "all";
   const main = step.controls !== "play";
+  const heart = Boolean(step.heart) && can("favorite") && !low;
+  const order = Boolean(step.order) && !low;
   const chooseMusic = () => setBrowseOpen(true);
 
   return (
@@ -160,12 +171,14 @@ function Player({
             </span>
           </Artwork>
         )}
-        <div className="min-w-0 flex-1 leading-tight">
+        {/* The heart takes its room from the song: not where that leaves too little of its name to read. */}
+        <div className={`${heart ? "min-w-[9em]" : "min-w-0"} flex-1 leading-tight`}>
           {/* A command that failed is said in a line that is there anyway, so nothing moves away under a finger. */}
           {step.lines >= 2 && <p className={`truncate home-meta ${failed ? "text-destructive" : "text-muted-foreground"}`}>{failed ? t("commandFailed") : player.nickname}</p>}
           <p className={`truncate font-medium ${failed && step.lines === 1 ? "text-destructive" : ""}`}>{failed && step.lines === 1 ? t("commandFailed") : subtitle}</p>
           {step.lines >= 3 && !isUnavailable && secondLine && <p className="truncate home-meta text-muted-foreground">{secondLine}</p>}
         </div>
+        {heart && <PlayingHeart playerId={player.id} state={state} className={`${TOUCH} shrink-0`} />}
         {step.controls === "play" &&
           can("transport") &&
           control(true, t("playPause"), state.status === "playing" ? <Pause className="size-5" /> : <Play className="size-5" />, { kind: "playPause" })}
@@ -196,9 +209,11 @@ function Player({
             kind: "power",
             on: state.status === "off",
           })}
+          {order && <ShuffleButton state={state} send={send} className={`${TOUCH} shrink-0`} />}
           {control(can("previous") && !low, t("previous"), <SkipBack className="size-5" />, { kind: "previous" })}
           {control(can("transport"), t("playPause"), state.status === "playing" ? <Pause className="size-5" /> : <Play className="size-5" />, { kind: "playPause" })}
           {control(can("next") && !low, t("next"), <SkipForward className="size-5" />, { kind: "next" })}
+          {order && <RepeatButton state={state} send={send} className={`${TOUCH} shrink-0`} />}
           {control((all || low) && can("browse"), t("browse"), <ListMusic className="size-5" />, null, chooseMusic)}
           {all && hasVolume && !volumeRow && (
             <Button ref={volumeButton} variant="ghost" size="icon" className={`${TOUCH} shrink-0`} aria-label={t("volume")} onClick={() => setVolumeOpen(true)}>
@@ -236,8 +251,10 @@ function Player({
  * The media player in a box (RFC-022 §3.1, fixed): whatever is playing, one
  * device at a time, chosen as on the card (useHomePlayer), with its artwork,
  * track, progress and controls. Every control is 48px and gated on the
- * player's capabilities, as on the card; as the box shrinks the volume's own
- * row goes first (the loudspeaker opens it instead), then the device switcher,
+ * player's capabilities, as on the card; as the box shrinks shuffle and repeat
+ * go first, then the heart, so neither the volume nor the choice of music ever
+ * goes for them; then the volume's own row (the loudspeaker opens it instead),
+ * then the device switcher,
  * the progress, the less used controls, the artwork and the lines of text,
  * down to the track with play/pause. Browsing opens its
  * sheet over the screen. When nothing plays it stays, as the card does.
