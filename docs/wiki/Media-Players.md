@@ -186,7 +186,7 @@ Assistant.
 ## On the dashboard
 
 Turn on **Media** under **Settings → Widgets** and the card appears on the
-dashboard while something plays. After a pause it stays for five minutes, so you
+dashboard while something plays. After a pause or a stop it stays for five minutes, so you
 can go on. If several speakers are playing, tap a name above the card to switch.
 
 ## When something doesn't work

@@ -17,10 +17,9 @@ import type { Family } from "../src/types/database";
 */
 
 const FAMILY = "fam-media-card";
-const IDLE_MS = 10_000;
-const PAUSED_MS = 300_000;
+const STAYS_MS = 300_000;
 const SETTLE_MS = 3_000;
-const CAUGHT = [IDLE_MS, PAUSED_MS, SETTLE_MS];
+const CAUGHT = [STAYS_MS, SETTLE_MS];
 
 test.describe("the media card's controls", () => {
   let dom: DomRender;
@@ -186,10 +185,23 @@ test.describe("the media card's controls", () => {
     await reads({ status: "idle" });
     expect(button(en.media.playPause)).not.toBeNull();
     await reads({ status: "playing" });
-    expect(timers.filter((x) => x.ms === IDLE_MS && x.live)).toHaveLength(0);
+    expect(timers.filter((x) => x.ms === STAYS_MS && x.live)).toHaveLength(0);
     await reads({ status: "paused" });
     expect(button(en.media.playPause)).not.toBeNull();
-    await fire(PAUSED_MS);
+    await fire(STAYS_MS);
+    expect(button(en.media.playPause)).toBeNull();
+  });
+
+  test("a speaker that stops instead of pausing keeps its card as long, and can go on", async () => {
+    await reads({ status: "paused" });
+    // Some radios only know stop, and a pause may turn into one: the five minutes go on.
+    await reads({ status: "idle" });
+    expect(timers.filter((x) => x.ms === STAYS_MS)).toHaveLength(1);
+    expect(button(en.media.playPause)).not.toBeNull();
+    await tap(en.media.playPause);
+    await until(() => sent.length === 1);
+    expect(sent).toEqual([{ kind: "playPause" }]);
+    await fire(STAYS_MS);
     expect(button(en.media.playPause)).toBeNull();
   });
 
@@ -198,7 +210,7 @@ test.describe("the media card's controls", () => {
     const choose = [...dom.document.querySelectorAll("button")].find((b) => b.textContent === en.media.chooseMusic)!;
     await act(async () => choose.click());
     await reads({ status: "idle" });
-    await fire(IDLE_MS);
+    await fire(STAYS_MS);
     expect(button(en.media.playPause)).not.toBeNull();
     await until(() => !!dom.document.querySelector('[role="dialog"]'));
     await act(async () => void dom.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
