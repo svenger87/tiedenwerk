@@ -110,9 +110,10 @@ function SpeakerRow({
         className={cn("size-[1.875rem] rounded-[0.5625rem] border-border [&_svg]:size-[1.125rem]", on && "border-primary bg-primary", !open && !on && "opacity-60")}
         onCheckedChange={(value) => open && onTick(value)}
       />
-      <span className="min-w-0 flex-1 py-2">
-        <label htmlFor={id} className={cn("line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]", open && "cursor-pointer")}>
-          {player.nickname}
+      <span className="relative flex min-w-0 flex-1 flex-col justify-center self-stretch py-2">
+        {/* A tap anywhere from the box to the end of the text counts: the box alone is small for a finger. */}
+        <label htmlFor={id} className={cn("after:absolute after:inset-y-0 after:-left-11 after:right-0", open && "cursor-pointer")}>
+          <span className="line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]">{player.nickname}</span>
         </label>
         <span id={id + "-status"} role="status" className={cn("block text-sm leading-snug", failed ? "text-destructive" : "text-muted-foreground")}>
           {failed ? t("commandFailed") : status}

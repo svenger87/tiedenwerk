@@ -70,6 +70,11 @@ for (const [name, width, height] of [["phone", 390, 844], ["portrait wall", 1080
       await expect(page.getByRole("slider", { name: "Lautstärke Soundbar" })).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(400);
       expect(await misfits(page, "[role=dialog]"), "speakers").toEqual([]);
+      // The box itself is 30 px; a finger may land above it or beside the name, too.
+      const tick = page.getByRole("checkbox", { name: "Soundbar" });
+      const name = (await page.getByRole("dialog").getByText("Soundbar", { exact: true }).boundingBox())!;
+      await page.mouse.click(name.x - 40, name.y - 6);
+      await expect(tick).not.toBeChecked();
       await page.keyboard.press("Escape");
 
       await page.getByRole("button", { name: "Musik wählen" }).first().click();

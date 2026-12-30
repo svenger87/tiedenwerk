@@ -35,17 +35,42 @@ screens then ask only once a minute, as a check. While the server cannot reach
 Music Assistant, the players show **Not reachable** and the screens ask every 20
 seconds.
 
-**Browse** lists tracks, albums, artists, playlists and radio. Favorites filter
-the selected category. Search uses the connected music providers. Selecting a
-result replaces the queue and starts playback. **+** appends it. **Queue** shows
-the current entry and up to 99 after it, with controls to move, remove or clear
-them. What plays or is lined up already stays where it is.
-Use the leader's card to group compatible speakers, the member's card to leave,
-and **Transfer playback** to move a queue. A speaker grouped with a player you
-did not add keeps volume, playback and **Leave group**; its card says so, and
-the queue, grouping and power come back once every member is added. A group
-player that is not playing does not affect its members.
-Current covers use the configured server's image proxy. External image hosts
+### Choose music
+
+**Choose music** on the card opens the search, what played last and your library:
+playlists, albums, artists, tracks and radio stations, or only your favorites.
+
+- **Search** starts while you type, from the second letter. It covers your
+  library and the music services connected in Music Assistant; the line below
+  the field names them. Three results of each kind are shown, **Show all** lists
+  up to fifty.
+- **Tap** a track or a station to play it now, which replaces the queue. An
+  album, a playlist or an artist opens. **Play** and **Shuffle** play all of it;
+  a tap on a song starts there and goes on with the rest.
+- **The three dots** beside a song hold **Play next**, **Add to the end of the
+  queue**, the heart, and the way to its album and artist.
+- **Queue** shows what plays and up to 99 entries after it. Drag an entry by its
+  handle, or focus the handle, press Space, move it with the arrow keys and press
+  Space again. The cross removes one, **Clear** removes all of them after asking.
+  What plays or is lined up already stays where it is.
+
+**The heart** marks favorites in Music Assistant itself. On the card it stands for
+the song that is playing. For a radio station it is there only while the station
+says what it plays; the song is then looked up by its title and artist, and a
+message says which one was saved. The account behind the access key must be
+allowed to change the library, otherwise the screen says that it is not.
+
+### Speakers
+
+**Speakers** on the card lists all players of Music Assistant you added. Tick one
+to let it play along, untick it to take it out, and set the volume of each.
+**Move here** hands the music over to that speaker. Speakers that cannot play
+together say so. A speaker grouped with a player you did not add keeps volume and
+playback, and can leave the group; its card says so, and the queue, grouping and
+power come back once every member is added. A group player that is not playing
+does not affect its members.
+
+Covers come through the configured server's image proxy. External image hosts
 are not fetched by the server.
 
 ### Assistant access
@@ -75,8 +100,11 @@ them, so different players can have different buttons:
 - power on or off;
 - previous, play or pause, and next;
 - mute and volume;
+- shuffle and repeat;
+- a heart for the song that is playing, with Music Assistant;
 - source selection;
-- **Browse**, for devices that expose a browsable media library.
+- **Choose music** and **Speakers**, with Music Assistant;
+- **Browse**, for Home Assistant devices that expose a browsable media library.
 
 Browse opens one folder or category at a time. Select an album, playlist,
 station, or playable item to start it on that player. Library artwork is

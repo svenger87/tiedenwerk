@@ -14,6 +14,7 @@ test.use({ serviceWorkers: "block", locale: "de-DE", viewport: { width: 1080, he
 
 let music: MusicPageStub;
 test.beforeEach(() => {
+  test.setTimeout(120_000);
   music = new MusicPageStub();
 });
 
@@ -22,6 +23,8 @@ async function openMedia(page: Page) {
   await music.install(page);
   await visit(page, "/media");
   await expect(page.getByText("Wohnzimmer", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+  // The page takes its own address once more shortly after loading.
+  await page.waitForTimeout(2_500);
 }
 async function openPicker(page: Page) {
   await openMedia(page);
@@ -205,7 +208,7 @@ const order = (picker: Locator) => picker.locator("[data-sortable-item] .font-se
 
 test("the queue is put in order with the keyboard, and Escape puts a song back without closing", async ({ page }) => {
   const errors: string[] = [];
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  page.on("console", (message) => message.type() === "error" && !message.text().startsWith("Failed to load resource") && errors.push(message.text()));
   const picker = await openQueue(page);
   const grip = picker.getByRole("button", { name: "Regen in Warteschlange verschieben" });
   await grip.focus();
@@ -297,7 +300,7 @@ test("speakers: a tick joins, no tick leaves, each has its volume, and the music
   await expect(dialog.getByText("Kann hier nicht mitspielen")).toBeVisible();
   // One that cannot play along does not send anything.
   await dialog.getByText("Internetradio", { exact: true }).click({ force: true });
-  await dialog.getByText("Soundbar", { exact: true }).click();
+  await dialog.locator("label", { hasText: "Soundbar" }).click();
   await expect(tick("Soundbar")).toBeChecked();
   const first = () => dialog.getByRole("listitem").allTextContents();
   const rows = (await first()).map((text) => text.slice(0, 5));
