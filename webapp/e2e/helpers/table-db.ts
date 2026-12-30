@@ -26,6 +26,8 @@ export interface Write {
   body: unknown;
   /** The rows it touched, as they were before. */
   touched: Row[];
+  /** Who wrote it: a route or another part of the server, or a screen by its own database client. */
+  by: "server" | "screen";
 }
 
 export const STUB_ORIGIN = "http://table-db.invalid";
@@ -170,7 +172,7 @@ export class TableDb {
       throw new Error(`table-db does not know ${method}`);
     }
     const heartbeat = ["device_sessions", "integration_tokens"].includes(table) && sent && Object.keys(sent).every((c) => ["last_used_at", "steady_since"].includes(c));
-    if (!heartbeat) this.writes.push({ method, table, body: sent, touched });
+    if (!heartbeat) this.writes.push({ method, table, body: sent, touched, by: url.origin === STUB_ORIGIN ? "server" : "screen" });
     if (!(headers.get("prefer") ?? "").includes("return=representation")) return json(undefined, method === "POST" ? 201 : 204);
     return this.answer(found, url, headers, method === "POST" ? 201 : 200);
   }

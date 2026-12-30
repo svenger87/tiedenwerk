@@ -66,6 +66,8 @@ test.describe("on the screens", () => {
     await app.show(null);
     await app.dom.wait(20);
     await app.close();
+    // Points and creatures are written by the routes: no screen here writes a table itself.
+    expect(db.writes.filter((w) => w.by === "screen")).toEqual([]);
   });
 
   const all = (selector: string) => [...app.dom.document.querySelectorAll<HTMLElement>(selector)];
@@ -116,6 +118,41 @@ test.describe("on the screens", () => {
     await opened("Ole", "25");
   });
 
+  test("a profile has a points tile for a child who has points or a task that gives some, and for nobody else", async () => {
+    const { FamilyMembers } = require("../src/components/widgets/family-members") as typeof import("../src/components/widgets/family-members");
+    const [UDO, IDA, EVA] = ["b1", "b2", "b3"].map((end) => `c1a0de00-0c01-4000-8000-0000000000${end}`);
+    const add = (id: string, name: string, is_child: boolean) => db.rows("people").push({ ...db.rows("people")[1], id, name, is_child, created_at: `2026-02-${id.slice(-1)}` });
+    const task = (id: string, person_id: string, points: number) => db.rows("todos").push({ id, family_id: FAMILY, person_id, title: id, points, completed: false, created_at: "2026-10-01" });
+    add(UDO, "Udo", true);
+    task("tidy up", UDO, 5);
+    add(IDA, "Ida", true);
+    task("read", IDA, 0);
+    // Eva is grown up: neither points from before nor a creature left behind show.
+    add(EVA, "Eva", false);
+    task("cook", EVA, 5);
+    db.rows("todo_point_totals").push({ family_id: FAMILY, person_id: EVA, points: 60 });
+    db.rows("creatures").push({ ...db.rows("creatures")[0], person_id: EVA });
+
+    await app.show(createElement(FamilyMembers as ComponentType), "/");
+    const face = (name: string) => all(`[aria-label="${en.familyMembers.detailsAria.replace("{name}", name)}"]`)[0];
+    /** The points in this person's profile, or none. */
+    const tile = async (name: string) => {
+      await app.until(() => !!face(name), name);
+      await app.act(() => face(name).click());
+      await app.until(() => all('[role="dialog"] h2').some((el) => el.textContent!.includes(name)), `${name}'s profile`);
+      return all('[data-testid="profile-points"]').map((el) => el.textContent!.match(/\d+/)![0]);
+    };
+    // Everything is loaded once Ole's points and Udo's task are there.
+    await tile("Ole");
+    await app.until(() => all('[data-testid="profile-points"]').length === 1, "Ole's points");
+    await tile("Udo");
+    await app.until(() => all('[data-testid="profile-points"]').length === 1, "Udo's task");
+    expect(await tile("Udo")).toEqual(["0"]);
+    expect(await tile("Ida")).toEqual([]);
+    expect(await tile("Eva")).toEqual([]);
+    expect(all('[data-testid="profile-pet-avatar"]')).toEqual([]);
+  });
+
   test("the rewards page draws and records the stage, and says what is left to spend", async () => {
     const page = require("../src/app/rewards/page") as typeof import("../src/app/rewards/page");
     await show(page.default, `/rewards?child=${MIA}`, () => db.rows("creatures")[0].last_seen_tier === 4);
@@ -123,7 +160,7 @@ test.describe("on the screens", () => {
     // Less the 10 a parent has not answered yet.
     expect(app.text()).toContain("⭐ 35");
     expect(app.text()).toContain("100 earned in total");
-    // The stage goes to the creature's own route; the screen writes no table itself.
+    // The stage goes to the creature's own route.
     expect(written()).toEqual([["creatures"], [`/api/creatures/${MIA}`]]);
   });
 
