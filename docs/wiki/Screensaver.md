@@ -9,7 +9,7 @@ Top → bottom:
 1. **Background photo** — fades between images from the configured photo source ([Immich](Immich), a DLNA server, an iCloud Shared Album or Unsplash — see [Photos](Photos))
 2. **Clock + date** (bottom-left) — large, low-contrast white-on-photo; in the hour before an event that starts at a time, a line under the date counts down to it ("Fußball – noch 35 Minuten!" for a child's event, "Zahnarzt in 35 Min." for anyone else's)
 3. **Photo credit** (bottom-center) — photographer name + location, small text
-4. **Upcoming events** (bottom-right) — the next 4 by default; 1 to 5 under **Settings → Screensaver → Events**
+4. **Upcoming events** (bottom-right) — the next 4 by default; 1 to 5 under **Settings → Screensaver → Events**. On a low screen, such as 800x480, they are on the left above the clock, or beside the weather, and left out where nothing could be read
 5. **Birthdays** (under the events) — those in the next 30 days, 3 by default; **Settings → Screensaver → Birthdays** turns them off or sets 1 to 5
 6. **Energy widget** — if the energy display on screensaver is toggled, the live figures: solar, battery and grid (a reading that is missing shows a dash)
 7. **Cars widget** — each car with *Show on screensaver* ticked in its settings: name, battery, range, and charging power (in a layout of your own it takes the range's place while the car charges)

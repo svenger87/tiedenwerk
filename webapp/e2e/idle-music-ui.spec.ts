@@ -382,9 +382,9 @@ test.describe("where it stands", () => {
     [1080, 1920, "trivia", { seen: true }],
     [800, 480, ""],
     [800, 480, "quotes"],
-    [800, 480, "", { largeDetails: true, tight: true }],
+    [800, 480, "", { largeDetails: true }],
     [600, 1024, ""],
-    [640, 360, "", { tight: true, none: true }],
+    [640, 360, "", { none: true }],
   ];
   for (const [width, height, block, { seen = false, largeDetails = false, tight = false, none = false } = {}] of BLOCKS) {
     test(`${width}x${height}${block && ` with ${block}`}${largeDetails ? ", large details" : ""}: nothing is covered by what plays`, async ({ context }, { project }) => {

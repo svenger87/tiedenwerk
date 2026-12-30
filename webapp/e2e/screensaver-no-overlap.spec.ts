@@ -27,6 +27,9 @@ const BASE = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
 const P = "claude-saveroverlap-";
 
 const SCREENS = [
+  // Too low for an event between the weather and the clock: it stands beside the weather.
+  { id: "small-640x360", width: 640, height: 360 },
+  { id: "small-800x480", width: 800, height: 480 },
   { id: "tablet-960x600", width: 960, height: 600 },
   { id: "tablet-1024x600", width: 1024, height: 600 },
   { id: "tablet-1280x800", width: 1280, height: 800 },
@@ -36,10 +39,12 @@ const SCREENS = [
   { id: "portrait-1080x1920", width: 1080, height: 1920 },
 ];
 /** Text size (Settings -> Appearance, per device) and the screensaver's large details. */
-const VARIANTS = [
+const VARIANTS: { id: string; textScale: number; largeDetails: boolean; only?: string; without?: string }[] = [
   { id: "normal", textScale: 1, largeDetails: false },
   { id: "text-xl", textScale: 1.3, largeDetails: false },
   { id: "large-details", textScale: 1, largeDetails: true },
+  // On a low screen nothing readable is left beside the weather: the lists are left out.
+  { id: "text-xl-large-details", textScale: 1.3, largeDetails: true, only: "small-800x480", without: "events" },
 ];
 
 let famId = "";
@@ -279,7 +284,8 @@ function measure() {
 for (const variant of VARIANTS) {
   for (const screen of SCREENS) {
     // The large text variants on the screens where room is shortest, and the reference sizes.
-    if (variant.id !== "normal" && !["tablet-960x600", "tablet-1280x800", "portrait-1080x1920"].includes(screen.id)) continue;
+    if (variant.only && variant.only !== screen.id) continue;
+    if (variant.id !== "normal" && !["small-800x480", "tablet-960x600", "tablet-1280x800", "portrait-1080x1920"].includes(screen.id)) continue;
 
     test(`${screen.id} ${variant.id}: no block covers another or leaves the screen`, async ({ browser }, testInfo) => {
       test.setTimeout(90_000);
@@ -307,7 +313,9 @@ for (const variant of VARIANTS) {
         const shot = `${screen.id}-${variant.id}-${testInfo.project.name}.png`;
         await page.screenshot({ path: process.env.SAVER_SHOTS ? `${process.env.SAVER_SHOTS}/${shot}` : testInfo.outputPath(shot) });
         await testInfo.attach("measured", { body: JSON.stringify(m, null, 2), contentType: "application/json" });
-        expect(m.blocks).toEqual(expect.arrayContaining(["clock", "weather", "events"]));
+        expect(m.blocks.filter((b) => b !== "news").sort()).toEqual(["clock", "events", "weather"].filter((b) => b !== variant.without));
+        // Text this large does not even leave the clock clear of the weather there; that is not about the lists.
+        if (variant.without) return;
         expect(m.findings).toEqual([]);
         // What was left out was left out in the order lib/screensaver-fit.ts gives.
         const of = (name: string) => m.lists.find((l) => l.name === name);

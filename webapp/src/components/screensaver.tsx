@@ -517,33 +517,40 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     weather keep their size, and a screen with room for everything is laid
     out exactly as before: nothing moved, the block only shows fewer rows.
 
+    A low screen (800x480 with large details, 640x360) has no room for even one
+    event between the weather and the clock. There the block stands beside the
+    weather, as wide as that leaves it, and where that is too narrow to read
+    (large text as well) it is left out: nothing may be covered.
+
     Measured in the screensaver's own coordinates (offsetTop and friends), so
     the burn-in drift and the slide-in animations do not move it.
   */
   const wide = useMediaQuery("(orientation: landscape) and (min-width: 1024px)");
   const clusterRef = useRef<HTMLDivElement>(null);
   const saverRootRef = useRef<HTMLDivElement>(null);
-  const [ceiling, setCeiling] = useState<number | null>(null);
+  const [ceiling, setCeiling] = useState<{ top: number; weather: number | null; beside: { top: number; width: number } | null } | null>(null);
   useLayoutEffect(() => {
     if (!showBuiltIn) return;
     const weatherCol = weatherEl.current;
     const cluster = clusterRef.current;
-    const content = eventsBlockRef.current;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     // The gap between the sections (gap-6 / gap-10), at this screen's text size.
     const gap = rem * (largeDetails ? 2.5 : 1.5);
-    let top = SAVER_EDGE;
+    let weatherFoot: number | null = null;
+    let widthBeside = 0;
     if (weatherCol && weatherCol.offsetHeight > 0) {
       const left = weatherCol.offsetLeft;
       const right = left + weatherCol.offsetWidth;
       // Landscape desktop: the weather and the events share the right edge.
       let above = true;
-      if (!wide && cluster && content) {
+      if (!wide && cluster) {
         const colLeft = cluster.offsetLeft;
-        above = left < colLeft + content.offsetWidth && right > colLeft;
+        above = left < colLeft + Math.min(cluster.offsetWidth, rem * (largeDetails ? 36 : 24)) && right > colLeft;
+        widthBeside = left - 24 - colLeft;
       }
-      if (above) top = weatherCol.offsetTop + weatherCol.offsetHeight + gap;
+      if (above) weatherFoot = weatherCol.offsetTop + weatherCol.offsetHeight + gap;
     }
+    let top = SAVER_EDGE;
     // On a single-column display the bottom stack can otherwise consume
     // the whole news list, leaving its heading against the first event.
     // Reserve the first headline and a little of the scroll fade.
@@ -556,8 +563,12 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     } else if (musicTop !== null) {
       top = Math.max(top, musicTop);
     }
-    const next = Math.round(top);
-    setCeiling((prev) => (prev === next ? prev : next));
+    const next = {
+      top: Math.round(Math.max(top, weatherFoot ?? 0)),
+      weather: weatherFoot,
+      beside: weatherFoot !== null && widthBeside >= 7 * rem ? { top: Math.round(top), width: Math.floor(widthBeside) } : null,
+    };
+    setCeiling((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }, [showBuiltIn, weatherBox, wide, largeDetails, portrait, hasNews, newsUnder, news, musicTop]);
 
   const [lessonRows, setLessonRows] = useState(0);
@@ -569,9 +580,10 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     }),
     [upcomingEvents.length, upcomingBirthdays.length, showLessons, lessonRows]
   );
-  const [fit, setFit] = useState({ cut: 0, run: 0 });
+  const [fit, setFit] = useState<{ cut: number; run: number; place: "under" | "beside" | "away" }>({ cut: 0, run: 0, place: "under" });
   const plan = saverListPlan(totals, fit.cut);
-  const refit = useCallback(() => setFit((f) => ({ cut: 0, run: f.run + 1 })), []);
+  const refit = useCallback(() => setFit((f) => ({ cut: 0, run: f.run + 1, place: "under" })), []);
+  const beside = fit.place === "beside" ? ceiling?.beside : null;
   // Start again with every entry whenever the lists or the room change.
   const eventIds = upcomingEvents.map((e) => e.id).join(",");
   const birthdayIds = upcomingBirthdays.map((b) => b.id).join(",");
@@ -608,13 +620,14 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     if (ceiling === null || !block || !root) return;
     let top = block.offsetTop;
     for (let p = block.offsetParent as HTMLElement | null; p && p !== root; p = p.offsetParent as HTMLElement | null) top += p.offsetTop;
-    if (top < ceiling - 1 && fit.cut < saverListMaxCut(totals)) {
-      // Not when a restart was asked for in the same commit: this measured
-      // the old lists, and the step would land on top of the fresh start.
-      const run = fit.run;
-      setFit((f) => (f.run === run ? { ...f, cut: f.cut + 1 } : f));
-    }
-  }, [fit, ceiling, totals]);
+    if (top >= (beside ?? ceiling).top - 1) return;
+    // Not when a restart was asked for in the same commit: this measured
+    // the old lists, and the step would land on top of the fresh start.
+    const step = (next: Partial<typeof fit>) => setFit((f) => (f.run === fit.run ? { ...f, ...next } : f));
+    if (fit.cut < saverListMaxCut(totals)) step({ cut: fit.cut + 1 });
+    // The last entry still reaches into the weather: all of them again beside it, or none.
+    else if (fit.place === "under" && ceiling.weather !== null && top < ceiling.weather - 1) step(ceiling.beside ? { cut: 0, place: "beside" } : { place: "away" });
+  }, [fit, ceiling, beside, totals]);
   const moreLabel = useMoreLabel();
   const newsAway = newsRoom !== null && newsRoom < 48;
   const blockClass = blockAway ? "invisible absolute inset-x-0 top-0" : hasNews && !newsAway ? "mt-5" : "";
@@ -1019,8 +1032,8 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
           ref={eventsBlockRef}
           data-saver-block="events"
           data-lesson-rows={showLessons ? lessonRows : undefined}
-          className={`max-w-sm landscape:lg:absolute landscape:lg:bottom-[calc(3rem+var(--idle-creature-floor,0px))] landscape:lg:right-12 flex flex-col ${sectionGap} screensaver-slide-right`}
-          style={{ animationDelay: "0.7s", maxWidth: largeDetails ? "36rem" : undefined, ...burnInStyle }}
+          className={`${fit.place === "away" ? "invisible " : ""}max-w-sm landscape:lg:absolute landscape:lg:bottom-[calc(3rem+var(--idle-creature-floor,0px))] landscape:lg:right-12 flex flex-col ${sectionGap} screensaver-slide-right`}
+          style={{ animationDelay: "0.7s", maxWidth: beside ? beside.width : largeDetails ? "36rem" : undefined, ...burnInStyle }}
         >
           {/* Upcoming Events */}
           {plan.events > 0 && (
