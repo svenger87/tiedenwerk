@@ -47,6 +47,8 @@ export interface MediaPlayerState {
   source?: string;
   sourceList?: string[];
   capabilities: Capability[];
+  /** This screen has not been told yet: "unavailable" then says nothing about the player. */
+  unread?: boolean;
   /** The name of the room it stands in. */
   room?: string;
   /** Grouped with a player the family did not add, so the group cannot be changed from here. */

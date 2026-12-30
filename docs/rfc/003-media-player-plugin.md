@@ -292,8 +292,8 @@ Cheap precisely because the capability interface exists. In order:
 
 ## 7. UI surfaces
 
-**Dashboard widget.** Absent when nothing plays — the rule the attention panel
-already follows, and what earns it its space. When something starts it becomes
+**Dashboard widget.** First absent when nothing played; since music can be chosen
+from it (1.55) it stays, lower, with the speaker the screen used last. When something starts it becomes
 that device: artwork, title, artist, interpolated progress, transport controls
 at the 44px touch target the accessibility audit settled on. Two things playing
 at once, the most recently started wins — measured as the first poll in which we

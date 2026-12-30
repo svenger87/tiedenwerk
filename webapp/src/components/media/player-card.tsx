@@ -32,12 +32,15 @@ export function PlayerCard({
   state: reported,
   familyId,
   onDialog,
+  compact = false,
 }: {
   player: MediaPlayer;
   state: MediaPlayerState;
   familyId: string;
   /** Somebody is choosing music or speakers: whoever shows the card keeps it meanwhile. */
   onDialog?: (open: boolean) => void;
+  /** Low while nothing plays: what it is, play and the choice of music. The dialogs stay open through the change. */
+  compact?: boolean;
 }) {
   const t = useTranslations("media");
   const format = useFormatter();
@@ -64,6 +67,7 @@ export function PlayerCard({
   };
   const isUnavailable = state.status === "unavailable";
   const active = state.status === "playing" || state.status === "paused";
+  const low = compact && !active;
   const position = interpolatedPosition(state, now);
   const shownPosition = seek ?? position;
 
@@ -88,8 +92,11 @@ export function PlayerCard({
       }`}
     >
       <div className="flex items-center gap-3.5">
-        <Artwork src={artwork} className="size-[5.25rem] shrink-0 rounded-[0.875rem] object-cover">
-          <Music className="size-[5.25rem] shrink-0 rounded-[0.875rem] bg-primary/[0.08] p-7 text-primary-strong" aria-hidden="true" />
+        <Artwork src={artwork} className={`${low ? "size-14" : "size-[5.25rem]"} shrink-0 rounded-[0.875rem] object-cover`}>
+          <Music
+            className={`${low ? "size-14 p-4" : "size-[5.25rem] p-7"} shrink-0 rounded-[0.875rem] bg-primary/[0.08] text-primary-strong`}
+            aria-hidden="true"
+          />
         </Artwork>
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 break-words font-display text-lg font-semibold leading-tight">{player.nickname}</p>
@@ -101,14 +108,16 @@ export function PlayerCard({
               ? t("unavailable")
               : state.status === "off"
                 ? t("off")
-                : (state.title ?? t("nothingPlaying"))}
+                : low
+                  ? t("nothingPlaying")
+                  : (state.title ?? t("nothingPlaying"))}
           </p>
-          {!isUnavailable && state.artist && (
-            <p className="truncate text-sm text-muted-foreground">{state.artist}</p>
+          {!isUnavailable && (low ? state.title : state.artist) && (
+            <p className="truncate text-sm text-muted-foreground">{low ? state.title : state.artist}</p>
           )}
         </div>
-        <div className="-ml-3 flex self-start text-muted-foreground">
-          <PlayingHeart playerId={player.id} state={state} />
+        <div className={`-ml-3 flex text-muted-foreground ${low ? "items-center" : "self-start"}`}>
+          {!low && <PlayingHeart playerId={player.id} state={state} />}
           {/* On a player reporting `off` it is the only control that does
               anything, and it is what the rest depend on. */}
           {can("power") && (
@@ -120,6 +129,17 @@ export function PlayerCard({
               onClick={() => send({ kind: "power", on: state.status === "off" })}
             >
               <Power aria-hidden="true" />
+            </Button>
+          )}
+          {low && can("transport") && (
+            <Button
+              variant="default"
+              size="icon"
+              className="ml-1 size-12 rounded-full [&_svg]:size-5"
+              aria-label={t("playPause")}
+              onClick={() => send({ kind: "playPause" })}
+            >
+              <Play aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -158,7 +178,7 @@ export function PlayerCard({
         </div>
       )}
 
-      {(can("transport") || onlyStop || can("next") || can("previous") || can("shuffle") || can("repeat")) && (
+      {!low && (can("transport") || onlyStop || can("next") || can("previous") || can("shuffle") || can("repeat")) && (
         <div className="flex items-center justify-center gap-2.5">
           <ShuffleButton state={state} send={send} />
           {can("previous") && (
@@ -186,7 +206,7 @@ export function PlayerCard({
         </div>
       )}
 
-      {(can("volume") || can("mute")) && (
+      {!low && (can("volume") || can("mute")) && (
         <div className="-my-1.5 flex items-center gap-2 text-muted-foreground">
           {can("mute") ? (
             <Button
@@ -223,15 +243,15 @@ export function PlayerCard({
         </div>
       )}
 
-      {(can("browse") || speakers) && (
+      {(can("browse") || (speakers && !low)) && (
         <div className="flex gap-2">
           {can("browse") && (
-            <Button variant={active ? "outline" : "default"} className={wide} onClick={() => show("music")(true)}>
+            <Button variant={active || (low && can("transport")) ? "outline" : "default"} className={wide} onClick={() => show("music")(true)}>
               <ListMusic aria-hidden="true" />
               {native ? t("chooseMusic") : t("browse")}
             </Button>
           )}
-          {speakers && (
+          {speakers && !low && (
             <Button variant="outline" className={wide} onClick={() => show("speakers")(true)}>
               <Speaker aria-hidden="true" />
               {together > 1 ? t("speakerCount", { count: together }) : t("speakers")}
@@ -240,7 +260,7 @@ export function PlayerCard({
         </div>
       )}
       {state.partialGroup && <p className="text-xs text-muted-foreground">{t("partialGroup")}</p>}
-      {can("sources") && state.sourceList && state.sourceList.length > 0 && (
+      {!low && can("sources") && state.sourceList && state.sourceList.length > 0 && (
         <select
           className="min-h-[44px] w-full min-w-0 rounded-xl border border-border bg-background px-2 py-2 text-sm"
           aria-label={t("source")}

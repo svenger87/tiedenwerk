@@ -163,6 +163,9 @@ export function nativeStates(
       order: orderOf(queue),
       station: p.current_media?.media_type === "radio" && (queue?.items ?? 0) <= 1,
     });
+    // Nothing lined up: play would do nothing.
+    if (state.status === "idle" && queue && !queue.items && (!p.active_source || p.active_source === p.player_id))
+      state.capabilities = state.capabilities.filter((cap) => cap !== "transport");
     const together = allowed.filter((d) => d.p.available && leaderOf(d.p) === leaderOf(p));
     if (together.length > 1 && state.status !== "unavailable")
       state.group = {

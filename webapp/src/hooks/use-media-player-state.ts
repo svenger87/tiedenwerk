@@ -70,7 +70,11 @@ export function useMediaPlayerStates(
   const all = useHomeAssistantEntityStates(allIds, undefined, ALL_POLL_MS);
   const active = useHomeAssistantEntityStates(activeEntity, undefined, ACTIVE_POLL_MS);
 
+  const nativeUnread = states.isLoading;
+  const haUnread = all.isLoading;
   return useMemo(() => {
+    const unread = (state: MediaPlayerState, waiting: boolean) =>
+      waiting && state.status === "unavailable" ? { ...state, unread: true } : state;
     const byEntity = new Map((all.data ?? []).map((e) => [e.entity_id, e]));
     // The active device's fresher read wins where both exist.
     for (const e of active.data ?? []) byEntity.set(e.entity_id, e);
@@ -79,11 +83,11 @@ export function useMediaPlayerStates(
     for (const p of players) {
       out[p.id] =
         p.driver === "music_assistant"
-          ? (!states.isError && states.data?.[p.id]) || { status: "unavailable", capabilities: [] }
-          : stateFromHaEntity(byEntity.get(entityIdOf(p)));
+          ? (!states.isError && states.data?.[p.id]) || unread({ status: "unavailable", capabilities: [] }, nativeUnread)
+          : unread(stateFromHaEntity(byEntity.get(entityIdOf(p))), haUnread);
     }
     return out;
-  }, [players, all.data, active.data, states.data, states.isError]);
+  }, [players, all.data, active.data, states.data, states.isError, nativeUnread, haUnread]);
 }
 
 /**

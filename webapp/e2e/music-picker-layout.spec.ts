@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { LONG, MusicPageStub, visit } from "./helpers/music-page";
 import { establishSession } from "./session";
+import { DEFAULT_WIDGET_VISIBILITY } from "../src/types/widgets";
 
 /*
   How the picker, the card and the speakers' dialog are drawn, on a phone, on
@@ -57,6 +58,55 @@ const misfits = (page: Page, root: string) =>
 for (const [name, width, height] of [["phone", 390, 844], ["portrait wall", 1080, 1920], ["landscape wall", 1920, 1080]] as const) {
   test.describe(name, () => {
     test.use({ viewport: { width, height } });
+
+    for (const theme of ["light", "dark"] as const)
+      test(`Home keeps a low card when nothing plays, ${theme}`, async ({ page }) => {
+        test.setTimeout(120_000);
+        const music = new MusicPageStub();
+        music.apart();
+        music.names.radio = LONG;
+        // A station that was stopped, one with nothing lined up, one switched off.
+        Object.assign(music.states.bar, { status: "idle" });
+        Object.assign(music.states.living, { status: "off", title: undefined, artist: undefined, artworkUrl: undefined, capabilities: ["power", "browse"] });
+        await page.emulateMedia({ colorScheme: theme });
+        await page.addInitScript((t) => {
+          localStorage.setItem("theme", t);
+          localStorage.setItem("tiedenwerk.last_player", "bar");
+        }, theme);
+        // Home asks for its settings together, and this family need not have the card on.
+        await page.route(/\/rest\/v1\/settings\?.*widget_visibility/, async (route) => {
+          const response = await route.fetch();
+          const rows = ((await response.json()) as { key: string }[]).filter((row) => row.key !== "widget_visibility");
+          await route.fulfill({ response, json: [...rows, { key: "widget_visibility", value: { ...DEFAULT_WIDGET_VISIBILITY, media: true } }] });
+        });
+        await establishSession(page, code!, "claude-music-layout");
+        await music.install(page);
+        await visit(page, "/");
+        const card = page.getByRole("region", { name: "Medien" });
+        await expect(card).toContainText("Nichts spielt gerade", { timeout: 60_000 });
+        await page.waitForTimeout(2_500);
+        const shot = async (state: string) => {
+          await card.scrollIntoViewIfNeeded();
+          expect(await misfits(page, 'section[aria-label="Medien"]'), state).toEqual([]);
+          const dir = process.env.MUSIC_HOME_SHOTS;
+          if (dir) await page.screenshot({ path: `${dir}/${width}-${theme}-${state}.png` });
+        };
+        await expect(card).toContainText("Radio Küstenwind");
+        await expect(card.getByRole("slider")).toHaveCount(0);
+        await shot("gestoppt");
+        await card.getByRole("button", { name: LONG }).click();
+        await expect(card.getByRole("button", { name: "Musik wählen" })).toBeVisible();
+        await expect(card.getByRole("button", { name: "Wiedergabe starten oder pausieren" })).toHaveCount(0);
+        await shot("leer");
+        await card.getByRole("button", { name: "Wohnzimmer" }).click();
+        await shot("aus");
+        await card.getByRole("button", { name: "Soundbar" }).click();
+        const low = (await card.boundingBox())!.height;
+        await card.getByRole("button", { name: "Wiedergabe starten oder pausieren" }).click();
+        await expect(card.getByRole("slider")).toHaveCount(1);
+        expect((await card.boundingBox())!.height).toBeGreaterThan(low);
+        await shot("spielt");
+      });
 
     test("every view fits, also with a long name", async ({ page }) => {
       test.setTimeout(120_000);
