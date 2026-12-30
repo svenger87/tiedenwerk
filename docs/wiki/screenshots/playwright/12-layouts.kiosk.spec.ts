@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
-import { getDemoJoinCode, killAnimations, pinClockToSchoolDay, setTheme, snap, waitForReady, SCREENSHOT_THEME } from "./helpers";
+import { getDemoJoinCode, hideRealHosts, killAnimations, pinClockToSchoolDay, setTheme, snap, waitForReady, SCREENSHOT_THEME } from "./helpers";
 // @ts-expect-error plain ESM module shared with the node scripts
 import { captureDay, captureMoment } from "../scripts/capture-date.mjs";
 /** The capture day as a SQL date: the events below are relative to it, as the pinned clock is. */
@@ -358,6 +358,7 @@ test("Settings → Devices → settings-devices-layout.png", async ({ browser })
   const row = page.locator(`[data-device-id="${kitchen.device.id}"]`);
   await expect(row.getByTestId("device-layout")).toBeVisible({ timeout: 60_000 });
   await waitForReady(page);
+  await hideRealHosts(page);
   await row.scrollIntoViewIfNeeded();
   const box = (await row.boundingBox())!;
   const pad = 16;

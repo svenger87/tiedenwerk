@@ -2,7 +2,7 @@ import { test, type Browser } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { killAnimations, pinClockToSchoolDay, prepare, setTheme, waitForReady, expectAuthed, gotoRetry } from "./helpers";
+import { hideRealHosts, killAnimations, pinClockToSchoolDay, prepare, setTheme, waitForReady, expectAuthed, gotoRetry } from "./helpers";
 
 /**
  * Shots that are not one route in one of the standard forms:
@@ -43,6 +43,7 @@ async function shoot(browser: Browser, opts: { route: string; out: string; lang:
   await page.waitForFunction(() => document.querySelectorAll(".animate-spin").length === 0, null, { timeout: 30_000 }).catch(() => {});
   await expectAuthed(page);
   mkdirSync(path.dirname(opts.out), { recursive: true });
+  await hideRealHosts(page);
   await page.screenshot({ path: opts.out, type: "png" });
   console.log(`  ${path.relative(process.cwd(), opts.out)}`);
   await ctx.close();
