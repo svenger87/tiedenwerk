@@ -22,22 +22,9 @@ import {
  *   1. icsSyncWindow produces the right window for each offered value.
  *   2. an invalid or missing stored value normalizes to 60, never an error
  *      and never a wider sync than the default.
- *   3. every ICS/CalDAV sync entry point — cron and user-triggered, plus the
- *      initial sync a CalDAV calendar gets on creation — actually reads the
- *      family's value and threads it into the fetch, rather than quietly
- *      keeping the old hardcoded 60. That part can't be observed by calling
- *      a function (the threading itself is the thing that would regress),
- *      so it's checked by reading the source, the same approach
- *      e2e/realtime-change-feed.spec.ts uses for the trigger/subscriber
- *      pairing.
+ * That every sync reads the family's own value, and that the settings route
+ * takes nothing else, is in calendar-sync-settings.spec.ts.
  */
-
-const SRC = join(__dirname, "..", "src");
-// Not run through codeOnly: that scanner mis-detects "/*" openings inside
-// string literals (ics-fetcher.ts's `Accept: "…, */*"` header is exactly
-// that), and every pattern checked here is specific code, not prose that
-// would otherwise be mistaken for it.
-const read = (relPath: string) => readFileSync(join(SRC, relPath), "utf8");
 
 test.describe("the window for each offered value", () => {
   for (const futureDays of CALENDAR_SYNC_RANGE_DAYS) {
@@ -89,83 +76,6 @@ test.describe("an invalid value falls back to 60", () => {
 
   test("the default is 60, unchanged behaviour for a family that never picks", () => {
     expect(DEFAULT_CALENDAR_SYNC_RANGE_DAYS).toBe(60);
-  });
-});
-
-test.describe("the settings route refuses anything but the three values", () => {
-  test("PUT /api/settings guards calendar_sync_range with isCalendarSyncRangeDays before storing it", () => {
-    const src = read("app/api/settings/route.ts");
-    expect(src).toMatch(/SETTINGS_KEYS\.calendarSyncRange/);
-    // The guard must actually gate on validity and refuse with 400 — not just
-    // mention the key (e.g. in a comment or an unrelated branch).
-    const guard = /if\s*\(\s*key\s*===\s*SETTINGS_KEYS\.calendarSyncRange\s*&&\s*!isCalendarSyncRangeDays\(value\)\s*\)\s*\{[\s\S]{0,200}?status:\s*400/;
-    expect(src).toMatch(guard);
-  });
-});
-
-/**
- * Every place that turns an ICS feed or a CalDAV calendar into rows in the
- * events table must look up the family's own value rather than assuming 60.
- * Each check below fails if that file stops calling
- * `familyCalendarSyncFutureDays` and feeding the result into the sync/fetch
- * call — proven by having written this against the pre-threading code first
- * (removing any one call site reproduces the failure).
- */
-test.describe("every sync caller passes the family's value", () => {
-  test("lib/ics-sync.ts: the manual 'Sync now' path (syncFamilyIcsCalendars)", () => {
-    const src = read("lib/ics-sync.ts");
-    expect(src).toMatch(/import\s*\{\s*familyCalendarSyncFutureDays\s*\}\s*from\s*"@\/lib\/calendar-sync-range-server"/);
-    expect(src).toMatch(/const futureDays = await familyCalendarSyncFutureDays\(familyId, db\)/);
-    // The *call site*, not the declaration below — an exact literal so a
-    // regex this loose can't be satisfied by the function signature alone.
-    expect(src).toMatch(/syncIcsCalendar\(cal\.id, cal\.ics_url, cal\.ics_etag, cal\.person_id, mappingRules, futureDays, people\)/);
-    // And the function it calls must actually accept and use it, not drop it
-    // on the floor.
-    expect(src).toMatch(/export async function syncIcsCalendar\(\s*[\s\S]*?futureDays:\s*number/);
-    expect(src).toMatch(/fetchIcsCalendar\(icsUrl, effectiveEtag, futureDays\)/);
-  });
-
-  test("app/api/cron/sync-ics/route.ts: the cross-family cron path", () => {
-    const src = read("app/api/cron/sync-ics/route.ts");
-    expect(src).toMatch(/import\s*\{\s*familyCalendarSyncFutureDays/);
-    expect(src).toMatch(/futureDaysByFamily\.set\(familyId, await familyCalendarSyncFutureDays\(familyId, db\)\)/);
-    expect(src).toMatch(/syncIcsCalendar\(\s*[\s\S]*?futureDaysByFamily\.get\(cal\.family_id\)/);
-  });
-
-  test("lib/caldav-sync.ts: both the manual and the cross-family cron CalDAV path", () => {
-    const src = read("lib/caldav-sync.ts");
-    expect(src).toMatch(/import\s*\{\s*familyCalendarSyncFutureDays/);
-    expect(src).toMatch(/export async function syncCaldavCalendar\(\s*[\s\S]*?futureDays:\s*CalendarSyncRangeDays/);
-    expect(src).toMatch(/const window = icsSyncWindow\(new Date\(\), futureDays\);[\s\S]*fetchCaldavEvents\(client, calendar\.caldav_url, window\)/);
-
-    // syncFamilyCaldavCalendars (one family, "Sync now")
-    expect(src).toMatch(/const futureDays = await familyCalendarSyncFutureDays\(familyId, db\)/);
-    expect(src).toMatch(/syncCaldavCalendar\(cal, mappingRules, futureDays, people\)/);
-
-    // syncAllCaldavCalendars (every family, cron)
-    expect(src).toMatch(/futureDaysByFamily\.set\(familyId, await familyCalendarSyncFutureDays\(familyId, db\)\)/);
-    expect(src).toMatch(/syncCaldavCalendar\(\s*cal,\s*rulesByFamily\.get\(cal\.family_id\) \?\? \[\],\s*futureDaysByFamily\.get\(cal\.family_id\),\s*peopleByFamily\.get\(cal\.family_id\) \?\? \[\],?\s*\)/);
-  });
-
-  test("app/api/caldav/calendars/route.ts: the first sync a newly added calendar gets", () => {
-    const src = read("app/api/caldav/calendars/route.ts");
-    expect(src).toMatch(/import\s*\{\s*familyCalendarSyncFutureDays\s*\}\s*from\s*"@\/lib\/calendar-sync-range-server"/);
-    expect(src).toMatch(/syncCaldavCalendar\(\s*\{[\s\S]*?\},\s*firstSync\.mappingRules,\s*firstSync\.futureDays,\s*firstSync\.people,?\s*\)/);
-    expect(src).toMatch(/futureDays: await familyCalendarSyncFutureDays\(payload\.family_id, db\)/);
-  });
-
-  test("app/api/calendar/test-ics/route.ts: the connectivity test before adding a feed", () => {
-    const src = read("app/api/calendar/test-ics/route.ts");
-    expect(src).toMatch(/import\s*\{\s*familyCalendarSyncFutureDays\s*\}\s*from\s*"@\/lib\/calendar-sync-range-server"/);
-    expect(src).toMatch(/const futureDays = await familyCalendarSyncFutureDays\(auth\.session\.familyId\)/);
-    expect(src).toMatch(/fetchIcsCalendar\(url\.trim\(\), null, futureDays\)/);
-  });
-
-  test("lib/ics-fetcher.ts: icsSyncWindow and fetchIcsCalendar both accept futureDays", () => {
-    const src = read("lib/ics-fetcher.ts");
-    expect(src).toMatch(/export function icsSyncWindow\(\s*now: Date = new Date\(\),\s*futureDays: number = ICS_WINDOW_FUTURE_DAYS,?\s*\)/);
-    expect(src).toMatch(/export async function fetchIcsCalendar\(\s*[\s\S]*?futureDays: number = ICS_WINDOW_FUTURE_DAYS,?\s*\)/);
-    expect(src).toMatch(/readIcsText\(text, icsSyncWindow\(new Date\(\), futureDays\)\)/);
   });
 });
 

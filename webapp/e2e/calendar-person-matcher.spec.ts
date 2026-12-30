@@ -124,36 +124,8 @@ test.describe("rules first, names as the fallback", () => {
   });
 });
 
-test.describe("every sync path feeds the fallback its family's people", () => {
-  const read = (...p: string[]) => codeOnly(readFileSync(join(__dirname, "..", "src", ...p), "utf8"));
-
-  test("ICS and CalDAV call the matcher with rules and people alike", () => {
-    for (const file of [["lib", "ics-sync.ts"], ["lib", "caldav-sync.ts"]] as const) {
-      const source = read(...file);
-      expect(source, file.join("/")).toContain("matchPersonForEvent(ev.title, mappingRules, people)");
-      expect(source, file.join("/")).not.toContain("mappingRules.length > 0");
-    }
-  });
-
-  test("the ICS paths load the people for the family being synced", () => {
-    expect(read("lib", "ics-sync.ts")).toContain("familyMembers(db, familyId)");
-    expect(read("app", "api", "cron", "sync-ics", "route.ts")).toContain("familyMembers(db, familyId)");
-  });
-
-  test("the CalDAV paths load the people for the family being synced", () => {
-    const lib = read("lib", "caldav-sync.ts");
-    expect(lib).toContain("getFamilyPeople(familyId)");
-    expect(read("app", "api", "caldav", "calendars", "route.ts")).toContain("getFamilyPeople(payload.family_id)");
-  });
-
-  test("people load in a fixed order, which the matcher's tie-break relies on", () => {
-    const source = codeOnly(read("lib", "google-sync-person.ts"));
-    const body = source.slice(source.indexOf("export async function familyMembers"));
-    expect(body.slice(0, body.indexOf("if (error)"))).toMatch(/\.order\("created_at"\)\s*\.order\("id"\)/);
-  });
-
-  test("the calendar page pre-selects from names as well as rules", () => {
-    const source = read("app", "calendar", "page.tsx");
-    expect(source).toContain("matchPersonForEvent(title, mappingRules, people ?? [])");
-  });
+// That every sync feeds the matcher its family's rules and people is in calendar-sync-settings.spec.ts.
+test("the calendar page pre-selects from names as well as rules", () => {
+  const source = codeOnly(readFileSync(join(__dirname, "..", "src", "app", "calendar", "page.tsx"), "utf8"));
+  expect(source).toContain("matchPersonForEvent(title, mappingRules, people ?? [])");
 });

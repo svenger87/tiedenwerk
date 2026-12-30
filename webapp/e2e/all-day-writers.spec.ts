@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseIcsEvents } from "../src/lib/ics-fetcher";
+import { googleEventValues } from "../src/lib/google-event-create";
 import { googleAllDayRow } from "../src/lib/google-event-times";
 import { parseEventInput, parseEventPatch } from "../src/lib/integration-event-input";
 import { eventRowChanged } from "../src/lib/event-sync-write";
@@ -131,19 +132,19 @@ test("allDayColumns: the family's midnight to the end of the last day, and allDa
   expect(allDayDays({ ...row, all_day: false }, "UTC")).toBeNull();
 });
 
-test("every sync writes the days, and the board sends the picked ones", () => {
+test("a Google event's row carries its days; a timed one none", () => {
+  const day = { summary: "x", start: { date: "2026-12-05" }, end: { date: "2026-12-07" } };
+  expect(googleEventValues(day, "Pacific/Apia")).toMatchObject({ all_day: true, starts_on: "2026-12-05", ends_on: "2026-12-06" });
+  const timed = { summary: "x", start: { dateTime: "2026-12-05T09:00:00Z" }, end: { dateTime: "2026-12-05T10:00:00Z" } };
+  expect(googleEventValues(timed, "Pacific/Apia")).toMatchObject({ all_day: false, starts_on: null, ends_on: null });
+});
+
+// The ICS and CalDAV syncs and the Integration API's route store them in calendar-sync-settings.spec.ts,
+// and what the form saves is in calendar-event-form.spec.ts; these say who uses the two functions.
+test("the Google sync writes that row, and the board's add and edit forms save the picked days", () => {
   const read = (p: string) => readFileSync(join(__dirname, "..", "src", p), "utf8");
-  for (const file of ["lib/ics-sync.ts", "lib/caldav-sync.ts"]) {
-    expect(read(file), file).toMatch(/starts_on: ev\.starts_on \?\? null,\s*ends_on: ev\.ends_on \?\? null/);
-  }
-  expect(read("lib/google-event-create.ts")).toMatch(/starts_on: startsOn,\s*ends_on: endsOn/);
   expect(read("lib/google-calendar-sync.ts")).toContain("googleEventValues(event, timeZone)");
-  // The calendar's add and edit forms both save through eventTimesForSave.
-  const form = read("lib/calendar-event-form.ts");
-  expect(form).toContain("starts_on: form.allDay ? toLocalDateKey(form.startDate) : null,");
-  expect(form).toContain("ends_on: form.allDay ? toLocalDateKey(form.endDate) : null,");
   const page = read("app/calendar/page.tsx");
   expect(page).toContain("const times = eventTimesForSave(newEvent.times, familyTime.fromWall);");
   expect(page).toContain("...eventTimesForSave(editForm.times, familyTime.fromWall),");
-  expect(read("app/api/integration/v1/calendar/events/route.ts")).toContain("starts_on: event.startsOn, ends_on: event.endsOn");
 });
