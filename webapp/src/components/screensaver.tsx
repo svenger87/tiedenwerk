@@ -18,6 +18,7 @@ import {
   SCREENSAVER_PANEL_ACCENT_RGB,
   SCREENSAVER_PANEL_AMBER_RGB,
   SCREENSAVER_PANEL_RGB,
+  SCREENSAVER_PANEL_SAGE_RGB,
   SCREENSAVER_PANEL_TEXT_RGB,
   parseSaverBlocksSelection,
   screensaverOverlayOpacity,
@@ -33,6 +34,7 @@ import { WeatherEffects } from "@/components/weather-effects";
 import { NightClock } from "@/components/night-clock";
 import { ScreensaverWeather } from "@/components/screensaver-weather";
 import { ScreensaverLessons } from "@/components/screensaver-lessons";
+import { ScreensaverMusic } from "@/components/screensaver-music";
 import { ScreensaverTrivia } from "@/components/screensaver-trivia";
 import { ScreensaverQuotes } from "@/components/screensaver-quotes";
 import { CreaturesOnIdle } from "@/components/creatures-on-home";
@@ -402,6 +404,8 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
   const triviaBlockRef = useRef<HTMLDivElement>(null);
   const clockBlockRef = useRef<HTMLDivElement>(null);
   const eventsBlockRef = useRef<HTMLDivElement>(null);
+  // The card of what plays, while there is one: the news stops above it, the lists make room.
+  const [musicCard, setMusicCard] = useState<HTMLDivElement | null>(null);
   // The news list shares the top of the screen with the weather column. Its
   // width used to ignore how wide the weather is: with the forecast on, a
   // portrait screen at 720px ran the news 37px under it (screen matrix).
@@ -459,7 +463,7 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     const measure = () => {
       const box = list.getBoundingClientRect();
       let floor = window.innerHeight;
-      for (const el of [clockBlockRef.current, eventsBlockRef.current]) {
+      for (const el of [clockBlockRef.current, eventsBlockRef.current, musicCard]) {
         if (!el) continue;
         const r = el.getBoundingClientRect();
         if (r.height === 0 || r.right <= box.left || r.left >= box.right) continue;
@@ -482,13 +486,13 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
     };
     measure();
     const ro = new ResizeObserver(measure);
-    for (const el of [list, clockBlockRef.current, eventsBlockRef.current, triviaBlockRef.current]) if (el) ro.observe(el);
+    for (const el of [list, clockBlockRef.current, eventsBlockRef.current, triviaBlockRef.current, musicCard]) if (el) ro.observe(el);
     window.addEventListener("resize", measure);
     return () => {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [news, screensaverSettings.showNews, soon, largeDetails, selectedNews, showTrivia, showQuotes, noteTurn]);
+  }, [news, screensaverSettings.showNews, soon, largeDetails, selectedNews, showTrivia, showQuotes, noteTurn, musicCard]);
 
   /*
     How far up the events, birthdays and lessons may reach (#282). The block
@@ -562,19 +566,20 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
   const eventIds = upcomingEvents.map((e) => e.id).join(",");
   const birthdayIds = upcomingBirthdays.map((b) => b.id).join(",");
   // eslint-disable-next-line react-hooks/set-state-in-effect -- measure-then-fit: every entry back before paint, then the effects below measure and cut
-  useLayoutEffect(refit, [refit, eventIds, birthdayIds, totals, ceiling, wide, largeDetails]);
+  useLayoutEffect(refit, [refit, eventIds, birthdayIds, totals, ceiling, wide, largeDetails, musicCard]);
   useEffect(() => {
     if (!showBuiltIn) return;
     // The room changes with the screen, and in the stack with the clock
-    // below the block (the line under it comes and goes). Not with the lists.
+    // below the block (the line under it comes and goes) and with what plays. Not with the lists.
     const clock = clockBlockRef.current;
-    let last = clock?.offsetHeight ?? 0;
+    const below = () => (clock?.offsetHeight ?? 0) + (musicCard?.offsetHeight ?? 0);
+    let last = below();
     const ro = new ResizeObserver(() => {
-      if (!clock || clock.offsetHeight === last) return;
-      last = clock.offsetHeight;
+      if (below() === last) return;
+      last = below();
       refit();
     });
-    if (clock) ro.observe(clock);
+    for (const el of [clock, musicCard]) if (el) ro.observe(el);
     window.addEventListener("resize", refit);
     // Measured before the display font swapped in, the rows had other heights.
     let live = true;
@@ -584,7 +589,7 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
       ro.disconnect();
       window.removeEventListener("resize", refit);
     };
-  }, [showBuiltIn, refit]);
+  }, [showBuiltIn, refit, musicCard]);
   // One step at a time while the block reaches above the ceiling. Layout
   // effects run before paint, so the steps are never seen.
   useLayoutEffect(() => {
@@ -631,6 +636,7 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             "--screensaver-panel-fg-rgb": SCREENSAVER_PANEL_TEXT_RGB[panelTextColor],
             "--screensaver-panel-accent-rgb": SCREENSAVER_PANEL_ACCENT_RGB[panelTextColor],
             "--screensaver-panel-amber-rgb": SCREENSAVER_PANEL_AMBER_RGB[panelTextColor],
+            "--screensaver-panel-sage-rgb": SCREENSAVER_PANEL_SAGE_RGB[panelTextColor],
           } as CSSProperties
         }
       >
@@ -690,7 +696,8 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             data-saver-block="news"
           >
             {(screensaverSettings.showNews ?? true) && news && news.length > 0 && (
-            <div className={selectedNews ? "opacity-0 pointer-events-none" : ""}>
+            // Without room for a headline (a small upright screen with music on it) the heading goes too.
+            <div className={selectedNews ? "opacity-0 pointer-events-none" : newsRoom !== null && newsRoom < 48 ? "invisible" : ""}>
             <SectionLabel icon={Newspaper} label={t("newsLabel")} scale="normal" className="mb-3" />
             <div
               ref={newsListRef}
@@ -973,6 +980,20 @@ export function Screensaver({ photos, previewLayout = null }: ScreensaverProps) 
             </p>
           )}
         </div>
+
+        {/* What plays, with its buttons, while something does. */}
+        {(screensaverSettings.showNowPlaying ?? true) && (
+          <ScreensaverMusic
+            wide={wide}
+            large={largeDetails}
+            clock={clockBlockRef}
+            events={eventsBlockRef}
+            weather={weatherEl}
+            news={hasNews}
+            style={burnInStyle}
+            onCard={setMusicCard}
+          />
+        )}
 
         {/* Right side - Events and Birthdays (above clock for portrait/mobile, right side for landscape desktop).
             Anchored at its bottom as before; how far up it may reach is `ceiling`. */}

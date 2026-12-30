@@ -118,7 +118,7 @@ While music plays, the screensaver shows it: cover, room, song, artist, how far 
 - **It works without waking the screen.** Tap pause or drag the volume and the photos stay. A tap beside the card wakes the screen as usual, and so does the presence sensor.
 - **Volume:** a tap on the speaker symbol shows the slider in place of the buttons. The tick brings the buttons back; so do six seconds without a touch.
 - **Several players:** the one started last is the large card. The others are rows under it with volume and pause. Those without room are counted in a "+2 more" line. Speakers that only play along with another come last.
-- **It comes and goes by itself.** After a pause the card stays for five minutes. While nothing plays there is none, and the night clock never has one.
+- **It comes and goes by itself.** After a pause or a stop the card stays for five minutes, if the player can go on from there. While nothing plays there is none, and the night clock never has one.
 - It needs no PIN, like the media card on Home.
 
 The switch is **Settings → Screensaver → Now playing**, on by default. It is for the built-in screensaver. In a layout of your own, *Now playing* is a widget you place yourself (**Settings → Layouts**); layouts you already have do not change. The box needs at least 4 × 2 cells, which holds one player as a row; from about 6 × 4 there is room for the large card.
