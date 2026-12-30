@@ -25,6 +25,8 @@ import { newSmallStreamProblem } from "@/lib/camera-small-stream";
 import { checkCameraDoorbells } from "@/lib/camera-takeover";
 import { withSettingLock } from "@/lib/setting-lock";
 import { withStoredSyncStatus } from "@/lib/google-sync-status";
+import { PIN_ENTITY_DOMAINS } from "@/lib/ha/opening";
+import { isPinEntities, MAX_PIN_ENTITIES } from "@/lib/ha/pin-entities";
 import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { forgetHaContact } from "@/lib/ha/contact";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
@@ -109,12 +111,13 @@ function dedicatedRoute(key: unknown): NextResponse | null {
 // turn that off.
 //
 // "Opening needs the PIN" likewise: whoever may not open the door must not be
-// able to switch the question off.
+// able to switch the question off, nor to take an entity off the list of what
+// asks.
 //
 // Which games are on the shelf is a parent's choice too (#282): a child who
 // may not change Settings must not be able to put the games back. And so is
 // how many points a task may get without the PIN.
-const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.haPinToOpen, SETTINGS_KEYS.hiddenGames, SETTINGS_KEYS.taskPointsLimit]);
+const PIN_GUARDED_KEYS: ReadonlySet<string> = new Set<string>([SETTINGS_KEYS.haSafetyAlerts, SETTINGS_KEYS.haBurglarAlerts, SETTINGS_KEYS.haPinToOpen, SETTINGS_KEYS.haPinEntities, SETTINGS_KEYS.hiddenGames, SETTINGS_KEYS.taskPointsLimit]);
 
 async function requireUnlockForSecrets(
   session: Parameters<typeof requireSettingsUnlock>[0],
@@ -280,6 +283,14 @@ export async function PUT(request: NextRequest) {
   // nothing would be taken for protection.
   if (key === SETTINGS_KEYS.haPinToOpen && value === true && !(await familyHasPin(family_id))) {
     return NextResponse.json({ error: "set a settings PIN first" }, { status: 400 });
+  }
+
+  // An entity of a kind the server does not watch would be listed and never ask.
+  if (key === SETTINGS_KEYS.haPinEntities && !isPinEntities(value)) {
+    return NextResponse.json(
+      { error: `ha_pin_entities must be a list of at most ${MAX_PIN_ENTITIES} different entity ids (${PIN_ENTITY_DOMAINS.join(", ")})` },
+      { status: 400 }
+    );
   }
 
   // The hidden games are known game ids, each once: anything else would be

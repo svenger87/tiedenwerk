@@ -86,6 +86,9 @@ export const SETTINGS_KEYS = {
   // unlocks, disarms or opens a garage door or gate (lib/ha/opening-guard.ts).
   // Off when absent. Behind the PIN itself, and only with one set.
   haPinToOpen: "ha_pin_to_open",
+  // Per family, JSON list of entity ids that ask as well, because nothing says
+  // that they open something (lib/ha/pin-entities.ts). Behind the PIN.
+  haPinEntities: "ha_pin_entities",
   googleCalendar: "google_calendar",
   // #625: the Google Contacts birthday sync. The family's choice, and how the
   // last run went (written by the sync only). Both through /api/google/contacts.

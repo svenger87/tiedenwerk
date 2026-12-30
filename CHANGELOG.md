@@ -48,6 +48,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Kitchen helpers.** In cooking mode, a step that names a time gets a button that starts a timer, for German, English, French and Chinese recipes. In Meals, *⋯ → Copy the week before* repeats last week's plan, with *Undo*; planned slots stay. The recipe search also finds ingredients.
 - **More in the Integration API.** `GET /schedule` for a date returns in `slots` the lessons that take place. New and optional are `change`, `instead_of` and `note` on a lesson, `cancelled` for the day, and `week` and `other_week` with A and B weeks. Assistants can send an `idempotency_key` with tools that add or do something. The description lists every error a call can answer, and the wiki has a guide, [Integration API](docs/wiki/Integration-API.md).
 - **Settings → Devices says when a desktop app update failed,** with the version that could not be installed. Needs the desktop app from this release on.
+- **Name what else should ask for the PIN.** With *Opening needs the PIN* on, a list under it takes the switches, buttons, scripts, scenes and automations that open something without Home Assistant saying so. Every command to them then asks, also through a group, a scene, a script or an automation. Settings points out scripts with a shell or REST command, MQTT or an event, and says when Home Assistant no longer knows a listed entity.
 
 ### Changed
 

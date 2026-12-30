@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { NextRequest } from "next/server";
 import { POST as servicesPost } from "../src/app/api/homeassistant/services/route";
+import { GET as suggestionsGet } from "../src/app/api/homeassistant/pin-suggestions/route";
 import { PUT as settingsPut, DELETE as settingsDelete } from "../src/app/api/settings/route";
 import { opensSomething, type OpeningCall } from "../src/lib/ha/opening";
 import { SCREEN_SERVICES } from "../src/lib/ha/allowed-services";
@@ -13,7 +14,8 @@ import { SESSION_ROW, STUB_DB_ORIGIN, STUB_FAMILY, installRouteDbStub, routeDbAn
  * on, unlocking a lock, disarming an alarm and opening a garage door or gate
  * need the settings PIN with the command, whichever part of a screen sends
  * it, and so does a scene, script or automation that does one of them.
- * Locking, arming and closing never do.
+ * Locking, arming and closing never do. Neither does what Home Assistant does
+ * not say opens something, unless the family put it on its list.
  *
  * The screens' one service route runs in process against a stand-in database
  * and a stand-in Home Assistant on real sockets.
@@ -25,12 +27,12 @@ const PIN = "4711";
 const realFetch = globalThis.fetch;
 let ha: HaStandIn;
 let settingWrites: string[];
-let brokenSetting: boolean;
+let brokenSetting: string | null;
 let family = 0;
 
 test.beforeEach(async () => {
   settingWrites = [];
-  brokenSetting = false;
+  brokenSetting = null;
   // A family of its own per test: wrong PINs are counted per family.
   SESSION_ROW.family_id = `c1a0de00-5e55-4000-8000-0000000fb${String(++family).padStart(3, "0")}`;
   SESSION_ROW.settings_unlocked_until = null;
@@ -51,7 +53,7 @@ test.beforeEach(async () => {
         settingWrites.push(init.method);
         return init.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(JSON.parse(String(init.body)), { status: 201 });
       }
-      if (brokenSetting && url.searchParams.get("key") === "eq.ha_pin_to_open") return Response.json({ message: "down" }, { status: 500 });
+      if (brokenSetting && url.searchParams.get("key") === `eq.${brokenSetting}`) return Response.json({ message: "down" }, { status: 500 });
     }
     return routeDbAnswer(input, init) ?? realFetch(input, init);
   }) as typeof fetch;
@@ -151,11 +153,11 @@ test("a wrong PIN is said, and too many of them wait like everywhere else", asyn
 
 test("without a PIN there is nothing to ask for; a setting that cannot be read is no permission", async () => {
   switchOn();
-  brokenSetting = true;
+  brokenSetting = "ha_pin_to_open";
   expect(await outcome(call("lock.unlock", "lock.front"))).toMatch(/^503 /);
   expect(await outcome({ ...call("lock.unlock", "lock.front"), pin: PIN })).toMatch(/^503 /);
   expect(await outcome(call("light.turn_on", "light.hall"))).toBe("goes");
-  brokenSetting = false;
+  brokenSetting = null;
   rows.integration_secrets = [];
   expect(await outcome(call("lock.unlock", "lock.front"))).toBe("goes");
 });
@@ -309,7 +311,7 @@ test.describe("what is in a scene, a script or an automation decides", () => {
     for (const step of harmless) expect(await script([step]), JSON.stringify(step)).toBe("goes");
   });
 
-  // The limit the settings and the wiki state. If one of these starts asking, change those texts too.
+  // The limit the settings and the wiki state, for a family that named nothing. If one of these starts asking, change those texts too.
   test("a step that opens by another way and names nothing that opens does not ask", async () => {
     const unseen: unknown[] = [
       { action: "shell_command.open_gate" },
@@ -376,6 +378,215 @@ test.describe("what is in a scene, a script or an automation decides", () => {
     expect(await run("scene.house")).toBe("goes");
     ha.scenes["17"] = { entities: { "lock.front": "locked", "cover.garage": { state: "open" } } };
     expect(await run("scene.house")).toBe("403 pin_required");
+  });
+});
+
+test.describe("what the family put on the list asks as well", () => {
+  const scripts: Record<string, unknown> = {};
+  const listed: unknown[] = [];
+  test.beforeEach(() => {
+    switchOn();
+    listed.splice(0, listed.length, "switch.gate");
+    rows.settings.push({ family_id: SESSION_ROW.family_id, key: "ha_pin_entities", value: listed });
+    for (const key of Object.keys(scripts)) delete scripts[key];
+    const config = ({ entity_id }: Record<string, unknown>) => ({ config: scripts[String(entity_id)] ?? null });
+    ha.commands = { "script/config": config, "automation/config": config };
+    for (const id of ["switch.gate", "switch.lamp", "input_boolean.gate", "script.gate", "script.other", "automation.gate"]) ha.put(id, "off");
+    for (const id of ["button.gate", "input_button.gate", "scene.gate"]) ha.put(id, "unknown");
+    // Two groups as Home Assistant's own helper makes them.
+    ha.put("switch.drive", "off", { entity_id: ["switch.lamp", "switch.gate"] });
+    ha.put("switch.lamps", "off", { entity_id: ["switch.lamp"] });
+    ha.put("group.outside", "off", { entity_id: ["light.hall", "switch.drive"] });
+    ha.put("group.inside", "off", { entity_id: ["light.hall", "switch.lamps"] });
+    scripts["script.other"] = { sequence: [] };
+  });
+  const asks = async (c: ReturnType<typeof call>) => {
+    expect(await outcome(c), JSON.stringify(c)).toBe("403 pin_required");
+    expect(await outcome({ ...c, pin: "0000" }), JSON.stringify(c)).toBe("403 pin_wrong");
+    expect(await outcome({ ...c, pin: PIN }), JSON.stringify(c)).toBe("goes");
+  };
+  const goes = async (c: ReturnType<typeof call>) => expect(await outcome(c), JSON.stringify(c)).toBe("goes");
+
+  test("each kind asks when it is on the list, and not when it isn't", async () => {
+    const commands = [
+      call("switch.turn_on", "switch.gate"),
+      call("switch.turn_off", "switch.gate"),
+      call("button.press", "button.gate"),
+      call("input_button.press", "input_button.gate"),
+      call("input_boolean.turn_on", "input_boolean.gate"),
+      call("script.turn_on", "script.gate"),
+      call("automation.trigger", "automation.gate"),
+      call("scene.turn_on", "scene.gate"),
+      call("homeassistant.turn_on", "switch.gate"),
+    ];
+    scripts["script.gate"] = { sequence: [{ action: "shell_command.open_gate" }] };
+    scripts["automation.gate"] = { actions: [{ event: "open_gate" }] };
+    listed.length = 0;
+    for (const c of commands) await goes(c);
+    for (const c of commands) {
+      listed.splice(0, listed.length, c.entity_id);
+      // Five wrong PINs would be too many for one family: one kind each is enough.
+      expect(await outcome(c), JSON.stringify(c)).toBe("403 pin_required");
+      expect(await outcome({ ...c, pin: PIN }), JSON.stringify(c)).toBe("goes");
+    }
+    listed.splice(0, listed.length, "script.gate");
+    await goes(call("script.turn_off", "script.gate"));
+    // The switch off: the list alone does nothing.
+    rows.settings.find((row) => row.key === "ha_pin_to_open")!.value = false;
+    await goes(call("script.turn_on", "script.gate"));
+  });
+
+  test("a wrong PIN does not get through, the right one does", () => asks(call("switch.turn_on", "switch.gate")));
+
+  test("in a list, a group or an area it is found, and its neighbours stay free", async () => {
+    for (const c of [
+      call("switch.turn_off", ["switch.lamp", "switch.gate"]),
+      call("switch.turn_on", "switch.drive"),
+      call("switch.turn_on", "group.outside"),
+      call("switch.turn_on", undefined, { entity_id: "all" }),
+      call("switch.turn_on", "switch.lamp", { area_id: "drive" }),
+      call("switch.turn_on", undefined, { target: { label_id: ["outside"] } }),
+      call("switch.turn_on", undefined, { target: { entity_id: "switch.gate" } }),
+      call("homeassistant.turn_on", "group.outside"),
+      call("switch.turn_on", "group.nobody_knows"),
+    ]) {
+      expect(await outcome(c), JSON.stringify(c)).toBe("403 pin_required");
+    }
+    for (const c of [
+      call("switch.turn_on", "switch.lamp"),
+      call("switch.turn_on", "switch.lamps"),
+      call("switch.turn_on", "group.inside"),
+      call("homeassistant.turn_off", "group.inside"),
+      // Reaches the lamps of the area or the group, never a switch.
+      call("light.turn_off", undefined, { area_id: "drive" }),
+      call("light.turn_off", "group.outside"),
+      call("input_boolean.turn_on", undefined, { area_id: "drive" }),
+      call("button.press", "button.gate"),
+    ]) {
+      await goes(c);
+    }
+  });
+
+  test("a scene, a script or an automation that reaches it asks, whichever way it turns it", async () => {
+    ha.put("scene.evening", "2026", { entity_id: ["light.hall", "switch.gate"], id: "3" });
+    ha.put("scene.grouped", "2026", { entity_id: ["switch.drive"], id: "4" });
+    ha.put("scene.lamps", "2026", { entity_id: ["light.hall", "switch.lamps"], id: "5" });
+    ha.scenes["3"] = { entities: { "light.hall": "on", "switch.gate": "off" } };
+    for (const id of ["scene.evening", "scene.grouped"]) expect(await outcome(call("scene.turn_on", id)), id).toBe("403 pin_required");
+    await goes(call("scene.turn_on", "scene.lamps"));
+
+    const step = async (one: unknown) => {
+      scripts["script.other"] = { sequence: [{ choose: [{ conditions: [], sequence: [one] }] }] };
+      return outcome(call("script.turn_on", "script.other"));
+    };
+    for (const one of [
+      { action: "switch.toggle", target: { entity_id: "switch.gate" } },
+      { service: "switch.turn_on", entity_id: "switch.drive" },
+      { action: "switch.turn_on", target: { area_id: "drive" } },
+      { action: "switch.turn_on", target: { entity_id: "{{ which }}" } },
+      { action: "homeassistant.turn_on", target: { entity_id: "switch.gate" } },
+      { action: "python_script.press", data: { which: ["light.hall", "Switch.Gate"] } },
+      { action: "scene.apply", data: { entities: { "switch.gate": "on" } } },
+      { scene: "scene.evening" },
+      { device_id: "abc", domain: "switch", type: "turn_on", entity_id: "switch.gate" },
+      // The registry's own id: it does not say which switch.
+      { device_id: "abc", domain: "switch", type: "turn_on", entity_id: "0123456789abcdef" },
+    ]) {
+      expect(await step(one), JSON.stringify(one)).toBe("403 pin_required");
+    }
+    for (const one of [
+      { action: "switch.turn_on", target: { entity_id: "switch.lamp" } },
+      { action: "light.turn_on", target: { area_id: "drive" } },
+      { action: "notify.phone", data: { message: "switch.gate" } },
+      { action: "homeassistant.update_entity", target: { entity_id: "switch.gate" } },
+      { action: "pyscript.log", data: { what: "switch.turn_on" } },
+      { condition: "device", device_id: "abc", domain: "switch", type: "is_on", entity_id: "switch.gate" },
+      { device_id: "abc", domain: "switch", type: "turn_on", entity_id: "switch.lamp" },
+      { enabled: false, action: "switch.turn_on", target: { entity_id: "switch.gate" } },
+      // Not on the list: the settings point it out, nothing asks by guessing.
+      { action: "shell_command.open_gate" },
+    ]) {
+      expect(await step(one), JSON.stringify(one)).toBe("goes");
+    }
+
+    // A script on the list, run by another script or by an automation.
+    listed.splice(0, listed.length, "script.gate");
+    scripts["script.gate"] = { sequence: [{ action: "shell_command.open_gate" }] };
+    expect(await step({ action: "script.gate" })).toBe("403 pin_required");
+    expect(await step({ action: "script.turn_on", target: { entity_id: "script.gate" } })).toBe("403 pin_required");
+    scripts["automation.gate"] = { actions: [{ action: "script.gate" }] };
+    expect(await outcome(call("automation.trigger", "automation.gate"))).toBe("403 pin_required");
+  });
+
+  test("a list that cannot be read asks for everything that could be on it, and for nothing else", async () => {
+    const check = async () => {
+      for (const c of [call("switch.turn_on", "switch.lamp"), call("script.turn_on", "script.other"), call("homeassistant.turn_on", "light.hall")]) {
+        expect(await outcome(c), JSON.stringify(c)).toBe("403 pin_required");
+        expect(await outcome({ ...c, pin: PIN }), JSON.stringify(c)).toBe("goes");
+      }
+      expect(await outcome({ ...call("lock.unlock", "lock.front"), pin: PIN })).toBe("goes");
+      await goes(call("lock.lock", "lock.front"));
+      await goes(call("light.turn_on", "light.hall"));
+      await goes(call("cover.open_cover", "cover.blind"));
+    };
+    brokenSetting = "ha_pin_entities";
+    await check();
+    brokenSetting = null;
+    // From a restored backup, say.
+    rows.settings.find((row) => row.key === "ha_pin_entities")!.value = "switch.gate";
+    await check();
+  });
+
+  test("while Home Assistant's states cannot be read, a switch that may be a group asks", async () => {
+    ha.token = "changed";
+    // Home Assistant refuses the call then; what counts is that ours is asked for first.
+    expect(await outcome(call("switch.turn_on", "switch.lamps"))).toBe("403 pin_required");
+  });
+
+  test("changing the list needs the PIN, and only entities the server watches go on it", async () => {
+    const change = (method: "PUT" | "DELETE", value?: unknown) =>
+      (method === "PUT" ? settingsPut : settingsDelete)(
+        new NextRequest("http://localhost/api/settings", {
+          method,
+          headers: { "content-type": "application/json", cookie: stubCookie },
+          body: JSON.stringify({ family_id: SESSION_ROW.family_id, key: "ha_pin_entities", value }),
+        }),
+      );
+    // A door is opened with the PIN each time, but this is a setting: the unlock counts.
+    expect((await change("PUT", [])).status).toBe(403);
+    expect((await change("DELETE")).status).toBe(403);
+    SESSION_ROW.settings_unlocked_until = new Date(Date.now() + 600_000).toISOString();
+    for (const bad of ["switch.gate", { 0: "switch.gate" }, ["lock.front"], ["switch.gate", "switch.gate"], ["Switch.Gate"], ["switch.gate "], [1], Array.from({ length: 101 }, (_, i) => `switch.s${i}`)]) {
+      expect((await change("PUT", bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(settingWrites).toEqual([]);
+    expect((await change("PUT", ["switch.gate", "script.gate", "scene.gate"])).status).toBe(200);
+    expect((await change("PUT", [])).status).toBe(200);
+  });
+
+  test("the settings point out scripts whose steps say nothing of what they do, behind the PIN", async () => {
+    const ask = () => suggestionsGet(new NextRequest(`http://localhost/api/homeassistant/pin-suggestions?family_id=${SESSION_ROW.family_id}`, { headers: { cookie: stubCookie } }));
+    const sequences: Record<string, unknown> = {
+      shell: [{ action: "shell_command.open" }],
+      rest: [{ if: [], then: [{ service: "rest_command.open" }] }],
+      mqtt: [{ parallel: [{ action: "MQTT.publish" }] }],
+      event: [{ event: "open", event_data: {} }],
+      lamp: [{ action: "light.turn_on", target: { entity_id: "light.hall" } }],
+      waits: [{ wait_for_trigger: [{ trigger: "event", event_type: "x", event: "start" }] }, { enabled: false, action: "shell_command.open" }],
+    };
+    ha.states.delete("script.gate");
+    ha.states.delete("script.other");
+    for (const [name, sequence] of Object.entries(sequences)) {
+      ha.put(`script.${name}`, "off");
+      scripts[`script.${name}`] = { sequence };
+    }
+    ha.put("script.unreadable", "unavailable");
+    expect((await ask()).status).toBe(403);
+    SESSION_ROW.settings_unlocked_until = new Date(Date.now() + 600_000).toISOString();
+    expect(await (await ask()).json()).toEqual({ scripts: ["script.shell", "script.rest", "script.mqtt", "script.event"] });
+    invalidateSnapshot(SESSION_ROW.family_id);
+    ha.commands = {};
+    expect((await ask()).status).toBe(502);
   });
 });
 

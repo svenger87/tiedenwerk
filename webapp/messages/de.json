@@ -2493,9 +2493,22 @@
       "pinToOpenHeading": "Öffnen nur mit PIN",
       "pinToOpenLabel": "PIN verlangen",
       "pinToOpenHint": "Wer am Bildschirm ein Schloss aufschließt, eine Alarmanlage ausschaltet oder Garage oder Tor öffnet, gibt jedes Mal die Einstellungs-PIN ein. Das gilt auch für Szenen und Skripte, die das tun. Abschließen, Scharfschalten und Schließen geht immer ohne PIN.",
-      "pinToOpenLimits": "Einen Antrieb, von dem Home Assistant nicht sagt, was er bewegt, behandelt Tiedenwerk wie ein Tor. Mit „Anzeigen als“ machst du ihn dort zum Rollladen. Schalter und Taster fragen nicht, auch wenn sie eine Tür bewegen. Auch ein Skript fragt nicht, wenn es auf einem anderen Weg öffnet, zum Beispiel mit einem Shell- oder REST-Befehl, über MQTT oder mit einem Ereignis.",
+      "pinToOpenLimits": "Einen Antrieb, von dem Home Assistant nicht sagt, was er bewegt, behandelt Tiedenwerk wie ein Tor. Mit „Anzeigen als“ machst du ihn dort zum Rollladen. Dass ein Schalter oder Taster eine Tür bewegt oder ein Skript mit einem Shell- oder REST-Befehl, über MQTT oder mit einem Ereignis öffnet, sagt Home Assistant nicht. Solche nennst du unten selbst, sobald das hier an ist.",
       "pinToOpenNoPin": "Dafür brauchst du zuerst eine Einstellungs-PIN.",
-      "pinToOpenSetPin": "PIN festlegen"
+      "pinToOpenSetPin": "PIN festlegen",
+      "pinEntitiesHeading": "PIN auch verlangen für …",
+      "pinEntitiesHint": "Schalter, Taster, Skripte, Szenen und Automationen, die etwas öffnen, ohne dass Home Assistant das sagt. Jeder Befehl an sie fragt dann nach der PIN, egal in welche Richtung, und auch jede Szene, jedes Skript und jede Automation, die sie benutzt.",
+      "pinEntitiesGone": "Home Assistant kennt das nicht mehr. Wurde es dort umbenannt, füge es unter dem neuen Namen wieder hinzu: Bis dahin fragt es nicht.",
+      "pinEntitiesRemove": "{name} aus der Liste nehmen",
+      "pinEntitiesPick": "Entität hinzufügen",
+      "pinEntitiesKinds": "Schlösser, Alarmanlagen und Tore fragen auch ohne Liste.",
+      "pinEntitiesFull": "Die Liste ist voll: höchstens {max}.",
+      "pinEntitiesSearch": "Nach Name oder ID suchen",
+      "pinEntitiesNone": "Auswählen …",
+      "pinEntitiesMore": "+{count} weitere",
+      "pinSuggestionsHeading": "Öffnet davon etwas?",
+      "pinSuggestionsHint": "Diese Skripte führen einen Shell- oder REST-Befehl aus, senden etwas über MQTT oder lösen ein Ereignis aus. Was dann passiert, sieht Tiedenwerk nicht. Füge die hinzu, die eine Tür oder ein Tor öffnen.",
+      "pinSuggestionsAdd": "Für {name} die PIN verlangen"
     },
     "homeassistantRooms": {
       "backAria": "Zurück",
@@ -4777,7 +4790,7 @@
       "theme_festivals": "Feste, Weihnachten, Advent, Nikolaus, Sankt Martin, Martinstag, Laternen, Schlitten, Weihnachtsmann, Schmuck, Dekoration, festlich, Silvester, Feuerwerk, Konfetti",
       "navigation_notification-bell": "Glocke, Benachrichtigungen, ungelesen, Punkt, Zahl, Badge, ausblenden, Navigationsleiste",
       "notifications_overview": "Übersicht, Liste, nachlesen, ungelesen, alle gelesen, Glocke, dieses Gerät",
-      "homeassistant_pin-to-open": "PIN, Schloss, Tür, aufschließen, Garage, Tor, Alarmanlage, Kindersicherung"
+      "homeassistant_pin-to-open": "PIN, Schloss, Tür, aufschließen, Garage, Tor, Alarmanlage, Kindersicherung, Schalter, Taster, Skript"
     }
   },
   "calendar": {

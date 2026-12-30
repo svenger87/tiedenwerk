@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { PinEntities } from "@/components/settings/pin-entities";
 import { isPinRequiredError } from "@/components/settings/settings-pin-retry";
 import { useSetting, useUpdateSetting } from "@/hooks/use-queries";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -16,7 +17,8 @@ import { useFamilyStore } from "@/stores/family-store";
 
 /**
  * "Opening needs the PIN" (lib/ha/opening-guard.ts): off until a family turns it
- * on, and only there to turn on once it has a PIN.
+ * on, and only there to turn on once it has a PIN. Switched on, it lists what
+ * the family wants asked for besides (./pin-entities.tsx).
  */
 export function PinToOpenCard() {
   const t = useTranslations("settings.homeassistant");
@@ -72,6 +74,7 @@ export function PinToOpenCard() {
             </Button>
           </div>
         )}
+        {pin?.set === true && on === true && <PinEntities />}
       </div>
     </Card>
   );
