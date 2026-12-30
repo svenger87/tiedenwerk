@@ -308,6 +308,13 @@ test("in a smaller media box the loudspeaker opens the volume in the buttons' pl
   await expect(play).toHaveCount(0);
   await expect(play).toBeVisible({ timeout: 9_000 });
   if (process.env.HOME_REST_SHOTS) await card.screenshot({ path: join(process.env.HOME_REST_SHOTS, "volume-closed.png") });
+  // The same after a key.
+  await open.click();
+  await card.getByRole("slider", { name: "Volume" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => volumes(sent).length).toBe(2);
+  await expect(play).toHaveCount(0);
+  await expect(play).toBeVisible({ timeout: 9_000 });
 });
 
 test("a volume the speaker refuses is said on the card, and the slider stays", async ({ page }) => {
