@@ -159,7 +159,7 @@ test.describe("joining", () => {
       }),
     );
 
-  for (const [what, status] of [["GET families", 503], ["GET devices", 503], ["POST devices", 500]] as const) {
+  for (const [what, status] of [["GET families", 503], ["GET devices", 503], ["POST register_device", 500]] as const) {
     test(`a database error at "${what}" is the server's fault, and is logged`, async () => {
       broken = what;
       const res = await join();

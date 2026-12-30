@@ -125,3 +125,6 @@
 # 164_music_assistant.sql: the browser reads media players and writes them
 # through /api/media-players only (media-players-write-lockdown-db.spec.ts).
 < ^relacl\|r\|public\.media_players\|authenticated\|(INSERT|UPDATE|DELETE)\|f$
+# 165_register_device.sql: finds or adds the device that joins, called by the
+# server only (register-device-db.spec.ts).
+> ^procacl\|public\.register_device\(p_family_id uuid, p_hardware_id text, p_name text, p_fingerprint text, p_user_agent text, p_is_kiosk boolean\)\|service_role\|EXECUTE\|f\|f$

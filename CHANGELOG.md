@@ -87,6 +87,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Keyboard shortcuts and games.** Option with H, C, T, E, B or S works on a Mac. Minesweeper can be played with a keyboard or a screen reader, and Sudoku fits a tablet on its side.
 - **Notes and the screensaver.** A resting palm no longer spoils a drawing. Trivia and quotes carry on after a missed update, and videos in an iCloud album no longer leave an empty picture.
 - **A camera's name no longer covers "Auto-refresh".** On a tile that shows still pictures, the label is now at the top left.
+- **A device is in the list once.** Joining twice at the same moment, for example with a double tap, made two entries under Settings → Devices. Now there is one. Double entries from before stay until you remove them there. Migration 165 applies this by itself.
 
 ### Security
 
