@@ -53,8 +53,6 @@
   </rect>
 
   <!-- HUD overlay -->
-  <text x="40" y="50" fill="#e8edf5" font-family="ui-monospace, Menlo, monospace" font-size="14" letter-spacing="2">CAM-02 · GARDEN</text>
-  <text x="40" y="420" fill="#e8edf5" font-family="ui-monospace, Menlo, monospace" font-size="13" letter-spacing="1">KINBOARD DEMO · 1080p</text>
 
   <circle cx="740" cy="44" r="6" fill="#ef4444">
     <animate attributeName="opacity" values="1;0.3;1" dur="1.4s" repeatCount="indefinite"/>
