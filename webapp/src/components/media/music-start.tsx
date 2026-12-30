@@ -136,7 +136,7 @@ function Results({ text, search }: { text: string; search: ReturnType<typeof use
   const subtitle = useSubtitle();
   if (search.isError && !search.isWaiting) return <ListFailed onRetry={() => void search.refetch()} />;
   if (!search.data) return <RowsWaiting />;
-  const { groups, services } = search.data;
+  const { groups, services, noStations } = search.data;
   const found = groups.reduce((sum, group) => sum + group.nodes.length, 0);
   return (
     <div aria-busy={search.isWaiting}>
@@ -144,6 +144,7 @@ function Results({ text, search }: { text: string; search: ReturnType<typeof use
         {services.length ? t("searchedAt", { services: format.list(services) }) : t("searchedEverywhere")}
         {!search.isWaiting && <span className="sr-only">. {t("found", { count: found })}</span>}
       </p>
+      {noStations && <p className="mb-1.5 text-sm text-muted-foreground">{t("noStations")}</p>}
       {found === 0 && !search.isWaiting && <p className="py-6">{t("nothingFound", { query: text.trim() })}</p>}
       {groups.map(({ category, nodes, more }) => (
         <section key={category} aria-label={t(category)}>

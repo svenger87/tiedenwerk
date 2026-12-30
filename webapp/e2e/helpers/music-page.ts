@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { bestFirst, isCalled } from "../../src/plugins/media/server/hits";
 import type { MediaPlayerReading, MusicNode, QueueEntry } from "../../src/plugins/media/types";
 
 /**
@@ -59,6 +60,8 @@ const SONGS = [
   song("Vierhändig", "klavier", DUO, "Schwarz und Weiß"),
   song("Schnee", "mond", DUO, "Winterstücke"),
   song("Zum alten Hafen", "kinder", "Die Kellen", "Küchenmusik"),
+  song("Hafenlichter", "neon", "Lotte Fährmann", "Hafen bei Nacht"),
+  song("Kleiner Hafen", "berg", "Die Bergziegen", "Gipfelglück"),
 ];
 /** More playlists than one page holds. */
 const PLAYLISTS = [
@@ -103,6 +106,8 @@ export class MusicPageStub {
     node("playlist", "Autofahrt Süden", "wueste", { favorite: undefined }),
   ];
   services = ["Apple Music"];
+  /** No source of its has stations. */
+  stationless = false;
   queue: QueueEntry[] = [
     entry("q0", harbour[1], { current: true, locked: true }),
     entry("q1", SONGS[3]), entry("q2", song("Night Drive", "neon", "The Synth Kids", "Night Drive")), entry("q3", SONGS[1]),
@@ -163,11 +168,12 @@ export class MusicPageStub {
       case "search": {
         const wanted = command.category ? [String(command.category)] : ["tracks", "albums", "artists", "playlists", "radios"];
         const query = String(command.query).toLowerCase();
-        const size = command.category ? 50 : 3;
+        const size = command.category ? 50 : 5;
         const groups = wanted
-          .map((category) => ({ category, ...this.page(this.list(category).filter((n) => (query === "hafen" && /harbour/i.test(n.title)) || n.title.toLowerCase().includes(query)), 0, size) }))
-          .filter((g) => g.nodes.length);
-        return { groups, services: this.services };
+          .map((category) => ({ category, ...this.page(bestFirst(query, this.list(category).filter((n) => (query === "hafen" && /harbour/i.test(n.title)) || n.title.toLowerCase().includes(query))), 0, size) }))
+          .filter((g) => g.nodes.length)
+          .sort((a, b) => Number(b.nodes.some((n) => isCalled(n, query))) - Number(a.nodes.some((n) => isCalled(n, query))));
+        return { groups, services: this.services, noStations: this.stationless && !command.category && !groups.some((g) => g.category === "radios") };
       }
       case "open": {
         const item = this.all().find((n) => n.id === command.item);

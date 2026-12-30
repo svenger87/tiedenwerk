@@ -130,6 +130,74 @@ test("a search is grouped by kind and names the services it reached", async () =
   expect(music.sent("music/search").at(-1)).toMatchObject({ media_types: ["track"] });
 });
 
+const shown = (answer: { groups: { category: string; nodes: MusicNode[] }[] }) => answer.groups.map((g) => [g.category, titles(g)]);
+const stationSearches = () => music.sent("music/search").filter((a) => String(a.media_types) === "radio").map((a) => a.search_query);
+
+test("without a source that has stations, a search that found none says so", async () => {
+  music.put("track", "1 Live Your Life");
+  const source = (domain?: string, available = true) => ({ name: "Source", domain, available, supported_features: ["search"] });
+  const none = async (...services: object[]) => {
+    // Its sources are read again only on a new connection.
+    disconnect(STUB_FAMILY);
+    music.services = services;
+    return (await ask({ kind: "search", query: "1 live" })).noStations;
+  };
+  // Apple Music can be searched as well, but knows no broadcasters.
+  expect(await none(source("apple_music"), source("builtin"), source("ambient_sounds"))).toBe(true);
+  // Never a claim when it cannot be told, or when the source is there and only away.
+  expect(await none(source("apple_music"), source("radiobrowser"))).toBe(false);
+  expect(await none(source("apple_music"), source("radiobrowser", false))).toBe(false);
+  expect(await none(source("apple_music"), source("something_new"))).toBe(false);
+  expect(await none(source("apple_music"), source())).toBe(false);
+  expect(await none()).toBe(false);
+  // Not beside a station that was found, nor when only songs were asked for.
+  disconnect(STUB_FAMILY);
+  music.services = [source("apple_music")];
+  expect(await ask({ kind: "search", query: "1 live", category: "tracks" })).toMatchObject({ noStations: false });
+  music.put("radio", "1 Live");
+  expect(await ask({ kind: "search", query: "1 live" })).toMatchObject({ noStations: false });
+});
+
+test("a station is searched once more without the spaces, and only then", async () => {
+  music.put("radio", "1LIVE");
+  music.put("track", "1 Live Your Life");
+  expect(shown(await ask({ kind: "search", query: "1 live" }))).toEqual([["radios", ["1LIVE"]], ["tracks", ["1 Live Your Life"]]]);
+  expect(stationSearches()).toEqual(["1live"]);
+  expect(shown(await ask({ kind: "search", query: "1 live", category: "radios" }))).toEqual([["radios", ["1LIVE"]]]);
+  expect(stationSearches()).toEqual(["1live", "1 live", "1live"]);
+  // Others with these words do not keep it away, and one that both searches find is there once.
+  music.put("radio", "WDR 1 LIVE, 1LIVE");
+  expect(shown(await ask({ kind: "search", query: "1 live", category: "radios" }))).toEqual([["radios", ["1LIVE", "WDR 1 LIVE, 1LIVE"]]]);
+  music.asked.length = 0;
+  // No spaces, the station itself found already, or no station asked for: once is enough.
+  await ask({ kind: "search", query: "nirgendwo" });
+  music.put("radio", "1 Live");
+  await ask({ kind: "search", query: "1 live" });
+  await ask({ kind: "search", query: "1 live", category: "tracks" });
+  expect(stationSearches()).toEqual([]);
+});
+
+test("the best hit comes first, and a station that is listed several times once", async () => {
+  music.put("track", "Not 1LIVE at all");
+  const picture = { image: { type: "thumb", proxy_id: "one" } };
+  music.put("radio", "Best of 1LIVE", picture);
+  music.put("radio", "1LIVE diGGi", picture);
+  for (let i = 0; i < 6; i++) music.put("radio", "Hits, 1LIVE " + i);
+  // Behind more than are shown.
+  music.put("radio", "1LIVE", picture);
+  music.put("radio", "1Live", picture);
+  music.put("radio", "1LIVE", { image: { type: "thumb", proxy_id: "another" } });
+  const answer = await ask({ kind: "search", query: "1live" });
+  expect(shown(answer)).toEqual([
+    ["radios", ["1LIVE", "1LIVE", "1LIVE diGGi", "Best of 1LIVE", "Hits, 1LIVE 0"]],
+    ["tracks", ["Not 1LIVE at all"]],
+  ]);
+  expect(answer.groups[0].more).toBe(true);
+  // Nothing is called that: the kinds keep their order.
+  expect(shown(await ask({ kind: "search", query: "live a" })).map(([category]) => category)).toEqual(["tracks"]);
+  expect(shown(await ask({ kind: "search", query: "1l" })).map(([category]) => category)).toEqual(["tracks", "radios"]);
+});
+
 test("an album, a playlist and an artist open with what they hold", async () => {
   shelf();
   const [album] = (await ask({ kind: "library", category: "albums" })).nodes as MusicNode[];

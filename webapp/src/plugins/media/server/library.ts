@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { MusicAnswers, MusicCategory, MusicNode, MusicPage } from "../types";
 import { Denied } from "./errors";
 import { handle, itemOf, thumbOf, uri } from "./handles";
+import { bestFirst, eachOnce, isCalled, lacksStations } from "./hits";
 import type { ScreenOperation } from "./protocol";
 import { trackOf } from "./songs";
 import type { MusicSocket } from "./socket";
@@ -10,6 +11,8 @@ const PAGE = 50;
 const RECENT = 20;
 /** Per kind, while everything is searched. */
 const HITS = 5;
+/** Asked for per kind, so that the best of them can come first and stations listed twice leave enough. */
+const ASKED = 25;
 const TYPES = { tracks: "track", albums: "album", artists: "artist", playlists: "playlist", radios: "radio" } as const;
 const CATEGORIES = Object.keys(TYPES) as MusicCategory[];
 
@@ -86,23 +89,37 @@ export async function runLibrary(socket: MusicSocket, family: string, rowId: str
     case "search": {
       const size = op.category ? PAGE : HITS;
       const wanted = op.category ? [op.category] : CATEGORIES;
-      const [found, services] = await Promise.all([
-        socket.call("music/search", {
-          search_query: op.query,
-          media_types: wanted.map((c) => TYPES[c]),
-          limit: size + 1,
-        }),
-        searched(socket),
-      ]);
-      const results = z.record(z.string(), z.unknown()).parse(found);
-      const groups = wanted.flatMap((category) => {
+      const find = async (search_query: string, categories: MusicCategory[]) => {
+        const found = await socket.call("music/search", {
+          search_query,
+          media_types: categories.map((c) => TYPES[c]),
+          limit: op.category ? PAGE + 1 : ASKED,
+        });
+        const results = z.record(z.string(), z.unknown()).parse(found);
         // Music Assistant calls the stations "radio" here.
-        const hits = z.array(z.unknown()).safeParse(results[category === "radios" ? "radio" : category]).data ?? [];
+        return (category: MusicCategory) =>
+          nodes(z.array(z.unknown()).safeParse(results[category === "radios" ? "radio" : category]).data ?? []);
+      };
+      const [found, { services, noStations }] = await Promise.all([find(op.query, wanted), searched(socket)]);
+      let stations = wanted.includes("radios") ? found("radios") : [];
+      // For "1 live" a directory finds "WDR 1 LIVE" at best, and "1LIVE" only for "1live".
+      const joined = op.query.replace(/\s+/g, "");
+      if (wanted.includes("radios") && joined !== op.query && !stations.some((node) => isCalled(node, op.query)))
+        stations = stations.concat(await find(joined, ["radios"]).then((again) => again("radios"), () => []));
+      const groups = wanted.flatMap((category) => {
+        const hits = bestFirst(op.query, category === "radios" ? eachOnce(stations) : found(category));
         // A search has one page; "more" is what asking for this kind alone would add.
-        const group = { category, nodes: nodes(hits.slice(0, size)), more: !op.category && hits.length > size };
-        return group.nodes.length ? [group] : [];
+        const group = { category, nodes: hits.slice(0, size), more: !op.category && hits.length > size };
+        return hits.length ? [group] : [];
       });
-      return { groups, services } satisfies MusicAnswers["search"];
+      // The kind that has something called exactly that comes first.
+      const called = (group: MusicPage) => Number(group.nodes.some((node) => isCalled(node, op.query)));
+      groups.sort((a, b) => called(b) - called(a));
+      return {
+        groups,
+        services,
+        noStations: noStations && wanted.includes("radios") && !stations.length,
+      } satisfies MusicAnswers["search"];
     }
     case "open": {
       const { type, at } = itemOf(socket, family, op.item);
@@ -152,17 +169,17 @@ const libraryItem = z.object({ item_id: z.coerce.string() }).nullable();
 const providers = z.array(
   z.object({
     name: z.string(),
+    domain: text,
     available: z.boolean(),
     is_streaming_provider: z.boolean().nullish(),
     supported_features: z.array(z.string()),
   }),
 );
-/** The services a search reaches beside the own library, by name. Every account may ask that. */
+/** The services a search reaches beside the own library, by name, and whether none has stations. Every account may ask that. */
 async function searched(socket: MusicSocket) {
   const all = providers.safeParse(await socket.services().catch(() => null)).data ?? [];
-  return [
-    ...new Set(all.filter((p) => p.available && p.is_streaming_provider && p.supported_features.includes("search")).map((p) => p.name)),
-  ];
+  const services = all.filter((p) => p.available && p.is_streaming_provider && p.supported_features.includes("search"));
+  return { services: [...new Set(services.map((p) => p.name))], noStations: lacksStations(all.map((p) => p.domain)) };
 }
 
 /** The heart of what plays. The answer names the song: on a station it was looked up, and may be another recording. */

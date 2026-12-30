@@ -145,8 +145,11 @@ export interface QueueEntry {
 export interface MusicAnswers {
   recent: { nodes: MusicNode[] };
   library: MusicPage;
-  /** `services`: the music services that were searched beside the library; empty when that is not known. */
-  search: { groups: (MusicPage & { category: MusicCategory })[]; services: string[] };
+  /**
+   * `services`: the music services that were searched beside the library; empty when that is not known.
+   * `noStations`: no station was found, and no source is there that could find one; false when that cannot be told.
+   */
+  search: { groups: (MusicPage & { category: MusicCategory })[]; services: string[]; noStations: boolean };
   /**
    * Without `part`, the item itself and the first page of what it holds. For an
    * artist, `tracks` are up to five songs, the best known if `popular`, and
