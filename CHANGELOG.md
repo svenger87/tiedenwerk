@@ -87,6 +87,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Keyboard shortcuts and games.** Option with H, C, T, E, B or S works on a Mac. Minesweeper can be played with a keyboard or a screen reader, and Sudoku fits a tablet on its side.
 - **Notes and the screensaver.** A resting palm no longer spoils a drawing. Trivia and quotes carry on after a missed update, and videos in an iCloud album no longer leave an empty picture.
 - **A camera's name no longer covers "Auto-refresh".** On a tile that shows still pictures, the label is now at the top left.
+- **Clock and weather on a designed idle screen come up in the right size.** With animations reduced or off, above all in Safari, the clock could be tiny or missing and the weather cut off, and stay so. (Settings → Design → Animations)
 
 ### Security
 
