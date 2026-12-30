@@ -6,8 +6,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Artwork } from "@/components/media/artwork";
 import { artworkSrc } from "@/components/media/artwork-src";
-import { MediaBrowseSheet } from "@/components/media/on-demand";
-import { interpolatedPosition } from "@/components/media/progress";
+import { MediaBrowseSheet, MusicPicker } from "@/components/media/on-demand";
+import { clock as fmt, interpolatedPosition } from "@/components/media/progress";
 import { useNowPlaying } from "@/components/widgets/media-player-widget";
 import { usePlayerControls } from "@/hooks/use-player-controls";
 import type { Capability, MediaCommand, MediaPlayerState } from "@/plugins/media/types";
@@ -15,8 +15,6 @@ import type { MediaPlayer } from "@/types/database";
 import type { HomeWidgetProps } from "./shared";
 import { HomeCard, HomeCardHeader, HomeEmptyLine } from "./frame";
 import { TOUCH, useShrinkStep } from "./rest-shared";
-
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 interface Step {
   /** The devices playing, to switch between, when there are several. */
@@ -52,6 +50,7 @@ function Player({
   players,
   activeId,
   onSelect,
+  onDialog,
 }: {
   player: MediaPlayer;
   state: MediaPlayerState;
@@ -61,10 +60,15 @@ function Player({
   players: MediaPlayer[];
   activeId: string;
   onSelect: (id: string) => void;
+  onDialog: (open: boolean) => void;
 }) {
   const t = useTranslations("media");
   const { shown: state, send, failed } = usePlayerControls(player, reported);
-  const [browseOpen, setBrowseOpen] = useState(false);
+  const [browseOpen, setOpen] = useState(false);
+  const setBrowseOpen = (open: boolean) => {
+    setOpen(open);
+    onDialog(open);
+  };
   const can = (c: Capability) => state.capabilities.includes(c);
   const isUnavailable = state.status === "unavailable";
 
@@ -165,19 +169,22 @@ function Player({
         </div>
       )}
       {failed && <p className="shrink-0 home-meta text-destructive">{t("commandFailed")}</p>}
-      {(can("browse") || browseOpen) && (
-        // A sheet over the whole screen, not inside the box (RFC-022 §3.3).
-        <MediaBrowseSheet
-          player={player}
-          familyId={familyId}
-          open={browseOpen}
-          onOpenChange={setBrowseOpen}
-          onPlay={(node) => {
-            setBrowseOpen(false);
-            void send({ kind: "playMedia", contentId: node.id, contentType: node.type });
-          }}
-        />
-      )}
+      {/* A sheet over the whole screen, not inside the box (RFC-022 §3.3). */}
+      {(can("browse") || browseOpen) &&
+        (player.driver === "music_assistant" ? (
+          <MusicPicker player={player} familyId={familyId} state={state} send={send} open={browseOpen} onOpenChange={setBrowseOpen} />
+        ) : (
+          <MediaBrowseSheet
+            player={player}
+            familyId={familyId}
+            open={browseOpen}
+            onOpenChange={setBrowseOpen}
+            onPlay={(node) => {
+              setBrowseOpen(false);
+              void send({ kind: "playMedia", contentId: node.id, contentType: node.type });
+            }}
+          />
+        ))}
     </HomeCard>
   );
 }
@@ -193,7 +200,7 @@ function Player({
  */
 export function MediaHomeWidget({ box, editing }: HomeWidgetProps) {
   const t = useTranslations("media");
-  const { family, players, states, playing, activeId, player, setSelected } = useNowPlaying();
+  const { family, players, states, playing, activeId, player, setSelected, setHeld } = useNowPlaying();
   const stateOf = useMemo(() => (player ? states[player.id] : undefined), [player, states]);
 
   if (!family || !player || !activeId || !stateOf) {
@@ -215,6 +222,7 @@ export function MediaHomeWidget({ box, editing }: HomeWidgetProps) {
       players={players}
       activeId={activeId}
       onSelect={setSelected}
+      onDialog={(open) => setHeld(open ? player.id : undefined)}
     />
   );
 }

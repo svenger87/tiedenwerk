@@ -33,6 +33,8 @@ export function useNowPlaying() {
   const { family } = useFamilyStore();
   const { data: players = [] } = useMediaPlayers();
   const [selected, setSelected] = useState<string | undefined>();
+  /** Somebody is choosing music or speakers for it: it stays, also once its song has ended. */
+  const [held, setHeld] = useState<string | undefined>();
 
   const states = useMediaPlayerStates(players, selected);
 
@@ -77,23 +79,25 @@ export function useNowPlaying() {
   }, [stayingKey]);
 
   const playing = useMemo(
-    () =>
-      [
+    () => {
+      const list = [
         ...[...playingIds].sort((a, b) => (seenPlayingAt.get(b) ?? 0) - (seenPlayingAt.get(a) ?? 0)),
         ...staying.filter((id) => !playingIds.includes(id) && ["paused", "idle"].includes(states[id]?.status ?? "")),
-      ],
-    [playingIds, seenPlayingAt, staying, states],
+      ];
+      return held && !list.includes(held) ? [...list, held] : list;
+    },
+    [playingIds, seenPlayingAt, staying, states, held],
   );
 
-  const activeId = selected && playing.includes(selected) ? selected : playing[0];
+  const activeId = held ?? (selected && playing.includes(selected) ? selected : playing[0]);
   const player = activeId ? players.find((p) => p.id === activeId) : undefined;
-  return { family, players, states, playing, activeId, player, setSelected };
+  return { family, players, states, playing, activeId, player, setSelected, setHeld };
 }
 
 /** The card: the device playing, with a switcher when several are. Absent when nothing plays. */
 export function MediaPlayerWidget() {
   const t = useTranslations("media");
-  const { family, players, states, playing, activeId, player, setSelected } = useNowPlaying();
+  const { family, players, states, playing, activeId, player, setSelected, setHeld } = useNowPlaying();
 
   if (playing.length === 0 || !family) return null;
 
@@ -120,7 +124,7 @@ export function MediaPlayerWidget() {
           })}
         </div>
       )}
-      <PlayerCard key={player.id} player={player} state={states[player.id]} familyId={family.id} />
+      <PlayerCard key={player.id} player={player} state={states[player.id]} familyId={family.id} onDialog={(open) => setHeld(open ? player.id : undefined)} />
     </section>
   );
 }
