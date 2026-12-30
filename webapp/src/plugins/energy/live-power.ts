@@ -21,11 +21,9 @@ import type { EnergyConfig } from "@/types/home-assistant";
 export const readPowerW: (entity: HaEntityLike | undefined) => number | null = readPowerWModel;
 
 /**
- * Is there anything for the energy page to show? One answer, for the page and
- * for the navigation: they used to ask different questions (solar or the
- * combined grid sensor; solar, battery or grid import), so the energy entry
- * could appear in the menu and open on "not configured", or the other way
- * round.
+ * Is there anything for the energy page to show? The page and the navigation
+ * both ask here: with a check of its own in either, the energy entry could
+ * appear in the menu and open on "not configured", or the other way round.
  */
 export function isEnergyConfigured(config: EnergyConfig | null | undefined): boolean {
   return Boolean(

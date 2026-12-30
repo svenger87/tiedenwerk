@@ -38,7 +38,7 @@ test.describe("a typed amount becomes cents (the German comma was ×100 in Chrom
     return r.ok ? r.cents : r.reason;
   };
 
-  test("the six amounts from the audit", () => {
+  test("whole amounts, a comma, a point, and a thousands separator", () => {
     expect(cents("5,50")).toBe(550);
     expect(cents("5.50")).toBe(550);
     expect(cents("5")).toBe(500);

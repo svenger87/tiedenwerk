@@ -67,7 +67,7 @@ function luminance(rgb: number[]): number {
  * sitting directly on a person's colour, as avatar initials do.
  *
  * Choosing by relative luminance gives at worst 4.91:1 across the palette;
- * white alone fails on every colour in it (2.15:1 on amber).
+ * white alone fails on every colour in it (2.76:1 on amber).
  */
 export function personOn(hex: string): string {
   const L = luminance(channels(hex));

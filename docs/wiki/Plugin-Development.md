@@ -43,8 +43,9 @@ registered plugin's texts, in every language, and for its widget's switch.
 `webapp/e2e/settings-search.spec.ts` wants a page, a name and search words
 behind every settings entry. `webapp/e2e/plugin-manifests.spec.ts` holds the
 navigation, "All pages" and the plugins' settings pages as a family sees them:
-add your plugin's lines there (and its page to the menu list in the settings
-spec), so that nothing moves by accident.
+add your plugin's lines there, so that nothing moves by accident. A settings
+page also goes into both lists of the menu test in `settings-search.spec.ts`:
+`approved`, under its category, and `before`.
 
 ### What a manifest must not import
 

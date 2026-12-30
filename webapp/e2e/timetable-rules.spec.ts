@@ -21,7 +21,8 @@ import { codeOnly } from "./source-helpers";
  *   - rows go by clock time, not by period number, so a "0. Stunde" added
  *     later comes first;
  *   - an empty cell is a "Freistunde" only between lessons;
- *   - each child has bell times of their own.
+ *   - a child's own bell times apply when they have some, else the family's
+ *     list, else the default.
  */
 
 const L = (period: number, start: string, end: string, subject: string, room?: string): Lesson => ({

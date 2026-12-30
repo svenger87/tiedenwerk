@@ -56,7 +56,7 @@ export function PersonAvatar({
         height: size,
         backgroundColor: color,
         // Black or white by the colour's luminance: white alone fails contrast
-        // on every colour of the palette (2.15:1 on amber).
+        // on every colour of the palette (2.76:1 on amber).
         color: personOn(color),
         // A length in em is the parent's em: set on this element it would be
         // read against its own font size, and the circle would come out
