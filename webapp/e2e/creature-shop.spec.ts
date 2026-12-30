@@ -367,9 +367,4 @@ test.describe("the migration", () => {
   test("the app subscribes to purchases", () => {
     expect(read("src/hooks/use-realtime.ts")).toContain('"point_purchases"');
   });
-
-  test("export and import carry purchases, remapped by person", () => {
-    expect(codeOnly(read("src/app/api/export/route.ts"))).toMatch(/from\("point_purchases"\)[\s\S]*point_purchases,\n\s*creatures,/);
-    expect(codeOnly(read("src/app/api/import/route.ts"))).toContain('spec("point_purchases", { requiredFks: ["person_id"] })');
-  });
 });

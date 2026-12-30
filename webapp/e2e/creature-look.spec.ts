@@ -208,18 +208,6 @@ test.describe("export and import", () => {
     // while the PATCH stays strict about the very same look
     expect(validateLook(stored).ok).toBe(false);
   });
-
-  test("the import normalises it on every creature row (the account's old column is dropped), and the export takes the whole rows", () => {
-    const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
-    const imp = read("src/app/api/import/route.ts");
-    const spec = imp.slice(imp.indexOf('spec("pocket_money_accounts"'), imp.indexOf('spec("pocket_money_goals"'));
-    expect(spec).toContain("normalize: dropOldAccountCreatureColumns");
-    const creatures = imp.slice(imp.indexOf('spec("creatures"'), imp.indexOf('spec("settings"'));
-    expect(creatures).toContain("row.look = restorableLook(row.look)");
-    const exp = read("src/app/api/export/route.ts");
-    expect(exp).toMatch(/from\("pocket_money_accounts"\)\.select\("\*"\)/);
-    expect(exp).toMatch(/from\("creatures"\)\.select\("\*"\)/);
-  });
 });
 
 test.describe("the creature PATCH (RFC-017; the account PATCH until then)", () => {

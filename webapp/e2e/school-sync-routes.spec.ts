@@ -324,7 +324,6 @@ test("a restored backup keeps the family's choice and drops the old status", () 
   const old = { ...SYNCED, region: "CH-ZH", group: "CH-ZH-VS", last_error_at: "2026-09-01T00:00:00Z", last_error: "down" };
   expect(restoredSyncSetting(old)).toEqual({ ...old, ...FRESH });
   expect(restoredSyncSetting({ enabled: "yes" })).toBeNull();
-  expect(codeOnly(read("src/app/api/import/route.ts"))).toContain("restoredSyncSetting(row.value)");
 });
 
 test("both session routes fetch through fetchIfReady, and the region route reports what happened", () => {

@@ -138,8 +138,9 @@ It comes off the list with the fix.
   `expectBehindThePin()` checks a route only a parent may use.
   `helpers/hook-probe.ts` (`appProbe(db)`) renders a hook, a component or a
   whole page on top of it and keeps what it said and where it went, and
-  `helpers/google-account.ts` stands in for Google. Break the code once and
-  see the new test fail.
+  `helpers/google-account.ts` stands in for Google.
+  `helpers/restore-stand-in.ts` lets the restore's own connection write into
+  the same tables. Break the code once and see the new test fail.
 - **Getting a session.** `session.ts` (`establishSession`) gives a page a
   family session without the join screen, joining once per worker;
   `throwaway-family.ts` makes a family of its own for a test that needs known

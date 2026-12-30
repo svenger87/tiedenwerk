@@ -275,27 +275,7 @@ test.describe("backups across the move", () => {
     }
   });
 
-  test("the export carries creatures, and the import remaps them by person and derives them for an old backup", () => {
-    const exp = codeOnly(read("src/app/api/export/route.ts"));
-    expect(exp).toMatch(/from\("creatures"\)\.select\("\*"\)\.eq\("family_id", familyId\)/);
-    expect(exp).toMatch(/point_redemptions,\s*point_purchases,\s*creatures,\s*settings,/);
-    const imp = codeOnly(read("src/app/api/import/route.ts"));
-    const creatures = imp.slice(imp.indexOf('spec("creatures"'), imp.indexOf('spec("settings"'));
-    expect(creatures).toContain("hasOwnId: false");
-    expect(creatures).toContain('requiredFks: ["person_id"]');
-    const redemptions = imp.slice(imp.indexOf('spec("point_redemptions"'), imp.indexOf('spec("creatures"'));
-    expect(redemptions).toContain('requiredFks: ["person_id"]');
-    expect(redemptions).toContain('nullableFks: ["reward_id"]');
-    expect(redemptions).toContain("normalize: dropOldRedemptionAccount");
-    expect(imp).toContain("personForOldRedemptions(payload.data);");
-    // Derived on the payload before the id map is built, so the derived rows
-    // are remapped like any other; never by the old database function.
-    expect(imp.indexOf("creaturesForOldBackup(payload.data);")).toBeGreaterThan(-1);
-    expect(imp.indexOf("creaturesForOldBackup(payload.data);")).toBeLessThan(imp.indexOf("const idMap = new Map"));
-    expect(imp).not.toContain("creatures_from_accounts");
-    const accounts = imp.slice(imp.indexOf('spec("pocket_money_accounts"'), imp.indexOf('spec("pocket_money_goals"'));
-    expect(accounts).toContain("normalize: dropOldAccountCreatureColumns");
-  });
+  // The two routes, with all of this in them, are in restore-creatures.spec.ts.
 });
 
 test.describe("RFC-017 step 5: nothing in the app still uses the account's creature columns", () => {
