@@ -53,6 +53,8 @@ test.describe("the media card's controls", () => {
         const command = JSON.parse(String(init?.body));
         sent.push(command);
         await hold;
+        if (command.kind === "recent") return json({ nodes: [] });
+        if (command.kind === "library") return json({ nodes: [], more: false });
         return refuse(command) ? json({ error: "unavailable" }, 502) : json({ ok: true });
       }
       if (url.startsWith("/api/media-players/states")) return json({ players: [state] });
@@ -78,6 +80,12 @@ test.describe("the media card's controls", () => {
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
     }
+    // import() is not translated for a unit spec: what a tap opens is handed over here, as if it had been fetched.
+    const later = require.resolve("../src/components/media/on-demand");
+    const { MusicPicker } = require("../src/components/media/music-picker") as typeof import("../src/components/media/music-picker");
+    require.cache[later] = Object.assign(Object.create(module), {
+      id: later, filename: later, loaded: true, exports: { MusicPicker, MediaBrowseSheet: () => null, SpeakersDialog: () => null },
+    }) as NodeModule;
     ({ MediaPlayerWidget: Widget } =
       require("../src/components/widgets/media-player-widget") as typeof import("../src/components/widgets/media-player-widget"));
     await dom.render(
@@ -183,6 +191,30 @@ test.describe("the media card's controls", () => {
     expect(button(en.media.playPause)).not.toBeNull();
     await fire(PAUSED_MS);
     expect(button(en.media.playPause)).toBeNull();
+  });
+
+  test("the card stays while somebody chooses music on it, and goes when they are done", async () => {
+    await reads({ capabilities: ["transport", "browse"] });
+    const choose = [...dom.document.querySelectorAll("button")].find((b) => b.textContent === en.media.chooseMusic)!;
+    await act(async () => choose.click());
+    await reads({ status: "idle" });
+    await fire(IDLE_MS);
+    expect(button(en.media.playPause)).not.toBeNull();
+    await until(() => !!dom.document.querySelector('[role="dialog"]'));
+    await act(async () => void dom.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await until(() => !button(en.media.playPause));
+  });
+
+  test("shuffle and repeat show at once, repeat goes through off, all and one", async () => {
+    await reads({ capabilities: ["transport", "shuffle", "repeat"], shuffle: false, repeat: "off" });
+    await tap(en.media.shuffle);
+    expect(button(en.media.shuffle)!.getAttribute("aria-pressed")).toBe("true");
+    for (const mode of ["off", "all", "one"] as const) await tap(en.media.repeatMode[mode]);
+    expect(button(en.media.repeatMode.off)).not.toBeNull();
+    await until(() => sent.length === 4);
+    expect(sent).toEqual([
+      { kind: "shuffle", on: true }, { kind: "repeat", mode: "all" }, { kind: "repeat", mode: "one" }, { kind: "repeat", mode: "off" },
+    ]);
   });
 
   test("a speaker that is switched off goes at once", async () => {
