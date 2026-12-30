@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { haWebSocketCommands } from "@/lib/ha-websocket";
+import { HAWebSocketError, haWebSocketCommands } from "@/lib/ha-websocket";
 import { hasBlindStep } from "@/lib/ha/script-steps";
 import { getSnapshot } from "@/lib/ha/snapshot";
 import { haConnection } from "@/lib/home/ha-client";
@@ -15,8 +15,9 @@ const MAX_SCRIPTS = 200;
  * GET: the scripts with a step whose effect Tiedenwerk cannot see (a shell or
  * REST command, MQTT, an event), for the hint beside "Also ask for the PIN
  * for…" (components/settings/pin-entities.tsx). Their content stays on the
- * server; behind the settings PIN like the list itself, so a shared screen
- * cannot find out which script is worth a try.
+ * server. Behind the settings PIN, as changing the list is: nobody else needs
+ * the hint. The list itself every screen of the family can read, or the number
+ * pad could not come up at once.
  */
 export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
@@ -37,7 +38,9 @@ export async function GET(request: NextRequest) {
     const { states } = await getSnapshot(familyId);
     const ids = states.map((s) => s.entity_id).filter((id) => id.startsWith("script.")).slice(0, MAX_SCRIPTS);
     if (ids.length === 0) return NextResponse.json({ scripts: [] });
-    const answers = await haWebSocketCommands(base.toString(), token, ids.map((entity_id) => ({ type: "script/config", entity_id })));
+    // A script that was deleted can stay in the states, and Home Assistant refuses to describe it: the others still count.
+    const answers = await haWebSocketCommands(base.toString(), token, ids.map((entity_id) => ({ type: "script/config", entity_id })), undefined, { skipRefused: true });
+    if (answers.every((answer) => answer === undefined)) throw new HAWebSocketError("Home Assistant describes none of the scripts");
     const scripts = ids.filter((_, i) => hasBlindStep((answers[i] as { config?: unknown } | null)?.config));
     return NextResponse.json({ scripts });
   } catch (error) {

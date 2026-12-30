@@ -155,14 +155,14 @@ Scenes, scripts and automations are looked into: one that does any of this asks,
 
 > **New in 1.56.**
 
-Home Assistant does not say that a switch drives a gate, or that a script opens the door with a shell command. Name those yourself: with the switch on, the list **Also ask for the PIN for…** stands below it. It takes switches, buttons, scripts, scenes, automations and the helpers *toggle* and *button*, up to 100. Changing the list needs the settings PIN.
+Home Assistant does not say that a switch drives a gate, or that a script opens the door with a shell command. Name those yourself: with the switch on, the list **Also ask for the PIN for…** stands below it. It takes switches, buttons, scripts, scenes, automations and the helpers *toggle* and *button*, up to 100. No other kind can be listed: not a lamp, a valve, a number, a selection, a timer or a siren. Changing the list needs the settings PIN; every screen of the family can read it.
 
 - **Every command to a listed entity asks,** on and off alike, because nobody can say which one opens. Only stopping a script does not.
 - **So does whatever reaches it:** a group it is in, a scene that sets it, a script or an automation with a step for it. A command or a step that names an area, a label, "all" or a template instead of its target asks as soon as something of that kind is listed: with a listed switch, "all switches in the garden" asks, "all lights in the garden" does not.
 - **Renamed or deleted in Home Assistant?** The entry stays and says that Home Assistant doesn't know it any more. Add the entity again under its new name; until then the new one does not ask.
 - **Suggestions.** *Do these open something?* shows scripts that run a shell or REST command, send something over MQTT or fire an event. That is a hint only: a script asks once you add it.
 
-If the list cannot be read, everything that could be on it asks.
+If the list cannot be read, everything that could be on it asks. If a restored backup left it damaged, the card says so, and *Save the list again* keeps what was still readable.
 
 **What still does not ask,** unless you put it on the list, because Home Assistant does not say what it does:
 
@@ -170,7 +170,9 @@ If the list cannot be read, everything that could be on it asks.
 - a script or an automation that opens in another way than with a lock, alarm or cover command and has no step that itself names the lock, alarm, cover or listed entity: a shell or REST command, an MQTT message, an integration's own service, or an event something else reacts to. An entity ID that reaches such a step through a variable, a script's field, a loop or a template is not seen,
 - a scene of another system, such as a Hue bridge.
 
-**What the list cannot see:** another entity that moves the same thing. If an automation in Home Assistant opens the gate when a lamp goes on, or the same relay is there twice under two names, list the entity a screen can use. Making the gate a cover in Home Assistant is still the better way where you can (a [template cover](https://www.home-assistant.io/integrations/template/#cover) can wrap a command): then opening asks and closing does not.
+**What never asks, because it cannot be listed:** every other kind of entity, even if it opens something: a gate relay that Home Assistant shows as a lamp, a valve, or a number, selection, text, timer, siren or remote that an automation in Home Assistant reacts to by opening the gate. Leave such an entity off the screens, or have the gate opened by something that can ask: a cover, or a switch or script that you list.
+
+**What the list cannot see:** another entity that moves the same thing. If the same relay is there twice under two names, list both; if one of them is a kind that cannot be listed, keep that one off the screens. Making the gate a cover in Home Assistant is still the better way where you can (a [template cover](https://www.home-assistant.io/integrations/template/#cover) can wrap a command): then opening asks and closing does not.
 
 It is for Tiedenwerk's screens. AI assistants ask for the PIN on a screen anyway, unless you trust them ([details](AI-Assistants-Permissions-and-Safety)), and a [Home Assistant dashboard shown as a tab](#home-assistant-dashboards-as-tabs) follows Home Assistant's own rules.
 

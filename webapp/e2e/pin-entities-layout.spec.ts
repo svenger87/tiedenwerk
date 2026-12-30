@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { establishSession } from "./session";
 import { routeSetting } from "./helpers/route-setting";
 
@@ -16,6 +16,8 @@ const LANGUAGE = process.env.SHOT_LANG ?? "en";
 test.skip(!code, "Needs a family session");
 test.use({ serviceWorkers: "block" });
 test.describe.configure({ timeout: 180_000 });
+// A setting still being fetched when the test ends is not its failure.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 const ENTITIES = [
   ["switch.driveway_gate_relay", "Driveway gate"],
@@ -26,15 +28,14 @@ const ENTITIES = [
   ["light.hall", "Hall"],
 ].map(([entity_id, name]) => ({ entity_id, name, domain: entity_id.split(".")[0], state: "off", attributes: {}, last_changed: "2026-12-30T10:00:00Z" }));
 
-async function open(page: Page) {
-  let list = ["switch.driveway_gate_relay", "button.old_garage_door_opener"];
+async function open(page: Page, stored: unknown = ["switch.driveway_gate_relay", "button.old_garage_door_opener"]) {
+  let list = stored;
   const hits = { entities: 0, hints: 0 };
   await establishSession(page, code!, "claude-pin-entities");
   await page.context().addCookies([{ name: "NEXT_LOCALE", value: LANGUAGE, url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
-  const familyId = await page.evaluate(() => {
-    const cookie = document.cookie.split("; ").find((c) => c.startsWith("tiedenwerk-family="));
-    return cookie ? (JSON.parse(decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1))) as { state: { family: { id: string } } }).state.family.id : null;
-  });
+  // From the context: a page that got an earlier test's cookies has not been anywhere yet.
+  const cookie = (await page.context().cookies()).find((c) => c.name === "tiedenwerk-family");
+  const familyId = cookie ? (JSON.parse(decodeURIComponent(cookie.value)) as { state: { family: { id: string } } }).state.family.id : null;
   expect(familyId, "the session names its family").not.toBeNull();
   // The PIN was entered a moment ago.
   await page.addInitScript((id) => sessionStorage.setItem("tiedenwerk_settings_unlock", JSON.stringify({ familyId: id, at: Date.now() })), familyId);
@@ -72,6 +73,15 @@ async function open(page: Page) {
   return { card, list: () => list };
 }
 
+/** As a damaged backup may leave it: one entry can still be read. */
+const DAMAGED = ["switch.driveway_gate_relay", "Garage door", 7];
+
+const tooWide = (card: Locator) =>
+  card.evaluate((el) => {
+    const right = el.getBoundingClientRect().right;
+    return [...el.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > right + 0.5).map((e) => e.outerHTML.slice(0, 120));
+  });
+
 test("an entity is chosen from the list and added; everything fits the card", async ({ page }) => {
   test.skip(LANGUAGE !== "en", "the names of the controls are the English ones");
   const { card, list } = await open(page);
@@ -86,17 +96,24 @@ test("an entity is chosen from the list and added; everything fits the card", as
   await card.getByRole("button", { name: "Ask for the PIN for Open the gate for ten minutes and close it again" }).click();
   await expect(card.locator('li[data-entity-id^="script.open_the_gate"]')).toBeVisible();
 
-  const wide = await card.evaluate((el) => {
-    const right = el.getBoundingClientRect().right;
-    return [...el.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > right + 0.5).map((e) => e.outerHTML.slice(0, 120));
-  });
-  expect(wide).toEqual([]);
+  expect(await tooWide(card)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("pictures", async ({ page }) => {
+test("a damaged list is saved again with what is left of it; the note fits the card", async ({ page }) => {
+  test.skip(LANGUAGE !== "en", "the names of the controls are the English ones");
+  const { card, list } = await open(page, DAMAGED);
+  const note = card.getByTestId("pin-entities-damaged");
+  await expect(note).toBeVisible();
+  expect(await tooWide(card)).toEqual([]);
+  await note.getByRole("button", { name: "Save the list again" }).click();
+  await expect(note).toHaveCount(0);
+  expect(list()).toEqual(["switch.driveway_gate_relay"]);
+});
+
+for (const [state, stored] of [["", undefined], ["damaged-", DAMAGED]] as const) test(`pictures ${state || "as usual"}`, async ({ page }) => {
   test.skip(!SHOTS, "only with SHOT_DIR");
-  const { card } = await open(page);
+  const { card } = await open(page, stored);
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important}nextjs-portal{display:none!important}" });
   for (const [name, width, height] of [["handy", 390, 844], ["kueche", 1080, 1920], ["quer", 1920, 1080]] as const) {
     await page.setViewportSize({ width, height });
@@ -112,7 +129,7 @@ test("pictures", async ({ page }) => {
       for (const [part, at] of (name === "handy" ? [["1", card], ["2", card.getByTestId("pin-entities")]] : [["", card]]) as [string, typeof card][]) {
         await at.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80));
         await page.waitForTimeout(500);
-        await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}${part}-${theme}.png` });
+        await page.screenshot({ path: `${SHOTS}/${state}${test.info().project.name}-${name}${part}-${theme}.png` });
       }
     }
   }

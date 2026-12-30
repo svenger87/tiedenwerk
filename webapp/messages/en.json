@@ -2499,6 +2499,8 @@
       "pinEntitiesHeading": "Also ask for the PIN for…",
       "pinEntitiesHint": "Switches, buttons, scripts, scenes and automations that open something without Home Assistant saying so. Every command to them then asks, whichever way it turns them, and so does a scene, script or automation that uses them.",
       "pinEntitiesGone": "Home Assistant doesn't know this any more. If it was renamed there, add it again under its new name: until then it doesn't ask.",
+      "pinEntitiesDamaged": "The saved list is damaged. To be safe, every switch, button, script, scene and automation asks for the PIN for now. What could still be read is shown here: save it again, then add what is missing.",
+      "pinEntitiesSaveAgain": "Save the list again",
       "pinEntitiesRemove": "Take {name} off the list",
       "pinEntitiesPick": "Add an entity",
       "pinEntitiesKinds": "Locks, alarms and gates ask without being listed.",

@@ -9,7 +9,7 @@ import { isPinRequiredError } from "@/components/settings/settings-pin-retry";
 import { Button } from "@/components/ui/button";
 import { useHomeAssistantEntities } from "@/hooks/use-home-assistant";
 import { useSetting, useUpdateSetting } from "@/hooks/use-queries";
-import { MAX_PIN_ENTITIES, mayBePinEntity, parsePinEntities } from "@/lib/ha/pin-entities";
+import { isPinEntities, MAX_PIN_ENTITIES, mayBePinEntity, parsePinEntities } from "@/lib/ha/pin-entities";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
 import { useFamilyStore } from "@/stores/family-store";
 
@@ -41,6 +41,8 @@ export function PinEntities() {
   });
 
   const listed = parsePinEntities(stored);
+  // The server then asks for everything that could be on it (lib/ha/opening-guard.ts).
+  const damaged = stored !== undefined && stored !== null && !isPinEntities(stored);
   const known = new Map((all ?? []).map((e) => [e.entity_id, e]));
   // Nothing read (Home Assistant away) is not "gone".
   const read = known.size > 0;
@@ -68,6 +70,18 @@ export function PinEntities() {
         <h3 className="text-sm font-medium">{t("pinEntitiesHeading")}</h3>
         <p className="text-sm text-muted-foreground">{t("pinEntitiesHint")}</p>
       </div>
+
+      {damaged && (
+        <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3" data-testid="pin-entities-damaged">
+          <p className="flex items-start gap-2 text-sm">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-strong" aria-hidden="true" />
+            {t("pinEntitiesDamaged")}
+          </p>
+          <Button variant="outline" className="h-auto min-h-11 whitespace-normal bg-card" disabled={busy} onClick={() => void store(listed)}>
+            {t("pinEntitiesSaveAgain")}
+          </Button>
+        </div>
+      )}
 
       {listed.length > 0 && (
         <ul aria-label={t("pinEntitiesHeading")} className="flex flex-col divide-y divide-border rounded-xl border border-border">

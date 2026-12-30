@@ -19,7 +19,7 @@ export function isPinEntities(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= MAX_PIN_ENTITIES && value.every(mayBePinEntity) && new Set(value).size === value.length;
 }
 
-/** For showing the list; what a restored backup may hold beside entity ids is left out. */
+/** What is left of a list a restored backup may have damaged: always one that can be stored. */
 export function parsePinEntities(value: unknown): string[] {
-  return Array.isArray(value) ? [...new Set(value.filter(mayBePinEntity))] : [];
+  return Array.isArray(value) ? [...new Set(value.filter(mayBePinEntity))].slice(0, MAX_PIN_ENTITIES) : [];
 }

@@ -2499,6 +2499,8 @@
       "pinEntitiesHeading": "PIN auch verlangen für …",
       "pinEntitiesHint": "Schalter, Taster, Skripte, Szenen und Automationen, die etwas öffnen, ohne dass Home Assistant das sagt. Jeder Befehl an sie fragt dann nach der PIN, egal in welche Richtung, und auch jede Szene, jedes Skript und jede Automation, die sie benutzt.",
       "pinEntitiesGone": "Home Assistant kennt das nicht mehr. Wurde es dort umbenannt, füge es unter dem neuen Namen wieder hinzu: Bis dahin fragt es nicht.",
+      "pinEntitiesDamaged": "Die gespeicherte Liste ist beschädigt. Zur Sicherheit fragt gerade jeder Schalter, jeder Taster, jedes Skript, jede Szene und jede Automation nach der PIN. Was noch lesbar war, steht hier: Speichere es neu und füge dann hinzu, was fehlt.",
+      "pinEntitiesSaveAgain": "Liste neu speichern",
       "pinEntitiesRemove": "{name} aus der Liste nehmen",
       "pinEntitiesPick": "Entität hinzufügen",
       "pinEntitiesKinds": "Schlösser, Alarmanlagen und Tore fragen auch ohne Liste.",

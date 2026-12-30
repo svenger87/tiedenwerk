@@ -2499,6 +2499,8 @@
       "pinEntitiesHeading": "Demander aussi le code PIN pour…",
       "pinEntitiesHint": "Les interrupteurs, boutons, scripts, scènes et automatisations qui ouvrent quelque chose sans que Home Assistant le dise. Chaque commande qui leur est envoyée demande alors le code PIN, dans un sens comme dans l'autre, tout comme une scène, un script ou une automatisation qui les utilise.",
       "pinEntitiesGone": "Home Assistant ne connaît plus cette entité. Si elle y a été renommée, ajoutez-la de nouveau sous son nouveau nom : d'ici là, elle ne demande pas le code PIN.",
+      "pinEntitiesDamaged": "La liste enregistrée est endommagée. Par sécurité, chaque interrupteur, bouton, script, scène et automatisation demande le code PIN pour l'instant. Ce qui a pu être lu s'affiche ici : enregistrez-le de nouveau, puis ajoutez ce qui manque.",
+      "pinEntitiesSaveAgain": "Enregistrer de nouveau la liste",
       "pinEntitiesRemove": "Retirer {name} de la liste",
       "pinEntitiesPick": "Ajouter une entité",
       "pinEntitiesKinds": "Les serrures, les alarmes et les portails demandent le code PIN sans être dans la liste.",

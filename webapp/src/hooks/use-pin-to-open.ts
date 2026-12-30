@@ -37,8 +37,11 @@ export function usePinToOpen(): (call: OpeningCall, attributes?: Record<string, 
   return useCallback(
     (call, attributes) => {
       if (!asks || !rule) return false;
-      // Named by the family: in a group or an area only the server sees it.
-      if (Array.isArray(named) && rule.callTargets(call).ids.some((id) => named.includes(id))) return true;
+      // Named by the family, by the server's own rule. What is in a group only the server sees: here it counts as empty.
+      if (Array.isArray(named)) {
+        const list = new Set(named.filter((id) => typeof id === "string"));
+        if (rule.reachesNamed(call, list, (id) => ({ entity_id: id, attributes: { entity_id: [] } }))) return true;
+      }
       return rule.opensSomething(call, (id) => (attributes ? { entity_id: id, attributes } : undefined));
     },
     [asks, named, rule],

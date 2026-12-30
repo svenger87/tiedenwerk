@@ -160,11 +160,38 @@ test.describe("the number pad before something opens", () => {
     expect(failures).toEqual([]);
   });
 
-  test("what the family put on its list brings the pad up at once, its neighbour does not", async () => {
-    named = ["switch.gate"];
+  const list = async (ids: string[]) => {
+    named = ids;
     await client.invalidateQueries();
     await until(() => client.getQueryCache().getAll().some((q) => q.queryKey.includes("ha_pin_entities") && Array.isArray(q.state.data)));
     await dom.wait(50);
+  };
+
+  test("a listed script asks to start and can be stopped without the PIN, as the server has it", async () => {
+    await list(["script.gate"]);
+    const done = run("script.gate", "script", "turn_on");
+    await type("4711");
+    expect(await done).toBe(true);
+    expect(calls.map((c) => c.pin)).toEqual(["4711"]);
+    answer = () => Response.json({ success: true });
+    const stopped = run("script.gate", "script", "turn_off");
+    await until(() => calls.length === 2 || !!pad());
+    expect(pad()).toBeNull();
+    expect(await stopped).toBe(true);
+    expect(calls[1]).toMatchObject({ domain: "script", service: "turn_off", entity_id: "script.gate" });
+    expect(calls[1].pin).toBeUndefined();
+  });
+
+  test("what is in a group is left to the server: the pad comes up when it asks, not before", async () => {
+    await list(["switch.gate"]);
+    const done = run("switch.drive", "switch", "turn_on");
+    await type("4711");
+    expect(await done).toBe(true);
+    expect(calls.map((c) => c.pin)).toEqual([undefined, "4711"]);
+  });
+
+  test("what the family put on its list brings the pad up at once, its neighbour does not", async () => {
+    await list(["switch.gate"]);
     const done = run("switch.gate", "switch", "turn_off");
     await type("4711");
     expect(await done).toBe(true);

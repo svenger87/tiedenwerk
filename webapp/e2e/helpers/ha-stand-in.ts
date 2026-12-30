@@ -30,7 +30,7 @@ export class HaStandIn {
   connections = 0;
   readonly closeCodes: number[] = [];
   readonly services: Array<{ path: string; body: unknown }> = [];
-  /** Answers to other WebSocket commands, by type; undefined is "unknown_command". */
+  /** Answers to other WebSocket commands, by type; one that is not here, or answers undefined, is refused. */
   commands: Record<string, (message: Record<string, unknown>) => unknown> = {};
   /** Scenes made in Home Assistant, by their id. */
   readonly scenes: Record<string, unknown> = {};
@@ -125,11 +125,11 @@ export class HaStandIn {
         this.subscribers.set(ws, message.id as number);
         return say({ id: message.id, type: "event", event: { a: Object.fromEntries(this.states) } });
       }
-      const command = this.commands[String(message.type)];
-      if (!command) {
+      const result = this.commands[String(message.type)]?.(message);
+      if (result === undefined) {
         return say({ id: message.id, type: "result", success: false, error: { code: "unknown_command", message: "Unknown command." } });
       }
-      say({ id: message.id, type: "result", success: true, result: command(message) });
+      say({ id: message.id, type: "result", success: true, result });
     });
   }
 

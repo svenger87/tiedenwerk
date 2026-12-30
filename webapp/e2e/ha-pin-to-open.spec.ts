@@ -581,6 +581,9 @@ test.describe("what the family put on the list asks as well", () => {
       scripts[`script.${name}`] = { sequence };
     }
     ha.put("script.unreadable", "unavailable");
+    // Deleted, but still in Home Assistant's registry: it refuses to say what was in it. That costs no other script its hint.
+    ha.put("script.deleted", "unavailable", { restored: true });
+    ha.commands["script/config"] = ({ entity_id }) => (entity_id === "script.deleted" ? undefined : { config: scripts[String(entity_id)] ?? null });
     expect((await ask()).status).toBe(403);
     SESSION_ROW.settings_unlocked_until = new Date(Date.now() + 600_000).toISOString();
     expect(await (await ask()).json()).toEqual({ scripts: ["script.shell", "script.rest", "script.mqtt", "script.event"] });

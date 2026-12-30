@@ -2499,6 +2499,8 @@
       "pinEntitiesHeading": "以下项目也需要 PIN…",
       "pinEntitiesHint": "会打开门或大门、但 Home Assistant 没有说明的开关、按钮、脚本、场景和自动化。之后对它们的每个操作都要输入 PIN，无论是开还是关；使用它们的场景、脚本和自动化也一样。",
       "pinEntitiesGone": "Home Assistant 中已没有这个实体。如果它被重命名，请用新名称重新添加：在此之前不会要求 PIN。",
+      "pinEntitiesDamaged": "已保存的列表已损坏。为安全起见，目前所有开关、按钮、脚本、场景和自动化都会要求 PIN。仍能读取的内容显示在这里：请重新保存，然后补上缺少的项目。",
+      "pinEntitiesSaveAgain": "重新保存列表",
       "pinEntitiesRemove": "从列表中移除 {name}",
       "pinEntitiesPick": "添加实体",
       "pinEntitiesKinds": "门锁、警报器和大门无需列出也会要求 PIN。",

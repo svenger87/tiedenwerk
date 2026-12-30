@@ -74,13 +74,15 @@ export async function haWebSocketCommand<T>(
  * results in the order given, close. For a caller that needs several answers
  * at once (the room import reads three registries): one handshake and one
  * socket instead of one each. Any command Home Assistant refuses rejects the
- * whole call, as does the timeout, which covers all of them together.
+ * whole call, as does the timeout, which covers all of them together. With
+ * `skipRefused` a refused command leaves `undefined` in its place instead.
  */
 export async function haWebSocketCommands(
   baseUrl: string,
   accessToken: string,
   commands: Array<Record<string, unknown>>,
   timeoutMs = 10_000,
+  { skipRefused = false }: { skipRefused?: boolean } = {},
 ): Promise<unknown[]> {
   const url = websocketUrl(baseUrl);
   const socket = new WebSocket(url);
@@ -151,13 +153,13 @@ export async function haWebSocketCommands(
         case "result": {
           const r = frame as Extract<HAFrame, { type: "result" }>;
           if (!pending.has(r.id)) return;
-          if (!r.success) {
+          if (!r.success && !skipRefused) {
             finish(() =>
               reject(new HAWebSocketError(r.error?.message ?? "Home Assistant refused the command")),
             );
             return;
           }
-          results[r.id - 1] = r.result;
+          results[r.id - 1] = r.success ? r.result : undefined;
           pending.delete(r.id);
           if (pending.size === 0) finish(() => resolve(results));
           return;

@@ -129,6 +129,33 @@ test.describe("the list under the switch", () => {
     await until(() => !button(hint));
   });
 
+  test("a damaged list says why everything asks, shows what is left of it and can be saved again", async () => {
+    const many = Array.from({ length: 103 }, (_, i) => `switch.s${i}`);
+    for (const [damaged, left] of [["switch.gate", []], [["switch.gate", "lock.front", 7], ["switch.gate"]], [many, many.slice(0, 100)]] as [unknown, string[]][]) {
+      saved = [];
+      stored.ha_pin_entities = damaged;
+      client.clear();
+      await show();
+      await until(() => text().includes(words.pinEntitiesDamaged));
+      const rows = Array.from(dom.document.querySelectorAll('[data-testid="pin-entities"] li[data-entity-id]'));
+      expect(rows.map((li) => li.getAttribute("data-entity-id"))).toEqual(left);
+      await press(words.pinEntitiesSaveAgain);
+      await until(() => saved.length === 1);
+      expect(saved).toEqual([{ key: "ha_pin_entities", value: left }]);
+      await until(() => !text().includes(words.pinEntitiesDamaged));
+      await dom.render(null);
+    }
+    // One that is fine, or was never made, says nothing of the kind.
+    for (const fine of [["switch.gate"], undefined]) {
+      stored.ha_pin_entities = fine;
+      client.clear();
+      await show();
+      expect(text()).toContain(words.pinEntitiesHeading);
+      expect(text()).not.toContain(words.pinEntitiesDamaged);
+      await dom.render(null);
+    }
+  });
+
   test("switched off, the list is not there", async () => {
     stored.ha_pin_to_open = false;
     await show();
