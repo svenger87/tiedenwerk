@@ -2493,9 +2493,24 @@
       "pinToOpenHeading": "打开需要 PIN",
       "pinToOpenLabel": "要求输入 PIN",
       "pinToOpenHint": "在屏幕上开锁、解除警报、打开车库门或大门时，每次都需要输入设置 PIN。包含这些操作的场景和脚本也一样。上锁、布防和关闭从不需要 PIN。",
-      "pinToOpenLimits": "Home Assistant 未说明类型的遮盖设备会按大门处理；可在那里用“显示为”将其设为卷帘。开关和按钮不会询问，即使它们控制的是门。通过其他方式开门的脚本也不会询问，例如使用 Shell 或 REST 命令、MQTT 或事件。",
+      "pinToOpenLimits": "Home Assistant 未说明类型的遮盖设备会按大门处理；可在那里用“显示为”将其设为卷帘。Home Assistant 不会说明某个开关或按钮控制的是门，也不会说明脚本通过 Shell 或 REST 命令、MQTT 或事件开门。开启此功能后，请在下方自行指定这些项目。",
       "pinToOpenNoPin": "请先设置“设置 PIN”。",
-      "pinToOpenSetPin": "设置 PIN"
+      "pinToOpenSetPin": "设置 PIN",
+      "pinEntitiesHeading": "以下项目也需要 PIN…",
+      "pinEntitiesHint": "会打开门或大门、但 Home Assistant 没有说明的开关、按钮、脚本、场景和自动化。之后对它们的每个操作都要输入 PIN，无论是开还是关；使用它们的场景、脚本和自动化也一样。",
+      "pinEntitiesGone": "Home Assistant 中已没有这个实体。如果它被重命名，请用新名称重新添加：在此之前不会要求 PIN。",
+      "pinEntitiesDamaged": "已保存的列表已损坏。为安全起见，目前所有开关、按钮、脚本、场景和自动化都会要求 PIN。仍能读取的内容显示在这里：请重新保存，然后补上缺少的项目。",
+      "pinEntitiesSaveAgain": "重新保存列表",
+      "pinEntitiesRemove": "从列表中移除 {name}",
+      "pinEntitiesPick": "添加实体",
+      "pinEntitiesKinds": "门锁、警报器和大门无需列出也会要求 PIN。",
+      "pinEntitiesFull": "列表已满：最多 {max} 个。",
+      "pinEntitiesSearch": "按名称或 ID 搜索",
+      "pinEntitiesNone": "请选择…",
+      "pinEntitiesMore": "还有 {count} 个",
+      "pinSuggestionsHeading": "其中有会开门的吗？",
+      "pinSuggestionsHint": "这些脚本会运行 shell 或 REST 命令、发送 MQTT 消息或触发事件。Tiedenwerk 看不到之后会发生什么。请添加会打开门或大门的脚本。",
+      "pinSuggestionsAdd": "使用 {name} 时要求 PIN"
     },
     "homeassistantRooms": {
       "backAria": "返回",
@@ -4777,7 +4792,7 @@
       "screensaver_photo-place-names": "地名，照片地点，拍摄位置，GPS，地图服务，OpenStreetMap，Photon，Nominatim，隐私",
       "navigation_notification-bell": "铃铛，通知，未读，圆点，数字，角标，隐藏，导航栏",
       "notifications_overview": "概览，列表，查看，未读，全部已读，铃铛，此设备",
-      "homeassistant_pin-to-open": "PIN，门锁，开锁，车库，大门，警报，撤防，儿童锁"
+      "homeassistant_pin-to-open": "PIN，门锁，开锁，车库，大门，警报，撤防，儿童锁，开关，按钮，脚本"
     }
   },
   "calendar": {

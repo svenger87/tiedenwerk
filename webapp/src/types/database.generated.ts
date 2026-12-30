@@ -4190,6 +4190,17 @@ export type Database = {
         }
         Returns: Json
       }
+      register_device: {
+        Args: {
+          p_family_id: string
+          p_hardware_id: string
+          p_name: string
+          p_fingerprint?: string
+          p_user_agent?: string
+          p_is_kiosk?: boolean
+        }
+        Returns: Database["public"]["Tables"]["devices"]["Row"]
+      }
       relative_storage_url: {
         Args: {
           p_url: string

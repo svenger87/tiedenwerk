@@ -15,12 +15,15 @@
  * A scene, a script and an automation are looked into. One that opens
  * something, or that cannot be looked into, asks, and so does a step that
  * itself hands a lock, an alarm or a gate to another integration's service,
- * unless it only arms the alarm. Not covered, because Home Assistant does not
- * say what they do: a switch or a button that happens to drive a door, a step
- * that opens by another way and names none of these itself (a shell or REST
- * command, MQTT, an event, an ID in a variable or a template), and a scene
- * that belongs to a device of its own (a Hue bridge's scenes are the usual
- * case).
+ * unless it only arms the alarm.
+ *
+ * Home Assistant does not say that a switch or a button drives a door, that a
+ * step opens by another way and names none of these itself (a shell or REST
+ * command, MQTT, an event, an ID in a variable or a template), or what is in a
+ * scene that belongs to a device of its own (a Hue bridge's scenes are the
+ * usual case). The family names those itself (lib/ha/pin-entities.ts): every
+ * command to a named one asks, and so does a scene, script or automation that
+ * reaches it. One that nobody named stays unseen.
  */
 
 import { NextResponse } from "next/server";
@@ -29,7 +32,9 @@ import { haWebSocketCommand } from "@/lib/ha-websocket";
 import { haFetch, haUrl, readJsonAtMost, type HaState } from "@/lib/home/ha-client";
 import { getSnapshot } from "@/lib/ha/snapshot";
 import { SCREEN_SERVICES } from "@/lib/ha/allowed-services";
-import { isHarmlessCover, opensSomething, runsOf, type OpeningCall } from "@/lib/ha/opening";
+import { holds, isHarmlessCover, opensSomething, PIN_ENTITY_DOMAINS, reachesNamed, runsOf, type OpeningCall } from "@/lib/ha/opening";
+import { isPinEntities } from "@/lib/ha/pin-entities";
+import { NOT_STEPS } from "@/lib/ha/script-steps";
 import type { SessionContext } from "@/lib/session";
 import { familyHasPin, requirePin } from "@/lib/settings-pin";
 import { SETTINGS_KEYS } from "@/lib/settings-keys";
@@ -40,9 +45,13 @@ const MAX_LOOKUPS = 20;
 const LOOKUP_TIMEOUT_MS = 4_000;
 const MAX_CONFIG_BYTES = 512 * 1024;
 
+const isMissing = (v: unknown) => v === undefined || v === null;
+
 export interface OpeningDeps {
   /** The family's switch. Throws when it cannot be read. */
   switchedOn: (familyId: string) => Promise<boolean>;
+  /** The entities the family named itself; null when they cannot be read. */
+  named: (familyId: string) => Promise<ReadonlySet<string> | null>;
   hasPin: (familyId: string) => Promise<boolean>;
   states: (familyId: string) => Promise<HaState[]>;
   /** What is in a scene, a script or an automation; null when it cannot be asked, or Home Assistant does not say. */
@@ -54,15 +63,22 @@ export interface Connection {
   token: string;
 }
 
-async function switchedOn(familyId: string): Promise<boolean> {
+async function setting(familyId: string, key: string): Promise<unknown> {
   const { data, error } = await createAdminClient()
     .from("settings")
     .select("value")
     .eq("family_id", familyId)
-    .eq("key", SETTINGS_KEYS.haPinToOpen)
+    .eq("key", key)
     .maybeSingle();
   if (error) throw new Error("the PIN setting could not be read");
-  return data?.value === true;
+  return data?.value;
+}
+
+async function named(familyId: string): Promise<ReadonlySet<string> | null> {
+  const stored = await setting(familyId, SETTINGS_KEYS.haPinEntities).catch(() => false);
+  if (isMissing(stored)) return new Set();
+  // A restored backup may hold anything: what is no list is not an empty one.
+  return isPinEntities(stored) ? new Set(stored) : null;
 }
 
 async function contents(connection: Connection | null, entity: HaState): Promise<unknown> {
@@ -89,19 +105,14 @@ async function contents(connection: Connection | null, entity: HaState): Promise
 }
 
 const live: OpeningDeps = {
-  switchedOn,
+  switchedOn: async (familyId) => (await setting(familyId, SETTINGS_KEYS.haPinToOpen)) === true,
+  named,
   hasPin: (familyId) => familyHasPin(familyId),
   states: async (familyId) => (await getSnapshot(familyId)).states,
   contents,
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isMissing = (v: unknown) => v === undefined || v === null;
-/** What is beside a script's steps, not among them: an event's own "action" field is no step. */
-const NOT_STEPS: ReadonlySet<string> = new Set([
-  "trigger", "triggers", "wait_for_trigger", "condition", "conditions", "data", "data_template", "target",
-  "event_data", "event_data_template", "variables", "trigger_variables", "fields", "metadata", "for_each",
-]);
 const SERVICE = /^([a-z0-9_]+)\.([a-z0-9_]+)$/;
 
 /** A device action as the script editor writes it: `{ device_id, domain: "lock", type: "unlock" }`. */
@@ -153,14 +164,18 @@ class Inspection {
   private readonly byId: Map<string, HaState>;
   private readonly seen = new Set<string>();
 
-  constructor(states: HaState[], private readonly lookUp: (entity: HaState) => Promise<unknown>) {
+  constructor(
+    states: HaState[],
+    private readonly named: ReadonlySet<string>,
+    private readonly lookUp: (entity: HaState) => Promise<unknown>,
+  ) {
     this.byId = new Map(states.map((s) => [s.entity_id, s]));
   }
 
   readonly stateOf = (id: string): HaState | undefined => this.byId.get(id);
 
   async opens(call: OpeningCall, depth = 0): Promise<boolean> {
-    if (opensSomething(call, this.stateOf)) return true;
+    if (opensSomething(call, this.stateOf) || reachesNamed(call, this.named, this.stateOf)) return true;
     for (const id of runsOf(call, this.stateOf)) if (await this.runOpens(id, depth)) return true;
     return false;
   }
@@ -185,6 +200,8 @@ class Inspection {
     const members = scene.attributes.entity_id;
     // Not one of Home Assistant's own: it does not say what is in it.
     if (!Array.isArray(members)) return false;
+    // Whichever way the scene turns it: nobody can say which one opens.
+    if (members.some((id) => this.isNamed(String(id)))) return true;
     const relevant = members.map(String).filter((id) => this.canOpen(id));
     if (relevant.length === 0) return false;
     let config: unknown;
@@ -195,6 +212,11 @@ class Inspection {
     }
     const entities = isObject(config) && isObject(config.entities) ? config.entities : null;
     return !entities || relevant.some((id) => this.leavesOpen(id, entities[id]));
+  }
+
+  /** Named by the family, or a group with a named one in it. A word that only looks like an entity is neither. */
+  private isNamed(id: string): boolean {
+    return this.named.has(id) || (this.named.size > 0 && this.byId.has(id) && holds(id, this.named, this.stateOf));
   }
 
   private canOpen(id: string, groups: string[] = []): boolean {
@@ -240,17 +262,23 @@ class Inspection {
       if (await this.opens({ domain, service, entity_id: node.entity_id, service_data }, depth + 1)) return true;
       if (mayOpenByName(domain, service)) {
         const armsOnly = (id: string) => ARMS.test(service) && id.startsWith("alarm_control_panel.");
-        for (const id of namedIn([node.entity_id, ...parts])) if (this.canOpen(id) && !armsOnly(id)) return true;
+        for (const id of namedIn([node.entity_id, ...parts])) if (this.isNamed(id) || (this.canOpen(id) && !armsOnly(id))) return true;
       }
       if (domain === "scene" && service === "apply") {
         const { entities } = data;
         if (inOnePiece !== undefined || !isObject(entities)) return true;
-        if (Object.entries(entities).some(([id, wanted]) => this.canOpen(id.toLowerCase()) && this.leavesOpen(id.toLowerCase(), wanted))) return true;
+        for (const [written, wanted] of Object.entries(entities)) {
+          const id = written.toLowerCase();
+          if (this.isNamed(id) || (this.canOpen(id) && this.leavesOpen(id, wanted))) return true;
+        }
       }
     }
-    if (typeof node.device_id === "string" && typeof node.type === "string" && DEVICE_OPENS[String(node.domain)]?.includes(node.type)) {
-      // As a trigger or a condition ("the lock was unlocked") it opens nothing.
-      if (!("trigger" in node) && !("platform" in node) && !("condition" in node)) return true;
+    // As a trigger or a condition ("the lock was unlocked") it opens nothing.
+    if (typeof node.device_id === "string" && typeof node.type === "string" && !("trigger" in node) && !("platform" in node) && !("condition" in node)) {
+      const domain = String(node.domain);
+      if (DEVICE_OPENS[domain]?.includes(node.type)) return true;
+      // Written with the registry's own id instead of the entity's it does not say which one it is.
+      if (domain !== "script" && reachesNamed({ domain, service: node.type, entity_id: node.entity_id }, this.named, this.stateOf)) return true;
     }
     if (typeof node.scene === "string" && (await this.opens({ domain: "scene", service: "turn_on", entity_id: node.scene }, depth + 1))) return true;
 
@@ -264,23 +292,30 @@ class Inspection {
 
 /** Can this pair open something at all? Everything else goes on without a question or a database read. */
 function worthALook(call: OpeningCall): boolean {
-  return ["lock", "alarm_control_panel", "cover", "scene", "script", "automation", "homeassistant"].includes(call.domain);
+  return ["lock", "alarm_control_panel", "cover", "homeassistant", ...PIN_ENTITY_DOMAINS].includes(call.domain);
 }
 
-/** Whether the call opens something, as far as Home Assistant says. */
+/** Whether the call opens something, as far as Home Assistant or the family's own list says. */
 export async function callOpens(
   call: OpeningCall,
   familyId: string,
   connection: Connection | null,
+  named: ReadonlySet<string> | null,
   deps: Pick<OpeningDeps, "states" | "contents"> = live,
 ): Promise<boolean> {
   // Unlocking and disarming need no look at the house.
   if (opensSomething(call, () => undefined) && (call.domain === "lock" || call.domain === "alarm_control_panel")) return true;
+  // The list is not readable: whatever could be on it, or run something that is, counts as named.
+  if (named === null) {
+    if (call.domain === "homeassistant" || PIN_ENTITY_DOMAINS.includes(call.domain)) return true;
+    named = new Set();
+  }
   // A group or a target that is not clear counts as opening here, so it goes on to the look.
-  if (!opensSomething(call, () => undefined) && runsOf(call, () => undefined).length === 0) return false;
+  const unknown = () => undefined;
+  if (!opensSomething(call, unknown) && !reachesNamed(call, named, unknown) && runsOf(call, unknown).length === 0) return false;
   // Home Assistant not readable: every cover counts as one that opens.
   const states = await deps.states(familyId).catch(() => [] as HaState[]);
-  return new Inspection(states, (entity) => deps.contents(connection, entity)).opens(call);
+  return new Inspection(states, named, (entity) => deps.contents(connection, entity)).opens(call);
 }
 
 /**
@@ -299,7 +334,7 @@ export async function refuseOpening(
   try {
     // A family that has removed its PIN has nothing to be asked for.
     if (!(await deps.switchedOn(session.familyId)) || !(await deps.hasPin(session.familyId))) return null;
-    if (!(await callOpens(call, session.familyId, connection, deps))) return null;
+    if (!(await callOpens(call, session.familyId, connection, await deps.named(session.familyId), deps))) return null;
     return await requirePin(session.familyId, pin);
   } catch {
     // Not knowing whether the PIN is wanted is not permission.

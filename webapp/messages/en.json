@@ -2493,9 +2493,24 @@
       "pinToOpenHeading": "Opening needs the PIN",
       "pinToOpenLabel": "Ask for the PIN",
       "pinToOpenHint": "Unlocking a lock, disarming an alarm and opening a garage door or gate on a screen ask for the settings PIN every time. So do scenes and scripts that do it. Locking, arming and closing never ask.",
-      "pinToOpenLimits": "A cover whose kind Home Assistant doesn't state is treated like a gate; set it to a blind there with \"Show as\". Switches and buttons don't ask, even if they move a door. Nor does a script that opens in another way, for example with a shell or REST command, over MQTT or with an event.",
+      "pinToOpenLimits": "A cover whose kind Home Assistant doesn't state is treated like a gate; set it to a blind there with \"Show as\". Home Assistant doesn't say that a switch or a button moves a door, or that a script opens with a shell or REST command, over MQTT or with an event. Name those yourself below, once this is on.",
       "pinToOpenNoPin": "This needs a settings PIN first.",
-      "pinToOpenSetPin": "Set a PIN"
+      "pinToOpenSetPin": "Set a PIN",
+      "pinEntitiesHeading": "Also ask for the PIN for…",
+      "pinEntitiesHint": "Switches, buttons, scripts, scenes and automations that open something without Home Assistant saying so. Every command to them then asks, whichever way it turns them, and so does a scene, script or automation that uses them.",
+      "pinEntitiesGone": "Home Assistant doesn't know this any more. If it was renamed there, add it again under its new name: until then it doesn't ask.",
+      "pinEntitiesDamaged": "The saved list is damaged. To be safe, every switch, button, script, scene and automation asks for the PIN for now. What could still be read is shown here: save it again, then add what is missing.",
+      "pinEntitiesSaveAgain": "Save the list again",
+      "pinEntitiesRemove": "Take {name} off the list",
+      "pinEntitiesPick": "Add an entity",
+      "pinEntitiesKinds": "Locks, alarms and gates ask without being listed.",
+      "pinEntitiesFull": "The list is full: at most {max}.",
+      "pinEntitiesSearch": "Search by name or ID",
+      "pinEntitiesNone": "Choose…",
+      "pinEntitiesMore": "+{count} more",
+      "pinSuggestionsHeading": "Do these open something?",
+      "pinSuggestionsHint": "These scripts run a shell or REST command, send something over MQTT or fire an event. Tiedenwerk can't see what happens then. Add the ones that open a door or a gate.",
+      "pinSuggestionsAdd": "Ask for the PIN for {name}"
     },
     "homeassistantRooms": {
       "backAria": "Back",
@@ -4777,7 +4792,7 @@
       "theme_festivals": "festivals, Christmas, Advent, St Nicholas, Nikolaus, St Martin, lanterns, sleigh, Santa, decorations, holidays, seasonal, New Year's Eve, fireworks, confetti",
       "navigation_notification-bell": "bell, notifications, unread, dot, count, badge, hide, navigation bar",
       "notifications_overview": "overview, list, look up, unread, mark all read, bell, this device",
-      "homeassistant_pin-to-open": "PIN, lock, door, unlock, garage, gate, alarm, disarm, child lock"
+      "homeassistant_pin-to-open": "PIN, lock, door, unlock, garage, gate, alarm, disarm, child lock, switch, button, script"
     }
   },
   "calendar": {

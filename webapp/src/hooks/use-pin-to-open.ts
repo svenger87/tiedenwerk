@@ -21,6 +21,7 @@ export function usePinToOpen(): (call: OpeningCall, attributes?: Record<string, 
   const familyId = useFamilyStore((s) => s.family?.id);
   const connected = isHaConnected(useHomeAssistantStatus().data);
   const { data: on } = useSetting<unknown>(SETTINGS_KEYS.haPinToOpen, null, { enabled: connected });
+  const { data: named } = useSetting<unknown>(SETTINGS_KEYS.haPinEntities, null, { enabled: connected && on === true });
   const { data: pin } = useQuery({
     queryKey: ["pin-status", familyId],
     queryFn: async (): Promise<{ set: boolean }> => {
@@ -34,7 +35,15 @@ export function usePinToOpen(): (call: OpeningCall, attributes?: Record<string, 
   // The rule is only fetched for a family that uses it.
   const rule = useOnDemand(openingRule, asks);
   return useCallback(
-    (call, attributes) => asks && !!rule?.opensSomething(call, (id) => (attributes ? { entity_id: id, attributes } : undefined)),
-    [asks, rule],
+    (call, attributes) => {
+      if (!asks || !rule) return false;
+      // Named by the family, by the server's own rule. What is in a group only the server sees: here it counts as empty.
+      if (Array.isArray(named)) {
+        const list = new Set(named.filter((id) => typeof id === "string"));
+        if (rule.reachesNamed(call, list, (id) => ({ entity_id: id, attributes: { entity_id: [] } }))) return true;
+      }
+      return rule.opensSomething(call, (id) => (attributes ? { entity_id: id, attributes } : undefined));
+    },
+    [asks, named, rule],
   );
 }

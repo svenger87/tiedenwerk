@@ -34,6 +34,7 @@ test.describe("the number pad before something opens", () => {
   let failures: string[];
   let on: boolean;
   let pinSet: boolean;
+  let named: string[] | undefined;
   let answer: (pin: string | undefined) => Response;
   let action: Action;
   const realFetch = globalThis.fetch;
@@ -45,6 +46,7 @@ test.describe("the number pad before something opens", () => {
     failures = [];
     on = true;
     pinSet = true;
+    named = undefined;
     answer = (pin) => (pin === "4711" ? Response.json({ success: true }) : refused(pin ? "pin_wrong" : "pin_required"));
     useFamilyStore.setState({ family: { id: FAMILY, name: "Test" } as Family });
     (toast as { error: unknown }).error = (message: unknown) => void failures.push(String(message));
@@ -58,7 +60,7 @@ test.describe("the number pad before something opens", () => {
       if (url.includes("/api/session/token")) return Response.json({ token: "t", expiresAt: Math.floor(Date.now() / 1000) + 3600, session: "ok" });
       if (url.startsWith("/api/pin")) return Response.json({ set: pinSet });
       if (url.startsWith("/api/settings")) return Response.json({ value: { url: "http://ha.local", access_token: "••••" } });
-      if (url.includes("/settings")) return Response.json(settingRows(url, (key) => (key === "ha_pin_to_open" ? on : undefined)));
+      if (url.includes("/settings")) return Response.json(settingRows(url, (key) => (key === "ha_pin_to_open" ? on : key === "ha_pin_entities" ? named : undefined)));
       return Response.json({ error: "not stubbed" }, { status: 404 });
     }) as typeof fetch;
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -156,6 +158,47 @@ test.describe("the number pad before something opens", () => {
     expect(await done).toBe(true);
     expect(calls.map((c) => c.pin)).toEqual([undefined, "4711"]);
     expect(failures).toEqual([]);
+  });
+
+  const list = async (ids: string[]) => {
+    named = ids;
+    await client.invalidateQueries();
+    await until(() => client.getQueryCache().getAll().some((q) => q.queryKey.includes("ha_pin_entities") && Array.isArray(q.state.data)));
+    await dom.wait(50);
+  };
+
+  test("a listed script asks to start and can be stopped without the PIN, as the server has it", async () => {
+    await list(["script.gate"]);
+    const done = run("script.gate", "script", "turn_on");
+    await type("4711");
+    expect(await done).toBe(true);
+    expect(calls.map((c) => c.pin)).toEqual(["4711"]);
+    answer = () => Response.json({ success: true });
+    const stopped = run("script.gate", "script", "turn_off");
+    await until(() => calls.length === 2 || !!pad());
+    expect(pad()).toBeNull();
+    expect(await stopped).toBe(true);
+    expect(calls[1]).toMatchObject({ domain: "script", service: "turn_off", entity_id: "script.gate" });
+    expect(calls[1].pin).toBeUndefined();
+  });
+
+  test("what is in a group is left to the server: the pad comes up when it asks, not before", async () => {
+    await list(["switch.gate"]);
+    const done = run("switch.drive", "switch", "turn_on");
+    await type("4711");
+    expect(await done).toBe(true);
+    expect(calls.map((c) => c.pin)).toEqual([undefined, "4711"]);
+  });
+
+  test("what the family put on its list brings the pad up at once, its neighbour does not", async () => {
+    await list(["switch.gate"]);
+    const done = run("switch.gate", "switch", "turn_off");
+    await type("4711");
+    expect(await done).toBe(true);
+    expect(calls.map((c) => c.pin)).toEqual(["4711"]);
+    answer = () => Response.json({ success: true });
+    expect(await run("switch.lamp", "switch", "turn_off")).toBe(true);
+    expect(pad()).toBeNull();
   });
 
   test("too many wrong tries say how long to wait; what Home Assistant refuses is said as always", async () => {

@@ -5,8 +5,12 @@
  * the same rule to put the number pad up straight away). Locking, arming,
  * closing and stopping are never among them.
  *
- * Pure, and small: it is in the browser too.
+ * Pure, and small: it is in the browser too, fetched on its own, so it
+ * imports nothing.
  */
+
+/** What a family can name for the PIN (lib/ha/pin-entities.ts). Locks, alarms and covers are recognised without. */
+export const PIN_ENTITY_DOMAINS: readonly string[] = ["automation", "button", "input_boolean", "input_button", "scene", "script", "switch"];
 
 /** What a cover's `device_class` says when it is a plain window covering. */
 const HARMLESS_COVERS: ReadonlySet<string> = new Set(["awning", "blind", "curtain", "damper", "shade", "shutter"]);
@@ -138,4 +142,44 @@ export function runsOf(call: OpeningCall, stateOf: StateOf): string[] {
   if (domain === "script" && !["turn_on", "turn_off", "toggle", "reload"].includes(service)) return [`script.${service}`];
   if (!runsNamed(call)) return [];
   return reached(call, stateOf).ids.filter((id) => ["scene", "script"].includes(domainOf(id)) || (domain === "automation" && domainOf(id) === "automation"));
+}
+
+/** Stopping a script opens nothing; the scene services beside turn_on set nothing in the house, but for apply, whose content is looked at. */
+const NO_USE: ReadonlySet<string> = new Set(["script.turn_off", "scene.apply", "scene.create", "scene.delete"]);
+
+/** The kinds a Home Assistant group helper can stand for: `switch.garden` may be three switches. */
+const HAS_MEMBERS: ReadonlySet<string> = new Set(["group", "switch", "button"]);
+
+/**
+ * Does this call reach an entity the family has named for the PIN
+ * (lib/ha/pin-entities.ts), itself or in a group? Whichever way it turns it:
+ * nobody can say which one opens. A target that is not named one by one (an
+ * area, "all", a template), or a group whose members are not known, counts
+ * when something of the kind it moves is on the list.
+ *
+ * What is in a scene, a script or an automation is the server's to look up.
+ */
+export function reachesNamed(call: OpeningCall, named: ReadonlySet<string>, stateOf: StateOf): boolean {
+  const { domain, service } = call;
+  if (domain === "script" && !["turn_on", "turn_off", "toggle", "reload"].includes(service)) return named.has(`script.${service}`);
+  // Home Assistant's own kinds of device reach entities of their kind only.
+  const any = domain === "homeassistant" && ["turn_on", "turn_off", "toggle"].includes(service);
+  if (!any && (!PIN_ENTITY_DOMAINS.includes(domain) || NO_USE.has(`${domain}.${service}`) || service === "reload")) return false;
+  const watched = new Set([...named].filter((id) => any || domainOf(id) === domain));
+  if (watched.size === 0) return false;
+
+  const { ids, unclear } = callTargets(call);
+  return unclear || ids.some((id) => holds(id, watched, stateOf));
+}
+
+/** Is this one of `watched`, or a group with one of them in it? A group that is not known may be. */
+export function holds(id: string, watched: ReadonlySet<string>, stateOf: StateOf, seen: Set<string> = new Set()): boolean {
+  if (watched.has(id)) return true;
+  if (!HAS_MEMBERS.has(domainOf(id)) || seen.has(id)) return false;
+  seen.add(id);
+  const state = stateOf(id);
+  if (!state) return domainOf(id) === "group" || [...watched].some((other) => domainOf(other) === domainOf(id));
+  const inside = state.attributes.entity_id;
+  if (Array.isArray(inside)) return inside.some((member) => holds(String(member), watched, stateOf, seen));
+  return domainOf(id) === "group";
 }

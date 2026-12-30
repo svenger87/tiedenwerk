@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
     .select("*")
     .eq("family_id", family.id)
     .eq("hardware_id", hardwareId)
-    // Two joins at the same moment leave two rows: the first one is the device.
+    // Two joins at the same moment used to leave two rows: the first one is the device.
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -144,20 +144,20 @@ export async function POST(request: NextRequest) {
     if (seenError) console.error("[session/join] could not note the device's last visit:", seenError.message);
     device = row;
   } else {
+    // Not a plain insert: another join of this device may have come in since the
+    // look above, and then its entry is the answer (migration 165).
     const { data: created, error: deviceError } = await db
-      .from("devices")
-      .insert({
-        family_id: family.id,
-        name: body.deviceName?.trim() || "Unknown device",
-        hardware_id: hardwareId,
-        fingerprint: body.fingerprint ?? null,
-        user_agent: userAgent,
+      .rpc("register_device", {
+        p_family_id: family.id,
+        p_hardware_id: hardwareId,
+        p_name: body.deviceName?.trim() || "Unknown device",
+        p_fingerprint: body.fingerprint ?? undefined,
+        p_user_agent: userAgent ?? undefined,
         // "This is the wall screen" on the join page, for a new device only: a
         // known one keeps what a parent chose in Settings, behind the PIN
         // (api/devices/[id]/kiosk).
-        ...(body.wallScreen === true ? { is_kiosk: true } : {}),
+        p_is_kiosk: body.wallScreen === true,
       })
-      .select()
       .single();
     if (deviceError) {
       console.error("[session/join] could not register the device:", deviceError.message);

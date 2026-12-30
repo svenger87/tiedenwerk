@@ -352,6 +352,7 @@ test.describe("guards", () => {
     "app/settings/notifications/page.tsx": { count: 1, why: "the help box" },
     "app/settings/photos/page.tsx": { count: 1, why: "the help box" },
     "app/settings/pocket-money/page.tsx": { count: 2, why: "one card per child's account, and that account's requests" },
+    "components/settings/pin-entities.tsx": { count: 2, why: "the list and its suggestions, inside the card of Opening needs the PIN, whose entry finds them" },
     "components/pocket-money/rewards-settings.tsx": { count: 1, why: "the reward requests inbox, there only while one waits" },
     "app/settings/schedule/page.tsx": { count: 1, why: "the empty state shown before any child exists" },
     "app/settings/screensaver/page.tsx": { count: 1, why: "the help box" },

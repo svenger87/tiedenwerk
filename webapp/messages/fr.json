@@ -2493,9 +2493,24 @@
       "pinToOpenHeading": "Ouvrir avec le code PIN",
       "pinToOpenLabel": "Demander le code PIN",
       "pinToOpenHint": "Déverrouiller une serrure, désarmer une alarme et ouvrir un garage ou un portail sur un écran demandent à chaque fois le code PIN des paramètres, tout comme les scènes et les scripts qui le font. Verrouiller, armer et fermer ne le demandent jamais.",
-      "pinToOpenLimits": "Un volet dont Home Assistant n'indique pas le type est traité comme un portail ; « Afficher comme » permet d'y indiquer un store. Les interrupteurs et les boutons ne demandent rien, même s'ils actionnent une porte. Un script qui ouvre autrement ne demande rien non plus, par exemple avec une commande shell ou REST, par MQTT ou par un événement.",
+      "pinToOpenLimits": "Un volet dont Home Assistant n'indique pas le type est traité comme un portail ; « Afficher comme » permet d'y indiquer un store. Home Assistant ne dit pas qu'un interrupteur ou un bouton actionne une porte, ni qu'un script ouvre par une commande shell ou REST, par MQTT ou par un événement. Indiquez-les vous-même ci-dessous, une fois l'option activée.",
       "pinToOpenNoPin": "Il faut d'abord un code PIN des paramètres.",
-      "pinToOpenSetPin": "Définir un code PIN"
+      "pinToOpenSetPin": "Définir un code PIN",
+      "pinEntitiesHeading": "Demander aussi le code PIN pour…",
+      "pinEntitiesHint": "Les interrupteurs, boutons, scripts, scènes et automatisations qui ouvrent quelque chose sans que Home Assistant le dise. Chaque commande qui leur est envoyée demande alors le code PIN, dans un sens comme dans l'autre, tout comme une scène, un script ou une automatisation qui les utilise.",
+      "pinEntitiesGone": "Home Assistant ne connaît plus cette entité. Si elle y a été renommée, ajoutez-la de nouveau sous son nouveau nom : d'ici là, elle ne demande pas le code PIN.",
+      "pinEntitiesDamaged": "La liste enregistrée est endommagée. Par sécurité, chaque interrupteur, bouton, script, scène et automatisation demande le code PIN pour l'instant. Ce qui a pu être lu s'affiche ici : enregistrez-le de nouveau, puis ajoutez ce qui manque.",
+      "pinEntitiesSaveAgain": "Enregistrer de nouveau la liste",
+      "pinEntitiesRemove": "Retirer {name} de la liste",
+      "pinEntitiesPick": "Ajouter une entité",
+      "pinEntitiesKinds": "Les serrures, les alarmes et les portails demandent le code PIN sans être dans la liste.",
+      "pinEntitiesFull": "La liste est pleine : {max} au maximum.",
+      "pinEntitiesSearch": "Rechercher par nom ou ID",
+      "pinEntitiesNone": "Choisir…",
+      "pinEntitiesMore": "+{count} de plus",
+      "pinSuggestionsHeading": "Certains ouvrent-ils quelque chose ?",
+      "pinSuggestionsHint": "Ces scripts lancent une commande shell ou REST, envoient un message MQTT ou déclenchent un événement. Tiedenwerk ne voit pas ce qui se passe ensuite. Ajoutez ceux qui ouvrent une porte ou un portail.",
+      "pinSuggestionsAdd": "Demander le code PIN pour {name}"
     },
     "homeassistantRooms": {
       "backAria": "Retour",
@@ -4777,7 +4792,7 @@
       "theme_festivals": "fêtes, Noël, Avent, Saint-Nicolas, Saint-Martin, lanternes, traîneau, Père Noël, décorations, festif, Saint-Sylvestre, feu d'artifice, confettis",
       "navigation_notification-bell": "cloche, notifications, non lues, point, compteur, badge, masquer, barre de navigation",
       "notifications_overview": "aperçu, liste, consulter, non lues, tout marquer comme lu, cloche, cet appareil",
-      "homeassistant_pin-to-open": "PIN, serrure, porte, déverrouiller, garage, portail, alarme, désarmer"
+      "homeassistant_pin-to-open": "PIN, serrure, porte, déverrouiller, garage, portail, alarme, désarmer, interrupteur, bouton, script"
     }
   },
   "calendar": {
