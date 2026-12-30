@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { POST as syncNow } from "../src/app/api/google/sync/route";
 import { familyMembers, familyPersonIds, syncedEventPersonId } from "../src/lib/google-sync-person";
 import type { PersonMappingRule } from "../src/lib/calendar-person-matcher";
 import type { TaskDb } from "../src/lib/integration-tasks";
-import { codeOnly } from "./source-helpers";
+import { connectGoogle, googleItem, withGoogleAccount } from "./helpers/google-account";
+import { FAMILY, OTHER_FAMILY, routeRequest, withTableDb } from "./helpers/table-db";
 
 /**
  * Google sync reads an event's assignee from the private extended property
@@ -74,6 +74,8 @@ test.describe("the family's people", () => {
 });
 
 test.describe("who a synced Google event is for", () => {
+  const db = withTableDb();
+  const google = withGoogleAccount();
   const base = { calendarPersonId: undefined, title: "Dentist", mappingRules: [] as PersonMappingRule[] };
   const people = new Set([MIA, DAD]);
 
@@ -107,18 +109,24 @@ test.describe("who a synced Google event is for", () => {
     expect(syncedEventPersonId({ ...base, fromGoogle: undefined, familyPeople: people, title: "Mia eye appointment" })).toBeUndefined();
   });
 
-  test("the Google sync uses it, with the family's people loaded for the family being synced", () => {
-    // The cron and "Sync now" both run lib/google-calendar-sync.ts.
-    const source = codeOnly(readFileSync(join(__dirname, "..", "src", "lib", "google-calendar-sync.ts"), "utf8"));
-    expect(source).toContain("familyPersonIds(db, familyId)");
-    expect(source).toContain("familyMembers(db, familyId)");
-    expect(source).toContain("people: familyMembersList");
-    expect(source).toContain("syncedEventPersonId({");
-    expect(source).not.toMatch(/let personId = event\.extendedProperties/);
-    for (const [file, family] of [[["google", "sync", "route.ts"], "familyId: family_id"], [["cron", "google-sync", "route.ts"], "familyId,"]] as const) {
-      const route = codeOnly(readFileSync(join(__dirname, "..", "src", "app", "api", ...file), "utf8"));
-      const call = route.slice(route.indexOf("syncGoogleCalendarEvents({"));
-      expect(call.slice(0, call.indexOf("})")), file.join("/")).toContain(family);
-    }
+  test("\"Sync now\" gives an event to a person of the family being synced, never to another family's", async () => {
+    connectGoogle(db, ["g-1"], { mapping_rules: RULES });
+    db.tables.calendars = [{ id: "cal-1", family_id: FAMILY, google_calendar_id: "g-1", name: "Familie", person_id: null }];
+    db.tables.people = [
+      { id: MIA, family_id: FAMILY, name: "Mia", deleted_at: null },
+      { id: DAD, family_id: FAMILY, name: "Dad", deleted_at: null },
+      { id: OTHER_CHILD, family_id: OTHER_FAMILY, name: "Zoe", deleted_at: null },
+    ];
+    const named = (person_id: string) => ({ extendedProperties: { private: { person_id } } });
+    google.pages["g-1"] = [[
+      googleItem("a", "Dentist", 1, named(MIA)),
+      googleItem("b", "Dentist", 1, named(OTHER_CHILD)),
+      googleItem("c", "Football practice", 1, named(OTHER_CHILD)),
+      googleItem("d", "Mia eye appointment"),
+      googleItem("e", "Zoe visits"),
+    ]];
+    const res = await syncNow(routeRequest("POST", "/api/google/sync", { family_id: FAMILY }));
+    expect(res.status).toBe(200);
+    expect(Object.fromEntries(db.rows("events").map((e) => [e.google_event_id, e.person_id]))).toEqual({ a: MIA, b: null, c: DAD, d: MIA, e: null });
   });
 });
