@@ -143,8 +143,6 @@ function fakeDb(over: Partial<Record<string, Row[]>> = {}, opts: {
   return { db, log, tables };
 }
 
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8");
-
 // ── GET /rewards ────────────────────────────────────────────────────────────
 
 test.describe("GET /rewards: points, creature stages, the catalogue and what waits", () => {
@@ -412,31 +410,14 @@ test.describe("the notifier is part of every ask and every decision", () => {
     const throwing: RewardNotifier = { requested: async () => { throw new Error("push down"); }, decided: async () => { throw new Error("push down"); } };
     expect((await requestRedemption(ok.db, { familyId: FAMILY, personId: MIA, rewardId: MINECRAFT, deviceId: null }, throwing)).status).toBe(201);
   });
-
-  test("every route that asks or decides passes the live notifier", () => {
-    for (const path of [
-      "src/app/api/rewards/redemptions/route.ts",
-      "src/app/api/rewards/redemptions/[id]/route.ts",
-      "src/app/api/integration/v1/rewards/requests/route.ts",
-    ]) {
-      expect(read(...path.split("/")), path).toMatch(/liveRewardNotifier\(db\)/);
-    }
-  });
 });
 
 // ── scopes ──────────────────────────────────────────────────────────────────
 
 test.describe("scopes: reading is family:read, asking is pocket_money:write, approving is nobody's", () => {
-  const routes = join(__dirname, "..", "src", "app", "api", "integration", "v1", "rewards");
-
-  test("each route names exactly its scope", () => {
-    const list = read("src", "app", "api", "integration", "v1", "rewards", "route.ts");
-    const ask = read("src", "app", "api", "integration", "v1", "rewards", "requests", "route.ts");
-    expect(list.match(/withIntegrationAuth\(request, "([a-z_:]+)"/g)).toEqual(['withIntegrationAuth(request, "family:read"']);
-    expect(list).not.toMatch(/export async function (POST|PATCH|DELETE)/);
-    expect(ask.match(/withIntegrationAuth\(request, "([a-z_:]+)"/g)).toEqual(['withIntegrationAuth(request, "pocket_money:write"']);
-    expect(ask).not.toMatch(/export async function (GET|PATCH|DELETE)/);
-    expect(readdirSync(routes).sort()).toEqual(["requests", "route.ts"]);
+  // The routes' own scopes, keys, budget and pushes are in assistant-money-routes.spec.ts.
+  test("there is no other route for a token", () => {
+    expect(readdirSync(join(__dirname, "..", "src", "app", "api", "integration", "v1", "rewards")).sort()).toEqual(["requests", "route.ts"]);
   });
 
   test("a family:read token cannot ask; a pocket_money:write token can, and family:read alone reads", async () => {
@@ -473,36 +454,6 @@ test.describe("scopes: reading is family:read, asking is pocket_money:write, app
       const src = readFileSync(f, "utf8");
       expect(src, f).not.toMatch(/decide_point_redemption|decideRedemption/);
     }
-    // The one place that decides is the session route, behind the settings PIN: a Settings
-    // unlock, or the PIN sent with that request (requireUnlockOrPin, which begins with
-    // requireSettingsUnlock). A token never reaches it: it takes a device session only.
-    const decide = read("src", "app", "api", "rewards", "redemptions", "[id]", "route.ts");
-    expect(decide).toContain("await requireSession(request)");
-    expect(decide).not.toMatch(/requireIntegrationAuth|requireAnyAuth/);
-    expect(decide).toContain("await requireUnlockOrPin(auth.session, body?.pin)");
-    const lib = read("src", "lib", "settings-pin.ts");
-    expect(lib.slice(lib.indexOf("export async function requireUnlockOrPin"))).toMatch(
-      /const locked = await requireSettingsUnlock\(session, [^)]*\);\s*if \(!locked\) return null;/,
-    );
-  });
-
-  test("an assistant's asks spend its edit budget, after a replay is answered and before anything is asked", () => {
-    const ask = read("src", "app", "api", "integration", "v1", "rewards", "requests", "route.ts");
-    const spend = ask.indexOf("const limited = destructiveLimitResponse(context);");
-    expect(spend).toBeGreaterThan(-1);
-    expect(ask.match(/destructiveLimitResponse\(context\)/g)).toHaveLength(1);
-    // Inside withIdempotency, which answers a replay (free) without running this ...
-    expect(spend).toBeGreaterThan(ask.indexOf("await withIdempotency("));
-    // ... and before the request is made.
-    expect(spend).toBeLessThan(ask.indexOf("return requestReward("));
-    expect(ask.slice(spend)).toMatch(/^const limited = destructiveLimitResponse\(context\);\s*if \(limited\) \{\s*return \{/);
-  });
-
-  test("a replay with the same key answers the same request; only a 201 is remembered", () => {
-    const ask = read("src", "app", "api", "integration", "v1", "rewards", "requests", "route.ts");
-    expect(ask).toContain("validateIdempotencyKey(");
-    expect(ask).toContain('fingerprintRequest("rewards/requests", body)');
-    expect(ask).toContain("remember: (r) => r.status === 201");
   });
 });
 
