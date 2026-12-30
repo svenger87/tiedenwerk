@@ -77,7 +77,8 @@ test.describe("the players on the idle screen", () => {
       if (timer && typeof timer === "object" && "live" in timer) timer.live = false;
       else real.clearTimeout(timer as Parameters<typeof clearTimeout>[0]);
     }) as typeof clearTimeout;
-    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    // Without its own five-minute clean-up, which it sets or not depending on what loaded it first.
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
     dom = await domRender();
     for (const key of Object.keys(require.cache)) {
       if (/[\\/]@radix-ui[\\/]|[\\/]src[\\/](components|hooks)[\\/]/.test(key)) delete require.cache[key];
