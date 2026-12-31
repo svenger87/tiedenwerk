@@ -116,8 +116,8 @@ Tapping the screensaver doesn't dismiss it when a news modal is open — only th
 While music plays, the screensaver shows it: cover, room, song, artist, how far the song is, and the buttons the player supports. That is the heart, back, pause, next and the volume.
 
 - **It works without waking the screen.** Tap pause or drag the volume and the photos stay. A tap beside the card wakes the screen as usual, and so does the presence sensor.
-- **Volume:** a tap on the speaker symbol shows the slider in place of the buttons. The tick brings the buttons back; so do six seconds without a touch.
-- **Several players:** the one started last is the large card. The others are rows under it with volume and pause. Those without room are counted in a "+2 more" line. Speakers that only play along with another come last.
+- **Volume:** the slider stands beside the buttons where the card is wide enough. Elsewhere a tap on the speaker symbol shows it in place of the buttons; the tick brings the buttons back, and so do six seconds without a touch.
+- **Several players:** the one started last is the large card. The others are rows under it with volume and pause, and with back and next where there is room. Those without room are counted in a "+2 more" line. Speakers that only play along with another come last.
 - **Pausing on the card keeps it in place.** With several players, the one you paused here stays where it is, so that a second tap goes on with the same one.
 - **Small screens:** the events and the news give way first. A quote, a trivia question or the pinned note that then still has no room is left out while music plays. On a very small screen without room for a card, there is none.
 - **It comes and goes by itself.** After a pause or a stop the card stays for five minutes, if the player can go on from there. While nothing plays there is none, and the night clock never has one.

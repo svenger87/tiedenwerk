@@ -156,6 +156,14 @@ station says what it is playing. Music Assistant looks the song up by its title
 and artist, and a message tells you which one was saved: it may be another
 recording. When no song can be told, there is no heart.
 
+**The cover on the radio.** A station's stream names the song but has no picture of
+it. Tiedenwerk therefore has Music Assistant look each song up once in your music
+sources. If one has a song with the same title and artist, its cover is shown;
+otherwise you see the station's own picture. While a station plays, this is one search
+per song, in the services connected to Music Assistant. A station has no next
+song, so back and next change the station instead: they go through the stations you
+marked with the heart. With fewer than two of those there are no such buttons.
+
 ### Add radio stations
 
 Music Assistant finds only the stations its sources know. If searching for your
