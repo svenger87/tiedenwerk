@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getLocale } from "next-intl/server";
+import { createAdminClient } from "@/lib/db/server";
 import { getMergedSetting } from "@/lib/integration-secrets";
 import { familyMatchesSession, requireSession } from "@/lib/require-session";
 import { readImmichAlbumAssets, type ImmichAsset } from "@/lib/immich/album-assets";
+import { immichPlaceNames } from "@/lib/immich/place-names";
 import { readImmichRandomAssets } from "@/lib/immich/random-assets";
+import { photoPlaceNamesOn, type ScreensaverSettings } from "@/types/screensaver";
 
 interface ImmichSettings {
   url: string;
@@ -93,6 +97,24 @@ export async function GET(request: NextRequest) {
       assets = assets.slice(0, limit);
     }
 
+    // Whether this family turned place names on (Settings -> Screensaver;
+    // off until then). Off, no position is sent to a geocoder and no
+    // place is named, as on the iCloud route.
+    const db = createAdminClient();
+    const { data: saverData } = await db
+      .from("settings")
+      .select("value")
+      .eq("family_id", familyId)
+      .eq("key", "screensaver")
+      .maybeSingle();
+    const placeNames = photoPlaceNamesOn(
+      (saverData as { value: ScreensaverSettings | null } | null)?.value,
+    );
+
+    // The place each photo was taken, as a name alone: the position Immich
+    // holds never leaves the server.
+    const names = await immichPlaceNames(assets, placeNames, () => getLocale());
+
     // Build photo URLs (using proxy to handle authentication)
     const photos = assets.map((asset) => ({
       id: asset.id,
@@ -101,6 +123,7 @@ export async function GET(request: NextRequest) {
       fileName: asset.originalFileName,
       date: asset.localDateTime,
       isFavorite: asset.isFavorite,
+      locationName: names.get(asset.id) ?? null,
     }));
 
     return NextResponse.json({ photos });

@@ -32,6 +32,39 @@ export interface ImmichAsset {
   originalFileName: string;
   localDateTime: string;
   isFavorite: boolean;
+  /**
+   * The EXIF Immich extracted: always in the album details of v1/v2, in a
+   * search answer only when asked for (`withExif`). The position stays on
+   * the server (lib/immich/place-names.ts).
+   */
+  exifInfo?: {
+    latitude?: number | null;
+    longitude?: number | null;
+    city?: string | null;
+    state?: string | null;
+    country?: string | null;
+  } | null;
+}
+
+/** An asset's position, or null when Immich holds none for it. */
+export function immichAssetPosition(asset: ImmichAsset): { lat: number; lng: number } | null {
+  const lat = asset.exifInfo?.latitude;
+  const lng = asset.exifInfo?.longitude;
+  return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng)
+    ? { lat, lng }
+    : null;
+}
+
+/**
+ * The place as Immich itself named it — "Malibu, United States" — or null.
+ * The fallback when the board's own geocoder cannot name the position in
+ * time; Immich resolved it when the photo was imported.
+ */
+export function immichAssetPlaceLabel(asset: ImmichAsset): string | null {
+  const place = asset.exifInfo?.city?.trim() || asset.exifInfo?.state?.trim() || null;
+  const country = asset.exifInfo?.country?.trim() || null;
+  if (place && country && place.toLowerCase() !== country.toLowerCase()) return `${place}, ${country}`;
+  return place ?? country;
 }
 
 /** Immich's own ceiling for `size` on search/metadata. */
@@ -76,7 +109,7 @@ export async function readImmichAlbumAssets(
   const assetCount = typeof album.assetCount === "number" ? album.assetCount : 0;
   const listed = Array.isArray(album.assets) ? album.assets : null;
 
-  // v1/v2: the details list the whole album.
+  // v1/v2: the details list the whole album, each asset with its EXIF.
   if (listed && listed.length >= assetCount) return listed;
   if (assetCount === 0) return listed ?? [];
 
@@ -90,7 +123,7 @@ export async function readImmichAlbumAssets(
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      body: JSON.stringify({ albumIds: [albumId], type: "IMAGE", page, size: PAGE_SIZE }),
+      body: JSON.stringify({ albumIds: [albumId], type: "IMAGE", page, size: PAGE_SIZE, withExif: true }),
     });
 
     if (serverFailed(searchResponse) && !listed) {
