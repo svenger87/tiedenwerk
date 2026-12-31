@@ -9,6 +9,7 @@ import { artworkSrc } from "@/components/media/artwork-src";
 import { PlayingHeart } from "@/components/media/playing-heart";
 import { RepeatButton, ShuffleButton } from "@/components/media/player-order";
 import { MediaBrowseSheet, MusicPicker } from "@/components/media/on-demand";
+import { PlayerChoices } from "@/components/media/player-choices";
 import { clock as fmt, interpolatedPosition } from "@/components/media/progress";
 import { useHomePlayer } from "@/components/media/use-home-player";
 import { usePlayerControls } from "@/hooks/use-player-controls";
@@ -20,7 +21,7 @@ import { HomeMediaVolume } from "./media-volume";
 import { TOUCH, useShrinkStep } from "./rest-shared";
 
 interface Step {
-  /** The devices playing, to switch between, when there are several. */
+  /** All devices, to change to another, when there are several. */
   switcher: boolean;
   artwork: boolean;
   /** Lines of text: the device, the track, the artist. */
@@ -59,8 +60,8 @@ function Player({
   state: reported,
   familyId,
   box,
-  choices,
   players,
+  states,
   activeId,
   resting,
   onSelect,
@@ -70,8 +71,8 @@ function Player({
   state: MediaPlayerState;
   familyId: string;
   box: HomeWidgetProps["box"];
-  choices: string[];
   players: MediaPlayer[];
+  states: Record<string, MediaPlayerState>;
   activeId: string;
   /** There without playing: nothing to skip or turn down, but music to choose, also in a small box. */
   resting: boolean;
@@ -105,7 +106,7 @@ function Player({
 
   const ref = useRef<HTMLDivElement>(null);
   const caps = state.capabilities.join();
-  const index = useShrinkStep(ref, STEPS.length, [box.width, box.height, player.id, caps, choices.length, Boolean(state.artworkUrl), Boolean(secondLine), low]);
+  const index = useShrinkStep(ref, STEPS.length, [box.width, box.height, player.id, caps, players.length, Boolean(state.artworkUrl), Boolean(secondLine), low]);
   const step = STEPS[index];
   const volumeRow = hasVolume && Boolean(step.volume);
   const volumeInPlace = hasVolume && !volumeRow && step.controls === "all" && volumeOpen;
@@ -144,24 +145,8 @@ function Player({
   return (
     <HomeCard ref={ref} testId="home-media" step={index} className={`gap-[0.4em] ${isUnavailable ? "opacity-50" : ""}`}>
       {step.header && <HomeCardHeader icon={Music} title={t("title")} />}
-      {step.switcher && choices.length > 1 && (
-        <div className="flex shrink-0 gap-[0.3em]">
-          {choices.map((id) => {
-            const p = players.find((x) => x.id === id);
-            if (!p) return null;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={id === activeId}
-                onClick={() => onSelect(id)}
-                className={`${TOUCH} shrink-0 rounded-full px-[0.7em] home-meta ${id === activeId ? "bg-primary text-primary-foreground" : "bg-muted"}`}
-              >
-                {p.nickname}
-              </button>
-            );
-          })}
-        </div>
+      {step.switcher && (
+        <PlayerChoices players={players} states={states} activeId={activeId} onSelect={onSelect} className="shrink-0 gap-[0.3em]" buttonClassName={`${TOUCH} justify-center px-[0.7em] home-meta`} />
       )}
       <div className="flex min-w-0 shrink-0 items-center gap-[0.5em]">
         {step.artwork && (
@@ -261,7 +246,7 @@ function Player({
  */
 export function MediaHomeWidget({ box, editing }: HomeWidgetProps) {
   const t = useTranslations("media");
-  const { family, players, states, choices, activeId, player, resting, choose, hold } = useHomePlayer();
+  const { family, players, states, activeId, player, resting, choose, hold } = useHomePlayer();
   const stateOf = useMemo(() => (player ? states[player.id] : undefined), [player, states]);
 
   if (!family || !player || !activeId || !stateOf) {
@@ -279,8 +264,8 @@ export function MediaHomeWidget({ box, editing }: HomeWidgetProps) {
       state={stateOf}
       familyId={family.id}
       box={box}
-      choices={choices}
       players={players}
+      states={states}
       activeId={activeId}
       resting={resting}
       onSelect={choose}

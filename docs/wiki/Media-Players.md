@@ -186,16 +186,19 @@ Assistant.
 ## On the dashboard
 
 Turn on **Media** under **Settings → Widgets** and the card appears on the
-dashboard. It shows what is playing; if several speakers are playing, tap a name
-above the card to switch. When nothing plays, the card stays, a little lower, with
+dashboard. It shows what is playing. The names above the card are all your
+speakers; those that are playing carry a small mark. Tap a name to change to that
+speaker, also while music plays elsewhere: choose music, and it starts there too. A
+speaker you chose but did not start gives way to the one playing after five
+minutes. When nothing plays, the card stays, a little lower, with
 the speaker this screen used last: choose music, or press play if something is
-still lined up. Tap another name to start the music there instead.
+still lined up.
 
 On a [Home you designed yourself](Layouts), the media box has the volume in a
 row of its own when it is large enough. In a smaller box, tap the loudspeaker: the
 slider takes the buttons' place and leaves again after six seconds or with the tick.
 The heart, shuffle and repeat are there too if the player has them and the box has
-room; in a narrow box they go first. The smallest boxes have only play and pause.
+room; in a narrow box they go first, and in a small one the names of the other speakers too. The smallest boxes have only play and pause.
 
 ## On the screensaver
 

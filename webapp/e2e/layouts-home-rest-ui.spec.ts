@@ -330,11 +330,11 @@ test("a volume the speaker refuses is said on the card, and the slider stays", a
   expect(await slider.boundingBox()).toEqual(before);
 });
 
-/** Opens the media box with three Music Assistant players, all playing, at this many steps. */
-async function musicBox(page: Page, query: string, without: string[] = []) {
+/** Opens the media box with three Music Assistant players, all of them or only the living room playing, at this many steps. */
+async function musicBox(page: Page, query: string, without: string[] = [], playing = ["living", "radio", "bar"]) {
   const music = new MusicPageStub();
   music.apart();
-  for (const state of Object.values(music.states)) state.status = "playing";
+  for (const [id, state] of Object.entries(music.states)) state.status = playing.includes(id) ? "playing" : "idle";
   // The living room was started last, so it is the one shown.
   for (const state of Object.values(music.states)) state.capabilities = state.capabilities.filter((c) => !without.includes(c));
   await page.setViewportSize({ width: 1080, height: 1920 });
@@ -374,6 +374,27 @@ for (const theme of ["light", "dark"] as const)
       { kind: "favoritePlaying", on: false }, { kind: "shuffle", on: false }, { kind: "repeat", mode: "all" },
     ]);
   });
+
+test("a silent speaker can be chosen in the media box while another one plays", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const shots = process.env.HOME_REST_SHOTS;
+  const { card, music } = await musicBox(page, "size=24x15&text=M", [], ["living"]);
+  const chip = (name: string) => card.getByRole("button", { name: new RegExp(`${name}$`) });
+  const shot = async (name: string) => shots && void (await card.screenshot({ path: join(shots, `${name}-${info.project.name}.png`) }));
+  await expect(card.locator("button[aria-pressed]").filter({ hasText: /./ })).toHaveCount(3);
+  await expect(chip("Wohnzimmer")).toHaveAttribute("aria-pressed", "true");
+  await shot("wechseln-1-wohnzimmer-spielt");
+  await chip("Internetradio").click();
+  await expect(chip("Internetradio")).toHaveAttribute("aria-pressed", "true");
+  await expect(card).not.toContainText("Morgens am Hafen");
+  await expect(card).toContainText("Nothing playing");
+  await expect(card.getByRole("button", { name: "Browse" })).toBeVisible();
+  expect((await problems(page)).filter((p) => p.startsWith("media"))).toEqual([]);
+  await shot("wechseln-2-internetradio-gewaehlt");
+  await chip("Wohnzimmer").click();
+  await expect(card).toContainText("Morgens am Hafen");
+  expect(music.sent.filter((c) => !["recent", "library"].includes(c.kind))).toEqual([]);
+});
 
 test("nothing in a media box gives way to the heart, shuffle and repeat", async ({ page }) => {
   test.setTimeout(400_000);

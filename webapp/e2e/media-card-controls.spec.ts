@@ -264,7 +264,51 @@ test.describe("the media card's controls", () => {
     others[0] = { ...others[0], status: "playing", capabilities: ["transport"] };
     await reads({});
     expect(text()).toContain("Morgenlicht");
-    expect(named("Bar")).toBeUndefined();
+    expect(pressed()).toEqual(["Radio"]);
+  });
+
+  const pressed = () => [...dom.document.querySelectorAll('section button[aria-pressed="true"]')].map((b) => b.textContent);
+  /** The radio plays, the bar is silent. */
+  const beside = async () => {
+    others = [{ id: "bar", name: "Bar", driver: "music_assistant", status: "idle", capabilities: ["browse"], targets: [] }];
+    await act(async () => void (await client.refetchQueries()));
+    await until(() => !!named("Bar"));
+    expect(pressed()).toEqual(["Radio"]);
+  };
+
+  test("a silent speaker can be chosen while another one plays, and music started there", async () => {
+    await beside();
+    expect(named("Radio")!.querySelector(`[aria-label="${en.media.queueNow}"]`)).not.toBeNull();
+    expect(named("Bar")!.querySelector("svg")).toBeNull();
+    await act(async () => named("Bar")!.click());
+    expect(pressed()).toEqual(["Bar"]);
+    expect(text()).not.toContain("Morgenlicht");
+    // The next reading of the one that plays does not take it away again.
+    await reads({ title: "Abendlicht" });
+    expect(pressed()).toEqual(["Bar"]);
+
+    // While music is being chosen it stays, however long that takes, and it stays once it plays.
+    await act(async () => named(en.media.chooseMusic)!.click());
+    await until(() => !!dom.document.querySelector('[role="dialog"]'));
+    await fire(STAYS_MS);
+    others = [{ ...others[0], status: "playing", title: "Hafenlied", capabilities: ["transport", "browse"] }];
+    await reads({});
+    await act(async () => void dom.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await until(() => !dom.document.querySelector('[role="dialog"]'));
+    await fire(STAYS_MS);
+    expect(pressed()).toEqual(["Bar"]);
+    expect(text()).toContain("Hafenlied");
+    await act(async () => named("Radio")!.click());
+    expect(pressed()).toEqual(["Radio"]);
+  });
+
+  test("a silent speaker nobody starts gives way to the one that plays after five minutes", async () => {
+    await beside();
+    await act(async () => named("Bar")!.click());
+    expect(pressed()).toEqual(["Bar"]);
+    await fire(STAYS_MS);
+    expect(pressed()).toEqual(["Radio"]);
+    expect(text()).toContain("Morgenlicht");
   });
 
   test("no speaker is called unreachable before its state has been read", async () => {
