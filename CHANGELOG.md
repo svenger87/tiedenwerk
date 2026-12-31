@@ -89,7 +89,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A camera's name no longer covers "Auto-refresh".** On a tile that shows still pictures, the label is now at the top left.
 - **Clock and weather on a designed idle screen come up in the right size.** With animations reduced or off, above all in Safari, the clock could be tiny or missing and the weather cut off, and stay so. (Settings → Design → Animations)
 - **A volume set with the keyboard follows the speaker again.** The slider kept showing the level you had set, whatever the speaker reported, and the volume of a small media box no longer closed by itself.
-- **On a low screen the idle screen's events no longer cover the weather.** At 800x480 with large details, or at 640x360, they stand beside it. Where that leaves too little to read, they are left out.
+- **On a low screen the idle screen's events no longer cover the weather.** At 800x480 with large details, or at 640x360, they stand beside it. Where that leaves too little to read, they are left out. A quote or a trivia question they would cover makes way for them.
 
 ### Security
 
