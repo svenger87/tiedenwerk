@@ -14,6 +14,7 @@ import { PLUGINS } from "@/plugins/registry";
 import type { SurfacePlugin } from "@/plugins/types";
 import { useEnabledPlugins, useUpdateEnabledPlugins, isPluginEnabled } from "@/hooks/use-enabled-plugins";
 import type { EnabledPluginsMap } from "@/hooks/use-enabled-plugins";
+import { FEATURE_PLUGINS } from "@/plugins/feature-registry";
 
 export default function PluginsSettingsPage() {
   const t = useTranslations("settings.plugins");
@@ -25,6 +26,10 @@ export default function PluginsSettingsPage() {
 
   const visiblePlugins = PLUGINS.filter(p =>
     [p.id, t(`label.${p.id}` as never), t(`description.${p.id}` as never)]
+      .some(text => text.toLowerCase().includes(term)),
+  );
+  const visibleFeatures = FEATURE_PLUGINS.filter(p =>
+    [p.id, t(`featureLabel.${p.id}` as never), t(`featureDescription.${p.id}` as never)]
       .some(text => text.toLowerCase().includes(term)),
   );
 
@@ -54,11 +59,11 @@ export default function PluginsSettingsPage() {
         />
 
         <p className="text-sm text-muted-foreground">{t("intro")}</p>
-        <SettingsListFilter value={query} onChange={setQuery} empty={!!PLUGINS.length && !visiblePlugins.length} />
+        <SettingsListFilter value={query} onChange={setQuery} empty={!!(PLUGINS.length + FEATURE_PLUGINS.length) && !visiblePlugins.length && !visibleFeatures.length} />
         <SettingsLoadGate queries={[saved]}>
-        <Card className={PLUGINS.length && !visiblePlugins.length ? "hidden" : "p-4 sm:px-5"}>
+        <Card className={(PLUGINS.length + FEATURE_PLUGINS.length) && !visiblePlugins.length && !visibleFeatures.length ? "hidden" : "p-4 sm:px-5"}>
 
-          {PLUGINS.length === 0 ? (
+          {PLUGINS.length === 0 && FEATURE_PLUGINS.length === 0 ? (
             <p className="text-muted-foreground">{t("noPlugins")}</p>
           ) : (
             <div className="divide-y divide-border/60">
@@ -88,6 +93,34 @@ export default function PluginsSettingsPage() {
                       // with a button, which is what Radix Switch renders. The visible
                       // Label above is decorative to assistive tech.
                       aria-label={t(`label.${p.id}` as never)}
+                      id={`plugin-${p.id}`}
+                      className="hit-44 mt-1"
+                      checked={checked}
+                      onCheckedChange={(v) => toggle(p.id, v)}
+                    />
+                  </div>
+                );
+              })}
+              {visibleFeatures.map((p) => {
+                const Icon = p.icon;
+                const checked = isPluginEnabled(enabled, p.id, p.defaultEnabled);
+                return (
+                  <div key={p.id} className="flex items-start justify-between gap-3 py-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${checked ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+                        <Icon className="size-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 [overflow-wrap:anywhere]">
+                        <Label className="cursor-pointer font-medium" htmlFor={`plugin-${p.id}`}>
+                          {t(`featureLabel.${p.id}` as never)}
+                        </Label>
+                        <p className="text-sm text-muted-foreground mt-0.5">
+                          {t(`featureDescription.${p.id}` as never)}
+                        </p>
+                      </div>
+                    </div>
+                    <Switch
+                      aria-label={t(`featureLabel.${p.id}` as never)}
                       id={`plugin-${p.id}`}
                       className="hit-44 mt-1"
                       checked={checked}

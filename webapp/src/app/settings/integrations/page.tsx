@@ -30,6 +30,8 @@ import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { errorMessageKey, requestErrorFrom } from "@/lib/user-error";
 import { TOKEN_RECENT_MS, tokenQuietDays } from "@/lib/token-silence";
 import { PinLimitedError, pinWaitMinutes } from "@/lib/sign-in-failures";
+import { AiRecipeImagesSettings } from "@/components/settings/ai-recipe-images-settings";
+import { useEnabledPlugins, isPluginEnabled } from "@/hooks/use-enabled-plugins";
 
 interface TokenRow {
   id: string;
@@ -68,6 +70,8 @@ export default function IntegrationsPage() {
   const moment = useMomentText();
   const now = useNow({ updateInterval: 60_000 }).getTime();
   const qc = useQueryClient();
+  const enabledPluginsQuery = useEnabledPlugins();
+  const aiRecipeImagesEnabled = isPluginEnabled(enabledPluginsQuery.data ?? {}, "ai-recipe-images", false);
 
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["family:read"]);
@@ -455,6 +459,14 @@ export default function IntegrationsPage() {
           );
         })}
       </div>
+
+      {aiRecipeImagesEnabled && (
+        <section className="mt-6 space-y-3" aria-labelledby="ai-recipe-images-settings-heading">
+          <h2 id="ai-recipe-images-settings-heading" className="text-base font-semibold">KI-Rezeptbilder · Cloudflare</h2>
+          <p className="text-sm text-muted-foreground">Familienbezogene Zugangsdaten für die Bildgenerierung.</p>
+          <AiRecipeImagesSettings />
+        </section>
+      )}
 
       <Dialog open={trusting !== null} onOpenChange={(open) => { if (!open && !setTrust.isPending) setTrusting(null); }}>
         <DialogContent data-trust-dialog className={cn(pinDialog, "sm:max-w-md")}>

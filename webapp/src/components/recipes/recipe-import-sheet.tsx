@@ -6,7 +6,7 @@ import { TYPE } from "@/components/type-scale";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { AlertCircle, ChefHat, Download, ExternalLink, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, ChefHat, Download, ExternalLink, FileUp, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,7 +147,31 @@ export function RecipeImportForm({
   const parse = useParseRecipeUrl();
   const [url, setUrl] = useState(initialUrl);
   const [parsed, setParsed] = useState<{ url: string; recipe: ParsedRecipe } | null>(null);
+  const [filePending, setFilePending] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const { mutateAsync, isPending } = parse;
+
+  const importFile = async (file?: File) => {
+    if (!file || filePending) return;
+    setFilePending(true);
+    setFileError(null);
+    setParsed(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch("/api/recipes/import-file", { method: "POST", body });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || "Die Datei konnte nicht gelesen werden.");
+      const recipe = payload as ParsedRecipe;
+      setParsed({ url: "", recipe: { ...recipe, source_url: "", source_domain: "Dateiimport", image_url: null } });
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : "Dateiimport fehlgeschlagen.");
+    } finally {
+      setFilePending(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
 
   const run = async (target = url) => {
     const value = target.trim();
@@ -204,6 +228,21 @@ export function RecipeImportForm({
           </Button>
         </div>
       </form>
+
+      <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">PDF oder Foto importieren</p>
+            <p className="text-xs text-muted-foreground">Rezepttext wird per Texterkennung ausgelesen (max. 12 MB).</p>
+          </div>
+          <input ref={fileInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/tiff,.pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff" className="sr-only" aria-label="Rezept-PDF oder Foto auswählen" onChange={(e) => void importFile(e.target.files?.[0])} />
+          <Button type="button" variant="outline" disabled={filePending} onClick={() => fileInput.current?.click()}>
+            {filePending ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
+            {filePending ? "Lese Rezept…" : "PDF / Foto auswählen"}
+          </Button>
+        </div>
+        {fileError && <p className="mt-2 text-sm text-destructive" role="alert">{fileError}</p>}
+      </div>
 
       {parse.isError && (
         <div

@@ -12,6 +12,7 @@ import {
   type UnitLabels,
 } from "@/lib/weather-units";
 import { weatherPollMs } from "@/lib/weather-age";
+import { useIsFeaturePluginEnabled } from "@/hooks/use-enabled-feature-plugins";
 
 export interface WeatherData {
   temp: number;
@@ -201,6 +202,44 @@ export function useWeather() {
     return { ...query, status: "error", error, isPending: false, isError: true } as UseQueryResult<WeatherData | null>;
   }
   return query;
+}
+
+
+export interface EcowittEstimate {
+  source: string;
+  horizonHours: number;
+  outlook: string;
+  outlookKey: "insufficient" | "snow" | "rain" | "lightning" | "wind" | "unsettled" | "stable" | "noChange";
+  tendency24h: string;
+  confidence: "low" | "medium" | "high";
+  rainRisk: boolean;
+  windRisk: boolean;
+  snowNow: boolean;
+  snowPossible: boolean;
+  stormNow: boolean;
+  fogLikely: boolean;
+  availableSignals: number;
+  historySamples: number;
+  stale: boolean;
+  ageMinutes: number | null;
+}
+
+/** Local short-term tendency derived from the family's Ecowitt station history. */
+export function useEcowittEstimate() {
+  const enabled = useIsFeaturePluginEnabled("ecowitt");
+  return useQuery({
+    queryKey: ["ecowitt", "estimate"],
+    queryFn: async (): Promise<EcowittEstimate | null> => {
+      const response = await fetch("/api/ecowitt/estimate", { cache: "no-store" });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error("Failed to fetch Ecowitt estimate");
+      return response.json();
+    },
+    enabled,
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: 5 * 60 * 1000,
+    retry: 1,
+  });
 }
 
 /** `enabled: false` holds the request back, for a caller that may not need it (the weather effects). */

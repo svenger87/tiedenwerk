@@ -23,6 +23,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useWeatherUnits } from "@/hooks";
+import { useEcowittEstimate } from "@/hooks/use-weather";
 import { useHomeWeather } from "@/hooks/use-home-weather";
 import { NO_WEATHER_LOCATION } from "@/hooks/use-weather";
 import { rainChanceShown } from "@/lib/rain-chance";
@@ -158,6 +159,7 @@ export function Weather({ className = "" }: WeatherProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const { weather: weatherData, isPending, error, range, upcomingDays, asOf } = useHomeWeather();
   const { labels: unitLabels } = useWeatherUnits();
+  const { data: ecowittEstimate } = useEcowittEstimate();
   // Sunrise and sunset arrive as "HH:mm" at the weather location — the server
   // works them out there and cannot know this household's clock setting.
   const { formatWallClock } = useTimeFormat();
@@ -316,6 +318,23 @@ export function Weather({ className = "" }: WeatherProps) {
                   </Tooltip>
                 );
               })}
+            </div>
+          )}
+
+          {/* Local Ecowitt station tendency. This is intentionally labelled as a
+              short-term station nowcast, separate from the OpenWeather forecast. */}
+          {ecowittEstimate && (
+            <div className="mt-4 rounded-xl border border-border/40 bg-muted/20 px-3 py-2.5" data-testid="ecowitt-weather-estimate">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold tracking-wide text-foreground">{t("ecowittTitle", { hours: ecowittEstimate.horizonHours })}</p>
+                <Badge variant="neutral" className="shrink-0 text-[10px]">{t(`ecowittConfidence.${ecowittEstimate.confidence}`)}</Badge>
+              </div>
+              <p className="mt-1 text-sm leading-snug text-muted-foreground">
+                {ecowittEstimate.stale || ecowittEstimate.confidence === "low"
+                  ? t("ecowittInsufficient")
+                  : t(`ecowittOutlook.${ecowittEstimate.outlookKey}`)}
+              </p>
+              <p className="mt-1 text-[10px] text-muted-foreground">{t("ecowittSource")}</p>
             </div>
           )}
 

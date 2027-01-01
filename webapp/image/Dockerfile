@@ -93,7 +93,7 @@ WORKDIR /app
 # `psql` + `pg_isready` for the entrypoint's migration-runner logic.
 # su-exec: the entrypoint starts as root to own the uploaded-files directory,
 # then runs the server as nextjs.
-RUN apk add --no-cache curl postgresql-client su-exec
+RUN apk add --no-cache curl postgresql-client su-exec poppler-utils tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng
 
 # The scheduled jobs (ofelia runs them with `docker exec`). Each calls its
 # route through /app/cron-call.sh, which takes the cron secret from the
