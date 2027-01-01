@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { sendPushToMultiple, isVapidConfigured, DatabaseSubscription, deactivateGoneSubscriptions } from "@/lib/push-sender";
-import { formatEventTime } from "@/lib/notifications/format";
 import { getPushTranslator } from "@/lib/notifications/messages";
+import { buildNotificationPayload, type QueuedNotification } from "@/lib/notifications/payload";
+import { dropStaleEventReminders } from "@/lib/notifications/stale-events";
 import { getFamilyFormat } from "@/lib/family-locale";
 import { recordHeartbeat } from "@/lib/heartbeat";
 import { endedCameraPushes } from "@/lib/camera-takeover";
@@ -10,29 +11,14 @@ import { stalePushes as staleTimerPushes, type TimerPushCheck } from "@/lib/time
 import { desktopOutbox } from "@/lib/notifications/desktop-outbox";
 import { databaseInbox, retentionCutoff } from "@/lib/notifications/inbox";
 import type { PushSubscription } from "@/types/database";
-import { clockTime, TODO_REMINDER_TAG, eligibleFromRead, getPreferenceColumn, outdatedPushes, subscriptionsForLead, type DevicePreferences } from "@/lib/notifications/delivery";
+import { clockTime, eligibleFromRead, getPreferenceColumn, outdatedPushes, subscriptionsForLead, type DevicePreferences } from "@/lib/notifications/delivery";
 import { readFamilyTimeZone } from "@/lib/family-time";
 import { NOTHING_SENT, deliverGroups, type GroupOutcome } from "@/lib/notifications/group-delivery";
-import {
-  REWARD_DECIDED, REWARD_REQUESTED, audienceFor, batchKey, filterAudience, rewardPushPayload, type DeviceOwnerRow,
-} from "@/lib/notifications/rewards";
+import { audienceFor, batchKey, filterAudience, type DeviceOwnerRow } from "@/lib/notifications/rewards";
 import { requireCronAuth } from "@/lib/cron-auth";
 import { recordJobRun } from "@/lib/job-runs";
 
 export const dynamic = "force-dynamic";
-
-interface ScheduledNotification {
-  id: string;
-  family_id: string;
-  notification_type: string;
-  scheduled_for: string;
-  title: string;
-  body: string | null;
-  data: Record<string, string> | null;
-  related_entity_type: string | null;
-  related_entity_id: string | null;
-  processed: boolean;
-}
 
 /**
  * POST /api/cron/process-notifications
@@ -42,70 +28,10 @@ interface ScheduledNotification {
  * Called by Ofelia cron every 30 seconds.
  */
 /**
- * Split queued reminders into those still worth sending and those whose event
- * has been deleted or moved.
- *
- * Only calendar reminders are checked — they are the ones that carry a start
- * time, and the only ones a user can invalidate by editing something after
- * the reminder was queued. Anything else passes through untouched.
- *
- * A lookup failure keeps the reminder. Sending a reminder for an event that
- * did happen is a much smaller harm than silently swallowing every reminder
- * because a query failed.
- */
-async function dropStaleEventReminders(
-  db: any,
-  pending: ScheduledNotification[],
-): Promise<{ kept: ScheduledNotification[]; stale: string[] }> {
-  const eventReminders = pending.filter(
-    (n) => n.related_entity_type === "event" && n.related_entity_id,
-  );
-  if (eventReminders.length === 0) return { kept: pending, stale: [] };
-
-  const ids = [...new Set(eventReminders.map((n) => n.related_entity_id as string))];
-  const { data, error } = await db
-    .from("events")
-    .select("id, start_at")
-    .in("id", ids);
-
-  if (error) {
-    console.error("[process-notifications] Could not verify events, sending anyway:", error);
-    return { kept: pending, stale: [] };
-  }
-
-  const startById = new Map<string, string>(
-    ((data ?? []) as Array<{ id: string; start_at: string }>).map((e) => [e.id, e.start_at]),
-  );
-
-  const stale = new Set<string>();
-  for (const reminder of eventReminders) {
-    const currentStart = startById.get(reminder.related_entity_id as string);
-
-    // Event deleted.
-    if (!currentStart) {
-      stale.add(reminder.id);
-      continue;
-    }
-
-    // Event moved. The scheduler adds a fresh row for the new start_at, so
-    // without this the user gets both — one at the old time, one at the new.
-    const scheduledStart = reminder.data?.start_at as string | undefined;
-    if (scheduledStart && new Date(scheduledStart).getTime() !== new Date(currentStart).getTime()) {
-      stale.add(reminder.id);
-    }
-  }
-
-  return {
-    kept: pending.filter((n) => !stale.has(n.id)),
-    stale: [...stale],
-  };
-}
-
-/**
  * The timers the queued timer pushes are for, as they are now; null when the
  * read failed, so every push is kept (lib/timers.ts stalePushes).
  */
-async function readTimersFor(db: any, pending: ScheduledNotification[]): Promise<TimerPushCheck[] | null> {
+async function readTimersFor(db: any, pending: QueuedNotification[]): Promise<TimerPushCheck[] | null> {
   const ids = [...new Set(pending.filter((n) => n.notification_type === "timer" && n.related_entity_id).map((n) => n.related_entity_id as string))];
   if (ids.length === 0) return [];
   const { data, error } = await db
@@ -245,7 +171,7 @@ async function run(): Promise<Response> {
     return NextResponse.json({ error: "Failed to fetch pending notifications" }, { status: 500 });
   }
 
-  const allPending = (pendingData || []) as ScheduledNotification[];
+  const allPending = (pendingData || []) as QueuedNotification[];
 
   if (allPending.length === 0) {
     return NextResponse.json({ processed: 0, sent: 0 });
@@ -264,7 +190,7 @@ async function run(): Promise<Response> {
   // at whichever table related_entity_type names), so there's no cascade to
   // lean on. Check the event is still there, and still starts when this row
   // was written for, right before sending.
-  const { kept: current, stale: staleReminders } = await dropStaleEventReminders(db, allPending.filter((n) => !outdated.includes(n.id)));
+  const { kept: current, stale: staleReminders } = await dropStaleEventReminders(db, allPending.filter((n) => !outdated.includes(n.id)), "process-notifications");
 
   // A camera push says the camera is live on the screens now. Once the
   // takeover it announces has ended that is no longer true, so a tick that
@@ -304,7 +230,7 @@ async function run(): Promise<Response> {
 
   // Group by family_id + notification_type, and by addressee for a push
   // that goes to one person's device (a reward decision: lib/notifications/rewards.ts).
-  const groups = new Map<string, ScheduledNotification[]>();
+  const groups = new Map<string, QueuedNotification[]>();
   for (const notif of pending) {
     const key = batchKey(notif);
     if (!groups.has(key)) {
@@ -339,8 +265,8 @@ async function run(): Promise<Response> {
   // One group: everything up to the push, then the mark, then the push
   // (lib/notifications/group-delivery.ts says why in that order).
   async function sendGroup(
-    notifications: ScheduledNotification[],
-    claim: () => Promise<ScheduledNotification[]>,
+    notifications: QueuedNotification[],
+    claim: () => Promise<QueuedNotification[]>,
   ): Promise<GroupOutcome> {
     const familyId = notifications[0].family_id;
     const notificationType = notifications[0].notification_type;
@@ -474,214 +400,4 @@ async function run(): Promise<Response> {
     errors: totals.errors,
     timestamp: new Date().toISOString(),
   });
-}
-
-/**
- * Build push notification payload from a batch of scheduled notifications
- */
-function buildNotificationPayload(
-  type: string,
-  notifications: ScheduledNotification[],
-  t: ReturnType<typeof getPushTranslator>,
-  clockLocale: string,
-  timeZone: string,
-): { title: string; body: string; tag: string; url: string } {
-  switch (type) {
-    case "shopping_collaborative": {
-      const items = notifications.map((n) => n.data?.item_name || n.body || "");
-      const title = items.length === 1 ? t("newItemOne") : t("newItemMany", { count: items.length });
-      const body = items.length <= 3
-        ? items.join(", ")
-        : `${items.slice(0, 3).join(", ")} ${t("moreSuffix", { count: items.length - 3 })}`;
-      // /einkaufen (not /shopping) so iOS scope-matches an installed
-      // Shopping PWA on tap. The URL is rewritten to /shopping content
-      // server-side; the URL itself stays /einkaufen for the PWA-launch
-      // detection. See next.config.mjs's rewrites block.
-      return { title, body, tag: "shopping-update", url: "/einkaufen" };
-    }
-
-    case "todo_assigned": {
-      const items = notifications.map((n) => {
-        const todoTitle = n.data?.todo_title || n.body || "";
-        const personName = n.data?.person_name;
-        return personName ? `${todoTitle} → ${personName}` : todoTitle;
-      });
-      const title = items.length === 1 ? t("todoAssignedOne") : t("todoAssignedMany", { count: items.length });
-      const body = items.length <= 3
-        ? items.join(", ")
-        : `${items.slice(0, 3).join(", ")} ${t("moreSuffix", { count: items.length - 3 })}`;
-      return { title, body, tag: "todo-update", url: "/todos" };
-    }
-
-    case "todo_created": {
-      const items = notifications.map((n) => n.data?.todo_title || n.body || "");
-      const title = items.length === 1 ? t("todoNewOne") : t("todoNewMany", { count: items.length });
-      const body = items.length <= 3
-        ? items.join(", ")
-        : `${items.slice(0, 3).join(", ")} ${t("moreSuffix", { count: items.length - 3 })}`;
-      return { title, body, tag: "todo-update", url: "/todos" };
-    }
-
-    case "calendar_reminder": {
-      // Calendar reminders fire one-per-event by design; the batch is
-      // typically 1 row, occasionally several if multiple events start
-      // at the same time. Render a list when batched.
-      if (notifications.length === 1) {
-        const n = notifications[0];
-        const eventTime = n.data?.start_at as string | undefined;
-        const timeStr = eventTime ? formatEventTime(eventTime, clockLocale, timeZone) : null;
-        return {
-          title: n.title || t("eventFallbackTitle"),
-          body: timeStr ? t("eventStartsAt", { time: timeStr }) : t("eventStartsSoon"),
-          // Tag uses event ID so a re-fired notification for the same event
-          // replaces the previous toast rather than stacking.
-          tag: `calendar-${n.related_entity_id ?? n.id}`,
-          url: "/calendar",
-        };
-      }
-      // Multiple events starting around the same time
-      const titles = notifications.map((n) => n.title || t("eventFallbackTitle"));
-      return {
-        title: t("eventsMany", { count: notifications.length }),
-        body: titles.length <= 3
-          ? titles.join(", ")
-          : `${titles.slice(0, 3).join(", ")} ${t("moreSuffix", { count: titles.length - 3 })}`,
-        tag: "calendar-reminders",
-        url: "/calendar",
-      };
-    }
-
-    case "todo_reminder": {
-      // Enqueued by /api/cron/todo-reminders, one row per family and day.
-      const n = notifications[0];
-      let titles: string[] = [];
-      try {
-        titles = JSON.parse(n.data?.titles_json ?? "[]");
-      } catch {
-        titles = [];
-      }
-      return {
-        title: t("todoDueTitle", { count: titles.length }),
-        body: titles.length <= 3
-          ? titles.join(", ")
-          : `${titles.slice(0, 3).join(", ")} ${t("moreSuffix", { count: titles.length - 3 })}`,
-        tag: `${TODO_REMINDER_TAG}${n.data?.day ?? n.scheduled_for.slice(0, 10)}`,
-        url: "/todos",
-      };
-    }
-
-    case "birthday_reminder": {
-      // Enqueued by /api/cron/birthday-reminders, one row per birthday.
-      // n.title is the person's name; n.data.days_until is a string
-      // (JSONB round-trip) with 0 meaning "today".
-      if (notifications.length === 1) {
-        const n = notifications[0];
-        const name = n.title || (n.data?.name as string | undefined) || "";
-        const daysUntil = Number(n.data?.days_until ?? 0);
-        const body = daysUntil <= 0 ? t("birthdayToday") : t("birthdayBody", { count: daysUntil });
-        return {
-          title: t("birthdayTitle", { name }),
-          body,
-          tag: `birthday-${n.related_entity_id ?? n.id}`,
-          url: "/birthdays",
-        };
-      }
-      // Multiple birthdays land in the same batch (rare, but possible
-      // when several people share a notify-days-before offset).
-      // Today's come apart from those ahead (batchKey).
-      const names = notifications.map((n) => n.title || (n.data?.name as string | undefined) || "");
-      const today = notifications[0].data?.days_until === "0";
-      return {
-        title: t(today ? "birthdaysTodayMany" : "birthdaysMany", { count: notifications.length }),
-        body: names.length <= 3
-          ? names.join(", ")
-          : `${names.slice(0, 3).join(", ")} ${t("moreSuffix", { count: names.length - 3 })}`,
-        tag: today ? "birthday-reminders-today" : "birthday-reminders",
-        url: "/birthdays",
-      };
-    }
-
-    case "meal_prep_reminder": {
-      // Enqueued by /api/cron/meal-prep-reminders, one row per family per
-      // day — tomorrow's meal-plan entries are already pre-joined into a
-      // single row's data.titles_json, so this always renders notifications[0].
-      const n = notifications[0];
-      let titles: string[] = [];
-      try {
-        titles = JSON.parse((n.data?.titles_json as string | undefined) ?? "[]");
-      } catch {
-        titles = [];
-      }
-      const body = titles.length <= 3
-        ? titles.join(", ")
-        : `${titles.slice(0, 3).join(", ")} ${t("moreSuffix", { count: titles.length - 3 })}`;
-      return {
-        title: t("mealPrepTitle"),
-        body,
-        tag: "meal-prep-reminder",
-        url: "/meals",
-      };
-    }
-
-    case "camera_live": {
-      // Enqueued by show_camera (#335), one row per call. When two calls land
-      // in one tick — two rings — the newest is the camera the screens show
-      // now. The title at insert time is a fallback for a NOT NULL column.
-      const n = notifications[notifications.length - 1];
-      const camera = (n.data?.camera_name as string | undefined) || n.title;
-      const cameraId = n.data?.camera_id as string | undefined;
-      return {
-        title: t("cameraLiveTitle", { camera }),
-        body: t("cameraLiveBody"),
-        // One tag for all of them: a second ring replaces the first push
-        // rather than stacking another under it.
-        tag: "camera-live",
-        url: cameraId ? `/cameras?live=${encodeURIComponent(cameraId)}` : "/cameras",
-      };
-    }
-
-    case "timer": {
-      // Enqueued by /api/timers' POST, one row per timer. `data.label` is only
-      // present when the timer has one (see that route) — the title written
-      // at insert time is an English fallback for a NOT NULL column, not what
-      // gets sent; this renders the real, locale-aware push.
-      if (notifications.length === 1) {
-        const n = notifications[0];
-        const label = n.data?.label as string | undefined;
-        return {
-          title: label ? t("timerReadyTitle", { label }) : t("timerFinishedTitle"),
-          body: t("timerBody"),
-          // Its own tag: a timer ringing must not replace an unrelated push
-          // (or be replaced by one) just because both used a shared tag.
-          tag: `timer-${n.related_entity_id ?? n.id}`,
-          url: "/",
-        };
-      }
-      // Several timers due in the same 30-second tick — the cron interval,
-      // not something a household is likely to do on purpose, but two
-      // presets tapped a few seconds apart can still land together.
-      const labels = notifications.map(
-        (n) => (n.data?.label as string | undefined) || t("timerFinishedTitle"),
-      );
-      return {
-        title: t("timersManyTitle", { count: notifications.length }),
-        body: labels.length <= 3
-          ? labels.join(", ")
-          : `${labels.slice(0, 3).join(", ")} ${t("moreSuffix", { count: labels.length - 3 })}`,
-        tag: "timer-alerts",
-        url: "/",
-      };
-    }
-
-    case REWARD_REQUESTED:
-    case REWARD_DECIDED:
-      // One child's request, or one child's answers: lib/notifications/rewards.ts.
-      return rewardPushPayload(type, notifications, t as unknown as Parameters<typeof rewardPushPayload>[2]);
-
-    default: {
-      const title = notifications[0].title;
-      const body = notifications.map((n) => n.body).filter(Boolean).join(", ");
-      return { title, body, tag: "notification", url: "/" };
-    }
-  }
 }

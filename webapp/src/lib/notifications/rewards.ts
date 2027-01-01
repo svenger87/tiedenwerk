@@ -203,7 +203,12 @@ export function filterAudience<S extends { device_id: string }>(
 
 // ── what it says ────────────────────────────────────────────────────────────
 
-type PushT = (key: string, values?: Record<string, string | number>) => string;
+export type PushT = (key: string, values?: Record<string, string | number>) => string;
+
+/** A push has room for three: "Milk, Eggs, Bread +2 more". */
+export const shortList = (entries: string[], t: PushT) => entries.length <= 3
+  ? entries.join(", ")
+  : `${entries.slice(0, 3).join(", ")} ${t("moreSuffix", { count: entries.length - 3 })}`;
 
 interface QueuedRow { id: string; related_entity_id: string | null; data: Record<string, string> | null }
 
@@ -219,11 +224,8 @@ export function rewardPushPayload(
   type: typeof REWARD_REQUESTED | typeof REWARD_DECIDED,
   rows: readonly QueuedRow[],
   t: PushT,
+  list: (labels: string[]) => string = (labels) => shortList(labels, t),
 ): { title: string; body: string; tag: string; url: string } {
-  const list = (labels: string[]) => labels.length <= 3
-    ? labels.join(", ")
-    : `${labels.slice(0, 3).join(", ")} ${t("moreSuffix", { count: labels.length - 3 })}`;
-
   if (type === REWARD_REQUESTED) {
     if (rows.length === 1) {
       const d = rows[0].data ?? {};
