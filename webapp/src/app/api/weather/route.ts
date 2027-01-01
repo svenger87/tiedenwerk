@@ -15,6 +15,10 @@ import {
 } from "@/lib/weather-provider";
 import { resolveOpenWeatherKey } from "@/lib/api-keys";
 import { requireSession } from "@/lib/require-session";
+import { isFeaturePluginEnabled } from "@/lib/feature-plugin-server";
+import { getEcowittCredentials, fetchEcowittCurrent } from "@/lib/ecowitt-provider";
+import { getFamilySunTimes } from "@/lib/ecowitt-sun";
+import { storeEcowittSnapshot } from "@/lib/ecowitt-storage";
 
 function formatTime(timestamp: number, timezoneOffset: number): string {
   const date = new Date((timestamp + timezoneOffset) * 1000);
@@ -33,10 +37,62 @@ export async function GET(request: NextRequest) {
   const city = searchParams.get("city");
   const lang = weatherLang(searchParams.get("lang"));
   const units = toUnitSystem(searchParams.get("units"));
+
+  // Prefer the family's Ecowitt station when enabled and configured. If it is
+  // temporarily unavailable, continue to OpenWeather below as a fallback.
+  let ecowittFailure: unknown = null;
+  try {
+    if (await isFeaturePluginEnabled(auth.session.familyId, "ecowitt")) {
+      const credentials = await getEcowittCredentials(auth.session.familyId);
+      if (credentials) {
+        const station = await fetchEcowittCurrent(credentials, units === "imperial");
+        if (station.temp !== null && station.humidity !== null && station.windSpeed !== null) {
+          await storeEcowittSnapshot(auth.session.familyId, station);
+          const sunTimes = await getFamilySunTimes(auth.session.familyId);
+          return NextResponse.json({
+            temp: Math.round(station.temp * 10) / 10,
+            feelsLike: Math.round((station.feelsLike ?? station.temp) * 10) / 10,
+            condition: mapCondition(station.conditionMain, lang),
+            conditionMain: station.conditionMain,
+            conditionIcon: station.conditionIcon,
+            humidity: station.humidity,
+            windSpeed: Math.round(station.windSpeed * 10) / 10,
+            ...(typeof station.windDirection === "number" ? { windDeg: station.windDirection } : {}),
+            location: station.location,
+            high: Math.round(station.temp * 10) / 10,
+            low: Math.round(station.temp * 10) / 10,
+            sunrise: sunTimes?.sunrise ?? "",
+            sunset: sunTimes?.sunset ?? "",
+            timezoneOffset: sunTimes?.timezoneOffset ?? 0,
+            units,
+            source: "ecowitt",
+            observedAt: station.observedAt,
+            dewPoint: station.dewPoint,
+            pressureRelative: station.pressureRelative,
+            pressureAbsolute: station.pressureAbsolute,
+            windGust: station.windGust,
+            rainRate: station.rainRate,
+            rainDaily: station.rainDaily,
+            solarRadiation: station.solarRadiation,
+            uv: station.uv,
+            lightningDistance: station.lightningDistance,
+            lightningCount: station.lightningCount,
+          }, { headers: { "Cache-Control": "private, no-store" } });
+        }
+        ecowittFailure = new Error("Ecowitt is missing required outdoor readings");
+      }
+    }
+  } catch (error) {
+    ecowittFailure = error;
+    console.error("Ecowitt weather unavailable; trying OpenWeather fallback:", error instanceof Error ? error.message : "unknown");
+  }
   // The family's own key from Settings, else the server's (lib/api-keys.ts).
   const apiKey = await resolveOpenWeatherKey(auth.session.familyId);
 
   if (!apiKey) {
+    if (ecowittFailure) {
+      return NextResponse.json({ error: "Ecowitt station unavailable" }, { status: 502 });
+    }
     return NextResponse.json({ configured: false }, { status: 200 });
   }
 
