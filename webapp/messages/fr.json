@@ -356,6 +356,11 @@
     "testBody": "Les notifications push fonctionnent !",
     "debugItemName": "Article de test (débogage)"
   },
+  "mail": {
+    "testTitle": "E-mail de test de Tiedenwerk",
+    "testBody": "L’envoi d’e-mails fonctionne. Ce message est passé par le serveur de messagerie configuré par votre famille.",
+    "footer": "Cet e-mail vient de Tiedenwerk. Choisissez ceux que vous recevez dans Paramètres → Notifications."
+  },
   "join": {
     "title": "Tiedenwerk",
     "tagline": "Connecter cet appareil à votre famille",

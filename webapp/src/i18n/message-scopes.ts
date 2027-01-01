@@ -17,8 +17,8 @@ type Messages = Record<string, unknown>;
 /** The idle screen's: fetched with its code, right after the first load (components/on-demand.tsx). */
 const IDLE_SCREEN = ["components.screensaver", "components.layouts"] as const;
 
-/** Not in the root layout. (pwaManifest is only read on the server.) */
-const SCOPED = ["settings", "settingsSearch", "setup", "games", "oauthConsent", "catalogue", "birthdays", "videos", "pwaManifest", ...IDLE_SCREEN] as const;
+/** Not in the root layout. (pwaManifest and mail are only read on the server.) */
+const SCOPED = ["settings", "settingsSearch", "setup", "games", "oauthConsent", "catalogue", "birthdays", "videos", "pwaManifest", "mail", ...IDLE_SCREEN] as const;
 
 /** …except these, which the shell or an everyday page shows. */
 const ROOT_EXTRAS = [

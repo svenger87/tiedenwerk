@@ -356,6 +356,11 @@
     "testBody": "Push notifications are working!",
     "debugItemName": "Debug test item"
   },
+  "mail": {
+    "testTitle": "Test email from Tiedenwerk",
+    "testBody": "Sending email works. This message came through the mail server your family set up.",
+    "footer": "This email is from Tiedenwerk. Choose which ones you get in Settings → Notifications."
+  },
   "join": {
     "title": "Tiedenwerk",
     "tagline": "Connect this device to your family",

@@ -26,14 +26,28 @@ export function emailPreferenceColumn(type: string): EmailPreferenceColumn | nul
   }
 }
 
-export function emailRecipientFor(
-  person: { email?: string | null; email_notifications_enabled?: boolean | null; [key: string]: unknown },
-  notificationType: string,
-): string | null {
+/** An address a mail can be sent to as it stands: plain ASCII, nothing that would mean something to the mail server. */
+export function isMailAddress(address: string): boolean {
+  return /^[\x21-\x7e]+$/.test(address) && /^[^@<>,;:"()[\]\\]+@[^@<>,;:"()[\]\\]+\.[^@<>,;:"()[\]\\]+$/.test(address);
+}
+
+/** A row of person_email_settings, as far as it was read. */
+export type EmailSettings = { email?: string | null; email_notifications_enabled?: boolean | null }
+  & { [column in EmailPreferenceColumn]?: boolean | null };
+
+/** What a person who never chose anything has: no mails, and every kind once they switch them on. */
+export const NO_EMAIL_SETTINGS = {
+  email: null, email_notifications_enabled: false,
+  email_shopping_collaborative: true, email_todo_collaborative: true, email_todo_reminders: true, email_calendar_reminders: true,
+  email_birthday_reminders: true, email_meal_prep_reminders: true, email_reward_requests: true,
+} satisfies Required<EmailSettings>;
+
+/** The address a mail of this type goes to, or null when the person does not get one. */
+export function emailRecipientFor(person: EmailSettings, notificationType: string): string | null {
   const column = emailPreferenceColumn(notificationType);
   if (!person.email_notifications_enabled || !column || person[column] === false) return null;
   const email = person.email?.trim();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  if (!email || !isMailAddress(email)) return null;
   return email.toLowerCase();
 }
 

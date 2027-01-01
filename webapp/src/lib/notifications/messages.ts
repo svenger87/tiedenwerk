@@ -40,7 +40,7 @@ export function getPushTranslator(locale: string) {
  */
 export function getTranslator(
   locale: string,
-  namespace: "assistantActions" | "attention.hints" | "holidays" | "pocketMoney" | "weather.condition",
+  namespace: "assistantActions" | "attention.hints" | "holidays" | "mail" | "pocketMoney" | "weather.condition",
   onError?: (error: unknown) => void,
 ) {
   return createTranslator({ ...resolve(locale), namespace, ...(onError ? { onError } : {}) });

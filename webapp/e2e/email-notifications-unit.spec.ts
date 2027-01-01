@@ -19,6 +19,7 @@ test.describe("email notification preferences", () => {
     expect(emailRecipientFor({ ...person, email_notifications_enabled: false }, "calendar_reminder")).toBeNull();
     expect(emailRecipientFor({ ...person, email_calendar_reminders: false }, "calendar_reminder")).toBeNull();
     expect(emailRecipientFor({ ...person, email: "bad-address" }, "calendar_reminder")).toBeNull();
+    expect(emailRecipientFor({ ...person, email: "a@b.example>,<c@d.example" }, "calendar_reminder")).toBeNull();
     expect(emailRecipientFor(person, "unsupported_type")).toBeNull();
   });
 

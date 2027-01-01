@@ -356,6 +356,11 @@
     "testBody": "推送通知正常工作！",
     "debugItemName": "调试测试条目"
   },
+  "mail": {
+    "testTitle": "Tiedenwerk 测试邮件",
+    "testBody": "邮件发送正常。此邮件通过你家设置的邮件服务器发出。",
+    "footer": "此邮件来自 Tiedenwerk。你可以在“设置 → 通知”中选择接收哪些邮件。"
+  },
   "join": {
     "title": "Tiedenwerk",
     "tagline": "将此设备连接到你的家庭",

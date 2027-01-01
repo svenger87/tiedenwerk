@@ -356,6 +356,11 @@
     "testBody": "Push-Benachrichtigungen funktionieren!",
     "debugItemName": "Debug-Testartikel"
   },
+  "mail": {
+    "testTitle": "Test-E-Mail von Tiedenwerk",
+    "testBody": "Der E-Mail-Versand funktioniert. Diese Nachricht kam über den Mailserver, den deine Familie eingerichtet hat.",
+    "footer": "Diese E-Mail kommt von Tiedenwerk. Welche du bekommst, stellst du unter Einstellungen → Benachrichtigungen ein."
+  },
   "join": {
     "title": "Tiedenwerk",
     "welcomeTitle": "Willkommen bei Tiedenwerk",
