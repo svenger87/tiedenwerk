@@ -3862,6 +3862,35 @@ export type Database = {
           },
         ]
       }
+      weather_station_history: {
+        Row: {
+          family_id: string
+          measured_at: string
+          pressure_hpa: number | null
+          temperature_c: number | null
+        }
+        Insert: {
+          family_id: string
+          measured_at: string
+          pressure_hpa?: number | null
+          temperature_c?: number | null
+        }
+        Update: {
+          family_id?: string
+          measured_at?: string
+          pressure_hpa?: number | null
+          temperature_c?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weather_station_history_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       todo_point_totals: {

@@ -44,6 +44,7 @@ If something goes wrong, these categories are at risk:
 - **OAuth refresh tokens** for Google Calendar, and **CalDAV account passwords** (both in `integration_secrets`, stored unencrypted in a table only the server's own role can read; see [Integration credentials](#integration-credentials)). Prefer a provider-issued app password over your main account password for CalDAV: it can be revoked on its own if a backup leaks.
 - **Long-lived access tokens** for Home Assistant
 - **API keys** for Immich, Unsplash and OpenWeatherMap, and Bring! sign-in tokens
+- **Your own weather station**: two days of its air pressure and temperature, in a table only the server can read. They are deleted after 48 hours, not part of a backup, and gone at once when you disconnect the station
 - **VAPID push notification keys** at host level (where: [Self-hosting → Secrets](Self-hosting#secrets))
 - **Family content**: events, todos, shopping lists, recipe library, uploaded avatars, screensaver photo URLs, calendar feed addresses (and any secret in them) and camera addresses, HA entity history
 - **The JWT secret** (`JWT_SECRET`), which signs every screen's database token, and the service role key made from it — host-level, in the same place

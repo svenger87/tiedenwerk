@@ -56,6 +56,7 @@ const NOT_EXPORTED: Record<string, string> = {
   integration_secrets: "secret; reconnect after a restore",
   integration_tokens: "secret; reconnect after a restore",
   home_assistant_contact: "when Home Assistant last answered this server; known again with its next answer",
+  weather_station_history: "two days of the weather station's pressure and temperature; measured again from the next reading",
   integration_clients: "connected assistants; reconnect after a restore",
   oauth_authorization_requests: "short-lived sign-in handshakes",
   integration_idempotency: "short-lived replay guard",

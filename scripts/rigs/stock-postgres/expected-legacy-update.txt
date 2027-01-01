@@ -125,3 +125,7 @@
 # 164_music_assistant.sql: the browser reads media players and writes them
 # through /api/media-players only (media-players-write-lockdown-db.spec.ts).
 < ^relacl\|r\|public\.media_players\|authenticated\|(INSERT|UPDATE|DELETE)\|f$
+# 166_weather_station_history.sql: two days of a family's own weather station,
+# read and written by the server only (weather-station-db.spec.ts).
+> ^rls\|public\.weather_station_history\|t\|f$
+> ^relacl\|r\|public\.weather_station_history\|service_role\|(SELECT|INSERT|UPDATE|DELETE)\|f$

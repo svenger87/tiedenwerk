@@ -104,6 +104,9 @@ BEGIN
   IF to_regclass('public.home_assistant_contact') IS NOT NULL THEN  -- from 161 on
     INSERT INTO home_assistant_contact (family_id, reached_at) VALUES (fam, now() - interval '2 hours') ON CONFLICT DO NOTHING;
   END IF;
+  IF to_regclass('public.weather_station_history') IS NOT NULL THEN  -- from 166 on
+    INSERT INTO weather_station_history (family_id, measured_at, pressure_hpa, temperature_c) VALUES (fam, now() - interval '3 hours', 1008.2, 3.4) ON CONFLICT DO NOTHING;
+  END IF;
   INSERT INTO bring_removals (family_id, bring_item_id, bring_list_id) VALUES (fam, 'bring-mig-fill', 'list-1');
   -- integration_secrets: the plain JSON the server keeps credentials in.
   INSERT INTO integration_secrets (family_id, key, value) VALUES (fam, 'immich', '{"api_key":"mig-fill-immich-dummy"}'),
