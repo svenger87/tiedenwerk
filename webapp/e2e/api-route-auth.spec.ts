@@ -50,6 +50,10 @@ const PRIVILEGED = [
   // family id and read its stored key with the service-role client.
   "resolveOpenWeatherKey",
   "resolveGoogleClient",
+  // A family's weather station, its keys and its values (lib/weather-station).
+  "familyStation",
+  "loadStationSetting",
+  "stationConnection",
 ];
 
 /**
@@ -327,6 +331,11 @@ test("a route that still takes family_id checks it against the session", () => {
     "scheduled-backup/route.ts",
     "scheduled-backup/download/route.ts",
     "devices/[id]/layout/route.ts",
+    // The family's own weather station: `familyId` is auth.session.familyId;
+    // the requests carry the station's own settings, and a family_id in them
+    // is refused or ignored (weather-station-service.spec.ts holds them to it).
+    "weather/station/route.ts",
+    "weather/station/entities/route.ts",
     // The family's shop prices: the regex matches the `family_id` column the
     // setting is written under, from auth.session.familyId; the request carries
     // item ids and prices only.
