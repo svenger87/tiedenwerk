@@ -2093,7 +2093,7 @@
         "sensors": "Sensors",
         "sensorsHint": "Give them the names you use, and choose what the weather shows.",
         "outdoor": "Outdoors",
-        "outdoorNote": "For the weather card",
+        "outdoorNote": "Shown large in the weather",
         "percent": "{value}%",
         "noValue": "No value right now",
         "batteryLow": "Battery low",

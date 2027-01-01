@@ -27,6 +27,9 @@ import { STATION_PROBLEMS } from "@/lib/weather-station/types";
 
 type Saved = NonNullable<StationSettings["station"]>;
 
+/** "locked": the settings PIN has run out, and its screen is up already, so nothing is said. */
+type SaveResult = "saved" | "locked" | "failed";
+
 /** What saves the station, and says what went wrong in words. */
 function useStationSave() {
   const t = useTranslations("settings.weather.station");
@@ -38,14 +41,14 @@ function useStationSave() {
     const problem = STATION_PROBLEMS.find((p) => p === reason);
     return problem ? t(`problem.${problem}`) : t("saveFailed");
   };
-  const run = async (station: StationInput | null): Promise<boolean> => {
+  const run = async (station: StationInput | null): Promise<SaveResult> => {
     setError(null);
     try {
       await save.mutateAsync(station);
-      return true;
+      return "saved";
     } catch (failure) {
       setError(words(failure));
-      return false;
+      return failure instanceof StationRefused && failure.reason === "pin_required" ? "locked" : "failed";
     }
   };
   return { run, busy: save.isPending, pending: save.isPending ? save.variables : undefined, error, clear: () => setError(null) };
@@ -99,10 +102,11 @@ function Station({ settings }: { settings: StationSettings }) {
     else setChosen(next);
   };
   const remove = async () => {
-    if (await save.run(null)) {
+    const result = await save.run(null);
+    if (result === "saved") {
       setChosen(null);
       setChanging(false);
-    } else toast.error(t("saveFailed"));
+    } else if (result === "failed") toast.error(t("saveFailed"));
   };
 
   return (
@@ -125,7 +129,7 @@ function Station({ settings }: { settings: StationSettings }) {
                 busy={save.busy}
                 error={save.error}
                 onSave={async (input) => {
-                  if (await save.run(input)) {
+                  if ((await save.run(input)) === "saved") {
                     setChosen(null);
                     setChanging(false);
                   }
@@ -177,9 +181,9 @@ function Connected({ saved, onDisconnect }: { saved: Saved; onDisconnect: () => 
   const list = save.pending?.sensors;
   const shown = (sensor: StationSettingsSensor) => list?.find((s) => s.key === sensor.key)?.shown ?? sensor.shown;
   const change = async (next: Partial<Pick<StationInput, "name" | "sensors">>) => {
-    const ok = await save.run(inputOf(saved, next));
-    if (!ok) toast.error(t("saveFailed"));
-    return ok;
+    const result = await save.run(inputOf(saved, next));
+    if (result === "failed") toast.error(t("saveFailed"));
+    return result === "saved";
   };
   const withSensor = (key: string, over: { name?: string; shown?: boolean }) => inputOf(saved, {}).sensors!.map((s) => (s.key === key ? { ...s, ...over } : s));
   const nameOf = (sensor: StationSettingsSensor, i: number) => sensor.name ?? sensor.makerName ?? t("sensorNumber", { number: i + 1 });
@@ -207,7 +211,7 @@ function Connected({ saved, onDisconnect }: { saved: Saved; onDisconnect: () => 
             </div>
           )}
         </div>
-        <Button variant="outline" size="sm" className="shrink-0" onClick={onDisconnect}>{t("disconnect")}</Button>
+        <Button variant="outline" size="sm" className="min-h-11 shrink-0" onClick={onDisconnect}>{t("disconnect")}</Button>
       </div>
 
       {(outdoor || saved.sensors.length > 0) && (
@@ -273,7 +277,7 @@ function RenameButton({ label, onClick, children }: { label: string; onClick: ()
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="-my-2.5 flex min-h-11 max-w-full items-center gap-1 rounded-lg text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="-my-2.5 flex min-h-11 py-2.5 max-w-full items-center gap-1 rounded-lg text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

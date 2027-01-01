@@ -147,6 +147,15 @@ test("in imperial units the three extra values still fit a phone", async ({ cont
   expect(cells).toEqual([0, 0, 0]);
 });
 
+test("on a dry, calm day the zeros are shown", async ({ context }) => {
+  const stub = new StationStub();
+  stub.weather = "dry";
+  const page = await home(context, stub);
+  await expect(card(page)).toContainText("0,0°");
+  await expect(strip(page)).toContainText("Regen heute0 mm");
+  await expect(strip(page)).toContainText("Böen0 km/h");
+});
+
 test("a small station has no extra row, a quiet one is named, and without one nothing is different", async ({ context }) => {
   const stub = new StationStub();
   stub.weather = "small";
@@ -204,6 +213,50 @@ test("the dialog lists everything the station measures, with its sensors and low
   const words = async (query: string) => Object.keys(await (await page.request.get(`/api/idle-texts?locale=de${query}`)).json());
   expect(await words("&part=station")).toEqual(["weatherStation"]);
   expect(await words("")).not.toContain("weatherStation");
+});
+
+test("the widest values stay inside their tiles on a narrow phone", async ({ context }) => {
+  const stub = new StationStub();
+  for (const [weather, text] of [["sunny", "1.120 W/m²"], ["imperial", "29,77 inHg"]] as const) {
+    stub.weather = weather;
+    const page = await home(context, stub, { width: 360, height: 780 });
+    await card(page).click();
+    const value = page.getByTestId("weather-station-details").getByText(text, { exact: true });
+    await expect(value).toBeVisible({ timeout: 30_000 });
+    expect(await value.evaluate((el) => el.scrollWidth - el.clientWidth), text).toBeLessThanOrEqual(0);
+    await page.close();
+  }
+});
+
+test("in the designed Home a long name leaves the temperature its size", async ({ context }) => {
+  const stub = new StationStub();
+  const sizes: Record<string, number[]> = {};
+  for (const weather of ["alone", "longName"] as const) {
+    stub.weather = weather;
+    const page = await open(context, stub, "/", { screen: "wall", width: 1080, height: 1920 });
+    for (const { id } of BOXES) {
+      const box = page.locator(`[data-layout-id=${id}]`);
+      const value = box.getByText("3,4°", { exact: true });
+      await expect(value).toBeVisible({ timeout: 90_000 });
+      await expect(box.getByTestId("home-weather-station-name")).toContainText(weather === "alone" ? "Garten" : "Ecowitt");
+      expect(await outside(box), id).toEqual([]);
+      (sizes[id] ??= []).push(await value.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)));
+    }
+    await page.close();
+  }
+  for (const [id, [short, long]] of Object.entries(sizes)) {
+    expect(long, id).toBe(short);
+    expect(long, id).toBeGreaterThan(20);
+  }
+});
+
+test("an old answer of the weather service does not date the station's temperature", async ({ context }) => {
+  const stub = new StationStub();
+  stub.weather = "oldService";
+  const page = await open(context, stub, "/", { screen: "wall", width: 1080, height: 1920 });
+  await expect(page.locator("[data-layout-id=tiny]")).toContainText("3,4°", { timeout: 90_000 });
+  await expect(page.locator("[data-layout-id=tiny]")).toContainText("Leichter Regen");
+  await expect(page.getByTestId("weather-stale")).toHaveCount(0);
 });
 
 test("every size of the designed Home's weather box holds the station's value", async ({ context }) => {
@@ -266,6 +319,39 @@ test.describe("Settings → Weather", () => {
     await expect(connected).toHaveCount(0);
     expect(stub.removed).toBe(1);
     await expect(settings(page).getByRole("radio", { name: /Keine/ })).toBeChecked();
+  });
+
+  test("on a narrow phone a long sensor name keeps clear of its values, and everything is big enough for a finger", async ({ context }) => {
+    const stub = new StationStub();
+    const long = "Ecowitt Gartenhaus Temperatur Sensor hinten links";
+    stub.station = { ...CONNECTED, sensors: CONNECTED.sensors.map((s, i) => (i === 0 ? { ...s, name: long } : s)) };
+    const page = await open(context, stub, "/settings/weather", { width: 360, height: 780 });
+    const row = page.getByTestId("weather-station-connected").getByRole("listitem").filter({ hasText: long });
+    await expect(row).toBeVisible({ timeout: 90_000 });
+    const name = (await row.getByText(long, { exact: true }).boundingBox())!;
+    const values = (await row.getByText("2,0° · 84 %").boundingBox())!;
+    expect(name.height, "it takes more than one line").toBeGreaterThan(40);
+    expect(name.y + name.height).toBeLessThanOrEqual(values.y + 0.5);
+    for (const button of await page.getByTestId("weather-station-connected").getByRole("button").all())
+      expect((await button.boundingBox())!.height, await button.textContent() ?? "").toBeGreaterThanOrEqual(44);
+  });
+
+  test("a PIN that has run out is not called a failed save", async ({ context }) => {
+    const stub = new StationStub();
+    stub.station = CONNECTED;
+    stub.locked = true;
+    const page = await open(context, stub, "/settings/weather");
+    const one = page.getByTestId("weather-station-connected").getByRole("switch").first();
+    await one.click({ timeout: 90_000 });
+    await expect.poll(() => stub.saved.length).toBe(1);
+    await page.waitForTimeout(1_500);
+    // At once: a toast goes by itself, and an expectation that waits would see it gone.
+    expect(await page.getByText("Nicht gespeichert").count()).toBe(0);
+
+    stub.locked = false;
+    stub.refuseSave = "unreachable";
+    await one.click();
+    await expect(page.getByText("Nicht gespeichert")).toBeVisible();
   });
 
   test("what goes wrong is said in words: no Home Assistant, and sensors without a value", async ({ context }) => {

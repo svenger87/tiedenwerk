@@ -2093,7 +2093,7 @@
         "sensors": "Capteurs",
         "sensorsHint": "Donne-leur vos noms et choisis ce que la météo affiche.",
         "outdoor": "Extérieur",
-        "outdoorNote": "Pour la carte météo",
+        "outdoorNote": "Affiché en grand dans la météo",
         "percent": "{value} %",
         "noValue": "Aucune valeur en ce moment",
         "batteryLow": "Pile faible",

@@ -20,7 +20,8 @@ function Tile({ icon: Icon, label, value, children }: { icon: LucideIcon; label:
         <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
         <span className="min-w-0 truncate">{label}</span>
       </p>
-      <p className="mt-1 whitespace-nowrap text-2xl font-light tabular-nums">{value}</p>
+      {/* On a narrow phone "1.120 W/m²" takes two lines instead of leaving its tile. */}
+      <p className="mt-1 text-2xl font-light tabular-nums">{value}</p>
       {children && <div className="mt-0.5 text-xs tabular-nums text-muted-foreground first-letter:uppercase">{children}</div>}
     </div>
   );

@@ -36,8 +36,7 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
   const temperature = useTemperatureText(weather);
   const source = useWeatherSource(weather);
   const stationQuiet = useStationQuietText(weather);
-  // The sky in words; a station without the weather service has none, and is named instead.
-  const condition = weather?.condition ?? source.name;
+  const condition = weather?.condition;
 
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLButtonElement>(null);
@@ -104,11 +103,17 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
                   <span className="font-display font-light leading-none tracking-tight tabular-nums">{temperature}°</span>
                   {asOfBelow ? (
                     <WeatherAsOf time={asOfShort} icon={false} className="mt-[0.1em] home-meta font-medium" />
+                  ) : condition === undefined && !range ? (
+                    // A station without the weather service has no sky in words and is named instead. The name
+                    // takes the value's width and adds none: a long one would shrink the temperature away.
+                    <span className="mt-[0.1em] w-0 min-w-full truncate home-meta font-medium text-muted-foreground" data-testid="home-weather-station-name">
+                      {source.name}
+                    </span>
                   ) : (
                     <span className="mt-[0.1em] whitespace-nowrap home-meta font-medium text-muted-foreground">
                       {condition}
                       {range && (
-                        <span className="tabular-nums" data-testid="weather-today-range"> · {range.high}° / {range.low}°</span>
+                        <span className="tabular-nums" data-testid="weather-today-range">{condition && " · "}{range.high}° / {range.low}°</span>
                       )}
                     </span>
                   )}

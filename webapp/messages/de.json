@@ -2093,7 +2093,7 @@
         "sensors": "Fühler",
         "sensorsHint": "Benenne sie, wie ihr sie nennt, und wähle, was im Wetter erscheint.",
         "outdoor": "Außen",
-        "outdoorNote": "Für die Wetterkarte",
+        "outdoorNote": "Steht groß im Wetter",
         "percent": "{value} %",
         "noValue": "Gerade kein Wert",
         "batteryLow": "Batterie schwach",

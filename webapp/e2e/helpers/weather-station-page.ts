@@ -44,6 +44,14 @@ export const WEATHER = {
   quiet: { ...SERVICE, station: { name: "Garten", quiet: true, quietSince: "2026-12-04T13:10:00+01:00", sensors: [] } },
   /** No key for the weather service: the station is all there is. */
   alone: { units: "metric", ageMs: 0, missing: "no_key", temp: 3, feelsLike: 0, humidity: 91, windSpeed: 14, windDeg: 225, station: full },
+  /** A dry, calm day: 0 is a value. */
+  dry: { ...SERVICE, temp: 0, station: { ...full, temperature: 0, rainToday: 0, rainRate: 0, gustSpeed: 0, windSpeed: 0 } },
+  /** The service's copy is over an hour old, the station's values are of now. */
+  oldService: { ...SERVICE, temp: 3, ageMs: 70 * 60_000, station: full },
+  /** Alone, with the longest kind of name. */
+  longName: { units: "metric", ageMs: 0, missing: "no_key", temp: 3, humidity: 91, station: { ...full, name: "Ecowitt GW2000A Wetterstation auf dem Balkon hinterm Haus" } },
+  /** The widest values there are. */
+  sunny: { ...SERVICE, temp: 31, station: { ...full, temperature: 31.4, solarWm2: 1120 } },
   imperial: {
     ...SERVICE, units: "imperial", temp: 38, feelsLike: 32, humidity: 91, windSpeed: 9,
     station: { ...full, temperature: 38.1, windSpeed: 9, gustSpeed: 19, rainToday: 0.17, pressure: 29.77, pressureChange: -0.09 },
@@ -85,6 +93,8 @@ export class StationStub {
   /** The 400 the next save, or the sensor list, is refused with. */
   refuseSave: string | null = null;
   refuseEntities: string | null = null;
+  /** The settings PIN has run out. */
+  locked = false;
   hits = { weather: 0, forecast: 0, station: 0, entities: 0 };
   saved: StationInput[] = [];
   removed = 0;
@@ -96,7 +106,7 @@ export class StationStub {
     });
     await page.route(/\/api\/weather\/forecast\?/, (r) => {
       this.hits.forecast++;
-      return r.fulfill({ json: this.weather === "alone" ? { configured: false } : FORECAST });
+      return r.fulfill({ json: "missing" in WEATHER[this.weather] ? { configured: false } : FORECAST });
     });
     await page.route(/\/api\/weather\/map\?/, (r) =>
       r.fulfill({ json: { center: { lat: 50.1, lon: 9.1 }, zoom: 7, layers: { precipitation: "/x", clouds: "/x", temperature: "/x", wind: "/x", pressure: "/x" }, baseLayer: "/x", attribution: "" } }));
@@ -110,6 +120,7 @@ export class StationStub {
       if (method === "PUT") {
         const input = r.request().postDataJSON() as StationInput;
         this.saved.push(input);
+        if (this.locked) return r.fulfill({ status: 403, json: { error: "pin_required" } });
         if (this.refuseSave) return r.fulfill({ status: 400, json: { error: this.refuseSave } });
         this.store(input);
       }

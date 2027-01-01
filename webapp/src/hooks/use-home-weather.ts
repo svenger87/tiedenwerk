@@ -28,8 +28,11 @@ export function useHomeWeather() {
 
   let asOf: string | null = null;
   let asOfShort: string | null = null;
-  if (weather && (error || weatherOld(weather, now.getTime()))) {
-    const at = new Date(weather.updatedAt ?? dataUpdatedAt);
+  // `updatedAt` is the weather service's. Beside a temperature the family's
+  // own station has just measured it would read as the age of that one.
+  const measuredAt = weather?.station?.temperature === undefined ? undefined : weather.station.measuredAt;
+  if (weather && (error || (!measuredAt && weatherOld(weather, now.getTime())))) {
+    const at = new Date(measuredAt ?? weather.updatedAt ?? dataUpdatedAt);
     const time = formatTime(at);
     const day = toLocalDateKey(at) === toLocalDateKey(now) ? null : formatDay(at, intlLocale, "dayMonth");
     asOf = day ? `${day}, ${time}` : time;

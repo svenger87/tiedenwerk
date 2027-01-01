@@ -2093,7 +2093,7 @@
         "sensors": "传感器",
         "sensorsHint": "用你们习惯的名称命名，并选择在天气中显示哪些。",
         "outdoor": "室外",
-        "outdoorNote": "用于天气卡片",
+        "outdoorNote": "在天气中以大字显示",
         "percent": "{value}%",
         "noValue": "目前没有数值",
         "batteryLow": "电量低",
