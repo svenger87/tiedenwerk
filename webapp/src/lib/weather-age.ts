@@ -23,7 +23,7 @@ export const WEATHER_POLL_OLD_MS = 60_000;
 /** With a station of the family's own, which the server asks once a minute at most. */
 export const WEATHER_POLL_STATION_MS = 2 * 60_000;
 
-type Dated = { updatedAt?: number; station?: unknown } | null | undefined;
+type Dated = { updatedAt?: number; station?: unknown; missing?: string } | null | undefined;
 
 const olderThan = (weather: Dated, now: number, ms: number) =>
   typeof weather?.updatedAt === "number" && now - weather.updatedAt > ms;
@@ -34,7 +34,8 @@ export const weatherExpired = (weather: Dated, now: number) => olderThan(weather
 /**
  * The first answer after a quiet spell is the server's old copy, with a new
  * one fetched behind it: asking again a minute later gets that one, instead
- * of showing last night's weather for another ten minutes.
+ * of showing last night's weather for another ten minutes. Beside a station
+ * that old copy is left out, and the service counts as unreachable.
  */
 export const weatherPollMs = (weather: Dated, now: number) =>
-  weatherOld(weather, now) ? WEATHER_POLL_OLD_MS : weather?.station ? WEATHER_POLL_STATION_MS : WEATHER_POLL_MS;
+  weatherOld(weather, now) || weather?.missing === "unreachable" ? WEATHER_POLL_OLD_MS : weather?.station ? WEATHER_POLL_STATION_MS : WEATHER_POLL_MS;

@@ -16,6 +16,7 @@ import {
 } from "@/lib/weather-provider";
 import { resolveOpenWeatherKey } from "@/lib/api-keys";
 import { requireSession } from "@/lib/require-session";
+import { WEATHER_EXPIRED_MS } from "@/lib/weather-age";
 import { familyStation } from "@/lib/weather-station/service";
 import { stationWeather, withStation } from "@/lib/weather-station/merge";
 import type { ServiceMissing } from "@/lib/weather-station/types";
@@ -32,6 +33,8 @@ interface ServiceAnswer {
   status: number;
   /** Absent when `body` is the weather. */
   missing?: ServiceMissing;
+  /** How old the weather is. */
+  ageMs?: number;
 }
 
 /** What the weather service says, and the whole answer for a family without a station. */
@@ -117,7 +120,7 @@ async function serviceWeather(familyId: string, searchParams: URLSearchParams, u
       ageMs: updatedAt === undefined ? undefined : Math.max(0, Date.now() - updatedAt),
     };
 
-    return { body: weather, status: 200 };
+    return { body: weather, status: 200, ageMs: weather.ageMs };
   } catch (error) {
     console.error("Weather API error:", error);
     return { body: { error: "Failed to fetch weather data" }, status: 500, missing: "unreachable" };
@@ -131,7 +134,9 @@ async function serviceWeather(familyId: string, searchParams: URLSearchParams, u
  * the service's values, and `station` says what else it has
  * (lib/weather-station). While it is quiet the service's values are back and
  * `station` says since when. With the station's values alone the answer has
- * no sky, range or sun times, and `missing` says why. A family without a
+ * no sky, range or sun times, and `missing` says why; so it is once the
+ * service's last copy is too old to be "now", or the age of its sky would
+ * take the station's fresh temperature off the screens. A family without a
  * station gets the service's answer as it is.
  */
 export async function GET(request: NextRequest) {
@@ -149,8 +154,10 @@ export async function GET(request: NextRequest) {
   const now = Date.now();
   const block = stationWeather(station, units, now);
   if (station.quiet) return NextResponse.json({ ...service.body, station: block }, { status: service.status });
-  if (!service.missing) return NextResponse.json({ ...withStation(service.body, station.reading, units), station: block });
-  const { measuredAt } = station.reading;
-  const alone = { units, updatedAt: Date.parse(measuredAt), ageMs: block.ageMs, missing: service.missing, station: block };
+  const { measuredAt, temperatureC } = station.reading;
+  const expired = temperatureC !== undefined && (service.ageMs ?? 0) > WEATHER_EXPIRED_MS;
+  const missing = service.missing ?? (expired ? "unreachable" : undefined);
+  if (!missing) return NextResponse.json({ ...withStation(service.body, station.reading, units), station: block });
+  const alone = { units, updatedAt: Date.parse(measuredAt), ageMs: block.ageMs, missing, station: block };
   return NextResponse.json(withStation(alone, station.reading, units));
 }

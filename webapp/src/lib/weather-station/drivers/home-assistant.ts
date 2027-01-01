@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { getHaStates, type HaState } from "@/lib/home/ha-client";
 import { HomeUnavailable } from "@/lib/home/errors";
+import { WEATHER_EXPIRED_MS } from "@/lib/weather-age";
 import { numberFrom, toStationUnit, unitFits } from "../units";
 import { STATION_MEASURES, StationError, type StationDriver, type StationMeasure, type StationReading, type StationSensor } from "../types";
 import { MAX_STATION_SENSORS } from "../check";
@@ -34,6 +35,27 @@ export const haSensorKey = (s: z.infer<typeof sensor>): string => (s.temperature
 /** A battery below this is low, where Home Assistant gives a percentage. */
 const LOW_BATTERY_PCT = 20;
 
+/**
+ * Home Assistant often dates a change and not a report: MQTT stays silent
+ * about a value that is the same, and the live connection never says. So a
+ * balcony thermometer on a calm night looks as old as its last step. It is
+ * believed for as long as any weather counts as "now" in this app.
+ */
+export const HA_QUIET_AFTER_MS = WEATHER_EXPIRED_MS;
+/** Pressure, humidity, wind and the extra sensors can stand still for hours, but not for a day. */
+const STANDS_STILL_MS = 24 * 60 * 60_000;
+const TEMPERATURES: ReadonlySet<StationMeasure> = new Set(["temperatureC", "feelsLikeC", "dewPointC"]);
+
+/** When the value was last known to be true: reported, or else changed. 0 when it has no date. */
+const seenAt = (state: HaState): number => Math.max(Date.parse(state.last_reported ?? "") || 0, Date.parse(state.last_updated ?? "") || 0);
+
+/** Whether a measure with this date still says something about now, beside others that do. */
+function stillTrue(measure: StationMeasure, value: number, at: number, now: number): boolean {
+  // It can be dry for weeks.
+  if (value === 0 && (measure === "rainTodayMm" || measure === "rainRateMmH")) return true;
+  return now - at <= (TEMPERATURES.has(measure) ? HA_QUIET_AFTER_MS : STANDS_STILL_MS);
+}
+
 const unitOf = (state: HaState) => state.attributes.unit_of_measurement;
 const valueOf = (measure: StationMeasure, state: HaState | undefined) =>
   state && toStationUnit(measure, state.state, unitOf(state));
@@ -50,23 +72,35 @@ function batteryLow(state: HaState | undefined): boolean | undefined {
   return percent === undefined ? undefined : percent < LOW_BATTERY_PCT;
 }
 
-/** The chosen entities as a reading, or null when none of them has a value. */
-export function haReading(config: HaStationConfig, states: ReadonlyMap<string, HaState>): StationReading | null {
-  let newest = 0;
-  // Home Assistant dates a change, not a report: a steady temperature keeps
-  // its old date. The station is alive as long as any of its values moves.
-  const seen = (state: HaState | undefined) => {
-    newest = Math.max(newest, Date.parse(state?.last_updated ?? "") || 0);
+/**
+ * The chosen entities as a reading, or null when none of them has a value.
+ *
+ * It is dated by what measures the weather: a living room that reports does
+ * not make the garden's temperature new. The extra sensors date it only when
+ * nothing else can, and a battery only when they cannot either. While the
+ * station is alive, a value of its own that is long dead is left out.
+ */
+export function haReading(config: HaStationConfig, states: ReadonlyMap<string, HaState>, now: number): StationReading | null {
+  const newest = { measure: 0, sensor: 0, battery: 0 };
+  const seen = (kind: keyof typeof newest, state: HaState) => {
+    newest[kind] = Math.max(newest[kind], seenAt(state));
   };
   const reading: StationReading = { measuredAt: "", sensors: [] };
   for (const measure of STATION_MEASURES) {
     const id = config.entities[measure];
     const state = id ? states.get(id) : undefined;
     const value = valueOf(measure, state);
-    if (value === undefined) continue;
+    if (!state || value === undefined) continue;
     reading[measure] = value;
-    seen(state);
+    seen("measure", state);
   }
+  if (now - newest.measure <= HA_QUIET_AFTER_MS) {
+    for (const measure of STATION_MEASURES) {
+      const value = reading[measure];
+      if (value !== undefined && !stillTrue(measure, value, seenAt(states.get(config.entities[measure]!)!), now)) delete reading[measure];
+    }
+  }
+  const recent = (state: HaState | undefined) => (state && now - seenAt(state) <= STANDS_STILL_MS ? state : undefined);
   for (const chosen of config.sensors) {
     const temperature = chosen.temperatureC ? states.get(chosen.temperatureC) : undefined;
     const humidity = chosen.humidityPct ? states.get(chosen.humidityPct) : undefined;
@@ -75,24 +109,25 @@ export function haReading(config: HaStationConfig, states: ReadonlyMap<string, H
     const name = haName(temperature) ?? haName(humidity) ?? haName(power);
     if (name) out.name = name;
     const values = [
-      [temperature, (out.temperatureC = valueOf("temperatureC", temperature))],
-      [humidity, (out.humidityPct = valueOf("humidityPct", humidity))],
-      [power, (out.batteryLow = batteryLow(power))],
+      ["sensor", temperature, (out.temperatureC = valueOf("temperatureC", recent(temperature)))],
+      ["sensor", humidity, (out.humidityPct = valueOf("humidityPct", recent(humidity)))],
+      ["battery", power, (out.batteryLow = batteryLow(power))],
     ] as const;
-    for (const [state, value] of values) if (value !== undefined) seen(state);
-    if (values.some(([, value]) => value !== undefined)) reading.sensors.push(out);
+    for (const [kind, state, value] of values) if (state && value !== undefined) seen(kind, state);
+    if (values.some(([, , value]) => value !== undefined)) reading.sensors.push(out);
   }
-  if (newest === 0) return null;
-  return { ...reading, measuredAt: new Date(newest).toISOString() };
+  const at = newest.measure || newest.sensor || newest.battery;
+  return at === 0 ? null : { ...reading, measuredAt: new Date(at).toISOString() };
 }
 
 export const homeAssistantStation: StationDriver<HaStationConfig> = {
   id: "home_assistant",
   secretFields: [],
   singleStation: true,
+  quietAfterMs: HA_QUIET_AFTER_MS,
   parseConfig: (input) => shape.safeParse(input).data ?? null,
   find: async () => [{ id: "home_assistant", name: "Home Assistant" }],
-  async read(config, _stationId, { familyId }) {
+  async read(config, _stationId, { familyId, now }) {
     const ids = [
       ...Object.values(config.entities),
       ...config.sensors.flatMap((s) => [s.temperatureC, s.humidityPct, s.battery]),
@@ -103,7 +138,7 @@ export const homeAssistantStation: StationDriver<HaStationConfig> = {
     } catch (err) {
       throw new StationError(err instanceof HomeUnavailable ? "not_connected" : "unreachable");
     }
-    const reading = haReading(config, states);
+    const reading = haReading(config, states, now());
     if (!reading) throw new StationError("no_values");
     return reading;
   },

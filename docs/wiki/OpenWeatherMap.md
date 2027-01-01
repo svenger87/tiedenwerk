@@ -48,7 +48,9 @@ Then give the station and its sensors the names you use, and switch off those yo
 - **The weather card** names the station instead of the place and shows the temperature with one decimal. Today's rain, gusts and air pressure get a row of their own, each only if the station has it. The arrow beside the pressure compares it with three hours ago, so it appears three hours after connecting.
 - **The detail view** (tap the card) lists everything the station measures, today's measured low and high, the other sensors, and batteries that are low.
 - **A designed Home and the idle screen** show the station's temperature.
-- **When the station is silent** for more than 30 minutes, or can't be reached, the card says since when, and the values come from OpenWeatherMap until it reports again.
+- **When the station is silent**, or can't be reached, the card says since when, and the values come from OpenWeatherMap until it reports again. Home Assistant often passes on only changes, so a steady thermometer looks the same as a dead one: Tiedenwerk waits two hours without any sign from the sensors you chose for the weather before it calls the station silent. The extra sensors don't count, so a living room that reports doesn't keep a dead outdoor sensor alive.
+- **When only one sensor is dead** and the others go on, its value is left out: a temperature after two hours, the others after a day. "No rain" may stand for as long as it is dry.
+- **When OpenWeatherMap has not answered** for two hours, its sky is left out and the station's values stay.
 - **Without an OpenWeatherMap key** the station's values show alone, without sky and forecast.
 - **Trend and today's range** need measurements. Tiedenwerk reads the station while a screen asks for the weather, once a minute at most. If no screen was on for more than two hours of the day, today's low and high are left out. Measurements are deleted after two days and are not in backups.
 - **Assistants and the Integration API** get the same values in `GET /weather`.
@@ -97,7 +99,7 @@ You can also hide the widget per-family via Settings → Widgets → toggle off 
 |---|---|
 | **Widget shows "—"** | API key missing or invalid; check the webapp logs (`./start.sh logs webapp`) for `OpenWeatherMap API not configured` |
 | **City autocomplete empty** | Search needs at least 2 characters; check API key |
-| **The card says the station has not reported** | Nothing new came for 30 minutes. Settings → Weather says why; check the station in Home Assistant |
+| **The card says the station has not reported** | Nothing new came for two hours, or Home Assistant could not be reached. Settings → Weather says why; check the station in Home Assistant |
 | **Forecast off by an hour** | OpenWeatherMap returns UTC + city offset; Tiedenwerk renders in browser local time. If your kiosk is misconfigured, fix `TZ` |
 
 ## Related

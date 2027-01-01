@@ -38,6 +38,12 @@ export interface HaState {
   last_updated?: string;
   /** When the state itself last changed (attributes not counted); the screens show it. */
   last_changed?: string;
+  /**
+   * When it was last reported, changed or not. Only out of `GET /api/states`:
+   * the live connection does not carry it, older versions do not have it, and
+   * some integrations (MQTT) report changes alone.
+   */
+  last_reported?: string;
 }
 
 export interface HaIo {
@@ -130,11 +136,12 @@ export async function readJsonAtMost(response: Response, maxBytes: number): Prom
 /** One `/api/states` item as an `HaState`, or null when it is not one. */
 export function toState(item: unknown): HaState | null {
   if (!isPlainObject(item)) return null;
-  const { entity_id: id, state, attributes, last_updated: lastUpdated, last_changed: lastChanged } = item;
+  const { entity_id: id, state, attributes, last_updated: lastUpdated, last_changed: lastChanged, last_reported: lastReported } = item;
   if (typeof id !== "string" || typeof state !== "string") return null;
   const out: HaState = { entity_id: id, state, attributes: isPlainObject(attributes) ? attributes : {} };
   if (typeof lastUpdated === "string") out.last_updated = lastUpdated;
   if (typeof lastChanged === "string") out.last_changed = lastChanged;
+  if (typeof lastReported === "string") out.last_reported = lastReported;
   return out;
 }
 

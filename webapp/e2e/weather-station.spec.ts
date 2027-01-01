@@ -154,7 +154,7 @@ test.describe("Home Assistant", () => {
   });
   const states = (...list: HaState[]) => new Map(list.map((s) => [s.entity_id, s]));
 
-  test("the chosen entities in their own units, dated by the newest of them", () => {
+  test("the chosen entities in their own units, dated by the newest of those that measure the weather", () => {
     const config: HaStationConfig = {
       entities: { temperatureC: "sensor.t", windKmh: "sensor.w", pressureHpa: "sensor.p", rainTodayMm: "sensor.r", humidityPct: "sensor.gone" },
       sensors: [{ temperatureC: "sensor.shed", battery: "binary_sensor.shed" }, { humidityPct: "sensor.gh", battery: "sensor.gh_battery" }, { temperatureC: "sensor.dead" }],
@@ -162,12 +162,42 @@ test.describe("Home Assistant", () => {
     expect(haReading(config, states(
       state("sensor.t", "41", "°F", { latitude: 52.5 }, NOW - 50 * MIN), state("sensor.w", "0", "m/s"), state("sensor.p", "unavailable", "hPa", {}, NOW + MIN),
       state("sensor.r", "0.0", "mm"), state("sensor.shed", "2", "°C", { friendly_name: "Schuppen" }), state("binary_sensor.shed", "on"),
-      state("sensor.gh", "78", "%"), state("sensor.gh_battery", "0", "%"), state("sensor.dead", "unknown", "°C"),
-    ))).toEqual({
+      state("sensor.gh", "78", "%", {}, NOW + MIN), state("sensor.gh_battery", "0", "%"), state("sensor.dead", "unknown", "°C"),
+    ), NOW)).toEqual({
       measuredAt: iso(NOW), temperatureC: 5, windKmh: 0, rainTodayMm: 0,
       sensors: [{ key: "sensor.shed", name: "Schuppen", temperatureC: 2, batteryLow: true }, { key: "sensor.gh", humidityPct: 78, batteryLow: true }],
     });
-    expect(haReading(config, states(state("sensor.t", "unavailable", "°C")))).toBeNull();
+    expect(haReading(config, states(state("sensor.t", "unavailable", "°C")), NOW)).toBeNull();
+  });
+
+  const garden: HaStationConfig = {
+    entities: { temperatureC: "sensor.t", humidityPct: "sensor.h", windKmh: "sensor.w", rainTodayMm: "sensor.r" }, sensors: [{ temperatureC: "sensor.living", battery: "sensor.power" }],
+  };
+
+  test("a living room that reports does not make a dead garden new", () => {
+    const reading = haReading(garden, states(
+      state("sensor.t", "31", "°C", {}, NOW - 72 * HOUR), state("sensor.living", "21", "°C"), state("sensor.power", "90", "%"),
+    ), NOW);
+    expect(reading?.measuredAt).toBe(iso(NOW - 72 * HOUR));
+  });
+
+  test("beside live values a temperature is believed for two hours, the others for a day, and no rain for as long as it is dry", () => {
+    const at = (temperature: number, others: number, rain = "0") =>
+      haReading(garden, states(
+        state("sensor.t", "3", "°C", {}, NOW - temperature), state("sensor.h", "100", "%", {}, NOW - others), state("sensor.w", "0", "km/h"),
+        state("sensor.r", rain, "mm", {}, NOW - 200 * HOUR), state("sensor.living", "21", "°C", {}, NOW - others), state("sensor.power", "90", "%", {}, NOW - 900 * HOUR),
+      ), NOW);
+    expect(at(2 * HOUR, 24 * HOUR)).toEqual({
+      measuredAt: iso(NOW), temperatureC: 3, humidityPct: 100, windKmh: 0, rainTodayMm: 0, sensors: [{ key: "sensor.living", temperatureC: 21, batteryLow: false }],
+    });
+    expect(at(2 * HOUR + 1, 24 * HOUR + 1, "4.2")).toEqual({ measuredAt: iso(NOW), windKmh: 0, sensors: [{ key: "sensor.living", batteryLow: false }] });
+  });
+
+  test("a value reported again is as new as the report, and sensors date a station that has nothing else", () => {
+    const steady = { ...state("sensor.t", "3", "°C", {}, NOW - 5 * HOUR), last_reported: iso(NOW - MIN) };
+    expect(haReading({ entities: { temperatureC: "sensor.t" }, sensors: [] }, states(steady), NOW)).toEqual({ measuredAt: iso(NOW - MIN), temperatureC: 3, sensors: [] });
+    const indoors: HaStationConfig = { entities: {}, sensors: garden.sensors };
+    expect(haReading(indoors, states(state("sensor.living", "21", "°C", {}, NOW - 3 * HOUR), state("sensor.power", "90", "%")), NOW)?.measuredAt).toBe(iso(NOW - 3 * HOUR));
   });
 
   test("its config: entities of the right kind, each measure known, no sensor twice", () => {
@@ -226,6 +256,8 @@ test.describe("on the screens", () => {
     expect(weatherPollMs({ updatedAt: NOW, station: {} }, NOW)).toBe(2 * MIN);
     expect(weatherPollMs({ updatedAt: NOW }, NOW)).toBe(10 * MIN);
     expect(weatherPollMs({ updatedAt: NOW - HOUR, station: {} }, NOW)).toBe(MIN);
+    expect(weatherPollMs({ updatedAt: NOW, station: {}, missing: "unreachable" }, NOW), "the service may be back any moment").toBe(MIN);
+    expect(weatherPollMs({ updatedAt: NOW, station: {}, missing: "no_key" }, NOW)).toBe(2 * MIN);
   });
 
   test("without a temperature now, today's range is the forecast's", () => {

@@ -5,8 +5,9 @@ import { GET as entitiesRoute } from "../src/app/api/weather/station/entities/ro
 import { GET as settingsGet, PUT as settingsPut } from "../src/app/api/settings/route";
 import { GET as assistantRoute } from "../src/app/api/integration/v1/weather/route";
 import { addStationDriver } from "../src/lib/weather-station/drivers";
-import { familyStation, forgetStation, QUIET_AFTER_MS, READ_EVERY_MS } from "../src/lib/weather-station/service";
+import { ANSWER_WITHIN_MS, familyStation, forgetStation, QUIET_AFTER_MS, READ_EVERY_MS } from "../src/lib/weather-station/service";
 import { StationError, type StationContext, type StationReading } from "../src/lib/weather-station/types";
+import { WEATHER_EXPIRED_MS } from "../src/lib/weather-age";
 import { invalidateSnapshot } from "../src/lib/ha/snapshot";
 import { expectBehindThePin, FAMILY, OTHER_FAMILY, routeRequest, withTableDb } from "./helpers/table-db";
 
@@ -57,6 +58,12 @@ const CURRENT = {
   weather: [{ id: 500, main: "Rain", description: "", icon: "10d" }], wind: { speed: 5, deg: 200 }, visibility: 10000, sys: { sunrise: 1, sunset: 2 }, name: "Musterstadt", timezone: 3600,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+/** The service's answer, given `ageMs` ago. */
+const copy = (ageMs: number) => () => {
+  const res = json(CURRENT);
+  res.headers.set("date", new Date(Date.now() - ageMs).toUTCString());
+  return res;
+};
 let openWeather: () => Response;
 let haStates: unknown[];
 
@@ -71,7 +78,7 @@ test.beforeEach(() => {
   cloud.reads = [];
   cloud.answer = values();
   cloud.stations = [{ id: "AA:BB:CC", name: "GW2000" }];
-  openWeather = () => json(CURRENT);
+  openWeather = copy(0);
   haStates = [];
   db.elsewhere = (url) => (new URL(url).hostname === "ha.test" ? json(haStates) : openWeather());
 });
@@ -110,6 +117,27 @@ test.describe("how often a station is asked", () => {
     now += READ_EVERY_MS - 1;
     await Promise.all([ask(), ask()]);
     expect(cloud.reads).toHaveLength(2);
+  });
+
+  test("the weather does not wait for a station that hangs: it goes by the answer before, or counts as quiet", async () => {
+    await connect();
+    let now = Date.now();
+    const hangs = () => new Promise<StationReading>(() => undefined);
+    const waited = async () => {
+      const from = Date.now();
+      const station = await familyStation(FAMILY, () => now);
+      expect(Date.now() - from).toBeLessThan(ANSWER_WITHIN_MS + 2_000);
+      return station;
+    };
+    forgetStation(FAMILY);
+    expect((await waited())?.quiet).toBe(false);
+    cloud.answer = hangs;
+    now += READ_EVERY_MS;
+    expect(await waited()).toMatchObject({ quiet: false, reading: { temperatureC: 3.4 } });
+    now += QUIET_AFTER_MS;
+    expect((await waited())?.quiet, "the answer before is too old by now").toBe(true);
+    forgetStation(FAMILY);
+    expect((await waited())?.quiet).toBe(true);
   });
 
   test("another family has its own", async () => {
@@ -180,6 +208,25 @@ test.describe("/api/weather", () => {
     expect((await weather()).body).toMatchObject({ temp: 3, missing: "location_not_found" });
     openWeather = () => json({}, 500);
     expect(await weather()).toMatchObject({ status: 200, body: { temp: 3, missing: "unreachable" } });
+  });
+
+  test("once the service's last copy is too old, the station's values stand alone instead of under its age", async () => {
+    await connect();
+    openWeather = copy(WEATHER_EXPIRED_MS + HOUR);
+    const { body } = await weather();
+    expect(body).toMatchObject({ temp: 3, humidity: 91, missing: "unreachable", station: { quiet: false } });
+    for (const key of ["conditionMain", "high", "sunrise"]) expect(key in body, key).toBe(false);
+    expect(body.ageMs).toBeLessThan(5 * MIN);
+
+    openWeather = copy(WEATHER_EXPIRED_MS - 10 * MIN);
+    expect((await weather()).body).toMatchObject({ temp: 3, conditionMain: "Rain" });
+    // Without a temperature of its own the service's is shown, and how old that is matters.
+    openWeather = copy(WEATHER_EXPIRED_MS + HOUR);
+    cloud.answer = values({ temperatureC: undefined });
+    forgetStation(FAMILY);
+    const old = (await weather()).body;
+    expect(old).toMatchObject({ temp: 5, conditionMain: "Rain", humidity: 91 });
+    expect(old.ageMs).toBeGreaterThan(WEATHER_EXPIRED_MS);
   });
 
   test("a quiet station alone leaves the answer there was without one", async () => {
@@ -366,6 +413,35 @@ test.describe("Home Assistant", () => {
     expect([saved.status, entities.status]).toEqual([200, 200]);
     for (const text of texts) expect(text).not.toMatch(/52\.5|13\.4|ha-token|ha\.test|latitude|zone\./);
     expect(JSON.parse(texts[1]).suggested).toEqual({ temperatureC: "sensor.out" });
+  });
+
+  const entity = (id: string, state: string, age: number, more: object = {}) => ({
+    entity_id: id, state, attributes: { unit_of_measurement: "°C", device_class: "temperature" }, last_updated: iso(Date.now() - age), ...more,
+  });
+
+  test("a dead outdoor sensor is quiet, however lively the living room is, and is not written down as new", async () => {
+    connectHa();
+    haStates = [entity("sensor.out", "31", 72 * HOUR), entity("sensor.living", "21", MIN)];
+    expect((await put({ ...HA, config: { ...HA.config, sensors: [{ temperatureC: "sensor.living" }] } })).status).toBe(200);
+    const { body } = await weather();
+    expect(body).toMatchObject({ temp: 5, station: { quiet: true } });
+    expect(Date.now() - Date.parse(body.station.quietSince)).toBeGreaterThan(71 * HOUR);
+    expect(db.rows("weather_station_history")).toEqual([]);
+  });
+
+  test("a steady thermometer is not quiet: Home Assistant dates changes, and sometimes reports", async () => {
+    connectHa();
+    for (const [label, state, quiet] of [
+      ["changed 45 minutes ago", entity("sensor.out", "3", 45 * MIN), false],
+      ["changed long ago, reported just now", entity("sensor.out", "3", 5 * HOUR, { last_reported: iso(Date.now() - MIN) }), false],
+      ["no sign for over two hours", entity("sensor.out", "3", 2 * HOUR + MIN), true],
+    ] as const) {
+      haStates = [state];
+      forgetStation(FAMILY);
+      invalidateSnapshot(FAMILY);
+      if (!db.setting("weather_station")) expect((await put(HA)).status).toBe(200);
+      expect((await weather()).body, label).toMatchObject({ temp: quiet ? 5 : 3, station: { quiet } });
+    }
   });
 
   test("not connected is said as that", async () => {

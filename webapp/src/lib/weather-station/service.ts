@@ -5,8 +5,11 @@
  *
  * - An answer, a failure too, is kept READ_EVERY_MS. Callers that arrive
  *   while the station is being asked wait for that answer.
- * - A failed driver, or a measurement older than QUIET_AFTER_MS, is a quiet
- *   station: the weather service's values are shown again.
+ * - A failed driver, or a measurement older than QUIET_AFTER_MS (or the
+ *   driver's own limit), is a quiet station: the weather service's values are
+ *   shown again.
+ * - The weather waits ANSWER_WITHIN_MS for it at most, then goes by the
+ *   answer before; the station's own is there for the next one who asks.
  * - Names and switches are applied outside this cache (merge.ts), so changing
  *   them asks nobody.
  *
@@ -18,6 +21,7 @@ import { logApiError } from "@/lib/api-error";
 import { familyMidnight, familyTimeZone } from "@/lib/family-time";
 import { checkReading, hasValues } from "./check";
 import type { StationSetting } from "./config";
+import { stationDriver } from "./drivers";
 import { addToHistory, HISTORY_EVERY_MS, HISTORY_KEEP_MS, lastInHistory, pruneHistory, readHistory } from "./history";
 import type { StationNow } from "./merge";
 import { loadStationSetting, stationConnection, type StationConnection } from "./store";
@@ -26,8 +30,10 @@ import { StationError, type StationProblem, type StationReading } from "./types"
 
 export const READ_EVERY_MS = 60_000;
 export const QUIET_AFTER_MS = 30 * 60_000;
-/** A screen's weather waits for the station, so a maker that hangs is given up on. */
+/** A maker that hangs is given up on. */
 export const READ_TIMEOUT_MS = 10_000;
+/** The weather service has usually answered long before: no screen stays empty for a station that hangs. */
+export const ANSWER_WITHIN_MS = 3_000;
 
 type Extras = Pick<Extract<StationNow, { quiet: false }>, "pressureChangeHpa" | "today">;
 export type StationOutcome =
@@ -37,6 +43,7 @@ export type StationOutcome =
 interface Entry {
   /** The stored driver and config it was read with. */
   station: string;
+  quietAfterMs: number;
   at: number;
   outcome?: StationOutcome;
   inflight?: Promise<StationOutcome>;
@@ -101,7 +108,7 @@ async function read(familyId: string, setting: StationSetting, entry: Entry, now
     return quiet(err instanceof StationError ? err.problem : "unreachable");
   }
   if (!entry.last || reading.measuredAt > entry.last) entry.last = reading.measuredAt;
-  if (now() - Date.parse(reading.measuredAt) > QUIET_AFTER_MS) return quiet("old");
+  if (now() - Date.parse(reading.measuredAt) > entry.quietAfterMs) return quiet("old");
 
   // Not for a station that was changed while it was being asked.
   if (cache.get(familyId) === entry && now() - entry.savedAt >= HISTORY_EVERY_MS) {
@@ -111,23 +118,23 @@ async function read(familyId: string, setting: StationSetting, entry: Entry, now
   return { problem: null, reading, ...(await extra(extras(familyId, reading, now()), { pressureChangeHpa: null, today: null })) };
 }
 
+/** A kept answer, as of now: its measurement can pass the limit while it is kept. */
+function kept(outcome: StationOutcome, { quietAfterMs }: Entry, now: number): StationOutcome {
+  const old = outcome.problem === null && now - Date.parse(outcome.reading.measuredAt) > quietAfterMs;
+  return old ? { problem: "old", since: outcome.reading.measuredAt } : outcome;
+}
+
 /** The station's answer, at most READ_EVERY_MS old. Never throws. */
 export function stationOutcome(familyId: string, setting: StationSetting, now: () => number = Date.now): Promise<StationOutcome> {
   const station = JSON.stringify([setting.driver, setting.config]);
   let entry = cache.get(familyId);
   if (!entry || entry.station !== station) {
-    entry = { station, at: 0, savedAt: 0 };
+    entry = { station, quietAfterMs: stationDriver(setting.driver)?.quietAfterMs ?? QUIET_AFTER_MS, at: 0, savedAt: 0 };
     cache.set(familyId, entry);
   }
   const current = entry;
   if (current.inflight) return current.inflight;
-  if (current.outcome && now() - current.at < READ_EVERY_MS) {
-    const { outcome } = current;
-    // It can pass the limit while it is kept.
-    if (outcome.problem === null && now() - Date.parse(outcome.reading.measuredAt) > QUIET_AFTER_MS)
-      return Promise.resolve({ problem: "old", since: outcome.reading.measuredAt });
-    return Promise.resolve(outcome);
-  }
+  if (current.outcome && now() - current.at < READ_EVERY_MS) return Promise.resolve(kept(current.outcome, current, now()));
   current.inflight = read(familyId, setting, current, now)
     .then((outcome) => {
       current.outcome = outcome;
@@ -138,6 +145,24 @@ export function stationOutcome(familyId: string, setting: StationSetting, now: (
       current.inflight = undefined;
     });
   return current.inflight;
+}
+
+/** stationOutcome, or what was known before it when that takes longer than ANSWER_WITHIN_MS. */
+async function promptOutcome(familyId: string, setting: StationSetting, now: () => number): Promise<StationOutcome> {
+  const asked = stationOutcome(familyId, setting, now);
+  const entry = cache.get(familyId);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const before = new Promise<StationOutcome>((resolve) => {
+    timer = setTimeout(
+      () => resolve(entry?.outcome ? kept(entry.outcome, entry, now()) : { problem: "unreachable", since: entry?.last ?? null }),
+      ANSWER_WITHIN_MS,
+    );
+  });
+  try {
+    return await Promise.race([asked, before]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function toStationNow(setting: StationSetting, outcome: StationOutcome): StationNow {
@@ -151,7 +176,7 @@ export function toStationNow(setting: StationSetting, outcome: StationOutcome): 
 export async function familyStation(familyId: string, now: () => number = Date.now): Promise<StationNow | null> {
   try {
     const setting = await loadStationSetting(familyId);
-    return setting && toStationNow(setting, await stationOutcome(familyId, setting, now));
+    return setting && toStationNow(setting, await promptOutcome(familyId, setting, now));
   } catch (err) {
     await logApiError("weather station", err);
     return null;

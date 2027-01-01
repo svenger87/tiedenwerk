@@ -72,6 +72,12 @@ export interface StationDriver<Config extends object> {
   secretFields: readonly (keyof Config & string)[];
   /** True when there is nothing to choose between: no station id is asked for or stored. */
   singleStation?: boolean;
+  /**
+   * How old `measuredAt` may be before the station counts as quiet; half an
+   * hour when left out. Longer only for a driver that is told of changes and
+   * not of measurements, where a steady value looks old.
+   */
+  quietAfterMs?: number;
   /** The config out of untrusted input, or null. Must not throw. */
   parseConfig(input: unknown): Config | null;
   /** The stations this config reaches. */
