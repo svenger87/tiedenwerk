@@ -4,7 +4,7 @@ import { minutesOfDayAt } from "@/lib/weather-time";
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { personText, personTint } from "@/lib/person-color";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Sun,
   Cloud,
@@ -21,6 +21,7 @@ import {
   Shirt,
   Snowflake,
   Glasses,
+  RadioTower,
 } from "lucide-react";
 import {
   Dialog,
@@ -44,6 +45,12 @@ import {
   useWeatherForecast,
   useWeatherMapConfig,
 } from "@/hooks";
+import type { WeatherData } from "@/hooks/use-weather";
+import { useOnDemand, usePreload } from "@/components/on-demand-part";
+import { stationTexts } from "@/i18n/idle-texts";
+import { MoreMessages } from "@/i18n/more-messages";
+import { StationDetails } from "./weather-station-details";
+import { StationNote, useStationQuietText, useTemperatureText } from "./weather-station-parts";
 import { rainChanceShown } from "@/lib/rain-chance";
 import { weatherIcon } from "@/lib/weather-icon";
 import { todayRange } from "@/lib/weather-today";
@@ -185,6 +192,98 @@ function getComfortLevel(
   return { labelKey: "veryHot", color: "#ef4444", position: 95 };
 }
 
+/** The weather now, with the sun's way through the day. */
+function CurrentWeather({ weather, range }: { weather: WeatherData; range: ReturnType<typeof todayRange> }) {
+  const t = useTranslations("weather");
+  const { labels: unitLabels } = useWeatherUnits();
+  const temperature = useTemperatureText(weather);
+  const WeatherIcon = weatherIcon(weather.conditionMain ?? weather.condition ?? "", weather.conditionIcon);
+  const wind = compassPoint(weather.windDeg);
+  const aqi = isAqiLevel(weather.airQuality) ? weather.airQuality : undefined;
+  return (
+    <div className="bg-gradient-to-br from-info/10 to-info/5 border border-info/10 rounded-xl p-4">
+      <h3 className="text-sm font-medium text-muted-foreground mb-3">{t("sectionCurrent")}</h3>
+      <div className="flex items-center gap-4">
+        <div className="p-3 rounded-xl bg-primary/10">
+          {/* eslint-disable-next-line react-hooks/static-components -- weatherIcon() hands back one of a fixed set of module-level icons, never a new component */}
+          <WeatherIcon className="size-12 text-primary" strokeWidth={1.5} />
+        </div>
+        <div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-5xl font-sans font-light">{temperature}°</span>
+            {range && (
+              <div className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
+                <span className="sr-only">{t("highLowLabel", { high: range.high, low: range.low })}</span>
+                <span aria-hidden="true">
+                  <span className="text-foreground/70">{range.high}°</span>
+                  {" / "}
+                  <span>{range.low}°</span>
+                </span>
+              </div>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">{weather.condition}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-border/30">
+        {weather.feelsLike !== undefined && (
+          <div className="flex items-center gap-2 text-sm">
+            <Thermometer className="size-4 text-muted-foreground" />
+            <span>{t("feelsLike", { temp: weather.feelsLike })}</span>
+          </div>
+        )}
+        {weather.humidity !== undefined && (
+          <div className="flex items-center gap-2 text-sm">
+            <Droplets className="size-4 text-muted-foreground" />
+            <span>{weather.humidity}%</span>
+          </div>
+        )}
+        {weather.windSpeed !== undefined && (
+          <div className="flex items-center gap-2 text-sm">
+            <Wind className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span aria-hidden="true">{weather.windSpeed} {unitLabels.speed}</span>
+            {wind && weather.windDeg !== undefined && (
+              <span className="flex items-center gap-0.5 text-muted-foreground" aria-hidden="true">
+                <ArrowUp className="size-3.5" style={{ transform: `rotate(${windArrowRotation(weather.windDeg)}deg)` }} />
+                {t(`compass.${wind}`)}
+              </span>
+            )}
+            <span className="sr-only">
+              {wind
+                ? t("windDirectionLabel", { value: weather.windSpeed, unit: unitLabels.speed, direction: t(`windFrom.${wind}`) })
+                : t("windLabel", { value: weather.windSpeed, unit: unitLabels.speed })}
+            </span>
+          </div>
+        )}
+        {weather.visibility !== undefined && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">{t("visibility")}</span>
+            <span>{weather.visibility} {unitLabels.distance}</span>
+          </div>
+        )}
+        {/* Left out, not "unknown", when the provider gave no index
+            (an older key, an outage). */}
+        {aqi && (
+          <div className="col-span-2 flex items-center gap-2 text-sm" data-testid="weather-modal-aqi">
+            <span className={`size-2.5 rounded-full ${aqiDotClass(aqi)}`} aria-hidden="true" />
+            <span className="text-muted-foreground">{t("airQuality")}</span>
+            <span>{t(`aqi.${aqi}`)}</span>
+          </div>
+        )}
+      </div>
+
+      {weather.sunrise && weather.sunset && (
+        <SunArc
+          sunrise={weather.sunrise}
+          sunset={weather.sunset}
+          timezoneOffset={weather.timezoneOffset}
+        />
+      )}
+    </div>
+  );
+}
+
 interface WeatherModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -202,6 +301,13 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
   // The hourly strip's times are the forecast location's wall clock, sent as
   // "HH:mm" because the server cannot know this household's clock setting.
   const { formatWallClock } = useTimeFormat();
+
+  const locale = useLocale();
+  const station = currentWeather?.station;
+  const stationQuiet = useStationQuietText(currentWeather);
+  const reports = !!station && !station.quiet;
+  usePreload(stationTexts(locale), reports);
+  const stationWords = useOnDemand(stationTexts(locale), reports && open);
 
   const [selectedLayer, setSelectedLayer] = useState<MapLayer>("precipitation");
   const [showMap, setShowMap] = useState(false);
@@ -247,13 +353,14 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
     );
   }
 
-  const WeatherIcon = weatherIcon(currentWeather.conditionMain ?? currentWeather.condition, currentWeather.conditionIcon);
+  const sky = currentWeather.conditionMain ?? currentWeather.condition;
+  // A station without the weather service beside it: no sky, no map, no sun times.
+  const WeatherIcon = sky === undefined ? RadioTower : weatherIcon(sky, currentWeather.conditionIcon);
   const upcomingDays = forecast?.daily || [];
   const hourly = forecast?.hourly || [];
-  // The card's rules: today's range from the forecast, the compass point, AQI 1-5.
+  // The card's rule: today's range from the forecast and the reading now.
   const range = todayRange(currentWeather.temp, forecast?.daily, currentWeather.timezoneOffset);
-  const wind = compassPoint(currentWeather.windDeg);
-  const aqi = isAqiLevel(currentWeather.airQuality) ? currentWeather.airQuality : undefined;
+  const now = currentWeather.temp;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -267,143 +374,85 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
               </div>
               <div>
                 <span className="text-xl font-display">{t("title")}</span>
-                <Badge variant="outline" className="ml-2 font-normal">
-                  {currentWeather.location}
-                </Badge>
+                {currentWeather.location && (
+                  <Badge variant="outline" className="ml-2 font-normal">
+                    {currentWeather.location}
+                  </Badge>
+                )}
               </div>
             </DialogTitle>
           </div>
         </DialogHeader>
 
         <div className="p-6 pt-4 flex flex-col gap-6 overflow-y-auto max-h-[calc(90vh-80px)]">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="bg-gradient-to-br from-info/10 to-info/5 border border-info/10 rounded-xl p-4">
-              <h3 className="text-sm font-medium text-muted-foreground mb-3">{t("sectionCurrent")}</h3>
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  {/* eslint-disable-next-line react-hooks/static-components -- weatherIcon() hands back one of a fixed set of module-level icons, never a new component */}
-                  <WeatherIcon className="size-12 text-primary" strokeWidth={1.5} />
-                </div>
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-5xl font-sans font-light">{currentWeather.temp}°</span>
-                    {range && (
-                      <div className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
-                        <span className="sr-only">{t("highLowLabel", { high: range.high, low: range.low })}</span>
-                        <span aria-hidden="true">
-                          <span className="text-foreground/70">{range.high}°</span>
-                          {" / "}
-                          <span>{range.low}°</span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-sm text-muted-foreground">{currentWeather.condition}</p>
-                </div>
-              </div>
+          {!currentWeather.missing && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <CurrentWeather weather={currentWeather} range={range} />
 
-              <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-border/30">
-                <div className="flex items-center gap-2 text-sm">
-                  <Thermometer className="size-4 text-muted-foreground" />
-                  <span>{t("feelsLike", { temp: currentWeather.feelsLike })}</span>
+              <div className="lg:col-span-2 bg-muted/30 rounded-xl p-4">
+                {/* On a phone the five layers did not fit beside the title: the
+                    row ran 80-100px past the dialog's edge (Pressure/Druck/
+                    Pression cut off, out of reach) and the title broke onto two
+                    lines. Below `sm` the control takes its own full-width row,
+                    the five buttons share it, and each shows only its icon,
+                    with the name kept for screen readers and as a tooltip. */}
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
+                  <h3 className="text-sm font-medium text-muted-foreground whitespace-nowrap">{t("sectionMap")}</h3>
+                  <SegmentedControl
+                    aria-label={t("sectionMap")}
+                    value={selectedLayer}
+                    onValueChange={(v) => setSelectedLayer(v as MapLayer)}
+                    className="grid w-full grid-cols-5 h-auto min-h-11 sm:inline-flex sm:w-auto"
+                  >
+                    <SegmentedControlItem value="precipitation" className="text-xs px-2 min-h-9" aria-label={t("layerPrecipitation")} title={t("layerPrecipitation")}>
+                      <Umbrella className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
+                      <span className="hidden sm:inline">{t("layerPrecipitation")}</span>
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="clouds" className="text-xs px-2 min-h-9" aria-label={t("layerClouds")} title={t("layerClouds")}>
+                      <Cloud className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
+                      <span className="hidden sm:inline">{t("layerClouds")}</span>
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="temperature" className="text-xs px-2 min-h-9" aria-label={t("layerTemperature")} title={t("layerTemperature")}>
+                      <Thermometer className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
+                      <span className="hidden sm:inline">{t("layerTemperature")}</span>
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="wind" className="text-xs px-2 min-h-9" aria-label={t("layerWind")} title={t("layerWind")}>
+                      <Wind className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
+                      <span className="hidden sm:inline">{t("layerWind")}</span>
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="pressure" className="text-xs px-2 min-h-9" aria-label={t("layerPressure")} title={t("layerPressure")}>
+                      <Gauge className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
+                      <span className="hidden sm:inline">{t("layerPressure")}</span>
+                    </SegmentedControlItem>
+                  </SegmentedControl>
                 </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <Droplets className="size-4 text-muted-foreground" />
-                  <span>{currentWeather.humidity}%</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <Wind className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span aria-hidden="true">{currentWeather.windSpeed} {unitLabels.speed}</span>
-                  {wind && currentWeather.windDeg !== undefined && (
-                    <span className="flex items-center gap-0.5 text-muted-foreground" aria-hidden="true">
-                      <ArrowUp className="size-3.5" style={{ transform: `rotate(${windArrowRotation(currentWeather.windDeg)}deg)` }} />
-                      {t(`compass.${wind}`)}
-                    </span>
+
+                <div className="relative h-[300px] rounded-lg overflow-hidden">
+                  {showMap && mapConfig && !mapLoading ? (
+                    <WeatherMap
+                      center={[mapConfig.center.lat, mapConfig.center.lon]}
+                      zoom={mapConfig.zoom}
+                      layerUrl={mapConfig.layers[selectedLayer]}
+                      layerName={selectedLayer}
+                    />
+                  ) : (
+                    <div className="size-full flex items-center justify-center bg-muted">
+                      <Loader2 className="size-8 animate-spin text-muted-foreground" />
+                    </div>
                   )}
-                  <span className="sr-only">
-                    {wind
-                      ? t("windDirectionLabel", { value: currentWeather.windSpeed, unit: unitLabels.speed, direction: t(`windFrom.${wind}`) })
-                      : t("windLabel", { value: currentWeather.windSpeed, unit: unitLabels.speed })}
-                  </span>
                 </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">{t("visibility")}</span>
-                  <span>{currentWeather.visibility} {unitLabels.distance}</span>
-                </div>
-                {/* Left out, not "unknown", when the provider gave no index
-                    (an older key, an outage). */}
-                {aqi && (
-                  <div className="col-span-2 flex items-center gap-2 text-sm" data-testid="weather-modal-aqi">
-                    <span className={`size-2.5 rounded-full ${aqiDotClass(aqi)}`} aria-hidden="true" />
-                    <span className="text-muted-foreground">{t("airQuality")}</span>
-                    <span>{t(`aqi.${aqi}`)}</span>
-                  </div>
-                )}
-              </div>
 
-              <SunArc
-                sunrise={currentWeather.sunrise}
-                sunset={currentWeather.sunset}
-                timezoneOffset={currentWeather.timezoneOffset}
-              />
+                <MapLegend layer={selectedLayer} />
+              </div>
             </div>
+          )}
 
-            <div className="lg:col-span-2 bg-muted/30 rounded-xl p-4">
-              {/* On a phone the five layers did not fit beside the title: the
-                  row ran 80-100px past the dialog's edge (Pressure/Druck/
-                  Pression cut off, out of reach) and the title broke onto two
-                  lines. Below `sm` the control takes its own full-width row,
-                  the five buttons share it, and each shows only its icon,
-                  with the name kept for screen readers and as a tooltip. */}
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
-                <h3 className="text-sm font-medium text-muted-foreground whitespace-nowrap">{t("sectionMap")}</h3>
-                <SegmentedControl
-                  aria-label={t("sectionMap")}
-                  value={selectedLayer}
-                  onValueChange={(v) => setSelectedLayer(v as MapLayer)}
-                  className="grid w-full grid-cols-5 h-auto min-h-11 sm:inline-flex sm:w-auto"
-                >
-                  <SegmentedControlItem value="precipitation" className="text-xs px-2 min-h-9" aria-label={t("layerPrecipitation")} title={t("layerPrecipitation")}>
-                    <Umbrella className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("layerPrecipitation")}</span>
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="clouds" className="text-xs px-2 min-h-9" aria-label={t("layerClouds")} title={t("layerClouds")}>
-                    <Cloud className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("layerClouds")}</span>
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="temperature" className="text-xs px-2 min-h-9" aria-label={t("layerTemperature")} title={t("layerTemperature")}>
-                    <Thermometer className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("layerTemperature")}</span>
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="wind" className="text-xs px-2 min-h-9" aria-label={t("layerWind")} title={t("layerWind")}>
-                    <Wind className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("layerWind")}</span>
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="pressure" className="text-xs px-2 min-h-9" aria-label={t("layerPressure")} title={t("layerPressure")}>
-                    <Gauge className="size-4 sm:size-3 sm:mr-1" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("layerPressure")}</span>
-                  </SegmentedControlItem>
-                </SegmentedControl>
-              </div>
-
-              <div className="relative h-[300px] rounded-lg overflow-hidden">
-                {showMap && mapConfig && !mapLoading ? (
-                  <WeatherMap
-                    center={[mapConfig.center.lat, mapConfig.center.lon]}
-                    zoom={mapConfig.zoom}
-                    layerUrl={mapConfig.layers[selectedLayer]}
-                    layerName={selectedLayer}
-                  />
-                ) : (
-                  <div className="size-full flex items-center justify-center bg-muted">
-                    <Loader2 className="size-8 animate-spin text-muted-foreground" />
-                  </div>
-                )}
-              </div>
-
-              <MapLegend layer={selectedLayer} />
-            </div>
-          </div>
+          {stationQuiet && <StationNote text={stationQuiet} className="" />}
+          {station && !station.quiet && stationWords && (
+            <MoreMessages messages={stationWords}>
+              <StationDetails station={station} units={system} />
+            </MoreMessages>
+          )}
 
           {hourly.length > 0 && (
             <div className="bg-muted/30 rounded-xl p-4">
@@ -436,14 +485,16 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
             </div>
           )}
 
-          <ClothingAdvisor
-            temp={currentWeather.temp}
-            feelsLike={currentWeather.feelsLike}
-            condition={currentWeather.condition}
-            conditionMain={currentWeather.conditionMain}
-            windSpeed={currentWeather.windSpeed}
-            precipProbability={hourly[0]?.precipProbability}
-          />
+          {now !== undefined && (
+            <ClothingAdvisor
+              temp={now}
+              feelsLike={currentWeather.feelsLike ?? now}
+              condition={currentWeather.condition ?? ""}
+              conditionMain={currentWeather.conditionMain}
+              windSpeed={currentWeather.windSpeed ?? 0}
+              precipProbability={hourly[0]?.precipProbability}
+            />
+          )}
 
           {upcomingDays.length > 0 && (() => {
             const allTemps = upcomingDays.flatMap((d) => [d.tempMin, d.tempMax]);
@@ -502,14 +553,14 @@ export function WeatherModal({ open, onOpenChange }: WeatherModalProps) {
                               background: `linear-gradient(to right, ${tempBarColor(day.tempMin, system)}, ${tempBarColor(day.tempMax, system)})`,
                             }}
                           />
-                          {isToday && (
+                          {isToday && now !== undefined && (
                             <div
                               className="absolute top-1/2 -translate-y-1/2 size-2.5 rounded-full bg-foreground border-2 border-background elev-sm"
                               style={{
                                 // Clamped: the current reading can sit outside the
                                 // days' range (a cold snap below every forecast low),
                                 // and the dot then hung off the end of the bar.
-                                left: `${Math.min(100, Math.max(0, ((currentWeather.temp - globalMin) / tempRange) * 100))}%`,
+                                left: `${Math.min(100, Math.max(0, ((now - globalMin) / tempRange) * 100))}%`,
                                 marginLeft: "-5px",
                               }}
                             />

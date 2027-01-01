@@ -227,7 +227,8 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
   // from when it is, and across a room 14° is read as now.
   const { data: latestWeather, isError: weatherError } = useWeather();
   const weatherTooOld = weatherExpired(latestWeather, instant.getTime());
-  const weather = weatherTooOld ? undefined : latestWeather;
+  // A station that says no temperature, or nothing at all, leaves nothing to show here.
+  const weather = weatherTooOld ? undefined : latestWeather?.temp === undefined ? null : latestWeather;
   const weatherFailed = weatherError || weatherTooOld;
 
   // The energy card's rows, read off the energy model from the family's one

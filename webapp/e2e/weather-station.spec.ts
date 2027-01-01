@@ -5,6 +5,10 @@ import { stationWeather, withStation, type StationNow } from "../src/lib/weather
 import { measuredToday, pressureChange, trendOf, type HistoryRow } from "../src/lib/weather-station/trend";
 import { numberFrom, toStationUnit, unitFits } from "../src/lib/weather-station/units";
 import { STATION_MEASURES, type StationReading } from "../src/lib/weather-station/types";
+import { sensorPlace } from "../src/lib/weather-station/sensor-place";
+import { uvLevel } from "../src/lib/weather-station/uv-level";
+import { weatherPollMs } from "../src/lib/weather-age";
+import { todayRange } from "../src/lib/weather-today";
 import type { HaState } from "../src/lib/home/ha-client";
 
 /**
@@ -201,5 +205,32 @@ test.describe("Home Assistant", () => {
     });
     expect(JSON.stringify(offered)).not.toMatch(/52\.5|latitude|lock\.|device_tracker/);
     for (const { fits } of offered.entities) for (const m of fits) expect(STATION_MEASURES).toContain(m);
+  });
+});
+
+test.describe("on the screens", () => {
+  test("a sensor's icon follows its name, in the app's languages", () => {
+    for (const [name, place] of [
+      ["Gartenhaus", "shed"], ["Gewächshaus", "greenhouse"], ["Greenhouse", "greenhouse"], ["Garten", "outdoors"], ["Wohnzimmer", "indoors"], ["Salon", "indoors"],
+      ["Pool", "water"], ["温室", "greenhouse"], ["卧室", "indoors"], ["CH1", "other"], ["", "other"], [undefined, "other"],
+    ] as const) {
+      expect(sensorPlace(name), String(name)).toBe(place);
+    }
+  });
+
+  test("the UV index by the bands of the World Health Organization", () => {
+    expect([0, 2.4, 2.6, 5, 6, 7, 8, 10, 11, 14].map(uvLevel)).toEqual(["low", "low", "moderate", "moderate", "high", "high", "veryHigh", "veryHigh", "extreme", "extreme"]);
+  });
+
+  test("a screen asks every two minutes with a station, and as before without one", () => {
+    expect(weatherPollMs({ updatedAt: NOW, station: {} }, NOW)).toBe(2 * MIN);
+    expect(weatherPollMs({ updatedAt: NOW }, NOW)).toBe(10 * MIN);
+    expect(weatherPollMs({ updatedAt: NOW - HOUR, station: {} }, NOW)).toBe(MIN);
+  });
+
+  test("without a temperature now, today's range is the forecast's", () => {
+    const day = [{ date: "2026-12-05", tempMax: 5, tempMin: 1 }];
+    expect(todayRange(undefined, day, 3600, new Date(NOW))).toEqual({ high: 5, low: 1 });
+    expect(todayRange(0, day, 3600, new Date(NOW))).toEqual({ high: 5, low: 0 });
   });
 });

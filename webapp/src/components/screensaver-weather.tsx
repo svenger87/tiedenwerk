@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Cloud, CloudLightning, CloudRain, CloudSnow, Droplets, Moon, Sun } from "lucide-react";
+import { Cloud, CloudLightning, CloudRain, CloudSnow, Droplets, Moon, Sun, Thermometer } from "lucide-react";
 import { useWeatherForecast, type WeatherData } from "@/hooks/use-weather";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { upcomingSlots } from "@/lib/weather-effects";
@@ -28,7 +28,9 @@ import { upcomingSlots } from "@/lib/weather-effects";
  * hourly steps. They come from the Weather widget's own query (same cache,
  * no extra provider calls), and move on by themselves as each slot ends.
  */
-export function screensaverWeatherIcon(condition: string, icon?: string) {
+export function screensaverWeatherIcon(condition: string | undefined, icon?: string) {
+  // A station alone measures a temperature, not a sky.
+  if (condition === undefined) return Thermometer;
   const c = condition.toLowerCase();
   if (c.includes("thunder") || c.includes("gewitter")) return CloudLightning;
   if (c.includes("snow") || c.includes("schnee")) return CloudSnow;
@@ -39,6 +41,9 @@ export function screensaverWeatherIcon(condition: string, icon?: string) {
   }
   return Cloud;
 }
+
+/** Whole degrees, a station's too: read from across the room. */
+const nowDegrees = (weather: WeatherData) => (weather.temp === undefined ? "" : `${Math.round(weather.temp)}°`);
 
 /** How many slots: five (fifteen hours) where there is room, three on a narrow screen. */
 const SLOTS = 5;
@@ -76,7 +81,7 @@ export function ScreensaverWeather({
       <Column label={t("forecastNow")} labelClass={small} strong>
         {/* eslint-disable-next-line react-hooks/static-components -- screensaverWeatherIcon() hands back one of a fixed set of module-level icons, never a new component */}
         <NowIcon className={`${icon} panel-fg`} strokeWidth={1.75} />
-        <span className={`font-sans font-light ${temp} panel-fg tabular-nums leading-none`}>{Math.round(weather.temp)}°</span>
+        <span className={`font-sans font-light ${temp} panel-fg tabular-nums leading-none`}>{nowDegrees(weather)}</span>
         {/* The rain row stays level across the columns: "now" has no chance, only the slots do. */}
         <span className={`${small} invisible`} aria-hidden="true">0%</span>
       </Column>
@@ -132,7 +137,7 @@ export function ScaledForecast({ weather, slots: maxSlots, fill = false }: { wea
       <ScaledColumn label={t("forecastNow")} strong fill={fill}>
         {/* eslint-disable-next-line react-hooks/static-components -- screensaverWeatherIcon() hands back one of a fixed set of module-level icons, never a new component */}
         <NowIcon className="size-[1.75em] panel-fg" strokeWidth={1.75} />
-        <span className="font-sans font-light text-[1.5em] panel-fg tabular-nums leading-none">{Math.round(weather.temp)}°</span>
+        <span className="font-sans font-light text-[1.5em] panel-fg tabular-nums leading-none">{nowDegrees(weather)}</span>
         <span className="text-[0.75em] leading-[1.25] invisible" aria-hidden="true">0%</span>
       </ScaledColumn>
       {slots.length > 0 && <div className="w-px self-stretch panel-fg-line mx-[0.25em]" aria-hidden="true" />}
@@ -199,7 +204,7 @@ export function WeatherNowChip({ weather, scaled = false }: { weather: WeatherDa
       {/* eslint-disable-next-line react-hooks/static-components -- screensaverWeatherIcon() hands back one of a fixed set of module-level icons, never a new component */}
       <NowIcon className={`${scaled ? "size-[1.75em]" : "size-7"} panel-fg`} strokeWidth={1.75} />
       <span className={`font-sans font-light ${scaled ? "text-[1.875em]" : "text-3xl"} panel-fg tabular-nums leading-none`}>
-        {Math.round(weather.temp)}°
+        {nowDegrees(weather)}
       </span>
     </div>
   );

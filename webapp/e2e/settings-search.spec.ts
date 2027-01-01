@@ -356,6 +356,8 @@ test.describe("guards", () => {
     "app/settings/schedule/page.tsx": { count: 1, why: "the empty state shown before any child exists" },
     "app/settings/screensaver/page.tsx": { count: 1, why: "the help box" },
     "app/settings/theme/page.tsx": { count: 1, why: "a preview, not a setting" },
+    "components/settings/weather-station-settings.tsx": { count: 2, why: "the connected station and its sensors, part of the station section, there only once one is connected" },
+    "components/settings/weather-station-ha-form.tsx": { count: 1, why: "the extra sensors in the form of the station section" },
     "app/settings/weather/page.tsx": { count: 1, why: "a preview, not a setting" },
   };
 

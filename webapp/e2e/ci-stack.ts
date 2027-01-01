@@ -115,6 +115,8 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "music-picker-layout.spec.ts", "music-picker-ui.spec.ts",
   // Music on the idle screen: a finger on it wakes nothing, in both engines.
   "idle-music-ui.spec.ts",
+  // A family's own weather station: three values in a row of a narrow card, in both engines.
+  "weather-station-ui.spec.ts",
   // Moving events by hand, in both engines: each handles a held finger and a drag its own way.
   "calendar-drag-ui.spec.ts",
 ];
@@ -194,7 +196,7 @@ export const WEBKIT: readonly string[] = [
   "page-memory-ui.spec.ts", "press-and-wait-ui.spec.ts", "saved-in-place-ui.spec.ts",
   "forget-family-ui.spec.ts", "message-theme-ui.spec.ts", "empty-states-ui.spec.ts",
   "music-assistant-push-live.spec.ts", "music-picker-layout.spec.ts", "music-picker-ui.spec.ts",
-  "idle-music-ui.spec.ts",
+  "idle-music-ui.spec.ts", "weather-station-ui.spec.ts",
 ];
 
 /**

@@ -28,6 +28,7 @@ import {
   Palette,
   Plug,
   Puzzle,
+  RadioTower,
   Rss,
   Server,
   ShieldCheck,
@@ -309,6 +310,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...sectionsOf(weather, [
     { anchor: "location-type", labelKey: "settings.weather.locationTypeHeading" },
     { anchor: "location", labelKey: "settings.weather.locationCityHeading" },
+    { anchor: "station", labelKey: "settings.weather.station.title", descriptionKey: "settings.weather.station.hint", icon: RadioTower },
     { anchor: "effects", labelKey: "settings.weather.effectsLabel", descriptionKey: "settings.weather.effectsHint" },
   ]),
   ...sectionsOf(notifications, [

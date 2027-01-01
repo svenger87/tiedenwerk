@@ -20,8 +20,10 @@ export const WEATHER_EXPIRED_MS = 2 * 60 * 60_000;
 /** How often a screen asks: as often as the server's copy changes, and every minute while the reading is old. */
 export const WEATHER_POLL_MS = 10 * 60_000;
 export const WEATHER_POLL_OLD_MS = 60_000;
+/** With a station of the family's own, which the server asks once a minute at most. */
+export const WEATHER_POLL_STATION_MS = 2 * 60_000;
 
-type Dated = { updatedAt?: number } | null | undefined;
+type Dated = { updatedAt?: number; station?: unknown } | null | undefined;
 
 const olderThan = (weather: Dated, now: number, ms: number) =>
   typeof weather?.updatedAt === "number" && now - weather.updatedAt > ms;
@@ -34,4 +36,5 @@ export const weatherExpired = (weather: Dated, now: number) => olderThan(weather
  * one fetched behind it: asking again a minute later gets that one, instead
  * of showing last night's weather for another ten minutes.
  */
-export const weatherPollMs = (weather: Dated, now: number) => (weatherOld(weather, now) ? WEATHER_POLL_OLD_MS : WEATHER_POLL_MS);
+export const weatherPollMs = (weather: Dated, now: number) =>
+  weatherOld(weather, now) ? WEATHER_POLL_OLD_MS : weather?.station ? WEATHER_POLL_STATION_MS : WEATHER_POLL_MS;
