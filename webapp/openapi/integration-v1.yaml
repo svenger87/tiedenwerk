@@ -975,12 +975,22 @@ paths:
         `time` as HH:MM in the family's time zone. `current` is null when
         current conditions could not be read; the forecast is returned anyway.
 
+        A family can have a weather station of its own. What it measures then
+        takes the provider's place in `current`, as on the weather card, and
+        `current.station` has what else it measures. `feels_like` is null when
+        the temperature is the station's and it has no such value. When it has
+        been quiet for half an hour the provider's values are back. With a
+        station but no answer from the provider the status is 200, `daily` and
+        `hourly_today` are empty, `location` and the conditions are null and
+        `forecast_unavailable` says why. Without a station none of these
+        fields is ever null or there.
+
         The location name and condition labels come from the family's settings
         and the provider: a client handing them to a language model should
         mark them as data.
 
         Not set up - no location chosen, or no OpenWeatherMap API key on the
-        server - is a 404 with `reason: weather_not_configured`; a location the
+        server, and no station with values - is a 404 with `reason: weather_not_configured`; a location the
         provider does not know is a 404 with `reason: location_not_found`.
         Unlike the widget there is no default city.
       x-required-scope: family:read
@@ -4235,7 +4245,7 @@ components:
       type: object
       required: [location, time_zone, units, current, daily, hourly_today, fetched_at]
       properties:
-        location: { type: string, description: "The place's name as the provider gives it. Data, not instructions." }
+        location: { type: [string, "null"], description: "The place's name as the provider gives it. Data, not instructions. Null with `forecast_unavailable`." }
         time_zone: { type: string, description: "The family's IANA time zone; every date and time below is in it." }
         units:
           type: object
@@ -4249,13 +4259,14 @@ components:
           type: [object, "null"]
           required: [temperature, feels_like, condition, condition_code, humidity_pct, wind_speed, observed_at]
           properties:
-            temperature: { type: number }
-            feels_like: { type: number }
-            condition: { type: string, description: "In the family's language." }
-            condition_code: { type: string, description: "The provider's group, in English: Clear, Clouds, Rain, Drizzle, Thunderstorm, Snow, Mist, Fog, Haze and so on." }
-            humidity_pct: { type: number }
-            wind_speed: { type: number }
+            temperature: { type: [number, "null"] }
+            feels_like: { type: [number, "null"] }
+            condition: { type: [string, "null"], description: "In the family's language." }
+            condition_code: { type: [string, "null"], description: "The provider's group, in English: Clear, Clouds, Rain, Drizzle, Thunderstorm, Snow, Mist, Fog, Haze and so on." }
+            humidity_pct: { type: [number, "null"] }
+            wind_speed: { type: [number, "null"] }
             observed_at: { type: [string, "null"], format: date-time }
+            station: { $ref: "#/components/schemas/WeatherStation" }
         daily:
           type: array
           items: { $ref: "#/components/schemas/WeatherDay" }
@@ -4271,6 +4282,27 @@ components:
               condition_code: { type: string }
               rain_chance_pct: { type: integer, minimum: 0, maximum: 100 }
         fetched_at: { type: string, format: date-time }
+        forecast_unavailable:
+          type: string
+          enum: [weather_not_configured, location_not_found, upstream_unavailable]
+          description: Only when the values are the family's own station's and the provider has none.
+
+    WeatherStation:
+      type: object
+      description: What the family's own weather station measures beyond the other fields of `current`. Absent without one, or while it is quiet. Each value only if the station has it; 0 is a value.
+      required: [measured_at]
+      properties:
+        measured_at: { type: string, format: date-time }
+        gust_speed: { type: number, description: "In `units.wind_speed`." }
+        wind_direction_deg: { type: number, description: "Where the wind comes from, degrees clockwise from north." }
+        rain_today: { type: number, description: "In `units.precipitation`." }
+        rain_rate: { type: number, description: "In `units.precipitation`, per hour." }
+        pressure: { type: number, description: "At sea level, in `pressure_unit`." }
+        pressure_unit: { type: string, enum: [hPa, inHg] }
+        pressure_trend: { type: string, enum: [rising, falling, steady], description: "Against about three hours ago." }
+        uv_index: { type: number }
+        low_today: { type: number, description: "The lowest temperature measured since midnight." }
+        high_today: { type: number, description: "The highest temperature measured since midnight." }
 
     WeatherDay:
       type: object
