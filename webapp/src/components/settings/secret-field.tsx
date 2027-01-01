@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Eye, EyeOff, type LucideIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 interface SecretFieldProps {
   id: string;
@@ -16,6 +17,7 @@ interface SecretFieldProps {
   showLabel: string; // aria-label for reveal
   hideLabel: string; // aria-label for conceal
   autoComplete?: string;
+  inputClassName?: string;
 }
 
 // Shared eye-toggle input used by the HA, Immich, Unsplash and Bring
@@ -32,6 +34,7 @@ export function SecretField({
   showLabel,
   hideLabel,
   autoComplete = "off",
+  inputClassName,
 }: SecretFieldProps) {
   const [visible, setVisible] = useState(false);
 
@@ -49,12 +52,12 @@ export function SecretField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
-          className="pr-10"
+          className={cn("pr-10", inputClassName)}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          className="hit-44 absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           aria-label={visible ? hideLabel : showLabel}
         >
           {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

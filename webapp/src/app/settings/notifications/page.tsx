@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { PageHeader } from "@/components/page-header";
 import { IntegrationConfigHint } from "@/components/integration-config-hint";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   usePushServerConfigured,
   sendTestNotification,
@@ -32,6 +32,7 @@ import { HTTPS_GUIDE_URL } from "@/lib/https-guide";
 import { useDevicePush } from "@/hooks/use-device-push";
 import { useDeviceNotifications, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
 import { NotificationOverviewList } from "@/components/notifications/notification-list";
+import { EmailNotificationsSection } from "@/components/settings/email-notifications-section";
 import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function NotificationSettingsPage() {
@@ -124,8 +125,6 @@ export default function NotificationSettingsPage() {
         {/* This device's notifications, the bell's list (#282): where they are
             read on a device that left the bell out of its navigation. */}
         <NotificationOverviewSection />
-
-        <EmailNotificationSettings />
 
         {/* Push Subscription Status */}
         <div id="push" data-setting="push"
@@ -597,6 +596,8 @@ export default function NotificationSettingsPage() {
           </Card>
         </div>
 
+        <EmailNotificationsSection />
+
         {/* Info Section */}
         <div>
           <Card className="p-4">
@@ -654,130 +655,6 @@ function NotificationOverviewSection() {
         <div className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto">
           <NotificationOverviewList />
         </div>
-      </Card>
-    </div>
-  );
-}
-
-
-function EmailNotificationSettings() {
-  const t = useTranslations("settings.notifications");
-  const [loading, setLoading] = useState(true);
-  const [savingPerson, setSavingPerson] = useState(false);
-  const [savingSmtp, setSavingSmtp] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [message, setMessage] = useState("");
-  const [person, setPerson] = useState<{
-    email: string; email_notifications_enabled: boolean;
-    email_shopping_collaborative: boolean; email_todo_collaborative: boolean;
-    email_todo_reminders: boolean; email_calendar_reminders: boolean;
-    email_birthday_reminders: boolean; email_meal_prep_reminders: boolean;
-    email_reward_requests: boolean;
-  } | null>(null);
-  const [smtp, setSmtp] = useState({ host: "", port: "587", username: "", password: "", fromAddress: "", fromName: "Tiedenwerk", configured: false });
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/notifications/email-settings", { cache: "no-store" })
-      .then(async response => {
-        if (!response.ok) throw new Error("load_failed");
-        return response.json();
-      })
-      .then(data => {
-        if (!active) return;
-        setPerson(data.person ? {
-          email: data.person.email ?? "", email_notifications_enabled: Boolean(data.person.email_notifications_enabled),
-          email_shopping_collaborative: data.person.email_shopping_collaborative !== false,
-          email_todo_collaborative: data.person.email_todo_collaborative !== false,
-          email_todo_reminders: data.person.email_todo_reminders !== false,
-          email_calendar_reminders: data.person.email_calendar_reminders !== false,
-          email_birthday_reminders: data.person.email_birthday_reminders !== false,
-          email_meal_prep_reminders: data.person.email_meal_prep_reminders !== false,
-          email_reward_requests: data.person.email_reward_requests !== false,
-        } : null);
-        setSmtp({ host: data.smtp.host, port: String(data.smtp.port), username: data.smtp.username, password: "", fromAddress: data.smtp.fromAddress, fromName: data.smtp.fromName, configured: data.smtp.configured });
-      })
-      .catch(() => { if (active) setMessage("loadFailed"); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  const savePerson = async () => {
-    if (!person) return;
-    setSavingPerson(true); setMessage("");
-    try {
-      const response = await fetch("/api/notifications/email-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ person }) });
-      if (!response.ok) throw new Error("save_failed");
-      setMessage("person_saved");
-    } catch { setMessage("saveFailed"); }
-    finally { setSavingPerson(false); }
-  };
-
-  const saveSmtp = async () => {
-    setSavingSmtp(true); setMessage("");
-    try {
-      const response = await fetch("/api/notifications/email-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ smtp: { host: smtp.host, port: Number(smtp.port), username: smtp.username, password: smtp.password, fromAddress: smtp.fromAddress, fromName: smtp.fromName } }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error ?? "smtp_save_failed");
-      setSmtp(current => ({ ...current, password: "", configured: true }));
-      setMessage("smtp_saved");
-    } catch (error) { setMessage(error instanceof Error && error.message === "smtp_password_required" ? "smtpPasswordRequired" : "saveFailed"); }
-    finally { setSavingSmtp(false); }
-  };
-
-  const sendTest = async () => {
-    setTesting(true); setMessage("");
-    try {
-      const response = await fetch("/api/notifications/email-settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: person?.email }) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error ?? "smtp_test_failed");
-      setMessage("test_sent");
-    } catch { setMessage("smtpTestFailed"); }
-    finally { setTesting(false); }
-  };
-
-  return (
-    <div id="email-notifications" data-setting="email-notifications" className="mb-6">
-      <h2 className="text-sm font-medium text-muted-foreground mb-3 px-1">{t("emailHeading")}</h2>
-      <Card className="p-4 flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">{t("emailDescription")}</p>
-        {loading ? <p className="text-sm text-muted-foreground">…</p> : person ? <>
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="email-notifications-enabled">{t("emailEnabledLabel")}</Label>
-            <Switch id="email-notifications-enabled" checked={person.email_notifications_enabled} onCheckedChange={value => setPerson(current => current ? { ...current, email_notifications_enabled: value } : current)} />
-          </div>
-          <div>
-            <Label htmlFor="email-notifications-address">{t("emailAddressLabel")}</Label>
-            <Input id="email-notifications-address" type="email" value={person.email} onChange={event => setPerson(current => current ? { ...current, email: event.target.value } : current)} className="mt-1" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3">
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-shopping">{t("emailShoppingLabel")}</Label><Switch id="email-pref-shopping" checked={person.email_shopping_collaborative} onCheckedChange={value => setPerson(current => current ? { ...current, email_shopping_collaborative: value } : current)} /></div>
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-todo">{t("emailTodoLabel")}</Label><Switch id="email-pref-todo" checked={person.email_todo_collaborative} onCheckedChange={value => setPerson(current => current ? { ...current, email_todo_collaborative: value } : current)} /></div>
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-todo-reminder">{t("emailTodoReminderLabel")}</Label><Switch id="email-pref-todo-reminder" checked={person.email_todo_reminders} onCheckedChange={value => setPerson(current => current ? { ...current, email_todo_reminders: value } : current)} /></div>
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-calendar">{t("emailCalendarLabel")}</Label><Switch id="email-pref-calendar" checked={person.email_calendar_reminders} onCheckedChange={value => setPerson(current => current ? { ...current, email_calendar_reminders: value } : current)} /></div>
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-birthday">{t("emailBirthdayLabel")}</Label><Switch id="email-pref-birthday" checked={person.email_birthday_reminders} onCheckedChange={value => setPerson(current => current ? { ...current, email_birthday_reminders: value } : current)} /></div>
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-meal">{t("emailMealPrepLabel")}</Label><Switch id="email-pref-meal" checked={person.email_meal_prep_reminders} onCheckedChange={value => setPerson(current => current ? { ...current, email_meal_prep_reminders: value } : current)} /></div>
-            <div className="flex items-center justify-between gap-3"><Label htmlFor="email-pref-rewards">{t("emailRewardsLabel")}</Label><Switch id="email-pref-rewards" checked={person.email_reward_requests} onCheckedChange={value => setPerson(current => current ? { ...current, email_reward_requests: value } : current)} /></div>
-          </div>
-          <div className="flex justify-end"><Button size="sm" onClick={savePerson} disabled={savingPerson}>{savingPerson ? <BusyIcon busy={savingPerson} icon={CheckCheck} /> : t("saveButton")}</Button></div>
-        </> : <p className="text-sm text-muted-foreground">{t("emailNoPerson")}</p>}
-        <div className="border-t pt-4 flex flex-col gap-3">
-          <div><h3 className="font-medium">{t("smtpHeading")}</h3><p className="text-xs text-muted-foreground">{t("smtpDescription")}</p></div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><Label htmlFor="smtp-host">{t("smtpHostLabel")}</Label><Input id="smtp-host" value={smtp.host} onChange={e => setSmtp(v => ({ ...v, host: e.target.value, configured: false }))} /></div>
-            <div><Label htmlFor="smtp-port">{t("smtpPortLabel")}</Label><Input id="smtp-port" value={smtp.port} onChange={e => setSmtp(v => ({ ...v, port: e.target.value, configured: false }))} /></div>
-            <div><Label htmlFor="smtp-username">{t("smtpUsernameLabel")}</Label><Input id="smtp-username" value={smtp.username} onChange={e => setSmtp(v => ({ ...v, username: e.target.value, configured: false }))} /></div>
-            <div><Label htmlFor="smtp-password">{t("smtpPasswordLabel")}</Label><Input id="smtp-password" type="password" autoComplete="new-password" value={smtp.password} onChange={e => setSmtp(v => ({ ...v, password: e.target.value, configured: false }))} /></div>
-            <div><Label htmlFor="smtp-from-address">{t("smtpFromAddressLabel")}</Label><Input id="smtp-from-address" type="email" value={smtp.fromAddress} onChange={e => setSmtp(v => ({ ...v, fromAddress: e.target.value, configured: false }))} /></div>
-            <div><Label htmlFor="smtp-from-name">{t("smtpFromNameLabel")}</Label><Input id="smtp-from-name" value={smtp.fromName} onChange={e => setSmtp(v => ({ ...v, fromName: e.target.value, configured: false }))} /></div>
-          </div>
-          <p className="text-xs text-muted-foreground">{t("smtpPasswordAgain")}</p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={sendTest} disabled={!smtp.configured || testing || !person?.email}>{testing ? <BusyIcon busy={testing} icon={Send} /> : t("smtpTestLabel")}</Button>
-            <Button size="sm" onClick={saveSmtp} disabled={savingSmtp}>{savingSmtp ? <BusyIcon busy={savingSmtp} icon={CheckCheck} /> : t("smtpSaveLabel")}</Button>
-          </div>
-        </div>
-        {message && <p role="status" className="text-xs text-muted-foreground">{message === "person_saved" || message === "smtp_saved" || message === "test_sent" ? (message === "person_saved" ? t("personSaved") : message === "smtp_saved" ? t("smtpSaved") : t("smtpTestSent")) : message === "smtpPasswordRequired" ? t("smtpPasswordRequired") : message === "loadFailed" ? t("loadFailed") : message === "smtpTestFailed" ? t("smtpTestFailed") : t("saveFailed")}</p>}
       </Card>
     </div>
   );
