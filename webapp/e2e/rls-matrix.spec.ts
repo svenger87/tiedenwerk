@@ -83,8 +83,8 @@ const INSTANCE_WIDE = new Set(["instance_settings"]);
  */
 const SERVER_ONLY = new Set([
   "birthday_contact_tombstones", "bring_removals", "device_sessions", "family_photos", "home_assistant_contact", "instance_settings", "integration_secrets",
-  "integration_sync_runs", "kept_images", "ledger_sync_mirror", "messages", "notification_logs", "oauth_credentials",
-  "scheduled_notifications", "shopping_sync_items", "timers",
+  "integration_sync_runs", "kept_images", "ledger_sync_mirror", "messages", "notification_email_deliveries", "notification_logs", "oauth_credentials",
+  "person_email_settings", "scheduled_notifications", "shopping_sync_items", "timers",
 ]);
 
 /** The table the filterless-write checks empty if the database lets them. */

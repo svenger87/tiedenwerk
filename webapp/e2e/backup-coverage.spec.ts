@@ -50,6 +50,9 @@ const NOT_EXPORTED: Record<string, string> = {
   scheduled_notifications: "per device, rebuilt from the data",
   notification_logs: "delivery log of this install",
   device_notifications: "per device",
+  notification_email_deliveries: "mails on their way from this install",
+  person_email_settings:
+    "kept from the family's screens, any of which may download a backup; the mail server has to be set up again after a restore anyway, and a restored copy must not start mailing people",
   camera_takeovers: "names this install's devices",
   // Credentials and connections: never in a file a person downloads.
   oauth_credentials: "secret; reconnect after a restore",

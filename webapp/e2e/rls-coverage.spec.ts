@@ -95,6 +95,9 @@ test("every family-scoped table is under row-level security", () => {
   //   birthday-contact-source-db.spec.ts checks the browser roles get nothing.
   // - home_assistant_contact: the same, in migrations/161_home_assistant_contact.sql;
   //   ha-contact-db.spec.ts checks the browser roles get nothing.
+  // - person_email_settings, notification_email_deliveries: the same, in
+  //   migrations/167_email_notifications.sql; email-notifications-db.spec.ts
+  //   checks the browser roles get nothing.
   // - ledger_sync_mirror, shopping_sync_items, integration_sync_runs: the
   //   full-state syncs' pairings and audit, in
   //   migrations/107_integration_sync.sql. RLS on with a family policy,
@@ -105,6 +108,7 @@ test("every family-scoped table is under row-level security", () => {
     "kept_images",
     "birthday_contact_tombstones",
     "home_assistant_contact",
+    "person_email_settings", "notification_email_deliveries",
     "ledger_sync_mirror", "shopping_sync_items", "integration_sync_runs",
     "context_rules", "attention_items",
     "integration_tokens", "integration_clients",

@@ -104,6 +104,11 @@ BEGIN
   IF to_regclass('public.home_assistant_contact') IS NOT NULL THEN  -- from 161 on
     INSERT INTO home_assistant_contact (family_id, reached_at) VALUES (fam, now() - interval '2 hours') ON CONFLICT DO NOTHING;
   END IF;
+  IF to_regclass('public.person_email_settings') IS NOT NULL THEN  -- from 167 on
+    INSERT INTO person_email_settings (person_id, family_id, email) VALUES (per, fam, 'mig-fill@example.invalid') ON CONFLICT DO NOTHING;
+    INSERT INTO notification_email_deliveries (family_id, notification_id, person_id, status)
+      SELECT fam, id, per, 'sent' FROM scheduled_notifications WHERE family_id = fam LIMIT 1 ON CONFLICT DO NOTHING;
+  END IF;
   INSERT INTO bring_removals (family_id, bring_item_id, bring_list_id) VALUES (fam, 'bring-mig-fill', 'list-1');
   -- integration_secrets: the plain JSON the server keeps credentials in.
   INSERT INTO integration_secrets (family_id, key, value) VALUES (fam, 'immich', '{"api_key":"mig-fill-immich-dummy"}'),
