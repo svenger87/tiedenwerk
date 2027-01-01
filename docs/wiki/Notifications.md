@@ -1,6 +1,6 @@
 # Notifications
 
-Tiedenwerk supports **web push notifications** — every device that opts in gets push messages for shopping-list changes, todo deadlines, calendar reminders, and birthday reminders.
+Tiedenwerk supports **web push notifications** — every device that opts in gets push messages for shopping-list changes, todo deadlines, calendar reminders, and birthday reminders. Each person can also get them [by email](#by-email), with or without push.
 
 ## Requirements (read this first)
 
@@ -131,6 +131,68 @@ as web push (see the requirements above). The app's log (**Ctrl+,** or
 given, and on a Mac a `notifications-authorization` line with macOS's
 answer.
 
+## By email
+
+Email is a second way to be told, beside push or instead of it. It needs no
+HTTPS, no installed app and no push set up; it needs a mail server Tiedenwerk
+may send through, usually the one of your own mail provider.
+
+**1. Set up the mail server** (once for the family; asks for the settings
+PIN, if you have one). In **Settings → Notifications → SMTP mail server**
+enter what your provider lists as its *outgoing mail* or *SMTP* server:
+
+| Field | What goes in |
+|---|---|
+| SMTP server | for example `smtp.example.com`, exactly as your provider writes it: the name has to match the server's certificate |
+| Port | usually `587`, with some providers `465` |
+| Username, password | your mail account's. Many providers want an *app password* made for this purpose, above all when the account uses two-step sign-in |
+| Sender address | usually has to be the account's own address, or one that belongs to it |
+| Sender name | what the mails show as their sender |
+
+The connection is always encrypted: from the start on port 465, with STARTTLS
+on every other port. A server that offers neither is refused, and the password
+is never sent in the clear. Save, then **Send test email**: it goes to your own
+address (to the sender address while this device belongs to nobody). If it
+fails, the page says why; the reasons are [below](#mails-dont-arrive).
+
+**2. Choose your mails.** Further up in the same place, **Email
+notifications**, enter your address, switch mails on and pick what you want.
+These choices belong to the *person*, not to the device: they are those of the
+person this device belongs to (Settings → Devices → *Belongs to*), and the same
+on every device of theirs. A device that belongs to nobody, a wall screen for
+instance, offers only the mail server.
+
+| Mail | When |
+|---|---|
+| Shopping list, new tasks | collected: once nothing new came for five minutes, after 15 minutes at the latest |
+| Daily task reminder | 08:00 |
+| Calendar reminders | one mail for each event, 15 minutes before, whatever times the devices chose |
+| Birthdays | 07:00, on the days set for the birthday |
+| Tomorrow's meals | 18:00 |
+| Reward requests | a request to the parents, the answer to the child who asked |
+
+What you did yourself on your own device is not mailed to you. Mails are in the
+family's language and go by its time zone. Quiet hours belong to a device's
+push and don't hold mails back.
+
+**What is sent, and what isn't.** Just before a mail goes out Tiedenwerk looks
+again: an event that was moved or deleted, a kind you switched off or a person
+who was removed gets none, and the address that counts is the one saved then.
+Nothing from before you set up the mail server is sent afterwards. If the mail
+server can't be reached, it is tried again up to four times within about an hour
+and a half, as long as the mail is still news by then.
+
+**Stop it again.** Switch your mails off, or take the mail server away for the
+whole family with **Remove**: its password is deleted, addresses and choices
+stay.
+
+**Privacy.** What is in a mail passes through your mail provider and the
+recipient's, and mail is not end-to-end encrypted. In Tiedenwerk, addresses and
+choices are kept apart from the family's people: each device is shown only its
+own person's. The password is never shown again. Neither is in the family
+backup, so after restoring one on another server, enter them again; the full
+database dump has both (see [Integration credentials](Security-and-Threat-Model#integration-credentials)).
+
 ## Looking them up later
 
 Every device keeps what was sent to it for **14 days**: the same
@@ -198,7 +260,7 @@ If you regenerate the keys, every existing subscription becomes invalid and user
 
 ## Server-side cron
 
-Reminders that aren't event-triggered (the daily task reminder, calendar reminders, birthday reminders) and the push queue itself run on a schedule. Every scheduled job is listed once, with its schedule, in `webapp/src/lib/schedule/jobs.ts`. Who runs them depends on the install:
+Reminders that aren't event-triggered (the daily task reminder, calendar reminders, birthday reminders) and the queues for pushes and mails run on a schedule. Every scheduled job is listed once, with its schedule, in `webapp/src/lib/schedule/jobs.ts`. Who runs them depends on the install:
 
 - **A git install** (`webapp/docker/docker-compose.yml`): the `cron` container (ofelia), from the `ofelia.job-exec.*` labels on the webapp container in that file:
 
@@ -247,11 +309,27 @@ For per-family disable: each user toggles their own subscription off. There's no
 | **"Notifications blocked"** | User denied the browser permission prompt. Reset via browser site settings. |
 | **Test notification doesn't arrive** | VAPID subject doesn't match the URL Tiedenwerk runs on, OR endpoints are unreachable from the host. Check webapp logs. |
 | **Notifications work in browser but not in iOS PWA** | iOS requires the **standalone display mode** to be in `manifest.json`. Tiedenwerk's manifest is correct; verify the PWA was actually installed via Add-to-Home-Screen and not just bookmarked. |
+| **No mails** | See [below](#mails-dont-arrive). |
 | **Daily reminder fires twice** | The `cron` container restarted while a job was running. Idempotency is best-effort; fix is to investigate why cron restarted. |
+
+### Mails don't arrive
+
+Use **Send test email** in Settings → Notifications. If it says the mail server
+accepted the mail and nothing comes, look in the spam folder; then check that
+the address is right, mails are switched on for you, and the kind of mail is
+picked.
+
+| The page says | What to do |
+|---|---|
+| The mail server can't be reached, or didn't answer in time | Check the name and the port. Some internet providers block outgoing mail ports |
+| The certificate can't be trusted | Use the server name your provider gives, not an IP address or a name of your own. A mail server at home with a self-made certificate is not accepted |
+| The mail server offers no encryption on this port | Use 587 or 465 |
+| The mail server refused the sign-in | Check username and password; your provider may want an app password, or has to allow SMTP for the account first |
+| The mail server doesn't allow this sender address | Use the address of the account you sign in with |
 
 ## Related
 
-- [Architecture](Architecture#database-schema) — `push_subscriptions` and `notification_preferences` tables
+- [Architecture](Architecture#database-schema) — `push_subscriptions`, `notification_preferences` and `person_email_settings` tables
 - [Quick-start](Quick-start) — `setup.sh` is what generates VAPID keys for you
 - [Birthdays](Birthdays) — where the per-birthday lead time is set
 - See [`webapp/src/lib/push-sender.ts`](https://github.com/svenger87/tiedenwerk/blob/main/webapp/src/lib/push-sender.ts) for the server-side push code

@@ -681,7 +681,7 @@ The scheduler (`cron`, ofelia) reads its jobs from the webapp container's labels
 
 ### The scheduler: ofelia or internal
 
-Tiedenwerk has 19 scheduled jobs: calendar syncs, reminders and notifications, pocket-money interest, emptying the recycle bin and the like. Two things can run them, never both:
+Tiedenwerk has 20 scheduled jobs: calendar syncs, reminders and notifications, pocket-money interest, emptying the recycle bin and the like. Two things can run them, never both:
 
 | | Git install (`webapp/docker/docker-compose.yml`) | One-file install (`compose.yml`) |
 |---|---|---|
