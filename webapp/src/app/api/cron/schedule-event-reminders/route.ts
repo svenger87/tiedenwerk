@@ -7,7 +7,9 @@ import { getPushTranslator } from "@/lib/notifications/messages";
 import { requireCronAuth } from "@/lib/cron-auth";
 import { recordJobRun } from "@/lib/job-runs";
 import { familyTimeZone } from "@/lib/family-time";
-import { eventReminderLeads, type DevicePreferences } from "@/lib/notifications/delivery";
+import { DEFAULT_EVENT_REMINDER_MINUTES, eventReminderLeads, type DevicePreferences } from "@/lib/notifications/delivery";
+import { familiesWantingMail } from "@/lib/email/audience";
+import { errorText } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +30,9 @@ interface EventRow {
  * Runs every 5 minutes via Ofelia. For each family with active push subscriptions,
  * and for each lead time its devices chose, finds events starting within it
  * and inserts a row into scheduled_notifications, which process-notifications
- * sends to the devices with that lead time. Idempotent — skips events that
+ * sends to the devices with that lead time. A family where somebody gets event
+ * reminders by mail (lib/email) is one of them, subscribed device or not, with
+ * the default lead time: the mail goes with that one. Idempotent — skips events that
  * already have a scheduled_notifications row (processed or not) for this exact
  * occurrence (matched on start_at) and lead time. We deliberately don't filter
  * on processed = false: an event stays in the window until it starts, long
@@ -74,7 +78,17 @@ async function run(): Promise<Response> {
   let totalSkipped = 0;
   let totalFailed = 0;
 
-  for (const [familyId, subscriptions] of subsByFamily) {
+  // Unreadable: the pushes are queued as ever, and the failed run says so.
+  let byMail = new Set<string>();
+  try {
+    byMail = await familiesWantingMail(db, "calendar_reminder");
+  } catch (error) {
+    console.error("[schedule-event-reminders] Could not read who gets mails:", errorText(error));
+    totalFailed++;
+  }
+
+  for (const familyId of new Set([...subsByFamily.keys(), ...byMail])) {
+    const subscriptions = subsByFamily.get(familyId) ?? [];
     const { data: prefsData, error: prefsError } = await db
       .from("notification_preferences")
       .select("device_id, calendar_reminders, default_event_reminder_minutes")
@@ -87,7 +101,8 @@ async function run(): Promise<Response> {
       continue;
     }
 
-    const leads = eventReminderLeads(subscriptions, (prefsData ?? []) as DevicePreferences[]);
+    const pushLeads = eventReminderLeads(subscriptions, (prefsData ?? []) as DevicePreferences[]);
+    const leads = [...new Set([...pushLeads, ...(byMail.has(familyId) ? [DEFAULT_EVENT_REMINDER_MINUTES] : [])])].sort((a, b) => a - b);
     if (leads.length === 0) continue;
 
     // process-notifications words the push itself again; the stored body was

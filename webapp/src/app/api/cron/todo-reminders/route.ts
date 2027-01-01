@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/db/server";
 import { errorText } from "@/lib/api-error";
+import { familiesWantingMail } from "@/lib/email/audience";
 import { isVapidConfigured } from "@/lib/push-sender";
 import { isTodoReminderDue } from "@/lib/todo-recurrence";
 import type { TurnFields } from "@/lib/todo-turns";
@@ -30,10 +31,11 @@ const SEND_HOUR = 8;
 /**
  * POST /api/cron/todo-reminders
  * Runs every quarter of an hour (lib/schedule/jobs.ts). For each family with
- * a subscribed device whose 08:00 has come since the last run, on the
- * family's own clock, queues ONE todo_reminder row naming the tasks due that
- * day or overdue. process-notifications delivers it within half a minute,
- * honoring quiet hours and the per-device todo_reminders preference.
+ * a subscribed device, or with somebody who gets task reminders by mail
+ * (lib/email), whose 08:00 has come since the last run, on the family's own
+ * clock, queues ONE todo_reminder row naming the tasks due that day or
+ * overdue. process-notifications delivers it within half a minute, honoring
+ * quiet hours and the per-device todo_reminders preference.
  *
  * Idempotent: one reminder per family and day (remindedOn). Earlier
  * versions pushed at 08:00 UTC and left no row; what they sent is looked up in
@@ -46,17 +48,27 @@ export async function POST(request: NextRequest) {
 }
 
 async function run(): Promise<Response> {
-  // Nobody can be told: not a failure, and nothing to queue.
-  if (!isVapidConfigured()) return NextResponse.json({ scheduled: 0, skipped: "push_not_configured" });
-
   const db = createAdminClient();
   const now = new Date();
 
+  let failed = 0;
+  // Unreadable: the pushes are queued as ever, and the failed run is tried again.
+  let byMail = new Set<string>();
+  try {
+    byMail = await familiesWantingMail(db, "todo_reminder");
+  } catch (error) {
+    console.error("[todo-reminders] Could not read who gets mails:", errorText(error));
+    failed++;
+  }
+
+  // Nobody can be told: not a failure, and nothing to queue.
+  const push = isVapidConfigured();
+  if (!push && byMail.size === 0 && failed === 0) return NextResponse.json({ scheduled: 0, skipped: "push_not_configured" });
+
   // Get all families that have active push subscriptions
-  const { data: familySubs, error: familySubsError } = await db
-    .from("push_subscriptions")
-    .select("family_id")
-    .eq("is_active", true);
+  const { data: familySubs, error: familySubsError } = push
+    ? await db.from("push_subscriptions").select("family_id").eq("is_active", true)
+    : { data: [], error: null };
 
   // Unreadable is not "nobody subscribed": a failed run is tried again.
   if (familySubsError) {
@@ -67,9 +79,8 @@ async function run(): Promise<Response> {
   const since = await reminderSince("todo-reminders", now, db);
   let scheduled = 0;
   let skipped = 0;
-  let failed = 0;
 
-  for (const familyId of new Set((familySubs ?? []).map((s) => s.family_id))) {
+  for (const familyId of new Set([...(familySubs ?? []).map((s) => s.family_id), ...byMail])) {
     try {
       const timeZone = await readFamilyTimeZone(familyId, db);
       const day = familyHourPassed(now, since, timeZone, SEND_HOUR);

@@ -676,6 +676,96 @@ test("a push service that accepts the connection and never answers fails the sen
   }
 });
 
+test.describe("reminders by mail need no push", () => {
+  const PERSON = "c1a0de00-5e55-4000-8000-0000000c1b01";
+  const wantsMail = (settings: Row = {}) => {
+    (tables.people ??= []).push({ id: PERSON, family_id: FAMILY, name: "Mira", deleted_at: null });
+    (tables.person_email_settings ??= []).push({ person_id: PERSON, family_id: FAMILY, email: "mira@example.com", email_notifications_enabled: true, ...settings });
+  };
+  const mailServer = () => void (tables.integration_secrets ??= []).push({
+    family_id: FAMILY, key: "smtp_mail", value: { host: "mail.invalid", port: 587, username: "u", password: "p", fromAddress: "board@example.com" },
+  });
+  const withoutKeys = async (fn: () => Promise<void>) => {
+    delete process.env.VAPID_PUBLIC_KEY;
+    try {
+      await fn();
+    } finally {
+      process.env.VAPID_PUBLIC_KEY = vapid.publicKey;
+    }
+  };
+  const queued = () => (tables.scheduled_notifications ?? []).map((n) => `${n.notification_type} ${n.data.reminder_minutes ?? ""}`.trim()).sort();
+  const jobs = async () => {
+    await at("2026-12-05T07:55:00Z", () => scheduleEventReminders(cron()));
+    await at("2026-12-05T08:00:00Z", () => todoReminders(cron()));
+  };
+  const due = () => {
+    zone("UTC");
+    event("Dentist", "2026-12-05T08:05:00Z");
+    task("2026-12-05");
+  };
+
+  test("with a mail server and somebody who wants them, both are queued, with the default lead time", async () => {
+    due();
+    wantsMail();
+    mailServer();
+    await withoutKeys(jobs);
+    expect(queued()).toEqual(["calendar_reminder 15", "todo_reminder"]);
+    await withoutKeys(jobs);
+    expect(queued(), "and not a second time").toHaveLength(2);
+  });
+
+  for (const [what, arrange] of [
+    ["no mail server", () => wantsMail()],
+    ["nobody who wants mails", () => { wantsMail({ email_notifications_enabled: false }); mailServer(); }],
+    ["nobody who wants these", () => { wantsMail({ email_calendar_reminders: false, email_todo_reminders: false }); mailServer(); }],
+    ["a person in the bin", () => { wantsMail(); tables.people[0].deleted_at = "2026-12-01T00:00:00Z"; mailServer(); }],
+  ] as const) {
+    test(`with ${what}, nothing is queued, as before`, async () => {
+      due();
+      arrange();
+      await withoutKeys(jobs);
+      expect(queued()).toEqual([]);
+    });
+  }
+
+  test("devices are told when they chose to be, whether or not somebody gets a mail as well", async () => {
+    const told = async () => {
+      const pushes = await runFrom("2026-12-05T07:00:00Z", 65);
+      const all = { pushes, queued: queued() };
+      tables = {};
+      return all;
+    };
+    const family = () => {
+      zone("UTC");
+      event("Dentist", "2026-12-05T08:05:00Z");
+      device("early", { default_event_reminder_minutes: 60 });
+      device("late", { default_event_reminder_minutes: 5 });
+    };
+    family();
+    const without = await told();
+    family();
+    wantsMail();
+    mailServer();
+    const withMail = await told();
+    expect(without.pushes).toHaveLength(2);
+    expect(withMail.pushes).toEqual(without.pushes);
+    expect(without.queued).toEqual(["calendar_reminder 5", "calendar_reminder 60"]);
+    expect(withMail.queued).toEqual(["calendar_reminder 15", "calendar_reminder 5", "calendar_reminder 60"]);
+  });
+
+  test("when it cannot be read who gets mails, the pushes are queued all the same and the run counts as failed", async () => {
+    due();
+    device("phone");
+    failing.add("integration_secrets");
+    const runs = [
+      await at("2026-12-05T07:55:00Z", () => scheduleEventReminders(cron())),
+      await at("2026-12-05T08:00:00Z", () => todoReminders(cron())),
+    ];
+    expect(runs.map((r) => r.status)).toEqual([500, 500]);
+    expect(queued()).toEqual(["calendar_reminder 15", "todo_reminder"]);
+  });
+});
+
 test("an answer that trickles in, or breaks off half way, ends the send too", async () => {
   test.setTimeout(60_000);
   const dir = mkdtempSync(join(tmpdir(), "push-tls-"));
