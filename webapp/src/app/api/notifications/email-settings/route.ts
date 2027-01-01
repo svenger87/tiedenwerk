@@ -1,149 +1,196 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/db/server";
+import { errorText } from "@/lib/api-error";
+import { requestServerLocale } from "@/lib/family-locale";
+import { getTranslator } from "@/lib/notifications/messages";
 import { requireSession } from "@/lib/require-session";
-import { requireSettingsUnlock } from "@/lib/settings-pin";
-import { requestIsSecure } from "@/lib/session-cookie";
+import { familyHasPin, requireSettingsUnlock, settingsUnlocked } from "@/lib/settings-pin";
+import type { SessionContext } from "@/lib/session";
 import { getStoredSecrets, upsertSecrets, deleteSecrets } from "@/lib/integration-secrets";
-import { EMAIL_PREFERENCE_COLUMNS, smtpPasswordRequired } from "@/lib/email/preferences";
-import { sendSmtpEmail, type SmtpConfig } from "@/lib/email/smtp";
+import { SMTP_KEY, smtpConfigOf } from "@/lib/email/config";
+import { EMAIL_PREFERENCE_COLUMNS, NO_EMAIL_SETTINGS, isMailAddress, smtpPasswordRequired, type EmailPreferenceColumn } from "@/lib/email/preferences";
+import { SmtpError, sendSmtpEmail, type SmtpConfig } from "@/lib/email/smtp";
 
+/**
+ * Settings → Notifications → Email: the address and choices of the person
+ * this device belongs to, and the family's mail server.
+ *
+ * Every error is a name in `error`, for the page to say in the family's
+ * language; nothing the mail server said and no password is ever in one.
+ */
 export const dynamic = "force-dynamic";
-const KEY = "smtp_mail";
-const email = z.string().trim().email().max(254);
+
+const email = z.string().trim().toLowerCase().max(254).refine(isMailAddress);
 const smtpInput = z.object({
-  host: z.string().trim().min(1).max(253).regex(/^[^\s\r\n]+$/),
+  host: z.string().trim().min(1).max(253).regex(/^[^\s/@]+$/),
   port: z.coerce.number().int().min(1).max(65535),
   username: z.string().trim().min(1).max(254),
   password: z.string().max(1024).optional().default(""),
   fromAddress: email,
   fromName: z.string().trim().max(120).optional().default("Tiedenwerk"),
 });
+const choice = z.boolean().optional();
 const personInput = z.object({
-  email: email.or(z.literal("")).nullable().optional(),
-  email_notifications_enabled: z.boolean().optional(),
-  ...Object.fromEntries(EMAIL_PREFERENCE_COLUMNS.map(column => [column, z.boolean().optional()])),
-});
+  email: z.union([email, z.literal("").transform(() => null), z.null()]).optional(),
+  email_notifications_enabled: choice,
+  email_shopping_collaborative: choice,
+  email_todo_collaborative: choice,
+  email_todo_reminders: choice,
+  email_calendar_reminders: choice,
+  email_birthday_reminders: choice,
+  email_meal_prep_reminders: choice,
+  email_reward_requests: choice,
+} satisfies Record<"email" | "email_notifications_enabled" | EmailPreferenceColumn, z.ZodType>);
 
-async function currentPerson(
-  db: ReturnType<typeof createAdminClient>,
-  familyId: string,
-  deviceId: string | null
-) {
+type Db = ReturnType<typeof createAdminClient>;
+
+const refuse = (error: string, status: number) =>
+  NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+
+/** The person this device belongs to, with their mail settings; null when it belongs to nobody. */
+async function currentPerson(db: Db, session: SessionContext) {
   const { data: device, error: deviceError } = await db
-    .from("devices")
-    .select("person_id")
-    .eq("id", deviceId ?? "")
-    .eq("family_id", familyId)
-    .maybeSingle();
-
+    .from("devices").select("person_id")
+    .eq("id", session.deviceId ?? "").eq("family_id", session.familyId).maybeSingle();
   if (deviceError) throw deviceError;
   if (!device?.person_id) return null;
 
-  const { data: person, error } = await db
-    .from("people")
-    .select("*")
-    .eq("id", device.person_id)
-    .eq("family_id", familyId)
-    .maybeSingle();
-
-  if (error) throw error;
-  return person;
+  const [person, settings] = await Promise.all([
+    db.from("people").select("id, name").eq("id", device.person_id).eq("family_id", session.familyId).is("deleted_at", null).maybeSingle(),
+    db.from("person_email_settings").select(`email, email_notifications_enabled, ${EMAIL_PREFERENCE_COLUMNS.join(", ")}` as "*")
+      .eq("person_id", device.person_id).eq("family_id", session.familyId).maybeSingle(),
+  ]);
+  const failed = person.error ?? settings.error;
+  if (failed) throw failed;
+  return person.data && { id: person.data.id, name: person.data.name, ...(settings.data ?? NO_EMAIL_SETTINGS) };
 }
 
-function publicSmtp(value: unknown) {
-  const v = value && typeof value === "object" ? value as Record<string, unknown> : {};
+/** What the page shows of the mail server. Where and as whom it signs in only once Settings is unlocked; the password never. */
+function publicSmtp(value: unknown, unlocked: boolean) {
+  const config = smtpConfigOf(value);
+  const shown = unlocked ? config : null;
   return {
-    configured: Boolean(v.host && v.username && v.password && v.fromAddress),
-    host: typeof v.host === "string" ? v.host : "",
-    port: Number(v.port) || 587,
-    username: typeof v.username === "string" ? v.username : "",
-    fromAddress: typeof v.fromAddress === "string" ? v.fromAddress : "",
-    fromName: typeof v.fromName === "string" ? v.fromName : "Tiedenwerk",
-    passwordConfigured: Boolean(v.password),
+    configured: config !== null,
+    locked: !unlocked,
+    host: shown?.host ?? "",
+    port: shown?.port ?? 587,
+    username: shown?.username ?? "",
+    fromAddress: shown?.fromAddress ?? "",
+    fromName: shown?.fromName ?? "Tiedenwerk",
+    passwordConfigured: config !== null,
   };
+}
+
+async function settingsAnswer(db: Db, session: SessionContext): Promise<NextResponse> {
+  const [person, smtp, hasPin] = await Promise.all([
+    currentPerson(db, session),
+    getStoredSecrets(session.familyId, SMTP_KEY),
+    familyHasPin(session.familyId),
+  ]);
+  return NextResponse.json(
+    { person, smtp: publicSmtp(smtp, settingsUnlocked(session, hasPin, new Date())) },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
 
 export async function GET(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   try {
-    const db = createAdminClient();
-    const [person, smtp] = await Promise.all([
-      currentPerson(db, auth.session.familyId, auth.session.deviceId),
-      getStoredSecrets(auth.session.familyId, KEY),
-    ]);
-    return NextResponse.json({ person, smtp: publicSmtp(smtp) }, { headers: { "Cache-Control": "no-store" } });
+    return await settingsAnswer(createAdminClient(), auth.session);
   } catch (error) {
-    console.error("[email-settings] Read failed", error);
-    return NextResponse.json({ error: "read_failed" }, { status: 500 });
+    console.error("[email-settings] Read failed:", errorText(error));
+    return refuse("read_failed", 500);
   }
 }
 
+/** Checks everything that was sent before anything is saved. */
 export async function PUT(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const { session } = auth;
   const body = await request.json().catch(() => null) as { person?: unknown; smtp?: unknown } | null;
-  if (!body || typeof body !== "object") return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-  const db = createAdminClient();
-  if (body.person !== undefined) {
-    const parsed = personInput.safeParse(body.person);
-    if (!parsed.success) return NextResponse.json({ error: "invalid_person_settings" }, { status: 400 });
-    const person = await currentPerson(db, auth.session.familyId, auth.session.deviceId);
-    if (!person) return NextResponse.json({ error: "device_has_no_person" }, { status: 409 });
-    const update = {
-  ...parsed.data,
-  ...(parsed.data.email !== undefined
-    ? { email: parsed.data.email?.trim().toLowerCase() || null }
-    : {}),
-};
-    const { error } = await db.from("people").update(update).eq("id", person.id).eq("family_id", auth.session.familyId);
-    if (error) return NextResponse.json({ error: "person_save_failed" }, { status: 500 });
-  }
+  if (!body || typeof body !== "object" || (body.person === undefined && body.smtp === undefined)) return refuse("invalid_body", 400);
+
   if (body.smtp !== undefined) {
-    if (!requestIsSecure(request)) return NextResponse.json({ error: "https_required" }, { status: 400 });
-    const locked = await requireSettingsUnlock(auth.session);
+    const locked = await requireSettingsUnlock(session);
     if (locked) return locked;
-    const parsed = smtpInput.safeParse(body.smtp);
-    if (!parsed.success) return NextResponse.json({ error: "invalid_smtp_settings" }, { status: 400 });
-    const next = parsed.data;
-    const previous = await getStoredSecrets(auth.session.familyId, KEY) as Partial<SmtpConfig> | null;
-    const password = next.password || (smtpPasswordRequired(previous, next) ? "" : previous?.password || "");
-    if (!password) return NextResponse.json({ error: "smtp_password_required" }, { status: 400 });
-    await upsertSecrets(auth.session.familyId, KEY, {
-      host: next.host, port: next.port, username: next.username, password,
-      fromAddress: next.fromAddress.trim().toLowerCase(), fromName: next.fromName,
-    });
   }
-  return GET(request);
+  const person = body.person === undefined ? null : personInput.safeParse(body.person);
+  if (person && !person.success) {
+    return refuse(person.error.issues.some((issue) => issue.path[0] === "email") ? "invalid_email" : "invalid_person_settings", 400);
+  }
+  const smtp = body.smtp === undefined ? null : smtpInput.safeParse(body.smtp);
+  if (smtp && !smtp.success) return refuse("invalid_smtp_settings", 400);
+
+  const db = createAdminClient();
+  try {
+    let owner: Awaited<ReturnType<typeof currentPerson>> = null;
+    if (person) {
+      owner = await currentPerson(db, session);
+      if (!owner) return refuse("device_has_no_person", 409);
+      const next = { ...owner, ...person.data };
+      if (next.email_notifications_enabled && !next.email) return refuse("email_required", 400);
+    }
+    let server: SmtpConfig | null = null;
+    if (smtp) {
+      const previous = smtpConfigOf(await getStoredSecrets(session.familyId, SMTP_KEY));
+      // A stored password goes only where it was meant for.
+      const password = smtp.data.password || (smtpPasswordRequired(previous, smtp.data) ? "" : previous?.password ?? "");
+      if (!password) return refuse("smtp_password_required", 400);
+      server = { ...smtp.data, password };
+    }
+
+    if (person && owner) {
+      const { error } = await db.from("person_email_settings").upsert(
+        { ...person.data, person_id: owner.id, family_id: session.familyId, updated_at: new Date().toISOString() },
+        { onConflict: "person_id" },
+      );
+      if (error) throw error;
+    }
+    if (server) await upsertSecrets(session.familyId, SMTP_KEY, { ...server });
+    return await settingsAnswer(db, session);
+  } catch (error) {
+    console.error("[email-settings] Save failed:", errorText(error));
+    return refuse("save_failed", 500);
+  }
 }
 
+/** Takes the mail server away. What still waits to be mailed is dropped by the next run (lib/email/deliver.ts). */
 export async function DELETE(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  if (!requestIsSecure(request)) return NextResponse.json({ error: "https_required" }, { status: 400 });
   const locked = await requireSettingsUnlock(auth.session);
   if (locked) return locked;
-  await deleteSecrets(auth.session.familyId, KEY);
-  return NextResponse.json({ removed: true });
+  try {
+    await deleteSecrets(auth.session.familyId, SMTP_KEY);
+    return await settingsAnswer(createAdminClient(), auth.session);
+  } catch (error) {
+    console.error("[email-settings] Remove failed:", errorText(error));
+    return refuse("save_failed", 500);
+  }
 }
 
+/** Sends a test mail through the saved mail server, and says why it did not go out. */
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const locked = await requireSettingsUnlock(auth.session);
   if (locked) return locked;
   const body = await request.json().catch(() => null) as { to?: unknown } | null;
-  const recipient = typeof body?.to === "string" ? body.to.trim().toLowerCase() : "";
-  if (!z.string().email().safeParse(recipient).success) return NextResponse.json({ error: "recipient_required" }, { status: 400 });
-  const config = await getStoredSecrets(auth.session.familyId, KEY) as unknown as SmtpConfig | null;
-  if (!config) return NextResponse.json({ error: "smtp_not_configured" }, { status: 409 });
+  const recipient = email.safeParse(body?.to);
+  if (!recipient.success) return refuse("recipient_required", 400);
   try {
-    await sendSmtpEmail(config, recipient, "Tiedenwerk – Test-E-Mail", "Der E-Mail-Versand von Tiedenwerk funktioniert.\n\nDiese Nachricht wurde über die SMTP-Konfiguration deiner Familie versendet.");
+    const config = smtpConfigOf(await getStoredSecrets(auth.session.familyId, SMTP_KEY));
+    if (!config) return refuse("smtp_not_configured", 409);
+    const t = getTranslator(await requestServerLocale(request, auth.session.familyId), "mail");
+    await sendSmtpEmail(config, {
+      to: recipient.data, subject: t("testTitle"), body: `${t("testBody")}\n`, messageId: crypto.randomUUID(),
+    }, { timeoutMs: 25_000 });
     return NextResponse.json({ sent: true });
   } catch (error) {
-    console.error("[email-settings] Test mail failed", error instanceof Error ? error.message : "unknown error");
-    return NextResponse.json({ error: "smtp_test_failed" }, { status: 502 });
+    console.error("[email-settings] Test mail failed:", errorText(error));
+    return error instanceof SmtpError ? refuse(error.code, 502) : refuse("smtp_test_failed", 500);
   }
 }

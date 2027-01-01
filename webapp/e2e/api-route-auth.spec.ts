@@ -278,6 +278,10 @@ test("a route that still takes family_id checks it against the session", () => {
     // `familyId`, which is auth.session.familyId; the body carries one entry,
     // or its id, only.
     "countdowns/route.ts",
+    // A person's mail settings and the family's mail server: `familyId` is
+    // auth.session.familyId, and a family or person id sent along is dropped
+    // (email-settings-route.spec.ts holds it to that).
+    "notifications/email-settings/route.ts",
     // Keeping a web picture on this server: the regex matches the `family_id`
     // column the row is read under and the local `familyId`, both from
     // auth.session.familyId; the request carries a row id and a kind only.
