@@ -1893,6 +1893,55 @@ export type Database = {
           },
         ]
       }
+      notification_email_deliveries: {
+        Row: {
+          attempt_count: number
+          created_at: string
+          family_id: string
+          id: string
+          last_error: string | null
+          next_attempt_at: string
+          notification_id: string
+          person_id: string
+          recipient: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempt_count?: number
+          created_at?: string
+          family_id: string
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          notification_id: string
+          person_id: string
+          recipient: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempt_count?: number
+          created_at?: string
+          family_id?: string
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          notification_id?: string
+          person_id?: string
+          recipient?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          { foreignKeyName: "notification_email_deliveries_family_id_fkey", columns: ["family_id"], isOneToOne: false, referencedRelation: "families", referencedColumns: ["id"] },
+          { foreignKeyName: "notification_email_deliveries_notification_id_fkey", columns: ["notification_id"], isOneToOne: false, referencedRelation: "scheduled_notifications", referencedColumns: ["id"] },
+          { foreignKeyName: "notification_email_deliveries_person_id_fkey", columns: ["person_id"], isOneToOne: false, referencedRelation: "people", referencedColumns: ["id"] },
+        ]
+      }
       notification_logs: {
         Row: {
           body: string | null
@@ -2175,6 +2224,15 @@ export type Database = {
           color: string
           created_at: string | null
           deleted_at: string | null
+          email: string | null
+          email_birthday_reminders: boolean
+          email_calendar_reminders: boolean
+          email_meal_prep_reminders: boolean
+          email_notifications_enabled: boolean
+          email_reward_requests: boolean
+          email_shopping_collaborative: boolean
+          email_todo_collaborative: boolean
+          email_todo_reminders: boolean
           family_id: string
           id: string
           is_child: boolean | null
@@ -2188,6 +2246,15 @@ export type Database = {
           color?: string
           created_at?: string | null
           deleted_at?: string | null
+          email?: string | null
+          email_birthday_reminders?: boolean
+          email_calendar_reminders?: boolean
+          email_meal_prep_reminders?: boolean
+          email_notifications_enabled?: boolean
+          email_reward_requests?: boolean
+          email_shopping_collaborative?: boolean
+          email_todo_collaborative?: boolean
+          email_todo_reminders?: boolean
           family_id: string
           id?: string
           is_child?: boolean | null
@@ -2201,6 +2268,15 @@ export type Database = {
           color?: string
           created_at?: string | null
           deleted_at?: string | null
+          email?: string | null
+          email_birthday_reminders?: boolean
+          email_calendar_reminders?: boolean
+          email_meal_prep_reminders?: boolean
+          email_notifications_enabled?: boolean
+          email_reward_requests?: boolean
+          email_shopping_collaborative?: boolean
+          email_todo_collaborative?: boolean
+          email_todo_reminders?: boolean
           family_id?: string
           id?: string
           is_child?: boolean | null
@@ -3936,6 +4012,10 @@ export type Database = {
           p_ids: string[]
         }
         Returns: number
+      }
+      claim_notification_email_deliveries: {
+        Args: { p_limit?: number }
+        Returns: Database["public"]["Tables"]["notification_email_deliveries"]["Row"][]
       }
       close_todo_days: {
         Args: {

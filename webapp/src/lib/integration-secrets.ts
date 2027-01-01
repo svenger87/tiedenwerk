@@ -25,6 +25,9 @@ export const SECRET_FIELDS: Record<string, string[]> = {
   // path filter doesn't drop the token; the settings table never holds a
   // calendar_feed row, so the sentinel/applySentinels path is inert for it.
   calendar_feed: ["token"],
+  // SMTP credentials live only in integration_secrets; keep the password out
+  // of settings responses while allowing upsertSecrets to retain it.
+  smtp_mail: ["host", "port", "username", "password", "fromAddress", "fromName"],
   // Same shape as calendar_feed: settings_pin lives only in
   // integration_secrets (see src/app/api/pin/route.ts), never in `settings`.
   // Listed here so /api/settings would mask it defensively if a raw

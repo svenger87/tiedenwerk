@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Add per-person email notification preferences and a separate SMTP delivery queue with bounded retries. SMTP credentials remain server-side; changing the SMTP host, port or username requires the password again.
+
 **Before you update, check these.** Each one deletes something, changes a default or needs a setting.
 
 - **The nightly clean-up now deletes old entries.** From the first night after the update: messages 90 days after they were marked read, timers 7 days after they ended, and answered assistant requests after a year. How each day of a repeating task ended is kept as long as the task log: 90 days, unless you changed that. Older days are deleted and the calendar no longer shows them. To keep them, set Settings → Data & safety → Task log to *For good* before you update. Unread messages, running or paused timers, waiting requests, open tasks and points are never deleted.

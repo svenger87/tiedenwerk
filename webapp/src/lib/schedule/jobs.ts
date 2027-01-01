@@ -58,6 +58,7 @@ export const JOBS: readonly ScheduledJob[] = [
   // so five minutes is precise enough and early enough for the school run.
   job("evaluate-attention", "@every 5m"),
   job("process-notifications", "@every 30s"),
+  job("process-email-notifications", "@every 30s"),
   job("schedule-event-reminders", "@every 5m"),
   job("extend-event-series", "0 20 3 * * *"),
   job("birthday-reminders", QUARTER_HOURLY),
