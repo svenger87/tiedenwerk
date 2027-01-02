@@ -23,6 +23,8 @@ import { WeatherKeyCard } from "@/components/settings/install-key-cards";
 import { CityLocationPicker } from "@/components/settings/city-location-picker";
 import { checkLocation } from "@/lib/weather-location";
 import { WeatherEffectsSettings } from "@/components/settings/weather-effects-settings";
+import { EcowittSettings } from "@/components/settings/ecowitt-settings";
+import { useIsFeaturePluginEnabled } from "@/hooks/use-enabled-feature-plugins";
 import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /** Nothing chosen yet: differs from every city, so any of them can be saved. */
@@ -44,6 +46,7 @@ function isEqualLocation(a: WeatherLocation, b: WeatherLocation): boolean {
 
 export default function WeatherSettingsPage() {
   const t = useTranslations("settings.weather");
+  const ecowittEnabled = useIsFeaturePluginEnabled("ecowitt");
   const locationQuery = useWeatherLocation();
   const { data: savedLocation } = locationQuery;
   const { data: weatherData, refetch: refetchWeather } = useWeather();
@@ -201,6 +204,8 @@ export default function WeatherSettingsPage() {
             </Button>
           </div>
         </SettingsLoadGate>
+
+        {ecowittEnabled && <div className="mb-6"><EcowittSettings /></div>}
 
         {/* Weather effects on Home: saved on tap, like the units (the Save button above is the location's) */}
         <div className="mb-6">
