@@ -24,6 +24,7 @@ const MAX_ITEMS_PER_FEED = 50;
 export interface ParsedFeedItem {
   title: string;
   link: string;
+  /** As the feed wrote it, or "" when it has none or one that cannot be read as a date. */
   pubDate: string;
   description: string;
   image: string;
@@ -292,6 +293,12 @@ export function findFeedLink(html: string, pageUrl: string): string | null {
   return null;
 }
 
+/** Some feeds write dates of their own, such as "1 January 2027 - 19:30" (#1026). */
+function readableDate(raw: string): string {
+  const text = raw.trim();
+  return Number.isNaN(Date.parse(text)) ? "" : text;
+}
+
 function parseItems(rss: string[], entries: string[], maxItems: number): ParsedFeedItem[] {
   const items: ParsedFeedItem[] = [];
 
@@ -321,7 +328,7 @@ function parseItems(rss: string[], entries: string[], maxItems: number): ParsedF
     items.push({
       title: stripHtml(decodeHtmlEntities(title)),
       link: decodeHtmlEntities(link).trim(),
-      pubDate: pubDate.trim(),
+      pubDate: readableDate(pubDate),
       description: stripHtml(decodeHtmlEntities(description)),
       image: pickImage(block.xml, description),
       category: stripHtml(decodeHtmlEntities(category)),

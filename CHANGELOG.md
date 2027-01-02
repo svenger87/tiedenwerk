@@ -94,6 +94,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Clock and weather on a designed idle screen come up in the right size.** With animations reduced or off, above all in Safari, the clock could be tiny or missing and the weather cut off, and stay so. (Settings → Design → Animations)
 - **A volume set with the keyboard follows the speaker again.** The slider kept showing the level you had set, whatever the speaker reported, and the volume of a small media box no longer closed by itself.
 - **On a low screen the idle screen's events no longer cover the weather.** At 800x480 with large details, or at 640x360, they stand beside it. Where that leaves too little to read, they are left out. A quote or a trivia question they would cover makes way for them.
+- **News opens again when a feed writes dates its own way.** One headline with a date that could not be read closed the whole page. It now shows without its age, after the dated ones. (#1026)
 
 ### Security
 
@@ -101,7 +102,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An uploaded picture is stored without place, time and camera.** Pictures for a recipe, a car, a device or a savings goal are kept as a WebP of at most 1600 pixels (1200 for devices and goals). A file that can't be read as a picture is refused. Pictures uploaded before stay as they are.
 - **Connecting Google Calendar finishes only in the browser that started it,** and the account goes to the family of the signed-in screen. With `GOOGLE_REDIRECT_URI` set to another address than the one you opened, Connect first moves to that address.
 - **Tighter limits for servers others can reach.** Assistant sign-ins and backup restores count an IPv6 client per /64, and new assistant connections have a limit for the whole server. The savings-goal picture search finds only shared products and your own family's. Feeds over 5 MB are refused and existing events stay; answers from media servers are limited in size and time, and their SVG files are no longer passed on.
-- **Packages.** The desktop app's updates are signed in a separate step that runs none of the app's build; installed apps update as before. `postcss-selector-parser` is updated to 6.1.6 (GHSA-67xj-gfww-g738); it is used only while the stylesheet is built.
+- **Packages.** The desktop app's updates are signed in a separate step that runs none of the app's build; installed apps update as before. `postcss-selector-parser` is updated to 6.1.6 (GHSA-67xj-gfww-g738); it is used only while the stylesheet is built. `ws`, with which the server talks to your own Home Assistant and Music Assistant, is updated to 8.23.4 (CVE-2026-162250 to CVE-2026-162253), and `js-yaml`, used only in development, to 4.4.1.
 
 ## [1.52.0] - 2026-12-29
 
