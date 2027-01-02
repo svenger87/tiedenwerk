@@ -2151,6 +2151,7 @@
       "emailNoPersonHint": "Emails go to a person, not to a device. Choose under Devices who this one belongs to.",
       "emailNoPersonLink": "Go to Devices",
       "emailNoServer": "No mail server is set up yet. Until then, no emails go out.",
+      "emailErrorDemo": "The demo can't use a mail server.",
       "emailErrorPin": "This needs the settings PIN. Nothing was changed.",
       "emailErrorAddress": "That isn't a valid email address.",
       "emailErrorAddressMissing": "Enter an email address first.",

@@ -2151,6 +2151,7 @@
       "emailNoPersonHint": "E-Mails gehen an eine Person, nicht an ein Gerät. Lege unter Geräte fest, wem dieses hier gehört.",
       "emailNoPersonLink": "Zu den Geräten",
       "emailNoServer": "Es ist noch kein Mailserver eingerichtet. Solange geht keine E-Mail raus.",
+      "emailErrorDemo": "In der Demo lässt sich kein Mailserver einrichten.",
       "emailErrorPin": "Dafür braucht es die Einstellungs-PIN. Es wurde nichts geändert.",
       "emailErrorAddress": "Das ist keine gültige E-Mail-Adresse.",
       "emailErrorAddressMissing": "Trag zuerst eine E-Mail-Adresse ein.",

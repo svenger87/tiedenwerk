@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { errorText } from "@/lib/api-error";
 import { requestServerLocale } from "@/lib/family-locale";
 import { getTranslator } from "@/lib/notifications/messages";
+import { isDemoMode } from "@/lib/demo-news";
 import { requireSession } from "@/lib/require-session";
 import { familyHasPin, requireSettingsUnlock, settingsUnlocked } from "@/lib/settings-pin";
 import type { SessionContext } from "@/lib/session";
@@ -114,6 +115,7 @@ export async function PUT(request: NextRequest) {
   if (!body || typeof body !== "object" || (body.person === undefined && body.smtp === undefined)) return refuse("invalid_body", 400);
 
   if (body.smtp !== undefined) {
+    if (isDemoMode()) return refuse("demo", 403);
     const locked = await requireSettingsUnlock(session);
     if (locked) return locked;
   }
@@ -176,6 +178,8 @@ export async function DELETE(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // Anybody can open the public demo: it neither sends mail nor tells what answers at an address.
+  if (isDemoMode()) return refuse("demo", 403);
   const locked = await requireSettingsUnlock(auth.session);
   if (locked) return locked;
   const body = await request.json().catch(() => null) as { to?: unknown } | null;

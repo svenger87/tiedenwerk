@@ -61,6 +61,7 @@ function useErrorText() {
     if (error instanceof PinNotEnteredError) return t("emailErrorPin");
     switch (error instanceof Error ? error.message : "") {
       case "pin_required": return t("emailErrorPin");
+      case "demo": return t("emailErrorDemo");
       case "invalid_email": return t("emailErrorAddress");
       case "email_required":
       case "recipient_required": return t("emailErrorAddressMissing");

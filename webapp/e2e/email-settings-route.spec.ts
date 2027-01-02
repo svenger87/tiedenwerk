@@ -90,6 +90,21 @@ test("the mail server is behind the PIN, and set up over plain http like any con
   expect(stored()).toEqual({ ...SMTP, fromAddress: "board@example.com" });
 });
 
+test("the public demo takes no mail server and sends nothing", async () => {
+  const before = process.env.TIEDENWERK_DEMO_FAMILY_CODE;
+  process.env.TIEDENWERK_DEMO_FAMILY_CODE = "DEMO01";
+  try {
+    expect(await call(PUT, "PUT", { smtp: SMTP })).toEqual({ status: 403, body: { error: "demo" } });
+    expect(stored()).toBeUndefined();
+    mailServerOf(db, server.port);
+    expect(await call(POST, "POST", { to: "x@example.com" })).toEqual({ status: 403, body: { error: "demo" } });
+    expect(server.heard).toEqual([]);
+  } finally {
+    if (before === undefined) delete process.env.TIEDENWERK_DEMO_FAMILY_CODE;
+    else process.env.TIEDENWERK_DEMO_FAMILY_CODE = before;
+  }
+});
+
 test("removing it and sending through it are behind the PIN too, and a locked device is not told whose login it is", async () => {
   mailServerOf(db, server.port);
   db.setPin();

@@ -2151,6 +2151,7 @@
       "emailNoPersonHint": "Les e-mails vont à une personne, pas à un appareil. Choisissez sous Appareils à qui appartient celui-ci.",
       "emailNoPersonLink": "Aller aux appareils",
       "emailNoServer": "Aucun serveur de messagerie n'est encore configuré. D'ici là, aucun e-mail ne part.",
+      "emailErrorDemo": "La démo ne permet pas de configurer un serveur de messagerie.",
       "emailErrorPin": "Le code PIN des paramètres est nécessaire. Rien n'a été modifié.",
       "emailErrorAddress": "Ce n'est pas une adresse e-mail valide.",
       "emailErrorAddressMissing": "Saisissez d'abord une adresse e-mail.",

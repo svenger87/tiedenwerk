@@ -2151,6 +2151,7 @@
       "emailNoPersonHint": "邮件发送给个人，而不是设备。请在“设备”中选择此设备属于谁。",
       "emailNoPersonLink": "前往设备",
       "emailNoServer": "尚未设置邮件服务器。在此之前不会发送任何邮件。",
+      "emailErrorDemo": "演示版无法设置邮件服务器。",
       "emailErrorPin": "此操作需要设置 PIN。未作任何更改。",
       "emailErrorAddress": "这不是有效的电子邮件地址。",
       "emailErrorAddressMissing": "请先输入电子邮件地址。",
