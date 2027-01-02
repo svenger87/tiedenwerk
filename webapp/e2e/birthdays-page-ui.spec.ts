@@ -337,10 +337,11 @@ test("a year that may only be the year of entry shows no age, and the page asks 
       await expect(page.locator("[data-birthday-row]", { hasText: name }).first()).not.toContainText("wird");
     }
     await card.getByRole("button", { name: `claude-Ida: ${lastYear} stimmt` }).click();
-    await expect(card.getByTestId("birthday-year-check-row")).toHaveCount(1);
+    // The first write may be compiled on first use by a dev server.
+    await expect(card.getByTestId("birthday-year-check-row")).toHaveCount(1, { timeout: 30_000 });
     await expect(page.locator("[data-birthday-row]", { hasText: "claude-Ida" }).first()).toContainText("wird");
     await card.getByRole("button", { name: "claude-Nils: Jahr unbekannt" }).click();
-    await expect(card).toHaveCount(0);
+    await expect(card).toHaveCount(0, { timeout: 30_000 });
     expect(stored("claude-Ida")).toBe(`${lastYear}-02-12 true`);
     expect(stored("claude-Nils")).toBe("2400-03-01 false");
     expect(stored("claude-Insa")).toBe(`${lastYear}-07-13 false`);
