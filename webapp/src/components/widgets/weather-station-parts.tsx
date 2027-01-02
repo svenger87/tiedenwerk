@@ -1,19 +1,19 @@
 "use client";
 
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Gauge, RadioTower, Umbrella, Wind, type LucideIcon } from "lucide-react";
+import { RadioTower } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { onDemand } from "@/components/on-demand-part";
 import { useIntlLocale } from "@/hooks/use-intl-locale";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import type { WeatherData } from "@/hooks/use-weather";
 import { formatNumber } from "@/i18n/format-number";
 import { formatDay } from "@/lib/format-day";
 import { toLocalDateKey } from "@/lib/local-date";
-import { pressureUnit, UNIT_LABELS, type UnitSystem } from "@/lib/weather-units";
-import type { PressureTrend, StationWeather } from "@/lib/weather-station/types";
+import { OnDemandModule } from "@/lib/on-demand";
+import type { UnitSystem } from "@/lib/weather-units";
+import type { StationWeather } from "@/lib/weather-station/types";
 
 /** What the family's own weather station adds to the Weather card, the designed Home's box and the detail view. */
-
-export const TREND_ICON: Record<PressureTrend, LucideIcon> = { rising: ArrowUpRight, falling: ArrowDownRight, steady: ArrowRight };
 
 /** The temperature without its degree sign: a station's with its one decimal, the weather service's whole. Null when nobody has one. */
 export function useTemperatureText(weather: WeatherData | null | undefined): string | null {
@@ -57,49 +57,14 @@ export function StationNote({ text, className = "mt-3" }: { text: string; classN
   );
 }
 
-/** Rain today, gusts and pressure under the weather now: only what the station has, and nothing for one that has none. */
-export function StationStrip({ station, units }: { station: StationWeather | undefined; units: UnitSystem }) {
-  const t = useTranslations("weather");
-  const locale = useIntlLocale();
-  if (!station) return null;
-  const { rainToday, gustSpeed, pressure, pressureTrend } = station;
-  const labels = UNIT_LABELS[units];
-  const Trend = pressureTrend && TREND_ICON[pressureTrend];
-  const shown = [
-    rainToday !== undefined && { icon: Umbrella, label: t("rainToday"), value: `${formatNumber(rainToday, locale, 0, 2)} ${labels.precipitation}` },
-    gustSpeed !== undefined && { icon: Wind, label: t("gusts"), value: `${formatNumber(gustSpeed, locale)} ${labels.speed}` },
-    pressure !== undefined && { icon: Gauge, label: t("pressure"), value: pressureText(pressure, units, locale), trend: pressureTrend },
-  ].filter((x) => x !== false);
-  if (shown.length === 0) return null;
-  return (
-    // Thirds, but a pressure in inHg with its arrow may take a little more on a phone.
-    // In a narrow card (four to a row) the labels need the icons' room.
-    <div className="mt-4 border-t border-border/30 pt-4 [container-type:inline-size]">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(32%,auto)] gap-2" data-testid="weather-station-strip">
-      {shown.map(({ icon: Icon, label, value, ...rest }) => (
-        <div key={label} className="min-w-0">
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Icon className="size-3.5 shrink-0 [@container(max-width:18rem)]:hidden" strokeWidth={1.75} aria-hidden="true" />
-            <span className="min-w-0 truncate">{label}</span>
-          </p>
-          <p className="flex items-center gap-0.5 whitespace-nowrap text-base font-medium tabular-nums">
-            {value}
-            {"trend" in rest && rest.trend && Trend && (
-              <>
-                <Trend className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="sr-only">{t(`pressureTrend.${rest.trend}`)}</span>
-              </>
-            )}
-          </p>
-        </div>
-      ))}
-    </div>
-    </div>
-  );
-}
+const stationStrip = new OnDemandModule(() => import("./weather-station-strip").then((m) => m.StationStrip), { reloadWhenGone: false });
+// As high as the row, so that nothing moves when it arrives.
+const Strip = onDemand(stationStrip, () => <div className="mt-4 h-[3.5625rem]" aria-hidden="true" />);
 
-/** Ungrouped, as a barometer reads: 1008, not 1.008. */
-export function pressureText(value: number, units: UnitSystem, locale: string): string {
-  const shown = units === "metric" ? String(value) : formatNumber(value, locale, 2);
-  return `${shown} ${pressureUnit(units)}`;
+/** Rain today, gusts and pressure under the weather now. Its code is fetched only by a family whose station measures one of them. */
+export function StationStrip({ station, units }: { station: StationWeather | undefined; units: UnitSystem }) {
+  if (!station) return null;
+  const { rainToday, gustSpeed, pressure } = station;
+  if (rainToday === undefined && gustSpeed === undefined && pressure === undefined) return null;
+  return <Strip station={station} units={units} />;
 }

@@ -11,7 +11,7 @@ import { uvLevel } from "@/lib/weather-station/uv-level";
 import { UNIT_LABELS, type UnitSystem } from "@/lib/weather-units";
 import { compassPoint } from "@/lib/wind-direction";
 import { SensorIcon } from "./weather-station-sensor-icon";
-import { pressureText, TREND_ICON } from "./weather-station-parts";
+import { pressureText, TREND_ICON } from "./weather-station-strip";
 
 function Tile({ icon: Icon, label, value, children }: { icon: LucideIcon; label: string; value: string; children?: ReactNode }) {
   return (
