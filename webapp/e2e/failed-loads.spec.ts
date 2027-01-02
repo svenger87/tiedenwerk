@@ -57,6 +57,7 @@ test.beforeEach(async () => {
     if (url.startsWith("/api/settings?")) return json({ value: null });
     if (url.startsWith("/api/bring/lists")) return json([]);
     if (url.startsWith("/api/weather")) return json({ configured: false });
+    if (url.startsWith("/api/notifications/email-settings")) return json({ person: null, smtp: { configured: false, locked: false, host: "", port: 587, username: "", fromAddress: "", fromName: "" } });
     // Each list route names its list after itself.
     return json({ rooms: [], items: [], catalogue: [], messages: [], players: [], vehicles: [], tickers: [], accounts: [], requests: [], zone: "UTC", url: "" });
   }) as typeof fetch;

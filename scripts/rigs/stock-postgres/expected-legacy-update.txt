@@ -125,3 +125,7 @@
 # 164_music_assistant.sql: the browser reads media players and writes them
 # through /api/media-players only (media-players-write-lockdown-db.spec.ts).
 < ^relacl\|r\|public\.media_players\|authenticated\|(INSERT|UPDATE|DELETE)\|f$
+# 167_email_notifications.sql: a person's address and mail choices, and the
+# mails on their way, for the server only (email-notifications-db.spec.ts).
+> ^rls\|public\.(person_email_settings|notification_email_deliveries)\|t\|f$
+> ^relacl\|r\|public\.(person_email_settings|notification_email_deliveries)\|service_role\|(SELECT|INSERT|UPDATE|DELETE)\|f$

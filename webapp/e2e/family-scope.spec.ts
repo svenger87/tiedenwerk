@@ -178,6 +178,7 @@ const NO_FAMILY_ROUTES: Record<string, string> = {
   "cron/commit-interest/route.ts": "behind the cron secret, for every family",
   "cron/extend-event-series/route.ts": "behind the cron secret, for every family",
   "cron/process-allowance/route.ts": "behind the cron secret, for every family",
+  "cron/process-email-notifications/route.ts": "behind the cron secret, for every family",
   "cron/purge-domain-events/route.ts": "behind the cron secret, for every family",
   "cron/purge-recycle-bin/route.ts": "behind the cron secret, for every family",
   "health/route.ts": "whether the database answers, no family's data",

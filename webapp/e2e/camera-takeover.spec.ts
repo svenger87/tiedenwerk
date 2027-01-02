@@ -362,7 +362,7 @@ test.describe("show_camera: the wiring", () => {
   });
 
   test("the push opens that camera, in every language", () => {
-    expect(read("src", "app", "api", "cron", "process-notifications", "route.ts")).toContain('case "camera_live"');
+    expect(read("src", "lib", "notifications", "payload.ts")).toContain('case "camera_live"');
     for (const locale of ["en", "de", "fr"]) {
       const push = JSON.parse(read("messages", `${locale}.json`)).push;
       expect(push.cameraLiveTitle, locale).toContain("{camera}");

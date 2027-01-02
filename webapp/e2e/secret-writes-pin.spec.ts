@@ -17,6 +17,8 @@ const CHECK = /\brequireSettingsUnlock\s*\(/;
 /** `route#METHOD` -> why it writes one without that call. */
 const WITHOUT: Record<string, string> = {
   "pin/route.ts#POST": "the PIN itself: verify needs none, changing or removing it does (settings-pin.spec.ts)",
+  "notifications/email-settings/route.ts#PUT":
+    "asks for it when the mail server is sent; the device's own person's address needs none (email-settings-route.spec.ts)",
   "oauth/consent/route.ts#POST": "sets a first PIN only where the family has none, or checks the PIN it is given",
 };
 

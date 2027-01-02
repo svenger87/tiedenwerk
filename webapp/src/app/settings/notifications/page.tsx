@@ -32,6 +32,7 @@ import { HTTPS_GUIDE_URL } from "@/lib/https-guide";
 import { useDevicePush } from "@/hooks/use-device-push";
 import { useDeviceNotifications, useMarkNotificationsRead } from "@/hooks/use-device-notifications";
 import { NotificationOverviewList } from "@/components/notifications/notification-list";
+import { EmailNotificationsSection } from "@/components/settings/email-notifications-section";
 import { isUnread, SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 export default function NotificationSettingsPage() {
@@ -594,6 +595,8 @@ export default function NotificationSettingsPage() {
             </div>
           </Card>
         </div>
+
+        <EmailNotificationsSection />
 
         {/* Info Section */}
         <div>

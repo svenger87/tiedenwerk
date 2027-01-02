@@ -444,6 +444,20 @@
     "strokes",
     "updated_at"
   ],
+  "notification_email_deliveries": [
+    "attempt_count",
+    "created_at",
+    "family_id",
+    "id",
+    "last_error",
+    "mail_id",
+    "next_attempt_at",
+    "notification_id",
+    "person_id",
+    "sent_at",
+    "status",
+    "updated_at"
+  ],
   "notification_logs": [
     "body",
     "clicked_at",
@@ -525,6 +539,21 @@
     "name",
     "schedule_periods",
     "schedule_week_a"
+  ],
+  "person_email_settings": [
+    "created_at",
+    "email",
+    "email_birthday_reminders",
+    "email_calendar_reminders",
+    "email_meal_prep_reminders",
+    "email_notifications_enabled",
+    "email_reward_requests",
+    "email_shopping_collaborative",
+    "email_todo_collaborative",
+    "email_todo_reminders",
+    "family_id",
+    "person_id",
+    "updated_at"
   ],
   "pocket_money_accounts": [
     "allowance_day_of_week",
@@ -716,6 +745,7 @@
     "data",
     "family_id",
     "id",
+    "mail_checked",
     "notification_type",
     "processed",
     "related_entity_id",

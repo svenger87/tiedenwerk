@@ -29,6 +29,7 @@ import { invalidateSnapshot } from "@/lib/ha/snapshot";
 import { forgetHaContact } from "@/lib/ha/contact";
 import { invalidateUsedEntities } from "@/lib/ha/used-entities";
 import { isCalendarSyncRangeDays, CALENDAR_SYNC_RANGE_DAYS } from "@/lib/calendar-sync-range";
+import { SMTP_KEY } from "@/lib/email/config";
 import { isTaskPointsLimit, MAX_TASK_POINTS_LIMIT } from "@/lib/task-points-limit";
 import { isWasteWords, MAX_WASTE_WORD, MAX_WASTE_WORDS, MIN_WASTE_WORD, WASTE_TYPE_IDS } from "@/lib/waste-words";
 import { MAX_TIMER_PRESETS, MAX_TIMER_PRESET_MINUTES, isTimerWidgetSettings } from "@/lib/timer-presets";
@@ -53,6 +54,8 @@ const usesEntities = (key: unknown): boolean => typeof key === "string" && USED_
 const DEDICATED_ROUTE_KEYS: Record<string, string> = {
   [SETTINGS_KEYS.musicAssistant]: "/api/media-players/music-assistant",
   [SETTINGS_KEYS.settingsPin]: "/api/pin",
+  // Asks for the password again when the server it goes to changes.
+  [SMTP_KEY]: "/api/notifications/email-settings",
   // Needs the settings unlock too, and turning it off revokes assistants.
   [SETTINGS_KEYS.assistantsEnabled]: "/api/assistants",
   // RFC-014: picking a region is also what turns the school-holiday sync on,

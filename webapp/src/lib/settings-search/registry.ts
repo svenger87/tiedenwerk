@@ -320,6 +320,8 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     { anchor: "birthdays", labelKey: "settings.notifications.birthdayTitle" },
     { anchor: "rewards", labelKey: "settings.notifications.rewardsLabel", descriptionKey: "settings.notifications.rewardsDescription" },
     { anchor: "quiet-hours", labelKey: "settings.notifications.quietHoursHeading" },
+    { anchor: "email-notifications", labelKey: "settings.notifications.emailHeading" },
+    { anchor: "mail-server", labelKey: "settings.notifications.smtpHeading" },
   ]),
   ...sectionsOf(language, [
     { anchor: "family-language", labelKey: "settings.language.familyLanguageLabel", descriptionKey: "settings.language.familyLanguageDescription" },

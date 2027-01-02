@@ -216,8 +216,9 @@ test.describe("quiet hours and the Rewards switch apply, per device", () => {
     expect(route).toMatch(/subscriptions = filterAudience\(/);
     expect(route).toMatch(/const allowed = eligibleFromRead\(subscriptions, prefsRead, notificationType,/);
     expect(route).not.toMatch(/const \{ data: prefsData \}/);
-    expect(route).toContain("case REWARD_REQUESTED:");
-    expect(route).toContain("case REWARD_DECIDED:");
+    const payload = readFileSync(join(__dirname, "..", "src", "lib", "notifications", "payload.ts"), "utf8");
+    expect(payload).toContain("case REWARD_REQUESTED:");
+    expect(payload).toContain("case REWARD_DECIDED:");
     // Owners unreadable: nobody, never everybody.
     expect(route).toMatch(/if \(devicesError \|\| childrenError\) \{[\s\S]*?subscriptions = \[\];/);
     const migration = readFileSync(join(__dirname, "..", "docker", "migrations/076_reward_notifications.sql"), "utf8");

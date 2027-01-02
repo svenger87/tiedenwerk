@@ -118,6 +118,11 @@ RUN echo '#!/bin/sh' > /usr/local/bin/process-notifications && \
     echo 'exec /app/cron-call.sh process-notifications' >> /usr/local/bin/process-notifications && \
     chmod +x /usr/local/bin/process-notifications
 
+# Add independent email notification queue processor cron script
+RUN echo '#!/bin/sh' > /usr/local/bin/process-email-notifications && \
+    echo 'exec /app/cron-call.sh process-email-notifications' >> /usr/local/bin/process-email-notifications && \
+    chmod +x /usr/local/bin/process-email-notifications
+
 RUN echo '#!/bin/sh' > /usr/local/bin/evaluate-attention && \
     echo 'exec /app/cron-call.sh evaluate-attention' >> /usr/local/bin/evaluate-attention && \
     chmod +x /usr/local/bin/evaluate-attention

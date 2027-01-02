@@ -42,6 +42,7 @@ Integration credentials get their own locked-down table, with no browser access 
 If something goes wrong, these categories are at risk:
 
 - **OAuth refresh tokens** for Google Calendar, and **CalDAV account passwords** (both in `integration_secrets`, stored unencrypted in a table only the server's own role can read; see [Integration credentials](#integration-credentials)). Prefer a provider-issued app password over your main account password for CalDAV: it can be revoked on its own if a backup leaks.
+- **The mail server's sign-in**, if you use [notifications by email](Notifications#by-email): in `integration_secrets` too, and an app password is the better choice here as well. People's email addresses are in a table only the server's own role can read
 - **Long-lived access tokens** for Home Assistant
 - **API keys** for Immich, Unsplash and OpenWeatherMap, and Bring! sign-in tokens
 - **VAPID push notification keys** at host level (where: [Self-hosting → Secrets](Self-hosting#secrets))
@@ -224,7 +225,7 @@ What keeps that bridge for your server only:
 
 ## Integration credentials
 
-OAuth tokens (Google, Home Assistant), CalDAV passwords, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. The values are **not encrypted**: whoever has the database has them in clear text. So treat a `pg_dump`, a full backup or a copy of the data folder like a list of passwords: keep it private, and encrypt it before it goes to a cloud drive or another machine. The family backup (Settings → Data & safety → **Download backup**) leaves this table out.
+OAuth tokens (Google, Home Assistant), CalDAV passwords, the mail server's password, and API keys (Immich, Unsplash, Bring!) live in `public.integration_secrets`, a table with `anon`/`authenticated` database privileges revoked and never streamed live — only the server's service-role client can read it. The values are **not encrypted**: whoever has the database has them in clear text. So treat a `pg_dump`, a full backup or a copy of the data folder like a list of passwords: keep it private, and encrypt it before it goes to a cloud drive or another machine. The family backup (Settings → Data & safety → **Download backup**) leaves this table out.
 
 **A secret inside an address is mostly not protected this way.** A calendar feed's address is ordinary family content: every screen of the family can read it, and it is in the family backup. So a feed's secret link, such as Google's secret iCal address, is too. Cameras are the exception: a user name and password typed into a camera's address (`rtsp://user:password@…`) are moved to the [**Authentication** fields](Cameras#rtsp-most-ip-cameras) when it is saved, and that password goes into `integration_secrets`. Addresses saved before that are changed when the server starts after the update; treat family backups made earlier as containing the password. A login in an address's query (`?user=…&pwd=…`) is not recognised and stays readable.
 

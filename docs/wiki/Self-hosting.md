@@ -622,7 +622,7 @@ good dump of such an install. Check for Tiedenwerk's own tables instead:
 
 ```bash
 docker exec -i tiedenwerk-db pg_restore -l < /backups/tiedenwerk-$(date +%F).pgdump | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public '
-# a healthy dump lists about 63; a failed one, none
+# a healthy dump lists about 70; a failed one, none
 ```
 
 A database folder belongs to the image that created it. `tiedenwerk-postgres`
@@ -681,7 +681,7 @@ The scheduler (`cron`, ofelia) reads its jobs from the webapp container's labels
 
 ### The scheduler: ofelia or internal
 
-Tiedenwerk has 19 scheduled jobs: calendar syncs, reminders and notifications, pocket-money interest, emptying the recycle bin and the like. Two things can run them, never both:
+Tiedenwerk has 20 scheduled jobs: calendar syncs, reminders and notifications, pocket-money interest, emptying the recycle bin and the like. Two things can run them, never both:
 
 | | Git install (`webapp/docker/docker-compose.yml`) | One-file install (`compose.yml`) |
 |---|---|---|
