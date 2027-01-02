@@ -68,6 +68,7 @@ test.describe("on screen", () => {
       if (url.startsWith("/api/settings?")) return json({ value: settings[new URL(url, "http://localhost").searchParams.get("key")!] ?? null });
       if (url.startsWith("/api/setup/state")) return json(state);
       if (/^\/api\/weather\?/.test(url)) return weather();
+      if (url.startsWith("/api/weather/station?")) return json({ drivers: ["home_assistant"], station: null });
       if (url.startsWith("/api/cities")) return json([]);
       return json({});
     }) as typeof fetch;

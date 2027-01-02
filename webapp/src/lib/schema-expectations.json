@@ -897,5 +897,11 @@
     "position",
     "updated_at",
     "vendor"
+  ],
+  "weather_station_history": [
+    "family_id",
+    "measured_at",
+    "pressure_hpa",
+    "temperature_c"
   ]
 }

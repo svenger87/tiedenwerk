@@ -12,23 +12,31 @@ import {
   type UnitLabels,
 } from "@/lib/weather-units";
 import { weatherPollMs } from "@/lib/weather-age";
+import type { ServiceMissing, StationWeather } from "@/lib/weather-station/types";
 
+/**
+ * The weather now. From the weather service everything from `temp` to
+ * `sunset` is there; a family with a station of its own may have only what
+ * that measures (`missing`), and then the sky, the place and the sun times
+ * are left out.
+ */
 export interface WeatherData {
-  temp: number;
-  feelsLike: number;
-  condition: string;
+  temp?: number;
+  /** Absent when the temperature is the station's and it works out none. */
+  feelsLike?: number;
+  condition?: string;
   conditionMain?: string;
-  conditionIcon: string;
-  humidity: number;
-  windSpeed: number;
+  conditionIcon?: string;
+  humidity?: number;
+  windSpeed?: number;
   /** Where the wind comes from, degrees clockwise from north; absent in calm air. */
   windDeg?: number;
-  location: string;
-  high: number;
-  low: number;
-  visibility: number;
-  sunrise: string;
-  sunset: string;
+  location?: string;
+  high?: number;
+  low?: number;
+  visibility?: number;
+  sunrise?: string;
+  sunset?: string;
   /** Seconds east of UTC at the weather location. */
   timezoneOffset?: number;
   units?: UnitSystem;
@@ -36,6 +44,10 @@ export interface WeatherData {
   airQuality?: number;
   /** When the provider gave the reading, epoch milliseconds on this screen's own clock (lib/weather-age.ts). */
   updatedAt?: number;
+  /** The family's own station, if it has one; its values are in the fields above already. */
+  station?: StationWeather;
+  /** Why there is nothing from the weather service beside the station. */
+  missing?: ServiceMissing;
 }
 
 export interface DailyForecast {
@@ -168,15 +180,19 @@ export function useWeather() {
       const response = await fetch(url);
 
       if (!response.ok) {
-        if (response.status === 400 && !/[?&](city|lat)=/.test(url)) throw new Error(NO_WEATHER_LOCATION);
-        const error = await response.json();
+        const noLocation = response.status === 400 && !/[?&](city|lat)=/.test(url);
+        const error = await response.json().catch(() => ({}));
+        // A family with a station and no location has chosen that: a station
+        // gone quiet is then the news, not the location.
+        if (noLocation && error.station) return { missing: "no_location", station: error.station };
+        if (noLocation) throw new Error(NO_WEATHER_LOCATION);
         throw new Error(error.error || "Failed to fetch weather");
       }
 
       const data = await response.json();
       // Server returns { configured: false } when OPENWEATHERMAP_API_KEY is unset.
       // Treat as "no data" so the widget can render its empty state instead of an error.
-      if (data && data.configured === false) return null;
+      if (data && data.configured === false) return data.station ? { missing: "no_key", station: data.station } : null;
       // Put on this screen's clock, which every later reading of the age uses:
       // on a tablet running hours fast, fresh weather would count as expired.
       const { ageMs, ...weather } = data;

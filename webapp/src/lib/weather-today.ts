@@ -16,7 +16,7 @@
  * of today has passed): the card then shows no range rather than the city spread.
  */
 export function todayRange(
-  currentTemp: number,
+  currentTemp: number | undefined,
   daily: ReadonlyArray<{ date: string; tempMax: number; tempMin: number }> | undefined,
   timezoneOffset: number | undefined,
   now: Date = new Date(),
@@ -25,7 +25,8 @@ export function todayRange(
   const today = locationDateKey(now, timezoneOffset);
   const day = daily.find((d) => d.date === today);
   if (!day) return null;
-  return { high: Math.max(day.tempMax, currentTemp), low: Math.min(day.tempMin, currentTemp) };
+  const reading = currentTemp ?? day.tempMax;
+  return { high: Math.max(day.tempMax, reading), low: Math.min(day.tempMin, reading) };
 }
 
 /**

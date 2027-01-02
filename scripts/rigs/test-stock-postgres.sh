@@ -826,7 +826,7 @@ YML
       fi
       docker exec tiedenwerk-db pg_dump -U supabase_admin -F c postgres >"$WORK/stock.pgdump" 2>/dev/null
       n="$(docker exec -i tiedenwerk-db pg_restore -l <"$WORK/stock.pgdump" | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public ')"
-      [ "$n" -ge 60 ] && [ "$n" -le 70 ] && pass "move: the documented check counts $n tables in a stock dump" || fail "move: the documented check counts $n tables"
+      [ "$n" -ge 60 ] && [ "$n" -le 80 ] && pass "move: the documented check counts $n tables in a stock dump" || fail "move: the documented check counts $n tables"
     fi
   fi
 fi

@@ -59,7 +59,7 @@ test("the card and the detail view draw from the shared table, with the icon cod
     expect(src).not.toContain("const weatherIcons");
     expect(src).not.toMatch(/weatherIcon\([^,()]*\.condition\)/);
   }
-  expect(card).toContain("weatherIcon(weatherData.conditionMain ?? weatherData.condition, weatherData.conditionIcon)");
+  expect(card).toContain("weatherIcon(sky, weatherData.conditionIcon)");
   expect(card).toContain("weatherIcon(day.conditionMain ?? day.condition, day.conditionIcon)");
   expect(modal).toContain("weatherIcon(hour.conditionMain ?? hour.condition, hour.conditionIcon)");
   // Re-exported for the RFC-022 weather box, which kept a copy while it was private.

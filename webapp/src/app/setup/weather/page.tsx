@@ -26,7 +26,7 @@ export default function SetupWeatherPage() {
   const locationValue = entered ?? savedLocation ?? NOTHING;
   const update = useUpdateSetting<WeatherLocation>();
   const { data: weather } = useWeather();
-  const apiKeyMissing = weather === null;
+  const apiKeyMissing = weather === null || weather?.missing === "no_key";
 
   const handleNext = async () => {
     if (!entered) return;

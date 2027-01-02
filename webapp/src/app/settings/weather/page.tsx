@@ -23,6 +23,7 @@ import { WeatherKeyCard } from "@/components/settings/install-key-cards";
 import { CityLocationPicker } from "@/components/settings/city-location-picker";
 import { checkLocation } from "@/lib/weather-location";
 import { WeatherEffectsSettings } from "@/components/settings/weather-effects-settings";
+import { WeatherStationSettings } from "@/components/settings/weather-station-settings";
 import { SettingsLoadGate } from "@/components/settings/settings-load-gate";
 
 /** Nothing chosen yet: differs from every city, so any of them can be saved. */
@@ -51,7 +52,7 @@ export default function WeatherSettingsPage() {
   // — the hook returns null (not an error) when the API responds with
   // { configured: false }. Loading-state keeps the key card at the bottom
   // until the first fetch resolves.
-  const weatherUnconfigured = weatherData === null;
+  const weatherUnconfigured = weatherData === null || weatherData?.missing === "no_key";
   const updateSetting = useUpdateSetting();
   const { system: unitSystem, query: unitsQuery } = useWeatherUnits();
 
@@ -201,6 +202,11 @@ export default function WeatherSettingsPage() {
             </Button>
           </div>
         </SettingsLoadGate>
+
+        {/* The family's own station: saved by its own buttons */}
+        <div className="mb-6">
+          <WeatherStationSettings />
+        </div>
 
         {/* Weather effects on Home: saved on tap, like the units (the Save button above is the location's) */}
         <div className="mb-6">

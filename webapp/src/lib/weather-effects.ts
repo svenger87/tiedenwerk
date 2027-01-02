@@ -96,9 +96,9 @@ export function storedThreshold(key: keyof typeof THRESHOLD_BOUNDS, typed: numbe
 
 /** The part of the current weather the effects read, in the family's units. */
 export interface WeatherReading {
-  temp: number;
+  temp?: number;
   feelsLike?: number;
-  windSpeed: number;
+  windSpeed?: number;
   /** OpenWeatherMap's main condition: Snow, Rain, Drizzle, Thunderstorm, Mist, Fog, Haze, Clear, Clouds... */
   conditionMain?: string;
   /**

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/db/server";
 import { logApiError } from "@/lib/api-error";
 import { familyTimeZone } from "@/lib/family-time";
 import { resolveOpenWeatherKey } from "@/lib/api-keys";
+import { familyStation } from "@/lib/weather-station/service";
 import { readFamilyWeather, type WeatherIo } from "@/lib/integration-weather";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ function liveWeatherIo(familyId: string): WeatherIo {
     apiKey: () => resolveOpenWeatherKey(familyId),
     fetch: (input, init) => fetch(input, init),
     now: () => new Date(),
+    station: () => familyStation(familyId),
   };
 }
 
@@ -36,7 +38,8 @@ function liveWeatherIo(familyId: string): WeatherIo {
  * calendar (YYYY-MM-DD in its time zone) with min/max, condition and chance of
  * rain, and today's 3-hour steps — for the location, units and language chosen
  * in Tiedenwerk, from the same provider requests and cache as the Weather widget
- * (lib/integration-weather.ts). No location chosen or no API key on the server
+ * (lib/integration-weather.ts), with the values of the family's own weather
+ * station in `current` while it has any. No location chosen or no API key on the server
  * is a 404 with reason `weather_not_configured`, never a 500.
  */
 export async function GET(request: NextRequest) {

@@ -8,6 +8,10 @@ export const SETTINGS_KEYS = {
   weatherLocation: "weather_location",
   weatherUnits: "weather_units",
   weatherEffects: "weather_effects",
+  // The family's own weather station: { driver, config, name, sensors }
+  // (lib/weather-station/config.ts). Changed behind the PIN through
+  // /api/weather/station; its secrets are in integration_secrets.
+  weatherStation: "weather_station",
   creatureBedtime: "creature_bedtime",
   creaturesOnHome: "creatures_on_home",
   shopPrices: "shop_prices",

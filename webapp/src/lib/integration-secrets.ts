@@ -15,6 +15,8 @@ export const SECRET_SENTINEL = "__secret_stored__";
 export const SECRET_FIELDS: Record<string, string[]> = {
   [SETTINGS_KEYS.musicAssistant]: ["url", "token"],
   [SETTINGS_KEYS.homeAssistant]: ["access_token"],
+  // The driver's keys and the maker's station id (lib/weather-station/store.ts).
+  [SETTINGS_KEYS.weatherStation]: ["connection"],
   [SETTINGS_KEYS.immich]: ["api_key"],
   [SETTINGS_KEYS.unsplash]: ["access_key"],
   [SETTINGS_KEYS.googleCalendar]: ["access_token", "refresh_token"],

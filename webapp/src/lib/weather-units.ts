@@ -93,6 +93,28 @@ export function precipitationForDisplay(mm: number, system: UnitSystem): number 
   return Math.round((mm / 25.4) * 100) / 100;
 }
 
+// A weather station's own values arrive in metric, whatever its maker sends
+// (lib/weather-station), and are converted here for both systems.
+
+const oneDecimal = (value: number) => Math.round(value * 10) / 10 + 0;
+
+/** A temperature in °C to the display unit, with one decimal. */
+export function temperatureForDisplay(celsius: number, system: UnitSystem): number {
+  return oneDecimal(system === "metric" ? celsius : (celsius * 9) / 5 + 32);
+}
+
+/** A wind speed in km/h to the display unit. Not for OpenWeatherMap's raw value: see windSpeedForDisplay. */
+export function kmhForDisplay(kmh: number, system: UnitSystem): number {
+  return Math.round(system === "metric" ? kmh : kmh / 1.609344);
+}
+
+/** An air pressure, or a change of it, to the display unit: whole hPa, or inHg with two decimals. */
+export function pressureForDisplay(hpa: number, system: UnitSystem): number {
+  return (system === "metric" ? Math.round(hpa) : Math.round((hpa / 33.8638866667) * 100) / 100) + 0;
+}
+
+export const pressureUnit = (system: UnitSystem): string => (system === "metric" ? "hPa" : "inHg");
+
 // ── Interpreting values, as opposed to displaying them ────────────────
 //
 // Everything above converts a raw API value into something to *show*.

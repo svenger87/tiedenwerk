@@ -390,6 +390,11 @@ If weather isn't set up yet (no location chosen, or no OpenWeatherMap key on
 the server), the assistant says so instead of guessing. See
 [OpenWeatherMap](OpenWeatherMap).
 
+If your family has its own weather station, the weather now is what it
+measures, with gusts, rain today, air pressure and the day's lowest and highest
+temperature where it has them. The forecast still comes from the weather
+service. Extra sensors, in the greenhouse or the living room, are not passed on.
+
 ## Energy
 
 | Tool | What it does | Permission | Notes |

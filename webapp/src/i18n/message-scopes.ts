@@ -17,8 +17,11 @@ type Messages = Record<string, unknown>;
 /** The idle screen's: fetched with its code, right after the first load (components/on-demand.tsx). */
 const IDLE_SCREEN = ["components.screensaver", "components.layouts"] as const;
 
+/** The station's part of the weather dialog: fetched with the dialog's code, and only where there is a station. */
+const WEATHER_STATION = ["weatherStation"] as const;
+
 /** Not in the root layout. (pwaManifest is only read on the server.) */
-const SCOPED = ["settings", "settingsSearch", "setup", "games", "oauthConsent", "catalogue", "birthdays", "videos", "pwaManifest", ...IDLE_SCREEN] as const;
+const SCOPED = ["settings", "settingsSearch", "setup", "games", "oauthConsent", "catalogue", "birthdays", "videos", "pwaManifest", ...WEATHER_STATION, ...IDLE_SCREEN] as const;
 
 /** …except these, which the shell or an everyday page shows. */
 const ROOT_EXTRAS = [
@@ -90,6 +93,11 @@ export function rootMessages(messages: Messages): Messages {
 /** What the idle screen adds to them, wherever it comes up. */
 export function idleScreenMessages(messages: Messages): Messages {
   return pick(messages, IDLE_SCREEN);
+}
+
+/** What the weather dialog adds to them for a family with a station. */
+export function weatherStationMessages(messages: Messages): Messages {
+  return pick(messages, WEATHER_STATION);
 }
 
 /** What `scope` adds to them. */

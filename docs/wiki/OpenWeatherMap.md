@@ -28,6 +28,33 @@ The weather map's rain overlay is served by OpenWeatherMap as metric tiles and k
 - **Strength**: Subtle or Normal. Each effect can be switched off on its own, and **Preview** shows one right there on the settings page for a minute (or until **Stop**), whatever the weather. `/?weather-preview=snow,wind` does the same on Home.
 - **Out of the way**: nothing covers a button. Moving effects are drawn behind the widgets at most 30 times a second and stop when the page is hidden; a device with Animations set to Reduced (Settings → Design), or asking for reduced motion, only gets the still ones (frost, a plain haze, the warm edge, a darker sky in rain) and no lightning, and a device set to Off, such as a Raspberry Pi that stutters, gets none.
 
+## Your own weather station
+
+A weather station in your garden or on your balcony measures your weather better than a service can. **Settings → Weather → Your own weather station** puts its values on every screen.
+
+1. Connect Home Assistant first ([Home Assistant](Home-Assistant)) and set the station up there. Every station Home Assistant knows works.
+2. Choose **Home Assistant** in the section. Tiedenwerk lists the sensors that fit each measure and has already chosen those it could tell by their name. Check them: for air pressure, take the **relative** one (converted to sea level), not the absolute one. Units are converted, so °F, mph, m/s, inHg or inches are fine.
+3. Add more sensors if you like, such as the greenhouse or the living room: a temperature, a humidity and a battery each.
+4. Tap **Connect**. The station is asked once and saved only if it answers.
+
+Then give the station and its sensors the names you use, and switch off those you don't want to see. Changes need the settings PIN, if you have set one.
+
+| What | Where it comes from |
+|---|---|
+| Temperature, humidity, wind, gusts, rain, air pressure, UV | The station, for everything it measures |
+| "Feels like" | The station, if it has one; with its own temperature but no "feels like", none is shown |
+| Sky, icon, forecast, the day's high and low, sunrise and sunset, the map | OpenWeatherMap |
+
+- **The weather card** names the station instead of the place and shows the temperature with one decimal. Today's rain, gusts and air pressure get a row of their own, each only if the station has it. The arrow beside the pressure compares it with three hours ago, so it appears three hours after connecting.
+- **The detail view** (tap the card) lists everything the station measures, today's measured low and high, the other sensors, and batteries that are low.
+- **A designed Home and the idle screen** show the station's temperature.
+- **When the station is silent**, or can't be reached, the card says since when, and the values come from OpenWeatherMap until it reports again. Home Assistant often passes on only changes, so a steady thermometer looks the same as a dead one: Tiedenwerk waits two hours without any sign from the sensors you chose for the weather before it calls the station silent. The extra sensors don't count, so a living room that reports doesn't keep a dead outdoor sensor alive.
+- **When only one sensor is dead** and the others go on, its value is left out: a temperature after two hours, the others after a day. "No rain" may stand for as long as it is dry.
+- **When OpenWeatherMap has not answered** for two hours, its sky is left out and the station's values stay.
+- **Without an OpenWeatherMap key** the station's values show alone, without sky and forecast.
+- **Trend and today's range** need measurements. Tiedenwerk reads the station while a screen asks for the weather, once a minute at most. If no screen was on for more than two hours of the day, today's low and high are left out. Measurements are deleted after two days and are not in backups.
+- **Assistants and the Integration API** get the same values in `GET /weather`.
+
 ## Setup
 
 ### 1. Free API key
@@ -72,6 +99,7 @@ You can also hide the widget per-family via Settings → Widgets → toggle off 
 |---|---|
 | **Widget shows "—"** | API key missing or invalid; check the webapp logs (`./start.sh logs webapp`) for `OpenWeatherMap API not configured` |
 | **City autocomplete empty** | Search needs at least 2 characters; check API key |
+| **The card says the station has not reported** | Nothing new came for two hours, or Home Assistant could not be reached. Settings → Weather says why; check the station in Home Assistant |
 | **Forecast off by an hour** | OpenWeatherMap returns UTC + city offset; Tiedenwerk renders in browser local time. If your kiosk is misconfigured, fix `TZ` |
 
 ## Related

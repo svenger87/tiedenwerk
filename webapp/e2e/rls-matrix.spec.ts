@@ -76,7 +76,7 @@ const INSTANCE_WIDE = new Set(["instance_settings"]);
 /**
  * Tables the browser must not read at all, its own family's rows included:
  * no grant to anon or authenticated (the REVOKEs in 005, 012, 020, 065, 093,
- * 106, 111 and 137), so only the server's service role reaches them. Every other table with row-level
+ * 106, 111, 137, 161 and 166), so only the server's service role reaches them. Every other table with row-level
  * security must let a family read its own rows. Pinned here, not read from
  * the database under test, so a grant lost or gained there fails this spec
  * instead of redefining what it expects.
@@ -84,7 +84,7 @@ const INSTANCE_WIDE = new Set(["instance_settings"]);
 const SERVER_ONLY = new Set([
   "birthday_contact_tombstones", "bring_removals", "device_sessions", "family_photos", "home_assistant_contact", "instance_settings", "integration_secrets",
   "integration_sync_runs", "kept_images", "ledger_sync_mirror", "messages", "notification_logs", "oauth_credentials",
-  "scheduled_notifications", "shopping_sync_items", "timers",
+  "scheduled_notifications", "shopping_sync_items", "timers", "weather_station_history",
 ]);
 
 /** The table the filterless-write checks empty if the database lets them. */

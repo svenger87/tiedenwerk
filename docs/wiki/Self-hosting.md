@@ -622,7 +622,7 @@ good dump of such an install. Check for Tiedenwerk's own tables instead:
 
 ```bash
 docker exec -i tiedenwerk-db pg_restore -l < /backups/tiedenwerk-$(date +%F).pgdump | grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE public '
-# a healthy dump lists about 63; a failed one, none
+# a healthy dump lists about 70; a failed one, none
 ```
 
 A database folder belongs to the image that created it. `tiedenwerk-postgres`

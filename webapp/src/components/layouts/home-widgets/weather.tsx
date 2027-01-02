@@ -2,12 +2,13 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { CloudSun } from "lucide-react";
+import { CloudSun, RadioTower } from "lucide-react";
 import { useHomeWeather } from "@/hooks/use-home-weather";
 import { NO_WEATHER_LOCATION } from "@/hooks/use-weather";
 import { useFitToBox } from "@/hooks/use-fit-to-box";
 import { WeatherModal } from "@/components/on-demand";
 import { WeatherAsOf, weatherIcon } from "@/components/widgets/weather";
+import { useStationQuietText, useTemperatureText, useWeatherSource } from "@/components/widgets/weather-station-parts";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HomeCard, HomeEmptyLine, useBoxFontSize, useElementSize } from "./frame";
 import type { HomeWidgetProps } from "./shared";
@@ -32,6 +33,11 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
   const [open, setOpen] = useState(false);
   const { weather, isPending, error, range, upcomingDays: days, asOf, asOfShort } = useHomeWeather();
 
+  const temperature = useTemperatureText(weather);
+  const source = useWeatherSource(weather);
+  const stationQuiet = useStationQuietText(weather);
+  const condition = weather?.condition;
+
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLButtonElement>(null);
   const value = useRef<HTMLDivElement>(null);
@@ -50,7 +56,7 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
   // A narrow box has room for one line: how old the reading is matters more
   // than its condition, which the icon shows anyway.
   const asOfBelow = asOfShort !== null && cap !== null && area !== null && area.width < AS_OF_ROW_EM * cap;
-  const size = useFitToBox(value, valueArea, [weather?.temp, weather?.condition, range?.high, range?.low, asOfBelow && asOfShort]);
+  const size = useFitToBox(value, valueArea, [temperature, condition, range?.high, range?.low, asOfBelow && asOfShort]);
 
   let content: ReactNode = null;
   // As the Weather card decides (#513): `isPending`, since the query waits
@@ -65,9 +71,13 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
     content = <HomeEmptyLine text={t("noLocationAction")} href="/settings/weather" />;
   } else if (!weather) {
     content = <HomeEmptyLine text={t("errorTitle")} />;
+  } else if (weather.missing && temperature === null) {
+    // Nothing from the service, and no temperature from the station.
+    content = <HomeEmptyLine text={stationQuiet ?? source.name} />;
   }
 
-  const Icon = weather ? weatherIcon(weather.conditionMain ?? weather.condition, weather.conditionIcon) : CloudSun;
+  const sky = weather?.conditionMain ?? weather?.condition;
+  const Icon = sky !== undefined ? weatherIcon(sky, weather?.conditionIcon) : weather ? RadioTower : CloudSun;
 
   return (
     <div ref={root} className="size-full">
@@ -90,14 +100,20 @@ export function HomeWeatherWidget({ box, editing }: HomeWidgetProps) {
                 {/* eslint-disable-next-line react-hooks/static-components -- weatherIcon() hands back one of a fixed set of module-level icons, never a new component */}
                 <Icon className="size-[0.9em] shrink-0 text-primary" strokeWidth={1.5} aria-hidden="true" />
                 <div className="flex flex-col">
-                  <span className="font-display font-light leading-none tracking-tight tabular-nums">{weather.temp}°</span>
+                  <span className="font-display font-light leading-none tracking-tight tabular-nums">{temperature}°</span>
                   {asOfBelow ? (
                     <WeatherAsOf time={asOfShort} icon={false} className="mt-[0.1em] home-meta font-medium" />
+                  ) : condition === undefined && !range ? (
+                    // A station without the weather service has no sky in words and is named instead. The name
+                    // takes the value's width and adds none: a long one would shrink the temperature away.
+                    <span className="mt-[0.1em] w-0 min-w-full truncate home-meta font-medium text-muted-foreground" data-testid="home-weather-station-name">
+                      {source.name}
+                    </span>
                   ) : (
                     <span className="mt-[0.1em] whitespace-nowrap home-meta font-medium text-muted-foreground">
-                      {weather.condition}
+                      {condition}
                       {range && (
-                        <span className="tabular-nums" data-testid="weather-today-range"> · {range.high}° / {range.low}°</span>
+                        <span className="tabular-nums" data-testid="weather-today-range">{condition && " · "}{range.high}° / {range.low}°</span>
                       )}
                     </span>
                   )}

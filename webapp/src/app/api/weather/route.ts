@@ -3,6 +3,7 @@ import {
   toUnitSystem,
   windSpeedForDisplay,
   visibilityForDisplay,
+  type UnitSystem,
 } from "@/lib/weather-units";
 import {
   fetchAirQuality,
@@ -15,6 +16,10 @@ import {
 } from "@/lib/weather-provider";
 import { resolveOpenWeatherKey } from "@/lib/api-keys";
 import { requireSession } from "@/lib/require-session";
+import { WEATHER_EXPIRED_MS } from "@/lib/weather-age";
+import { familyStation } from "@/lib/weather-station/service";
+import { stationWeather, withStation } from "@/lib/weather-station/merge";
+import type { ServiceMissing } from "@/lib/weather-station/types";
 
 function formatTime(timestamp: number, timezoneOffset: number): string {
   const date = new Date((timestamp + timezoneOffset) * 1000);
@@ -23,28 +28,34 @@ function formatTime(timestamp: number, timezoneOffset: number): string {
   return `${hours}:${minutes}`;
 }
 
-export async function GET(request: NextRequest) {
-  // Only a signed-in screen: the key's quota is the household's.
-  const auth = await requireSession(request);
-  if (!auth.ok) return auth.response;
-  const searchParams = request.nextUrl.searchParams;
+interface ServiceAnswer {
+  body: object;
+  status: number;
+  /** Absent when `body` is the weather. */
+  missing?: ServiceMissing;
+  /** How old the weather is. */
+  ageMs?: number;
+}
+
+/** What the weather service says, and the whole answer for a family without a station. */
+async function serviceWeather(familyId: string, searchParams: URLSearchParams, units: UnitSystem): Promise<ServiceAnswer> {
   const lat = searchParams.get("lat");
   const lon = searchParams.get("lon");
   const city = searchParams.get("city");
   const lang = weatherLang(searchParams.get("lang"));
-  const units = toUnitSystem(searchParams.get("units"));
   // The family's own key from Settings, else the server's (lib/api-keys.ts).
-  const apiKey = await resolveOpenWeatherKey(auth.session.familyId);
+  const apiKey = await resolveOpenWeatherKey(familyId);
 
   if (!apiKey) {
-    return NextResponse.json({ configured: false }, { status: 200 });
+    return { body: { configured: false }, status: 200, missing: "no_key" };
   }
 
   const where = placeFrom(lat, lon, city);
   if (!where.ok) {
-    return where.reason === "invalid_coordinates"
-      ? NextResponse.json({ error: "Invalid coordinates configured" }, { status: 400 })
-      : NextResponse.json({ error: "Either lat/lon or city parameter required" }, { status: 400 });
+    const error = where.reason === "invalid_coordinates"
+      ? "Invalid coordinates configured"
+      : "Either lat/lon or city parameter required";
+    return { body: { error }, status: 400, missing: "no_location" };
   }
 
   try {
@@ -56,10 +67,7 @@ export async function GET(request: NextRequest) {
       ({ data, answeredAt } = await fetchDatedOpenWeather<OpenWeatherCurrent>("weather", where.place, units, lang, apiKey));
     } catch (err) {
       if (err instanceof OpenWeatherError && err.status === 404) {
-        return NextResponse.json(
-          { error: "Location not found" },
-          { status: 404 }
-        );
+        return { body: { error: "Location not found" }, status: 404, missing: "location_not_found" };
       }
       throw err;
     }
@@ -112,12 +120,44 @@ export async function GET(request: NextRequest) {
       ageMs: updatedAt === undefined ? undefined : Math.max(0, Date.now() - updatedAt),
     };
 
-    return NextResponse.json(weather);
+    return { body: weather, status: 200, ageMs: weather.ageMs };
   } catch (error) {
     console.error("Weather API error:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch weather data" },
-      { status: 500 }
-    );
+    return { body: { error: "Failed to fetch weather data" }, status: 500, missing: "unreachable" };
   }
+}
+
+/**
+ * GET /api/weather?lat&lon|city&lang&units
+ *
+ * The weather now. What the family's own station measures takes the place of
+ * the service's values, and `station` says what else it has
+ * (lib/weather-station). While it is quiet the service's values are back and
+ * `station` says since when. With the station's values alone the answer has
+ * no sky, range or sun times, and `missing` says why; so it is once the
+ * service's last copy is too old to be "now", or the age of its sky would
+ * take the station's fresh temperature off the screens. A family without a
+ * station gets the service's answer as it is.
+ */
+export async function GET(request: NextRequest) {
+  // Only a signed-in screen: the key's quota is the household's.
+  const auth = await requireSession(request);
+  if (!auth.ok) return auth.response;
+  const { familyId } = auth.session;
+  const units = toUnitSystem(request.nextUrl.searchParams.get("units"));
+  const [service, station] = await Promise.all([
+    serviceWeather(familyId, request.nextUrl.searchParams, units),
+    familyStation(familyId),
+  ]);
+  if (!station) return NextResponse.json(service.body, { status: service.status });
+
+  const now = Date.now();
+  const block = stationWeather(station, units, now);
+  if (station.quiet) return NextResponse.json({ ...service.body, station: block }, { status: service.status });
+  const { measuredAt, temperatureC } = station.reading;
+  const expired = temperatureC !== undefined && (service.ageMs ?? 0) > WEATHER_EXPIRED_MS;
+  const missing = service.missing ?? (expired ? "unreachable" : undefined);
+  if (!missing) return NextResponse.json({ ...withStation(service.body, station.reading, units), station: block });
+  const alone = { units, updatedAt: Date.parse(measuredAt), ageMs: block.ageMs, missing, station: block };
+  return NextResponse.json(withStation(alone, station.reading, units));
 }

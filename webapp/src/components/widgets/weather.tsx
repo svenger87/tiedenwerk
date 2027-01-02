@@ -12,6 +12,7 @@ import {
   Sunset,
   CloudOff,
   CloudSun,
+  RadioTower,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,7 @@ import { rainChanceShown } from "@/lib/rain-chance";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { WeatherModal } from "@/components/on-demand";
 import { WidgetCard } from "@/components/widget-card";
+import { StationNote, StationStrip, useStationQuietText, useTemperatureText, useWeatherSource } from "./weather-station-parts";
 import { weatherIcon } from "@/lib/weather-icon";
 import { compassPoint, windArrowRotation } from "@/lib/wind-direction";
 import { aqiDotClass, aqiOnCard, isAqiLevel } from "@/lib/air-quality";
@@ -157,7 +159,10 @@ export function Weather({ className = "" }: WeatherProps) {
   const t = useTranslations("weather");
   const [modalOpen, setModalOpen] = useState(false);
   const { weather: weatherData, isPending, error, range, upcomingDays, asOf } = useHomeWeather();
-  const { labels: unitLabels } = useWeatherUnits();
+  const { labels: unitLabels, system: units } = useWeatherUnits();
+  const temperature = useTemperatureText(weatherData);
+  const source = useWeatherSource(weatherData);
+  const stationQuiet = useStationQuietText(weatherData);
   // Sunrise and sunset arrive as "HH:mm" at the weather location — the server
   // works them out there and cannot know this household's clock setting.
   const { formatWallClock } = useTimeFormat();
@@ -184,7 +189,11 @@ export function Weather({ className = "" }: WeatherProps) {
     return <WeatherError error={error} className={className} />;
   }
 
-  const WeatherIcon = weatherIcon(weatherData.conditionMain ?? weatherData.condition, weatherData.conditionIcon);
+  const sky = weatherData.conditionMain ?? weatherData.condition;
+  // Without the weather service nobody knows the sky: the station's own sign stands there.
+  const WeatherIcon = sky === undefined ? RadioTower : weatherIcon(sky, weatherData.conditionIcon);
+  // No key and no location are the family's choice; an outage is worth a word.
+  const condition = weatherData.condition ?? (weatherData.missing === "unreachable" ? t("noSky") : undefined);
 
   const wind = compassPoint(weatherData.windDeg);
   const aqi = isAqiLevel(weatherData.airQuality) ? weatherData.airQuality : undefined;
@@ -209,14 +218,16 @@ export function Weather({ className = "" }: WeatherProps) {
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>{weatherData.condition}</p>
+                  <p>{condition ?? source.name}</p>
                 </TooltipContent>
               </Tooltip>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <p className="font-sans text-5xl font-light tracking-tight tabular-nums whitespace-nowrap">
-                    {weatherData.temp}°
-                  </p>
+                  {temperature !== null && (
+                    <p className="font-sans text-5xl font-light tracking-tight tabular-nums whitespace-nowrap">
+                      {temperature}°
+                    </p>
+                  )}
                   {/* Number check, not truthiness: 0° is falsy, so at
                       exactly freezing this row vanished — the one
                       temperature where the day's range matters most. */}
@@ -231,36 +242,43 @@ export function Weather({ className = "" }: WeatherProps) {
                     </div>
                   )}
                 </div>
-                <p className="text-sm font-medium text-muted-foreground">{weatherData.condition}</p>
+                {condition && <p className="text-sm font-medium text-muted-foreground">{condition}</p>}
               </div>
             </div>
             <div className="flex max-w-[46%] flex-col items-end gap-2 text-right min-w-0">
               {/* A long place name ("Garmisch-Partenkirchen") truncates inside
                   its badge instead of pushing the temperature out of the card. */}
-              <Badge variant="neutral" className="font-medium max-w-full min-w-0" title={weatherData.location}>
-                <span className="truncate">{weatherData.location}</span>
-              </Badge>
+              {source.name && (
+                <Badge variant="neutral" className={`font-medium max-w-full min-w-0${source.station ? " gap-1" : ""}`} title={source.name}>
+                  {source.station && <RadioTower className="size-3 shrink-0" aria-hidden="true" />}
+                  <span className="truncate">{source.name}</span>
+                </Badge>
+              )}
               <div className="flex max-w-full flex-col gap-1 text-sm text-muted-foreground tabular-nums">
-                <span className="flex items-center justify-end gap-1 whitespace-nowrap">
-                  <Droplets className="size-3" aria-hidden="true" />
-                  <span aria-hidden="true">{weatherData.humidity}%</span>
-                  <span className="sr-only">{t("humidityLabel", { value: weatherData.humidity })}</span>
-                </span>
-                <span className="flex items-center justify-end gap-1 whitespace-nowrap">
-                  <Wind className="size-3" aria-hidden="true" />
-                  <span aria-hidden="true">{weatherData.windSpeed} {unitLabels.speed}</span>
-                  {wind && weatherData.windDeg !== undefined && (
-                    <span className="flex items-center gap-0.5" aria-hidden="true" data-testid="weather-wind-direction">
-                      <ArrowUp className="size-3" style={{ transform: `rotate(${windArrowRotation(weatherData.windDeg)}deg)` }} />
-                      {t(`compass.${wind}`)}
-                    </span>
-                  )}
-                  <span className="sr-only">
-                    {wind
-                      ? t("windDirectionLabel", { value: weatherData.windSpeed, unit: unitLabels.speed, direction: t(`windFrom.${wind}`) })
-                      : t("windLabel", { value: weatherData.windSpeed, unit: unitLabels.speed })}
+                {weatherData.humidity !== undefined && (
+                  <span className="flex items-center justify-end gap-1 whitespace-nowrap">
+                    <Droplets className="size-3" aria-hidden="true" />
+                    <span aria-hidden="true">{weatherData.humidity}%</span>
+                    <span className="sr-only">{t("humidityLabel", { value: weatherData.humidity })}</span>
                   </span>
-                </span>
+                )}
+                {weatherData.windSpeed !== undefined && (
+                  <span className="flex items-center justify-end gap-1 whitespace-nowrap">
+                    <Wind className="size-3" aria-hidden="true" />
+                    <span aria-hidden="true">{weatherData.windSpeed} {unitLabels.speed}</span>
+                    {wind && weatherData.windDeg !== undefined && (
+                      <span className="flex items-center gap-0.5" aria-hidden="true" data-testid="weather-wind-direction">
+                        <ArrowUp className="size-3" style={{ transform: `rotate(${windArrowRotation(weatherData.windDeg)}deg)` }} />
+                        {t(`compass.${wind}`)}
+                      </span>
+                    )}
+                    <span className="sr-only">
+                      {wind
+                        ? t("windDirectionLabel", { value: weatherData.windSpeed, unit: unitLabels.speed, direction: t(`windFrom.${wind}`) })
+                        : t("windLabel", { value: weatherData.windSpeed, unit: unitLabels.speed })}
+                    </span>
+                  </span>
+                )}
                 {/* Same trap: "feels like 0°" disappeared entirely. */}
                 {/* Air quality only when it is poor (lib/air-quality.ts); every
                     level is in the detail view. */}
@@ -279,6 +297,9 @@ export function Weather({ className = "" }: WeatherProps) {
               </div>
             </div>
           </div>
+
+          {stationQuiet && <StationNote text={stationQuiet} />}
+          <StationStrip station={weatherData.station} units={units} />
 
           {/* Mini Forecast */}
           {upcomingDays.length > 0 && (

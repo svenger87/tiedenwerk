@@ -53,6 +53,8 @@ const usesEntities = (key: unknown): boolean => typeof key === "string" && USED_
 const DEDICATED_ROUTE_KEYS: Record<string, string> = {
   [SETTINGS_KEYS.musicAssistant]: "/api/media-players/music-assistant",
   [SETTINGS_KEYS.settingsPin]: "/api/pin",
+  // The station is asked before it is saved, and its keys are bound to its account.
+  [SETTINGS_KEYS.weatherStation]: "/api/weather/station",
   // Needs the settings unlock too, and turning it off revokes assistants.
   [SETTINGS_KEYS.assistantsEnabled]: "/api/assistants",
   // RFC-014: picking a region is also what turns the school-holiday sync on,

@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { reach } from "./helpers/import-graph";
 import { usedMessages } from "./helpers/used-messages";
 import { deepMerge } from "../src/i18n/deep-merge";
-import { idleScreenMessages, MESSAGE_SCOPES, rootMessages, scopeMessages, type MessageScopeName } from "../src/i18n/message-scopes";
+import { idleScreenMessages, MESSAGE_SCOPES, rootMessages, scopeMessages, weatherStationMessages, type MessageScopeName } from "../src/i18n/message-scopes";
 import { SETTINGS_ENTRIES } from "../src/lib/settings-search/registry";
 
 /**
@@ -26,6 +26,8 @@ const BY_REGISTRY = ["src/app/settings/page.tsx", "src/components/settings/setti
 
 /** Fetched with its own words by the wrapper in components/on-demand.tsx, on whatever page it comes up. */
 const IDLE_SCREEN = "src/components/screensaver.tsx";
+/** The same, by the weather dialog. */
+const STATION_DETAILS = "src/components/widgets/weather-station-details.tsx";
 
 const app = (readdirSync(join(ROOT, "src/app"), { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/"));
 const pages = app.filter((f) => f.endsWith("page.tsx"));
@@ -41,7 +43,7 @@ function missing(entries: string[], messages: Messages): string[] {
   for (const entry of entries) {
     // With `import()`: what a page loads later reads the same provider.
     const start = entry.startsWith("src/") ? entry : `src/app/${entry}`;
-    for (const file of reach(start, { dynamic: true, without: [IDLE_SCREEN] }).files) {
+    for (const file of reach(start, { dynamic: true, without: [IDLE_SCREEN, STATION_DETAILS] }).files) {
       for (const path of usedMessages(file)) {
         if (path === "" && BY_REGISTRY.includes(file)) continue;
         if (at(all, path) !== undefined && !isDeepStrictEqual(at(messages, path), at(all, path))) {
@@ -58,7 +60,9 @@ test.describe("translations per page", () => {
     const shell = ["layout.tsx", "error.tsx", "not-found.tsx"];
     // The idle screen, drawn by the shell, comes with words of its own; every check here leaves it out but this one.
     const idle = deepMerge(rootMessages(all), idleScreenMessages(all));
-    expect([...missing(shell, provided(null)), ...missing([IDLE_SCREEN], idle)]).toEqual([]);
+    const station = deepMerge(rootMessages(all), weatherStationMessages(all));
+    expect([...missing(shell, provided(null)), ...missing([IDLE_SCREEN], idle), ...missing([STATION_DETAILS], station)]).toEqual([]);
+    expect(rootMessages(all)).not.toHaveProperty("weatherStation");
   });
 
   test("every page gets every message it can show", () => {
