@@ -321,3 +321,17 @@ export function birthdayOccurrences(
   }
   return out.sort((a, b) => a.date.getTime() - b.date.getTime() || a.entry.name.localeCompare(b.entry.name));
 }
+
+/**
+ * Birthdays to ask the family about: entered without a year before migration
+ * 102, which stored the year of entry, or a baby really born that year.
+ * Migration 168 marks them (`year_known` false with a year other than
+ * UNKNOWN_BIRTH_YEAR). A date that was still ahead when it was entered cannot
+ * be a birth, so there is nothing to ask; it just shows no age.
+ */
+export function unsureYears(birthdays: readonly Birthday[] | null | undefined): Birthday[] {
+  return (birthdays ?? []).filter((b) =>
+    b.year_known === false
+    && Number(b.date.slice(0, 4)) !== UNKNOWN_BIRTH_YEAR
+    && (!b.created_at || b.date.slice(0, 10) <= b.created_at.slice(0, 10)));
+}

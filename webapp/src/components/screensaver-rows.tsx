@@ -8,7 +8,6 @@ import type { NewsItem } from "@/hooks";
 import type { ScreensaverData } from "@/components/layouts/screensaver-data-context";
 import { calculateUpcomingAge, formatEventTime } from "@/hooks/use-screensaver-data";
 import { PersonAvatar } from "@/components/person-avatar";
-import { hasBirthYear } from "@/lib/birthday";
 import { useTimeFormat } from "@/hooks/use-time-format";
 import { useToday } from "@/hooks/use-today";
 import { LIST_MORE_CLASS } from "@/components/layouts/list-box";
@@ -219,7 +218,7 @@ export function BirthdayRow({ birthday, scale }: { birthday: ScreensaverBirthday
       <div className="flex-1 min-w-0">
         <p className={`panel-fg font-medium truncate ${pick(scale, "text-sm", "text-xl", "text-[1em] leading-[1.4]")}`}>
           {/* No birth year stored means no age to announce - see hasBirthYear. */}
-          {hasBirthYear(birthday.date)
+          {birthday.yearKnown
             ? t("birthdayTurns", { name: birthday.name, age: calculateUpcomingAge(birthday.date, new Date(today)) })
             : birthday.name}
         </p>

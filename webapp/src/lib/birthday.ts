@@ -172,7 +172,10 @@ export function yearlessBirthdayDate(month: number, day: number): string {
  *   how "Nils turns 0" reached the dashboard for someone whose birth year
  *   nobody knew. A child genuinely born that year is indistinguishable from a
  *   missing year in those rows, and saying nothing is the better failure of
- *   the two. (Editing such a row in the form stores it the new way.)
+ *   the two. From the next 1 January the year alone no longer tells them
+ *   apart, so migration 168 sets `year_known` to false on them: always pass
+ *   it where the row is at hand. (Editing such a row in the form stores it
+ *   the new way; the birthdays page asks about the rest.)
  *
  * Check this before showing an age. `yearKnown` is the row's `year_known`
  * where the caller has it; false always wins.

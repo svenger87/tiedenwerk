@@ -21,6 +21,7 @@ import {
   memberGiftRow,
   turnsKey,
   whenOf,
+  unsureYears,
 } from "../src/lib/birthday-list";
 import { describeBirthday } from "../src/lib/integration-birthdays";
 import { daysUntilNextBirthday } from "../src/app/api/integration/v1/family/summary/route";
@@ -293,4 +294,17 @@ test.describe("the form", () => {
     expect(checkBirthdayForm({ ...base, month: "2", day: "29" }, 2026).date).toBe("2400-02-29");
     expect(checkBirthdayForm({ ...base, day: "0" }, 2026).errors).toEqual({ day: "dayInvalid" });
   });
+});
+
+test("only a marked year that can be a real birth is asked about", () => {
+  const marked = (name: string, date: string, year_known: boolean, created_at = "2026-04-07T10:00:00+00:00") =>
+    ({ id: name, name, date, year_known, created_at }) as unknown as Birthday;
+  const asked = unsureYears([
+    marked("before entry", "2026-02-12", false),
+    marked("on the day of entry", "2026-04-07", false),
+    marked("still ahead at entry", "2026-07-13", false),
+    marked("answered", "2026-02-20", true),
+    marked("no year", "2400-02-20", false),
+  ]);
+  expect(asked.map((b) => b.name)).toEqual(["before entry", "on the day of entry"]);
 });

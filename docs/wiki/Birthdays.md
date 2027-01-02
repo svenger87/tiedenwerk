@@ -15,7 +15,7 @@ If you had also added them by hand (same name and day, or linked to them), they 
 The form asks for:
 
 - **Name**
-- **Date** — day and month; the **year is optional**, and when given it has four digits and isn't in the future (the form says so at the field). With a year, the page shows the age the person is turning; without one, no age is shown anywhere (the page, the dashboard, the screensaver, the Integration API, AI assistants, Home Assistant), so a missing year never turns into a wrong age. The form has a **Year unknown** choice for that. A birthday added without a year in an earlier version still carries the year it was entered and, from the next New Year on, would show an age: open it and pick *Year unknown* to fix it.
+- **Date** — day and month; the **year is optional**, and when given it has four digits and isn't in the future (the form says so at the field). With a year, the page shows the age the person is turning; without one, no age is shown anywhere (the page, the dashboard, the screensaver, the Integration API, AI assistants, Home Assistant), so a missing year never turns into a wrong age. The form has a **Year unknown** choice for that. Versions before 1.51 stored a blank year as the year it was entered. Those birthdays show no age either; the page asks once whether that year is right (a baby born that year) or unknown.
 - **Person** (optional) — if this birthday is for an existing family member, link to their row to inherit color
 - **Photo** (optional) — shown in the list, the birthday's sheet and on the year ring, instead of a letter
 - **Reminder** — how many days before, or **No reminder** (see [Reminders](#reminders))

@@ -15,7 +15,7 @@ import { readScreensaverVehicles, screensaverVehicleEntityIds, screensaverVehicl
 import { screensaverEnergyFigures } from "@/lib/screensaver-energy";
 import { useLiveEnergy } from "@/plugins/energy/use-live-energy";
 import { format, isSameDay, addDays, endOfDay } from "date-fns";
-import { parseBirthdayDate, getNextBirthday, getDaysUntilBirthday, getUpcomingAge } from "@/lib/birthday";
+import { parseBirthdayDate, getNextBirthday, getDaysUntilBirthday, getUpcomingAge, hasBirthYear } from "@/lib/birthday";
 import { type Locale } from "date-fns/locale";
 import { entryListDay, HOLIDAY_COLOR, keyToDate } from "@/lib/holiday-entries";
 import { toLocalDateKey } from "@/lib/local-date";
@@ -426,6 +426,7 @@ export function useScreensaverData({ photos }: { photos?: string[] } = {}) {
           id: birthday.id,
           name: birthday.name,
           date: parseBirthdayDate(birthday.date),
+          yearKnown: hasBirthYear(parseBirthdayDate(birthday.date), new Date(today), birthday.year_known),
           daysUntil: getDaysUntilBirthday(parseBirthdayDate(birthday.date), new Date(today)),
           personColor: person?.color,
         };

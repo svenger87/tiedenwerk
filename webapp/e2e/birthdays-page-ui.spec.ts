@@ -23,7 +23,9 @@ import { dbContainer } from "./whole-database";
  *   - a member gets gift ideas: the first creates a linked row without a
  *     year and without a reminder, and the row says "1 Idee";
  *   - a birth this year keeps its year in the form;
- *   - the calendar's ?open= goes from the address once the sheet closes.
+ *   - the calendar's ?open= goes from the address once the sheet closes;
+ *   - a year that may only be the year of entry (migration 168) shows no age,
+ *     and the page asks about it once.
  */
 
 test.skip(!process.env.FAMILY_CODE, "needs FAMILY_CODE: a running stack");
@@ -313,4 +315,37 @@ test.describe("a family member's own entry and gift ideas", () => {
     await expect(page.locator("[data-birthday-row]").first()).toBeVisible({ timeout: 60_000 });
     await expect(sheet).toHaveCount(0);
   });
+});
+
+test("a year that may only be the year of entry shows no age, and the page asks about it once", async ({ page }) => {
+  test.setTimeout(150_000);
+  const lastYear = Number(psql(`SELECT extract(year FROM ${TODAY})::int - 1`));
+  const stored = (name: string) =>
+    psql(`SELECT to_char(date, 'YYYY-MM-DD') || ' ' || year_known FROM birthdays WHERE family_id = '${FAMILY}' AND name = '${name}'`);
+  // As migration 168 leaves them: entered last April, the third for a day still ahead then.
+  psql(`INSERT INTO birthdays (family_id, name, date, created_at, year_known) VALUES
+    ('${FAMILY}', 'claude-Ida', '${lastYear}-02-12', '${lastYear}-04-07', false),
+    ('${FAMILY}', 'claude-Nils', '${lastYear}-03-01', '${lastYear}-04-07', false),
+    ('${FAMILY}', 'claude-Insa', '${lastYear}-07-13', '${lastYear}-04-07', false);`);
+  try {
+    await openPage(page, "/birthdays");
+    const card = page.getByTestId("birthday-year-check");
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    await expect(card.getByTestId("birthday-year-check-row")).toHaveCount(2);
+    await expect(card).not.toContainText("claude-Insa");
+    for (const name of ["claude-Ida", "claude-Nils", "claude-Insa"]) {
+      await expect(page.locator("[data-birthday-row]", { hasText: name }).first()).not.toContainText("wird");
+    }
+    await card.getByRole("button", { name: `claude-Ida: ${lastYear} stimmt` }).click();
+    // The first write may be compiled on first use by a dev server.
+    await expect(card.getByTestId("birthday-year-check-row")).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.locator("[data-birthday-row]", { hasText: "claude-Ida" }).first()).toContainText("wird");
+    await card.getByRole("button", { name: "claude-Nils: Jahr unbekannt" }).click();
+    await expect(card).toHaveCount(0, { timeout: 30_000 });
+    expect(stored("claude-Ida")).toBe(`${lastYear}-02-12 true`);
+    expect(stored("claude-Nils")).toBe("2400-03-01 false");
+    expect(stored("claude-Insa")).toBe(`${lastYear}-07-13 false`);
+  } finally {
+    psql(`DELETE FROM birthdays WHERE family_id = '${FAMILY}' AND name IN ('claude-Ida', 'claude-Nils', 'claude-Insa')`);
+  }
 });
