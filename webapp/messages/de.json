@@ -895,7 +895,17 @@
     "removeOwnTitle": "Eigenen Eintrag entfernen?",
     "removeOwnDescription": "Erinnerung, Foto und Geschenkideen dieses Eintrags werden entfernt. {name} bleibt als Familienmitglied in der Liste.",
     "editOwn": "Erinnerung & Foto",
-    "ownEntryRemoved": "Eigener Eintrag für {name} entfernt"
+    "ownEntryRemoved": "Eigener Eintrag für {name} entfernt",
+    "yearCheck": {
+      "title": "Stimmt das Geburtsjahr?",
+      "text": "Früher wurde ein leeres Jahr als das Jahr gespeichert, in dem du den Geburtstag eingetragen hast. Bis du antwortest, zeigen wir hier kein Alter.",
+      "right": "{year} stimmt",
+      "rightFor": "{name}: {year} stimmt",
+      "unknown": "Jahr unbekannt",
+      "unknownFor": "{name}: Jahr unbekannt",
+      "allUnknown": "Bei allen unbekannt",
+      "failed": "Das konnte nicht gespeichert werden."
+    }
   },
   "todos": {
     "byPerson": "Nach Person",

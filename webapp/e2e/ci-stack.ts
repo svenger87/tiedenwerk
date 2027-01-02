@@ -89,7 +89,7 @@ export const BLOCKING_CHROMIUM: readonly string[] = [
   "nav-overview-ui.spec.ts",
   "creatures-weather-ui.spec.ts", "barcode-scanner-ui.spec.ts", "join-header-layout.spec.ts",
   "pwa-no-service-worker.spec.ts", "desktop-notifications-db.spec.ts", "desktop-notifications-live.spec.ts",
-  "birthday-year-known-db.spec.ts", "birthday-contact-source-db.spec.ts", "news-session-family-live.spec.ts",
+  "birthday-year-known-db.spec.ts", "birthday-blank-years-db.spec.ts", "birthday-contact-source-db.spec.ts", "news-session-family-live.spec.ts",
   "notification-area-db.spec.ts", "notification-area-live.spec.ts", "session-states-live.spec.ts",
   "device-removal-db.spec.ts", "device-removal-pin-live.spec.ts", "connection-pin-live.spec.ts", "join-doubled-device-live.spec.ts", "todo-plain-tick-db.spec.ts",
   "phone-top-and-fields.spec.ts", "home-automation-layout-wall.spec.ts", "vehicles-layout.spec.ts",

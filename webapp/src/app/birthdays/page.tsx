@@ -45,6 +45,7 @@ import {
   laterByMonth,
   memberGiftRow,
   turnsKey,
+  unsureYears,
   whenOf,
   type BirthdayEntry,
   type SectionId,
@@ -53,6 +54,7 @@ import type { Birthday, Person } from "@/types/database";
 import { BirthdayRow } from "./birthday-row";
 import { BirthdaySheet } from "./birthday-sheet";
 import { BirthdayFormSheet } from "./birthday-form-sheet";
+import { BirthdayYearCheck } from "./birthday-year-check";
 
 /** Two columns -- the list, the ring beside it -- on a landscape screen from 1024px. */
 const SIDE_BY_SIDE = "(min-width: 1024px) and (orientation: landscape)";
@@ -355,6 +357,7 @@ export default function BirthdaysPage() {
           </EmptyState>
         ) : (
           <div className="space-y-5">
+            <BirthdayYearCheck birthdays={unsureYears(birthdays)} />
             <Card className="p-4">
               <h2 className={`mb-3 ${TYPE.section}`}>{t("monthOverview")}</h2>
               <div className="grid grid-cols-4 gap-1.5 min-[400px]:grid-cols-6 md:grid-cols-12" data-testid="birthday-months">
