@@ -176,8 +176,9 @@ family's language and go by its time zone. Quiet hours belong to a device's
 push and don't hold mails back.
 
 **What is sent, and what isn't.** Just before a mail goes out Tiedenwerk looks
-again: an event that was moved or deleted, a kind you switched off or a person
-who was removed gets none, and the address that counts is the one saved then.
+again: an event that was moved or deleted, a child's wish that was answered or
+withdrawn, a kind you switched off or a person who was removed gets none, and the
+address that counts is the one saved then.
 Nothing from before you set up the mail server is sent afterwards. If the mail
 server can't be reached, it is tried again up to four times within about an hour
 and a half, as long as the mail is still news by then.
@@ -324,6 +325,7 @@ picked.
 | The mail server can't be reached, or didn't answer in time | Check the name and the port. Some internet providers block outgoing mail ports |
 | The certificate can't be trusted | Use the server name your provider gives, not an IP address or a name of your own. A mail server at home with a self-made certificate is not accepted |
 | The mail server offers no encryption on this port | Use 587 or 465 |
+| The mail server's answer made no sense | Something else answers there, such as the server for *incoming* mail (IMAP, POP3). Use the name and port listed for outgoing mail |
 | The mail server refused the sign-in | Check username and password; your provider may want an app password, or has to allow SMTP for the account first |
 | The mail server doesn't allow this sender address | Use the address of the account you sign in with |
 

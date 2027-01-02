@@ -208,7 +208,8 @@ test("each reason a test mail did not go out is said in words", async ({ page })
     smtp_sender_refused: t.smtpErrorSender,
     smtp_recipient_refused: t.smtpErrorRecipient,
     smtp_rejected: t.smtpErrorRejected,
-    smtp_invalid: t.smtpErrorInvalid,
+    smtp_not_understood: t.smtpErrorNotUnderstood,
+    smtp_invalid: t.smtpErrorFields,
     smtp_test_failed: t.smtpTestFailed,
   };
   for (const [name, words] of Object.entries(reasons)) {

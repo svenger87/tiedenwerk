@@ -23,6 +23,8 @@ export type SmtpErrorCode =
   | "smtp_login_refused"
   | "smtp_sender_refused"
   | "smtp_recipient_refused"
+  /** What answers there does not speak SMTP: another service's port, as a rule. */
+  | "smtp_not_understood"
   /** Anything else the server said no to. */
   | "smtp_rejected"
   /** The settings are incomplete or hold an address no mail can go to. */
@@ -44,7 +46,7 @@ export class SmtpError extends Error {
   }
   /** About the server or its login rather than this one mail: the next mail would fare the same. */
   get concernsServer(): boolean {
-    return ["smtp_unreachable", "smtp_timeout", "smtp_certificate", "smtp_no_encryption", "smtp_login_refused"].includes(this.code);
+    return ["smtp_unreachable", "smtp_timeout", "smtp_certificate", "smtp_no_encryption", "smtp_login_refused", "smtp_not_understood"].includes(this.code);
   }
 }
 
@@ -98,7 +100,7 @@ class SmtpConnection {
       const waiter = this.waiting.shift();
       if (waiter) waiter.resolve(line); else this.queued.push(line);
     }
-    if (this.buffer.length > MAX_UNREAD || this.queued.length > 1_000) this.end(new SmtpError("smtp_rejected"));
+    if (this.buffer.length > MAX_UNREAD || this.queued.length > 1_000) this.end(new SmtpError("smtp_not_understood"));
   };
   private errorHandler = (error: Error) => this.fail(asSmtpError(error));
   private closeHandler = () => this.fail(new SmtpError("smtp_unreachable"));
@@ -126,7 +128,7 @@ class SmtpConnection {
     let line = await this.line();
     lines.push(line);
     const match = /^(\d{3})([ -]|$)/.exec(line);
-    if (!match) throw new SmtpError("smtp_rejected");
+    if (!match) throw new SmtpError("smtp_not_understood");
     const code = Number(match[1]);
     while (line.startsWith(String(code)) && line[3] === "-") {
       line = await this.line();

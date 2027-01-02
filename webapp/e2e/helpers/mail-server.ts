@@ -11,6 +11,8 @@ import { TLSSocket, createSecureContext, getCACertificates, setDefaultCACertific
  * point named. Nothing it takes goes anywhere.
  */
 export interface Manners {
+  /** The first thing it says. */
+  greeting: string;
   /** What it offers after EHLO. */
   login: string;
   encryption: boolean;
@@ -25,7 +27,7 @@ export interface Manners {
 export interface ReceivedMail { to: string; headers: Record<string, string>; subject: string; text: string; raw: string }
 
 const PROPER: Manners = {
-  login: "PLAIN LOGIN", encryption: true, onLogin: "235 ok", onRecipient: "250 ok", onMail: "250 queued", afterMail: "proper",
+  greeting: "220 mail.invalid", login: "PLAIN LOGIN", encryption: true, onLogin: "235 ok", onRecipient: "250 ok", onMail: "250 queued", afterMail: "proper",
 };
 
 const decodeWords = (value: string) =>
@@ -154,6 +156,6 @@ export class MailServer {
       }
     };
     plain.on("data", onData);
-    say("220 mail.invalid");
+    say(this.manners.greeting);
   }
 }

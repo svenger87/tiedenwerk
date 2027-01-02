@@ -2177,7 +2177,7 @@
       "smtpErrorSender": "Le serveur de messagerie n'autorise pas cette adresse d'expéditeur. Elle doit en général correspondre au nom d'utilisateur.",
       "smtpErrorRecipient": "Le serveur de messagerie a refusé l'adresse du destinataire.",
       "smtpErrorRejected": "Le serveur de messagerie a refusé l'e-mail.",
-      "smtpErrorInvalid": "La réponse du serveur de messagerie est incompréhensible. Vérifiez le serveur et le port."
+      "smtpErrorNotUnderstood": "La réponse du serveur de messagerie est incompréhensible. Vérifiez le serveur et le port."
     },
     "bring": {
       "title": "Bring!",

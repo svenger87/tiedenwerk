@@ -65,7 +65,8 @@ function useErrorText() {
       case "email_required":
       case "recipient_required": return t("emailErrorAddressMissing");
       case "device_has_no_person": return t("emailNoPerson");
-      case "invalid_smtp_settings": return t("smtpErrorFields");
+      case "invalid_smtp_settings":
+      case "smtp_invalid": return t("smtpErrorFields");
       case "smtp_password_required": return t("smtpErrorPasswordAgain");
       case "smtp_not_configured": return t("smtpErrorNotConfigured");
       case "smtp_unreachable": return t("smtpErrorUnreachable");
@@ -76,7 +77,7 @@ function useErrorText() {
       case "smtp_sender_refused": return t("smtpErrorSender");
       case "smtp_recipient_refused": return t("smtpErrorRecipient");
       case "smtp_rejected": return t("smtpErrorRejected");
-      case "smtp_invalid": return t("smtpErrorInvalid");
+      case "smtp_not_understood": return t("smtpErrorNotUnderstood");
       default: return otherwise;
     }
   };

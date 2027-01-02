@@ -128,6 +128,19 @@ test("each refusal has its name, and says whether trying again can help", async 
   expect((await failure(sendSmtpEmail(config(), { ...MAIL, to: "a@b.example>\r\nRCPT TO:<c@d.example" }))).code).toBe("smtp_invalid");
 });
 
+for (const greeting of ["* OK IMAP4rev1 ready", "+OK POP3 ready", "HTTP/1.1 400 Bad Request"]) {
+  test(`another service on that port is not a mail server that refused the mail: ${greeting}`, async () => {
+    server.manners.greeting = greeting;
+    expect(await failure(send())).toMatchObject({ code: "smtp_not_understood", reply: undefined, permanent: false, concernsServer: true });
+    expect(server.heard, "it is told nothing").toEqual([]);
+  });
+}
+
+test("a server that talks without end is cut off", async () => {
+  server.manners.greeting = "x".repeat(200_000);
+  expect((await failure(send({ timeoutMs: 10_000 }))).code).toBe("smtp_not_understood");
+});
+
 test("a long subject is cut into words of at most 75 characters, never inside a character", () => {
   const subject = "🎂 Geburtstag von Großtante Änne-Marie, ".repeat(8).trim();
   const raw = mailMessage("board@example.com", "Familie Köhler", { ...MAIL, subject }, new Date("2027-01-01T12:00:00Z"));

@@ -2177,7 +2177,7 @@
       "smtpErrorSender": "邮件服务器不允许使用此发件人地址。通常它必须属于该用户名。",
       "smtpErrorRecipient": "邮件服务器拒绝了收件人地址。",
       "smtpErrorRejected": "邮件服务器拒绝了这封邮件。",
-      "smtpErrorInvalid": "邮件服务器的回应无法识别。请检查服务器和端口。"
+      "smtpErrorNotUnderstood": "邮件服务器的回应无法识别。请检查服务器和端口。"
     },
     "bring": {
       "title": "Bring!",

@@ -6,7 +6,7 @@ import { readFamilyTimeZone } from "@/lib/family-time";
 import { outdatedPushes } from "@/lib/notifications/delivery";
 import { getPushTranslator, getTranslator } from "@/lib/notifications/messages";
 import { buildNotificationPayload, type QueuedNotification } from "@/lib/notifications/payload";
-import { batchKey } from "@/lib/notifications/rewards";
+import { REWARD_REQUESTED, batchKey } from "@/lib/notifications/rewards";
 import { dropStaleEventReminders } from "@/lib/notifications/stale-events";
 import type { Database } from "@/types/database";
 import { mailServers } from "./config";
@@ -22,8 +22,8 @@ const JOB = "process-email-notifications";
 const MINUTE_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 const RETRY_MINUTES = [1, 5, 15, 60];
-/** Deliveries looked at in one run. */
-const PER_RUN = 500;
+/** Deliveries read at a time. */
+const PAGE = 500;
 /** No new mail is begun after this; the next run goes on. Well under STALE_MS, so that no run is overtaken. */
 const RUN_MS = 4 * MINUTE_MS;
 /** A delivery in the hands of a run for this long belongs to one that is gone. */
@@ -105,13 +105,19 @@ async function releaseAbandoned(db: Db, now: Date): Promise<void> {
   }
 }
 
+/** Everything that waits, not a first part of it: that could cut through a group and make two mails of it. */
 async function dueMailings(db: Db, now: Date): Promise<Mailing[]> {
-  const { data, error } = await db.from("notification_email_deliveries")
-    .select("id, family_id, notification_id, person_id, mail_id, attempt_count")
-    .eq("status", "pending").lte("next_attempt_at", now.toISOString())
-    .order("created_at", { ascending: true }).limit(PER_RUN);
-  if (error) throw error;
-  const deliveries: Delivery[] = data ?? [];
+  const deliveries: Delivery[] = [];
+  for (let more = true; more;) {
+    const { data, error } = await db.from("notification_email_deliveries")
+      .select("id, family_id, notification_id, person_id, mail_id, attempt_count")
+      .eq("status", "pending").lte("next_attempt_at", now.toISOString())
+      .order("created_at", { ascending: true }).order("id", { ascending: true })
+      .range(deliveries.length, deliveries.length + PAGE - 1);
+    if (error) throw error;
+    deliveries.push(...(data ?? []));
+    more = data?.length === PAGE;
+  }
   const byId = new Map<string, QueuedNotification>();
   for (const ids of inChunks([...new Set(deliveries.map((d) => d.notification_id))])) {
     const { data: rows, error: readError } = await db.from("scheduled_notifications")
@@ -152,11 +158,34 @@ async function currentRecipient(db: Db, { delivery, notification }: Mailing): Pr
   return emailRecipientFor(settings.data, notification.notification_type);
 }
 
-/** The notifications that are still true, by the same rules as for a push. */
+/**
+ * Without the wishes a parent has answered or the child has withdrawn since.
+ * A push is sent once and at once; a mail that is tried again can be an hour
+ * late. When it cannot be looked up, the mail goes out, as for events.
+ */
+async function dropSettledWishes(db: Db, notifications: QueuedNotification[]): Promise<QueuedNotification[]> {
+  const wishOf = (n: QueuedNotification) => (n.notification_type === REWARD_REQUESTED ? n.related_entity_id : null);
+  const ids = notifications.map(wishOf).filter((id): id is string => id !== null);
+  const waiting = new Set<string>();
+  for (const some of inChunks([...new Set(ids)])) {
+    const { data, error } = await db.from("point_redemptions").select("id").in("id", some).eq("status", "pending");
+    if (error) {
+      console.error(`[${JOB}] Could not verify reward requests, sending anyway: ${errorText(error)}`);
+      return notifications;
+    }
+    for (const row of data ?? []) waiting.add(row.id);
+  }
+  return notifications.filter((n) => {
+    const id = wishOf(n);
+    return id === null || waiting.has(id);
+  });
+}
+
+/** The notifications that are still true: by the same rules as for a push, and no wish that is settled. */
 async function stillCurrent(db: Db, group: Mailing[], now: Date): Promise<Mailing[]> {
   const outdated = new Set(outdatedPushes(group.map((m) => m.notification), now));
   const { kept } = await dropStaleEventReminders(db, group.map((m) => m.notification).filter((n) => !outdated.has(n.id)), JOB);
-  const ids = new Set(kept.map((n) => n.id));
+  const ids = new Set((await dropSettledWishes(db, kept)).map((n) => n.id));
   return group.filter((m) => ids.has(m.notification.id));
 }
 

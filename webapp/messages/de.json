@@ -2177,7 +2177,7 @@
       "smtpErrorSender": "Der Mailserver lässt diese Absenderadresse nicht zu. Meist muss sie zum Benutzernamen gehören.",
       "smtpErrorRecipient": "Der Mailserver hat die Empfängeradresse abgelehnt.",
       "smtpErrorRejected": "Der Mailserver hat die E-Mail abgelehnt.",
-      "smtpErrorInvalid": "Der Mailserver hat unverständlich geantwortet. Prüfe Server und Port."
+      "smtpErrorNotUnderstood": "Der Mailserver hat unverständlich geantwortet. Prüfe Server und Port."
     },
     "bring": {
       "title": "Bring!",

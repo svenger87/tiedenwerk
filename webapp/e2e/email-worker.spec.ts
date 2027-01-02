@@ -103,6 +103,19 @@ test("a list that keeps growing is sent 15 minutes after its first item", async 
   expect(server.mails.map((m) => m.subject)).toEqual(["4 new items"]);
 });
 
+test("a very long list is still one mail for each person", async () => {
+  mira();
+  person(db, PAUL, "Paul", { email: "paul@example.com" });
+  for (let i = 0; i < 300; i++) item(`Item ${i}`, 4);
+  await run();
+  await run();
+  expect(deliveries()).toHaveLength(600);
+  for (const n of db.rows("scheduled_notifications")) n.scheduled_for = ago(6);
+  expect((await run()).body).toMatchObject({ sent: 2, failed: 0 });
+  expect(server.mails.map((m) => `${m.to}: ${m.subject}`).sort()).toEqual(["mira@example.com: 300 new items", "paul@example.com: 300 new items"]);
+  expect(states()).toEqual(Array(600).fill("sent"));
+});
+
 test("whoever added it is not told", async () => {
   mira();
   person(db, PAUL, "Paul", { email: "paul@example.com" });
@@ -146,6 +159,49 @@ test("a child's wish goes to the grown-ups, the answer to the child", async () =
   expect(server.mails.map((m) => `${m.to}: ${m.subject}`).sort()).toEqual([
     "mira@example.com: Paul would like Cinema (50 ⭐)", "paul@example.com: Yes! Cinema",
   ]);
+});
+
+test.describe("a child's wish whose first try failed", () => {
+  const wish = (title: string, status: string) => {
+    const id = randomUUID();
+    db.rows("point_redemptions").push({ id, family_id: FAMILY, title, status });
+    queued("reward_requested", 1, { child_name: "Paul", reward_title: title, reward_icon: "", cost_points: "50" },
+      { related_entity_type: "point_redemption", related_entity_id: id, processed: true });
+  };
+  async function waiting(): Promise<void> {
+    mira();
+    wish("Cinema", "pending");
+    wish("Ice cream", "pending");
+    server.manners.onLogin = "454 not now";
+    await run();
+    expect(states()).toEqual(["pending", "pending"]);
+    server.reset();
+    retryNow();
+  }
+  const settled: Array<[string, () => void]> = [
+    ["withdrawn", () => void db.rows("point_redemptions").shift()],
+    ["approved", () => void (db.rows("point_redemptions")[0].status = "approved")],
+    ["denied", () => void (db.rows("point_redemptions")[0].status = "denied")],
+  ];
+  for (const [what, settle] of settled) {
+    test(`is not mailed once it was ${what}; the one still waiting is`, async () => {
+      await waiting();
+      settle();
+      expect((await run()).body).toMatchObject({ sent: 1, skipped: 1 });
+      expect(server.mails.map((m) => m.subject)).toEqual(["Paul would like Ice cream (50 ⭐)"]);
+      expect(deliveries().map((d) => [d.status, d.last_error])).toEqual([["skipped", "outdated"], ["sent", null]]);
+    });
+  }
+
+  test("is mailed when it cannot be looked up", async () => {
+    await waiting();
+    db.refuse = (_method, table) => (table === "point_redemptions" ? { status: 500, code: "57014" } : null);
+    try {
+      expect((await run()).body).toMatchObject({ sent: 1, skipped: 0 });
+    } finally {
+      db.refuse = () => null;
+    }
+  });
 });
 
 test.describe("once the mail server has a mail it is not sent again", () => {

@@ -2177,7 +2177,7 @@
       "smtpErrorSender": "The mail server doesn't allow this sender address. It usually has to belong to the username.",
       "smtpErrorRecipient": "The mail server refused the recipient's address.",
       "smtpErrorRejected": "The mail server refused the email.",
-      "smtpErrorInvalid": "The mail server's answer made no sense. Check the server and port."
+      "smtpErrorNotUnderstood": "The mail server's answer made no sense. Check the server and port."
     },
     "bring": {
       "title": "Bring!",
