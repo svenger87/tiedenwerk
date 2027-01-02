@@ -303,6 +303,16 @@ test("through the real route: what is saved is there after a reload, and a serve
   await card.getByLabel(t.smtpUsernameLabel).fill("familie");
   await card.getByLabel(t.smtpFromAddressLabel).fill("familie@example.com");
   await button(card, t.smtpSaveLabel).click();
+  // CI's stack is set up as the public demo, which takes no mail server.
+  const { code: demo } = await (await page.request.get("/api/demo")).json() as { code: string | null };
+  if (demo) {
+    await expect(card.getByRole("alert")).toHaveText(t.emailErrorDemo);
+    expect(psql(`SELECT count(*) FROM integration_secrets WHERE family_id = ${sqlText(family.id)} AND key = 'smtp_mail'`)).toBe("0");
+    await open(page);
+    await expect(mails).toBeChecked();
+    await expect(birthdays).not.toBeChecked();
+    return;
+  }
   await expect(card.getByRole("alert")).toHaveText(t.smtpErrorPasswordAgain);
   await card.getByLabel(t.smtpPasswordLabel, { exact: true }).fill("geheim");
   await button(card, t.smtpSaveLabel).click();
