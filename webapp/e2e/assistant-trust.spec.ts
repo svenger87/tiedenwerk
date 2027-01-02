@@ -499,9 +499,6 @@ test.describe("an assistant cannot trust itself", () => {
     ]);
     // The list route only declares the field's type and reads it.
     expect(read("app/api/integration-tokens/route.ts")).not.toMatch(/\.update\([^)]*trusted_at/);
-    const route = read("app/api/assistants/[id]/trust/route.ts");
-    expect(route).toContain("requireSession(request)");
-    expect(route).not.toContain("withIntegrationAuth");
     for (const f of files(join(SRC, "app", "api", "integration")).concat(files(join(SRC, "lib", "mcp")))) {
       const text = readFileSync(f, "utf8");
       expect(text, f).not.toContain("assistants/");
@@ -509,28 +506,9 @@ test.describe("an assistant cannot trust itself", () => {
     }
   });
 
-  test("the live trust check reads the connection, bound to family, assistant client and revocation", () => {
-    const live = read("lib/home/action-requests-live.ts");
-    const fn = live.slice(live.indexOf("export async function liveAssistantTrusted"), live.indexOf("export async function liveTrustedNotice"));
-    for (const part of ['.eq("id", tokenId)', "data.family_id === familyId", "!!data.trusted_at", "!data.revoked_at", "!!data.oauth_client_id"]) {
-      expect(fn, part).toContain(part);
-    }
-    // Every request reads it afresh; nothing caches it.
-    expect(fn).not.toMatch(/cache|Map\(/);
-  });
-
-  test("every flow that asks for a person submits through the trust-aware path", () => {
+  // What the trust route, the live check, and the decision and booking routes do with it is in assistant-money-routes.spec.ts.
+  test("a home action that asks for a person submits through the trust-aware path", () => {
     expect(read("lib/home/live.ts")).toContain("submitActionRequest(");
-    expect(read("lib/integration-pocket-money.ts")).toContain("submitActionRequest(input, liveSubmitDeps)");
-    expect(read("lib/integration-reward-decisions.ts")).toContain("submitActionRequest(input, liveSubmitDeps)");
-    const live = read("lib/home/action-requests-live.ts");
-    expect(live).toMatch(/liveSubmitDeps: SubmitDeps = \{[^}]*decide: liveDecideDeps/);
-  });
-
-  test("an assistant cannot acknowledge the notice of what it did", () => {
-    const ack = read("app/api/integration/v1/messages/[id]/acknowledge/route.ts");
-    expect(ack.indexOf("isTrustNotice(")).toBeGreaterThan(0);
-    expect(ack.indexOf("isTrustNotice(")).toBeLessThan(ack.indexOf("acknowledgeMessage(context.familyId, id)"));
   });
 });
 

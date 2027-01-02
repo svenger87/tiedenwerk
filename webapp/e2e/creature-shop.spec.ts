@@ -154,29 +154,6 @@ test.describe("buying: the price is the catalogue's", () => {
     expect(calls).toEqual([["refund_person_point_purchase", { p_family_id: "f", p_purchase_id: PERSON }]]);
     expect(await refundPurchase(client, { familyId: "f", purchaseId: "1; drop" })).toEqual({ status: 404, body: { error: "not found" } });
     expect(calls).toHaveLength(1);
-    const route = codeOnly(read("src/app/api/creatures/purchases/[id]/route.ts"));
-    expect(route).toContain("familyId: auth.session.familyId");
-    expect(route).toContain("requireSettingsUnlock");
-  });
-
-  test("the route takes only item_id from the body", () => {
-    const route = codeOnly(read("src/app/api/creatures/[personId]/purchases/route.ts"));
-    expect(route).toContain("familyId: auth.session.familyId");
-    expect(route).toContain("itemId: body.item_id");
-    // Nothing but item_id is read from the body; the price is the family's
-    // setting, read from the database, or the catalogue's.
-    expect(route).toContain("as { item_id?: unknown } | null");
-    expect(route).not.toMatch(/body\??\.(?!item_id)/);
-    expect(route).toContain("prices: readShopPrices(setting?.value),");
-    expect(route).not.toContain("requireSettingsUnlock");
-  });
-
-  test("the creature write checks ownership before it writes the look", () => {
-    const server = codeOnly(read("src/lib/creatures/server.ts"));
-    const check = server.indexOf("wornNotOwned(look, owned)");
-    expect(check).toBeGreaterThan(0);
-    expect(check).toBeLessThan(server.indexOf('.from("creatures")\n    .update(patch)'));
-    expect(server).toContain('error: "not_owned"');
   });
 });
 
@@ -389,10 +366,5 @@ test.describe("the migration", () => {
 
   test("the app subscribes to purchases", () => {
     expect(read("src/hooks/use-realtime.ts")).toContain('"point_purchases"');
-  });
-
-  test("export and import carry purchases, remapped by person", () => {
-    expect(codeOnly(read("src/app/api/export/route.ts"))).toMatch(/from\("point_purchases"\)[\s\S]*point_purchases,\n\s*creatures,/);
-    expect(codeOnly(read("src/app/api/import/route.ts"))).toContain('spec("point_purchases", { requiredFks: ["person_id"] })');
   });
 });

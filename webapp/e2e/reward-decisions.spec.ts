@@ -673,24 +673,6 @@ test.describe("guards", () => {
     const deciders = walk(src).filter((f) => /\bdecideActionRequest\(/.test(readFileSync(f, "utf8")))
       .map((f) => f.slice(src.length + 1)).sort();
     expect(deciders).toEqual(["app/api/assistant-actions/[id]/route.ts", "lib/home/action-requests.ts"]);
-    const route = read("src", "app", "api", "assistant-actions", "[id]", "route.ts");
-    expect(route).toContain("await requireSession(request)");
-    expect(route).not.toMatch(/withIntegrationAuth|requireIntegrationAuth/);
-    expect(read("src", "lib", "home", "action-requests-live.ts")).toContain("verifyPin: (familyId, pin) => verifySettingsPin(familyId, pin)");
-  });
-
-  test("the asking route is pocket_money:write, idempotent, and remembers a 202 or a trusted decision's answer", () => {
-    const route = read("src", "app", "api", "integration", "v1", "rewards", "requests", "[id]", "decision", "route.ts");
-    expect(route.match(/withIntegrationAuth\(request, "([a-z_:]+)"/g)).toEqual(['withIntegrationAuth(request, "pocket_money:write"']);
-    expect(route).not.toMatch(/export async function (GET|PATCH|PUT|DELETE)/);
-    expect(route).toContain("validateIdempotencyKey(");
-    // The key is reserved before it runs (withIdempotency), and remembered for
-    // rememberStoredRequest: a 202, or a request that exists (a trusted
-    // assistant's, already run) -- a retry replays it, never decides twice.
-    expect(route).toMatch(/withIdempotency\(\s*\{[^}]*remember: rememberStoredRequest \}/);
-    expect(route).not.toContain("findStoredResult(");
-    expect(route).toContain("liveRewardDecisionDeps");
-    expect(route).not.toMatch(/decide_point_redemption|decideRedemption|decideActionRequest/);
   });
 
   test("refunds stay app-only: nothing here can undo a decision", () => {

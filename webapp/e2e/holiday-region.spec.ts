@@ -127,13 +127,6 @@ test("session/create goes through insertFamilyWithRegion and fails with it", () 
   expect(route).not.toMatch(/from\("families"\)\s*\.insert/);
 });
 
-test("an import adds the region before the id map is built", () => {
-  const route = codeOnly(readFileSync(join(process.cwd(), "src/app/api/import/route.ts"), "utf8"));
-  const added = route.indexOf("withHolidayRegion(");
-  expect(added).toBeGreaterThan(-1);
-  expect(added).toBeLessThan(route.indexOf("const idMap = new Map"));
-});
-
 test("the migration is idempotent and only ever inserts", () => {
   const sql = codeOnly(readFileSync(join(process.cwd(), "docker/migrations/019_holiday_region.sql"), "utf8"), { sql: true });
   expect(sql).toContain("ON CONFLICT (family_id, key) DO NOTHING");

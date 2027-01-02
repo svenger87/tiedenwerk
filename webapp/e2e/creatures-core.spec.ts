@@ -13,27 +13,19 @@ import {
   OLD_ACCOUNT_CREATURE_COLUMNS,
   personForOldRedemptions,
 } from "../src/lib/creatures/backup";
-import { pointTotals } from "../src/lib/pocket-money/points";
 import { reactToTaskChange, resetCreatureReactions, useCreatureReactions } from "../src/stores/creature-reactions";
 import { SETTINGS_ENTRIES } from "../src/lib/settings-search/registry";
 import { searchSettings, toSearchable } from "../src/lib/settings-search/search";
 import { codeOnly } from "./source-helpers";
-import { activeCreatureOf } from "../src/hooks/use-creatures";
-
-/** activeCreatureOf ignores a creature that is switched off. */
-function activeCreatureOfEnabled(): boolean {
-  const off = [{ person_id: "p", enabled: false }] as never;
-  const on = [{ person_id: "p", enabled: true }] as never;
-  return activeCreatureOf(off, "p") === undefined && activeCreatureOf(on, "p") !== undefined;
-}
+import { queryKeys } from "../src/hooks/use-queries";
 
 /**
  * RFC-017 step 1, below the database: what a creature write may carry and who
  * may make it, the stage read from the creature, a child's points without a
  * pocket-money account, the creature reactions, backups from before the move,
- * and where the screens read from. The database half is
- * creatures-migration.spec.ts and point-rewards-live.spec.ts; the routes'
- * PIN boundary is pocket-money-pin.spec.ts.
+ * and Settings. The database half is creatures-migration.spec.ts and
+ * point-rewards-live.spec.ts; the routes are creature-routes.spec.ts and the
+ * screens child-points-screens.spec.ts.
  */
 
 const ROOT = process.cwd();
@@ -100,13 +92,6 @@ test.describe("a creature write", () => {
     expect(pluginOn({ "pocket-money": false }, "pocket-money")).toBe(false);
     expect(pluginOn({ media: false }, "pocket-money")).toBe(true);
   });
-
-  test("the route asks for money's availability before writing grows_with money", () => {
-    const src = codeOnly(read("src/lib/creatures/server.ts"));
-    const check = src.indexOf('patch.grows_with === "money" && !(await moneyAvailableFor(');
-    expect(check).toBeGreaterThan(0);
-    expect(check).toBeLessThan(src.indexOf(".update(patch)"));
-  });
 });
 
 test.describe("the stage, read from the creature", () => {
@@ -145,41 +130,6 @@ test.describe("the stages a child's screen may record", () => {
     expect(clampStageWrites({ best_tier: 8, last_seen_tier: 8, style: "sticker" as const }, bound)).toEqual({ best_tier: 2, last_seen_tier: 3, style: "sticker" });
     expect(clampStageWrites({ best_tier: 1, last_seen_tier: 3 }, bound)).toEqual({ best_tier: 1, last_seen_tier: 3 });
     expect(clampStageWrites({ look: {} } as { look: object; best_tier?: number }, bound)).toEqual({ look: {} });
-  });
-
-  test("the one write path applies the clamp before it writes, with the growth source the write leaves", () => {
-    const src = codeOnly(read("src/lib/creatures/server.ts"));
-    const clamp = src.indexOf("patch = clampStageWrites(patch, justifiedTiers(");
-    expect(clamp).toBeGreaterThan(0);
-    expect(clamp).toBeLessThan(src.indexOf(".update(patch)"));
-    expect(src).toContain("const growsWith = patch.grows_with ?? creature.grows_with;");
-    // and the route that writes a creature uses it
-    expect(read("src/app/api/creatures/[personId]/route.ts")).toContain("applyCreaturePatch({");
-  });
-
-  test("a child in the recycle bin is not in the family, for every creature route", () => {
-    const src = codeOnly(read("src/lib/creatures/server.ts"));
-    const fn = src.slice(src.indexOf("export async function personInFamily"), src.indexOf("export async function pocketMoneyOn"));
-    expect(fn).toContain('.is("deleted_at", null)');
-  });
-});
-
-test.describe("the profile shows a creature only when it is switched on", () => {
-  test("family-members reads the creature through activeCreatureOf, for the picture and the points tile", () => {
-    const src = codeOnly(read("src/components/widgets/family-members.tsx"));
-    expect(src.match(/activeCreatureOf\(creatures, selectedPerson\.id\)/g)).toHaveLength(2);
-    expect(activeCreatureOfEnabled()).toBe(true);
-  });
-});
-
-test.describe("a child's points, per child", () => {
-  test("the screens sum the child's awards and the child's requests, with no account in the sum", () => {
-    expect(pointTotals(100, [{ cost_points: 30, status: "approved" }, { cost_points: 10, status: "pending" }]))
-      .toMatchObject({ earned: 100, spent: 30, pending: 10, balance: 70, available: 60 });
-    const hook = codeOnly(read("src/hooks/use-point-rewards.ts"));
-    expect(hook).toContain("redemptionRows.filter((r) => r.person_id === personId)");
-    expect(hook).not.toContain("account_id");
-    expect(hook).toContain('fetch("/api/rewards/redemptions"');
   });
 });
 
@@ -223,6 +173,14 @@ test.describe("the creature cheering a tick", () => {
     expect(useCreatureReactions.getState().current[KID]?.stageUp).toEqual({ from: 1, to: 2 });
   });
 
+  test("the stage it reaches is by the family's own growth numbers", () => {
+    const qc = client([{ person_id: KID, enabled: true, grows_with: "points", best_tier: 1 }]);
+    // From 45 to 55 points: stage 2 to 3 by these, out of the egg by the standard ones.
+    qc.setQueryData(queryKeys.settings("fam", "growth_points"), [20, 50, 80, 160, 320, 640, 1280]);
+    expect(tick(qc)).toBe(true);
+    expect(useCreatureReactions.getState().current[KID]?.stageUp).toEqual({ from: 2, to: 3 });
+  });
+
   test("a creature switched off has no stage to reach", () => {
     expect(tick(client([{ person_id: KID, enabled: false, grows_with: "points", best_tier: 1 }]))).toBe(true);
     expect(useCreatureReactions.getState().current[KID]?.stage).toBeNull();
@@ -248,28 +206,6 @@ test.describe("backups across the move", () => {
   test("a backup without creatures is older than the move; with the key, even empty, it is the family's choice", () => {
     expect(backupHasCreatures({})).toBe(false);
     expect(backupHasCreatures({ creatures: [] })).toBe(true);
-  });
-
-  test("the export carries creatures, and the import remaps them by person and derives them for an old backup", () => {
-    const exp = codeOnly(read("src/app/api/export/route.ts"));
-    expect(exp).toMatch(/from\("creatures"\)\.select\("\*"\)\.eq\("family_id", familyId\)/);
-    expect(exp).toMatch(/point_redemptions,\s*point_purchases,\s*creatures,\s*settings,/);
-    const imp = codeOnly(read("src/app/api/import/route.ts"));
-    const creatures = imp.slice(imp.indexOf('spec("creatures"'), imp.indexOf('spec("settings"'));
-    expect(creatures).toContain("hasOwnId: false");
-    expect(creatures).toContain('requiredFks: ["person_id"]');
-    const redemptions = imp.slice(imp.indexOf('spec("point_redemptions"'), imp.indexOf('spec("creatures"'));
-    expect(redemptions).toContain('requiredFks: ["person_id"]');
-    expect(redemptions).toContain('nullableFks: ["reward_id"]');
-    expect(redemptions).toContain("normalize: dropOldRedemptionAccount");
-    expect(imp).toContain("personForOldRedemptions(payload.data);");
-    // Derived on the payload before the id map is built, so the derived rows
-    // are remapped like any other; never by the old database function.
-    expect(imp.indexOf("creaturesForOldBackup(payload.data);")).toBeGreaterThan(-1);
-    expect(imp.indexOf("creaturesForOldBackup(payload.data);")).toBeLessThan(imp.indexOf("const idMap = new Map"));
-    expect(imp).not.toContain("creatures_from_accounts");
-    const accounts = imp.slice(imp.indexOf('spec("pocket_money_accounts"'), imp.indexOf('spec("pocket_money_goals"'));
-    expect(accounts).toContain("normalize: dropOldAccountCreatureColumns");
   });
 
   test("an old backup's creatures come from its children's accounts, by the migration's rule", () => {
@@ -338,6 +274,8 @@ test.describe("backups across the move", () => {
       for (const c of found) expect(OLD_ACCOUNT_CREATURE_COLUMNS as ReadonlyArray<string>, file).toContain(c);
     }
   });
+
+  // The two routes, with all of this in them, are in restore-creatures.spec.ts.
 });
 
 test.describe("RFC-017 step 5: nothing in the app still uses the account's creature columns", () => {
@@ -373,32 +311,9 @@ test.describe("RFC-017 step 5: nothing in the app still uses the account's creat
   });
 });
 
-test.describe("where the screens read the creature from", () => {
-  test("every screen that draws a creature reads `creatures`, not the account's columns", () => {
-    for (const file of [
-      "src/app/pocket-money/page.tsx",
-      "src/components/widgets/pocket-money-widget.tsx",
-      "src/components/widgets/family-members.tsx",
-      "src/app/settings/creatures/page.tsx",
-    ]) {
-      const src = codeOnly(read(file));
-      expect(src, file).not.toMatch(/\.(avatar_species|avatar_style|avatar_look|reward_mode)\b/);
-      expect(src, file).not.toMatch(/(account|acct|active)\??\.(best_tier|last_seen_tier)\b/);
-      expect(src, file).toMatch(/useCreatures\(\)/);
-    }
-    const store = codeOnly(read("src/stores/creature-reactions.ts"));
-    expect(store).toContain('["creatures", familyId]');
-    expect(store).not.toContain("reward_mode");
-  });
-
-  test("the child's page writes the stage and the look to the creature route", () => {
-    const page = codeOnly(read("src/app/pocket-money/page.tsx"));
-    expect(page).toContain("updateCreature.mutateAsync({ personId: creature.person_id, change: update })");
-    expect(page).toContain("change: { style, look }");
-    const hook = codeOnly(read("src/hooks/use-creatures.ts"));
-    expect(hook).toContain("fetch(`/api/creatures/${personId}`");
-    expect(hook).not.toMatch(/\.from\("creatures"\)[^;]*\.(insert|update|upsert|delete)\(/);
-  });
+// That every screen draws the creature from its own table is in child-points-screens.spec.ts.
+test("the child's page writes the look to the creature", () => {
+  expect(codeOnly(read("src/app/pocket-money/page.tsx"))).toContain("change: { style, look }");
 });
 
 test.describe("Settings -> Creatures & rewards", () => {

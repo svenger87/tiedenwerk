@@ -14,8 +14,6 @@ import {
   restorableAvatarStyle,
   STYLES,
 } from "../src/lib/pocket-money/creatures";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import avatarCatalog from "../src/plugins/pocket-money/catalog/avatars.json";
 import type { AvatarTier } from "../src/lib/pocket-money/types";
 
@@ -194,17 +192,5 @@ test.describe("export and import", () => {
   test("a restore writes one of the four styles: an unknown or missing value becomes classic", () => {
     for (const style of AVATAR_STYLES) expect(restorableAvatarStyle(style)).toBe(style);
     for (const bad of ["neon", "", null, undefined, 3, { s: "sticker" }]) expect(restorableAvatarStyle(bad)).toBe("classic");
-  });
-
-  test("the import runs it on every creature row (the account's old column is dropped), and the export takes the whole row", () => {
-    const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
-    const imp = read("src/app/api/import/route.ts");
-    const spec = imp.slice(imp.indexOf('spec("pocket_money_accounts"'), imp.indexOf('spec("pocket_money_goals"'));
-    expect(spec).toContain("normalize: dropOldAccountCreatureColumns");
-    const creatures = imp.slice(imp.indexOf('spec("creatures"'), imp.indexOf('spec("settings"'));
-    expect(creatures).toContain("row.style = restorableAvatarStyle(row.style)");
-    expect(imp).toMatch(/tableSpec\.normalize\?\.\(out\);\s*return out;/);
-    const exp = read("src/app/api/export/route.ts");
-    expect(exp).toMatch(/from\("pocket_money_accounts"\)\.select\("\*"\)/);
   });
 });

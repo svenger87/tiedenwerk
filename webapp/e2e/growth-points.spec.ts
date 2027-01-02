@@ -10,9 +10,9 @@ import { codeOnly } from "./source-helpers";
 
 /**
  * The family's own growth: how the setting is read, the stage it gives, the
- * floors that keep every creature where it is when the numbers rise, and how
- * the route, the server's stage reads, every screen and the tick reaction use
- * it. growth-points-ui.spec.ts drives a stack.
+ * and the floors that keep every creature where it is when the numbers rise.
+ * The route is in creature-routes, the screens are in child-points-screens and
+ * the tick is in creatures-core; growth-points-ui.spec.ts drives a stack.
  */
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
@@ -68,49 +68,13 @@ test("nobody shrinks: raising the numbers floors each creature growing with poin
   expect(floorsToKeep(creatures, standard, readGrowthPoints(MINE))).toEqual([]);
 });
 
-test("the route: behind the PIN, checked, floors written before the numbers; the generic route refuses the key", () => {
-  expect(codeOnly(read("src/app/api/settings/route.ts"))).toContain('[SETTINGS_KEYS.growthPoints]: "/api/creatures/growth",');
-  const route = codeOnly(read("src/app/api/creatures/growth/route.ts"));
-  expect(route.indexOf("requireSettingsUnlock(auth.session)")).toBeGreaterThan(0);
-  expect(route.indexOf("requireSettingsUnlock(auth.session)")).toBeLessThan(route.indexOf("request.json()"));
-  expect(route).toContain('if (body.points !== null && !isGrowthPoints(body.points)) return NextResponse.json({ error: "bad_points" }, { status: 400 });');
-  const floors = route.indexOf('update({ best_tier: f.tier })');
-  expect(floors).toBeGreaterThan(0);
-  expect(floors).toBeLessThan(route.indexOf('.from("settings")'));
-  expect(route).toContain("const floors = floorsToKeep(growing, before, after);");
-});
-
-test("every stage the server works out and every screen uses the family's numbers", () => {
-  expect(codeOnly(read("src/lib/creatures/server.ts"))).toContain("growthPointsFor(db, familyId),");
-  expect(codeOnly(read("src/lib/creatures/server.ts"))).toContain("earnedPoints: earned, pointThresholds })");
-  for (const file of ["src/lib/integration-rewards.ts", "src/lib/integration-week-summary.ts"]) {
-    const src = codeOnly(read(file));
-    expect(src, file).toMatch(/const pointThresholds = await growthPointsFor\((db|d), familyId\);/);
-    expect(src, file).toMatch(/earnedPoints: [^\n]+,\n\s+pointThresholds,/);
-  }
-  const screens = [
-    "src/app/pocket-money/page.tsx", "src/app/settings/creatures/page.tsx", "src/app/rewards/page.tsx", "src/app/todos/todo-children.tsx",
-    "src/components/creatures-on-home.tsx", "src/components/widgets/pocket-money-widget.tsx",
-    "src/components/widgets/family-members.tsx", "src/components/widgets/creatures-widget.tsx",
-  ];
-  for (const file of screens) {
-    const src = codeOnly(read(file));
-    expect(src, file).toContain("const pointThresholds = useGrowthPoints();");
-    const calls = src.split("creatureStage(").slice(1);
-    expect(calls.length, file).toBeGreaterThan(0);
-    for (const call of calls) expect(call.slice(0, call.indexOf("})")), file).toContain("pointThresholds");
-  }
-  const store = codeOnly(read("src/stores/creature-reactions.ts"));
-  expect(store).toContain('const GROWTH_KEY = (familyId: string) => ["settings", familyId, SETTINGS_KEYS.growthPoints];');
-  expect(codeOnly(read("src/hooks/use-queries.ts"))).toMatch(/settings: \(familyId: string, key: string\) =>\s*\["settings", familyId, key\] as const/);
-  expect(store).toContain("storedBestTier: creature.best_tier, pointThresholds }");
-  const card = codeOnly(read("src/components/settings/growth-settings.tsx"));
-  // No edit before the family's numbers are in, nor while one is saving.
-  expect(card).toContain("const locked = !ready || save.isPending;");
-  expect(card).toContain("disabled={locked}");
-  expect(card).toMatch(/<Card id="growth" data-setting="growth"\s+className="[^"]+" data-testid="growth-points">/);
-  expect(codeOnly(read("src/app/settings/creatures/page.tsx"))).toMatch(/<CreaturesHomeSettings \/>\s*<GrowthSettings \/>/);
-  expect(read("src/lib/settings-search/registry.ts")).toContain('{ anchor: "growth", labelKey: "settings.creatures.growthLabel", descriptionKey: "settings.creatures.growthHint" },');
+// Its floor walks by the clock and the screen's width, which only a browser has; the other screens are rendered in child-points-screens.spec.ts.
+test("the creatures walking on Home use the family's numbers", () => {
+  const src = codeOnly(read("src/components/creatures-on-home.tsx"));
+  expect(src).toContain("const pointThresholds = useGrowthPoints();");
+  const calls = src.split("creatureStage(").slice(1);
+  expect(calls.length).toBeGreaterThan(0);
+  for (const call of calls) expect(call.slice(0, call.indexOf("})"))).toContain("pointThresholds");
 });
 
 test("every string is there in every language", () => {
