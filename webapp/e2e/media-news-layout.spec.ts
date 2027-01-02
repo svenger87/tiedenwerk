@@ -22,6 +22,21 @@ test("keyboard source filters and trimmed search work together on narrow screens
   await expect(page.locator("article")).toContainText("Sternwarte");
 });
 
+test("a headline whose date cannot be read shows without its age, and the others stay (#1026)", async ({ page }) => {
+  await establishSession(page, code!, "News dates");
+  const item = (title: string, pubDate: string) => ({
+    title, pubDate, source: "custom:1", sourceName: "Zeitung", link: "https://example.invalid/" + title,
+  });
+  await page.route("**/api/news?*", route => route.fulfill({ json: { news: [
+    item("Hafen", new Date(Date.now() - 2 * 3_600_000).toISOString()),
+    item("Deich", "1 January 2027 - 19:30"),
+  ] } }));
+  await page.goto("/news");
+  await expect(page.locator("article")).toHaveCount(2);
+  await expect(page.locator("article").filter({ hasText: "Hafen" })).toContainText("vor etwa 2 Stunden");
+  await expect(page.locator("article").filter({ hasText: "Deich" })).not.toContainText("vor ");
+});
+
 test("full playback controls fit a narrow screen with a long title", async ({ page }) => {
   await establishSession(page, code!, "Player layout");
   const entity_id = "media_player.kuche";

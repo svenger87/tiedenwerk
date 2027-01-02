@@ -54,6 +54,11 @@ const ATOM = `<?xml version="1.0" encoding="utf-8"?>
 </feed>`;
 
 test.describe("parseFeed", () => {
+  test("a date that cannot be read counts as none, and the item stays (#1026)", () => {
+    const feed = parseFeed(RSS.replace("Mon, 03 Aug 2026 08:00:00 +0000", "1 January 2027 - 19:30"));
+    expect(feed!.items.map((item) => [item.title, item.pubDate])).toEqual([["First & foremost", ""], ["Second", ""]]);
+  });
+
   test("parses RSS items with CDATA, entities and media images", () => {
     const feed = parseFeed(RSS);
     expect(feed).not.toBeNull();

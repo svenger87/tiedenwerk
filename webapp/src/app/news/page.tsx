@@ -195,12 +195,15 @@ function NewsCard({
 }) {
   const t = useTranslations("news");
   const dateLocale = useDateFnsLocale();
-  const relativeDate = item.pubDate
-    ? formatDistanceToNow(new Date(item.pubDate), {
+  // A list kept from before the server checked dates can still hold one that
+  // cannot be read; date-fns throws on it, and took the whole page along.
+  const published = Date.parse(item.pubDate);
+  const relativeDate = Number.isNaN(published)
+    ? ""
+    : formatDistanceToNow(published, {
         addSuffix: true,
         locale: dateLocale,
-      })
-    : "";
+      });
 
   return (
     <article
