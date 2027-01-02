@@ -94,6 +94,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Clock and weather on a designed idle screen come up in the right size.** With animations reduced or off, above all in Safari, the clock could be tiny or missing and the weather cut off, and stay so. (Settings → Design → Animations)
 - **A volume set with the keyboard follows the speaker again.** The slider kept showing the level you had set, whatever the speaker reported, and the volume of a small media box no longer closed by itself.
 - **On a low screen the idle screen's events no longer cover the weather.** At 800x480 with large details, or at 640x360, they stand beside it. Where that leaves too little to read, they are left out. A quote or a trivia question they would cover makes way for them.
+- **Birthdays without a year no longer turn 1.** Versions before 1.51 stored a blank birth year as the year of entry, so since New Year those people were shown as born in 2026. They show no age again, and the contacts import and the Google sync recognise them instead of adding them twice. The Birthdays page asks once whether the year is right, for babies really born then. No date is changed by the update.
 - **News opens again when a feed writes dates its own way.** One headline with a date that could not be read closed the whole page. It now shows without its age, after the dated ones. (#1026)
 
 ### Security

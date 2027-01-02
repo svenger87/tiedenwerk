@@ -895,7 +895,17 @@
     "removeOwnTitle": "移除自己的条目？",
     "removeOwnDescription": "此条目的提醒、照片和礼物点子将被移除。{name} 仍作为家庭成员保留在列表中。",
     "editOwn": "提醒和照片",
-    "ownEntryRemoved": "已移除 {name} 的自有条目"
+    "ownEntryRemoved": "已移除 {name} 的自有条目",
+    "yearCheck": {
+      "title": "出生年份正确吗？",
+      "text": "以前留空的年份会保存为添加生日的那一年。在你回答之前，这些生日不显示年龄。",
+      "right": "{year} 年正确",
+      "rightFor": "{name}：{year} 年正确",
+      "unknown": "年份未知",
+      "unknownFor": "{name}：年份未知",
+      "allUnknown": "全部未知",
+      "failed": "无法保存。"
+    }
   },
   "todos": {
     "byPerson": "按成员",

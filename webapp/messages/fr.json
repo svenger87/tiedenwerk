@@ -895,7 +895,17 @@
     "removeOwnTitle": "Supprimer votre fiche ?",
     "removeOwnDescription": "Le rappel, la photo et les idées cadeaux de cette fiche sont supprimés. {name} reste dans la liste en tant que membre de la famille.",
     "editOwn": "Rappel et photo",
-    "ownEntryRemoved": "Fiche ajoutée pour {name} supprimée"
+    "ownEntryRemoved": "Fiche ajoutée pour {name} supprimée",
+    "yearCheck": {
+      "title": "L’année de naissance est-elle juste ?",
+      "text": "Une année laissée vide était enregistrée comme l’année de la saisie. Sans réponse, aucun âge n’est affiché.",
+      "right": "{year} est juste",
+      "rightFor": "{name} : {year} est juste",
+      "unknown": "Année inconnue",
+      "unknownFor": "{name} : année inconnue",
+      "allUnknown": "Inconnue pour tous",
+      "failed": "Enregistrement impossible."
+    }
   },
   "todos": {
     "byPerson": "Par personne",

@@ -895,7 +895,17 @@
     "removeOwnTitle": "Remove your own entry?",
     "removeOwnDescription": "This entry’s reminder, photo and gift ideas are removed. {name} stays on the list as a family member.",
     "editOwn": "Reminder & photo",
-    "ownEntryRemoved": "Your own entry for {name} removed"
+    "ownEntryRemoved": "Your own entry for {name} removed",
+    "yearCheck": {
+      "title": "Is the birth year right?",
+      "text": "A year left blank used to be stored as the year you added the birthday. Until you answer, no age is shown for these.",
+      "right": "{year} is right",
+      "rightFor": "{name}: {year} is right",
+      "unknown": "Year unknown",
+      "unknownFor": "{name}: year unknown",
+      "allUnknown": "Unknown for all",
+      "failed": "That could not be saved."
+    }
   },
   "todos": {
     "byPerson": "By person",
